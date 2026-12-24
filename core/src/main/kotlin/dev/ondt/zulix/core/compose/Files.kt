@@ -64,11 +64,13 @@ private val BACKQUOTES = Regex("`+")
 // In a message being written, each file is one character of [text], which stands for its Markdown.
 
 /** Puts [files] in place of what's selected, each on a line of its own, and goes on below them (compose_ui.ts smart_insert_block). */
-fun Writing.insertFiles(files: String): Writing {
-    if (files.isEmpty()) return this
+fun Writing.insertFiles(files: String): Writing = if (files.isEmpty()) this else insertLines(files.toList().joinToString("\n"))
+
+/** The same for [lines] of Markdown. */
+fun Writing.insertLines(lines: String): Writing {
     val before = if (hasLineBefore) "\n" else ""
     val after = if (end == text.length || hasLineAfter) "\n" else ""
-    return replaceSelected(before + files.toList().joinToString("\n") + after)
+    return replaceSelected(before + lines + after)
 }
 
 private fun lineAt(text: String, position: Int): IntRange {

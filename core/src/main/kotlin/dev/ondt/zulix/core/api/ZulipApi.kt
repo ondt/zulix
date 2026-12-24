@@ -778,7 +778,7 @@ class ZulipApi(
             "realm", "realm_user", "user_topic", "muted_users", "user_settings", "recent_private_conversations",
             "realm_emoji", "starred_messages", "realm_user_groups", "alert_words",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields", "stop_words",
-            "scheduled_messages", "saved_snippets", "onboarding_steps",
+            "scheduled_messages", "saved_snippets", "onboarding_steps", "tenor", "klipy", "giphy",
         )
     }
 }
@@ -826,7 +826,7 @@ private suspend inline fun <reified T> HttpClient.call(
  * Runs [read], which makes sense of this answer. Ktor and the JSON parser throw many kinds of
  * exceptions when they can't, so all but a lost connection count as [UnreadableAnswerException].
  */
-private inline fun <T> HttpResponse.reading(read: () -> T): T = try {
+internal inline fun <T> HttpResponse.reading(read: () -> T): T = try {
     read()
 } catch (e: CancellationException) {
     throw e

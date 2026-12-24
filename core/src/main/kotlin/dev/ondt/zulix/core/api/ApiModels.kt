@@ -10,6 +10,8 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
 import dev.ondt.zulix.core.model.EditHistoryVisibility
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.GifProvider
+import dev.ondt.zulix.core.model.GifSettings
 import dev.ondt.zulix.core.model.GroupSetting
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageRules
@@ -158,9 +160,19 @@ data class InitialSnapshot(
     @SerialName("realm_enable_read_receipts") val hasReadReceipts: Boolean = false,
     @SerialName("realm_moderation_request_channel_id") val moderationRequestChannelId: Int = MessageRules.NO_CHANNEL,
     @SerialName("realm_topics_policy") val topicsPolicy: String = "allow_empty_topic",
+    /** The numbers are the web app's too: see [GifSettings]. Off, for a server that doesn't say. */
+    @SerialName("realm_gif_rating_policy") val gifPolicy: Int = 0,
+    @SerialName("tenor_api_key") val tenorKey: String = "",
+    @SerialName("klipy_api_key") val klipyKey: String = "",
+    @SerialName("giphy_api_key") val giphyKey: String = "",
     @SerialName("server_report_message_types") val reportTypes: List<ApiReportType> = emptyList(),
     @SerialName("max_reminder_note_length") val maxReminderNoteLength: Int = 0,
 ) {
+    fun gifSettings() = GifSettings(
+        mapOf(GifProvider.TENOR to tenorKey, GifProvider.KLIPY to klipyKey, GifProvider.GIPHY to giphyKey).filterValues { it.isNotEmpty() },
+        gifPolicy,
+    )
+
     fun messageRules() = MessageRules(
         allowEditing = allowEditing,
         editLimit = editLimitSeconds?.seconds,

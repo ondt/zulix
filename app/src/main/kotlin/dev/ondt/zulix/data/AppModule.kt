@@ -12,6 +12,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.ondt.zulix.BuildConfig
+import dev.ondt.zulix.core.api.GifApi
 import dev.ondt.zulix.core.api.ZulipPublicApi
 import dev.ondt.zulix.core.api.zulipHttpClient
 import dev.ondt.zulix.data.debug.NetworkSimulation
@@ -71,5 +72,8 @@ abstract class AppModule {
 
         @Provides
         fun publicApi(client: HttpClient) = ZulipPublicApi(client)
+
+        @Provides
+        fun gifApi(client: HttpClient) = GifApi(client)
     }
 }

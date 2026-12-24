@@ -45,6 +45,9 @@ class MessageBoxState {
     /** Your snippets, while they're open. */
     internal var snippets by mutableStateOf<SnippetPicker?>(null)
 
+    /** The GIFs to choose from, while they're open. */
+    internal var gifs by mutableStateOf<GifPicker?>(null)
+
     /** The time to send the message at being chosen, or the server being asked for it. Until it has answered, nothing can be sent. */
     internal var schedule by mutableStateOf<ScheduleForm?>(null)
 
@@ -57,7 +60,8 @@ class MessageBoxState {
 
     /** Something of the box is open besides the text. */
     internal val isInUse: Boolean
-        get() = panel != null || isExpanded || preview != null || form != null || time.step != null || snippets != null || schedule != null
+        get() = panel != null || isExpanded || preview != null || form != null || time.step != null || snippets != null ||
+            gifs != null || schedule != null
 
     fun open(panel: Panel, tab: ToolTab = this.tab) {
         this.tab = tab

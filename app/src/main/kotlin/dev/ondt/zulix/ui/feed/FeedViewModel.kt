@@ -16,6 +16,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.api.ApiAttachment
+import dev.ondt.zulix.core.api.GifApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.model.Conversation
@@ -134,6 +135,7 @@ class FeedViewModel @AssistedInject constructor(
     private val composeSettings: ComposeSettings,
     private val sendToForms: SendToForms,
     val sentNotes: SentNotes,
+    private val gifs: GifApi,
     private val testNotification: TestNotification,
     private val unseenFailures: UnseenFailures,
     saved: SavedStateHandle,
@@ -291,6 +293,7 @@ class FeedViewModel @AssistedInject constructor(
         composeSettings,
         sendToForms,
         sentNotes,
+        gifs,
         viewModelScope,
         home = { conversation },
         messages = { openFeed.value.feed.state.value.messages },

@@ -13,6 +13,7 @@ import dev.ondt.zulix.core.model.CustomEmoji
 import dev.ondt.zulix.core.model.EditHistoryVisibility
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Emojiset
+import dev.ondt.zulix.core.model.GifSettings
 import dev.ondt.zulix.core.model.GroupSetting
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
@@ -134,6 +135,7 @@ data class RealmState(
     val guestWarning: Boolean = true,
     /** The explanations you haven't seen yet in any Zulip app, by the server's names for them. */
     val onboardingSteps: Set<String> = emptySet(),
+    val gifs: GifSettings = GifSettings(),
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -294,6 +296,7 @@ data class RealmState(
                 linkifiers = linkifiers.map { it.toLinkifier() },
                 guestWarning = guestWarning,
                 onboardingSteps = onboardingSteps.mapTo(LinkedHashSet()) { it.name },
+                gifs = gifSettings(),
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -657,6 +660,7 @@ private fun RealmState.withRealmSetting(name: String, value: JsonElement): Realm
     "default_code_block_language" -> copy(defaultCodeLanguage = value.string.orEmpty())
     "max_file_upload_size_mib" -> copy(maxUploadSize = value.int ?: maxUploadSize)
     "media_preview_size" -> copy(mediaPreviewSize = value.int ?: mediaPreviewSize)
+    "gif_rating_policy" -> copy(gifs = gifs.copy(policy = value.int ?: gifs.policy))
     else -> messageRules.with(name, value).let { if (it === messageRules) this else copy(messageRules = it) }
 }
 
@@ -725,6 +729,8 @@ private fun UserSettings.with(name: String, value: JsonElement): UserSettings = 
     "web_animate_image_previews" -> copy(animateImagePreviews = value.string ?: animateImagePreviews)
 
     "web_navigate_to_sent_message" -> copy(goesToSentMessage = value.boolean ?: goesToSentMessage)
+
+    "default_language" -> copy(language = value.string ?: language)
 
     "emojiset_choices" -> copy(
         emojisetChoices = (value as? JsonArray)?.mapNotNull { choice ->

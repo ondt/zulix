@@ -31,7 +31,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.GifApi
 import dev.ondt.zulix.core.api.ZulipApi
+import dev.ondt.zulix.core.compose.FileLink
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
@@ -59,6 +61,7 @@ class MessageBoxParts(
     /** Has the server send a message to a conversation later. */
     val schedule: suspend (Conversation, String, Instant) -> Unit,
     val api: ZulipApi,
+    val gifs: GifApi,
     /** Its failure is told as the text it's given says, if the screen is gone by then. */
     val newRequest: (Int) -> ServerRequest,
     /** Files left the text. It can take them back for a while. */
@@ -131,6 +134,16 @@ internal fun MessageBoxOrPreview(
             },
         ) { state.snippets = null }
     }
+    state.gifs?.let { picker ->
+        GifSheet(
+            picker,
+            onPick = {
+                // Without words, as the web app has it.
+                text.insertLines(FileLink("", it.url, isShown = false).markdown)
+                goesOn = true
+            },
+        ) { state.gifs = null }
+    }
     val tools by parts.settings.tools.collectAsStateWithLifecycle()
     val entersSend by parts.settings.enterSends.collectAsStateWithLifecycle()
     MessageBox(
@@ -146,6 +159,9 @@ internal fun MessageBoxOrPreview(
         parts.emoji,
         focus,
         addFiles,
+        onFindGif = {
+            realm.gifs.source?.let { state.gifs = GifPicker(it, parts.gifs, realm.settings.language, parts.scope) }
+        },
         header = headers,
     )
     if (goesOn) {

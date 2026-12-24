@@ -14,6 +14,7 @@ import dev.ondt.zulix.core.compose.FileLink
 import dev.ondt.zulix.core.compose.Writing
 import dev.ondt.zulix.core.compose.findFileLinks
 import dev.ondt.zulix.core.compose.insertFiles
+import dev.ondt.zulix.core.compose.insertLines
 import dev.ondt.zulix.core.compose.isAloneOnLine
 import dev.ondt.zulix.core.compose.linkText
 import dev.ondt.zulix.data.AttachedFile
@@ -186,7 +187,10 @@ class MessageText(val uploads: FileUploads, markdown: String = "") {
     /** Puts [markdown] in place of what's selected. */
     internal fun paste(markdown: String) = field.write(field.writing.replaceSelected(withFiles(markdown)))
 
-    /** Adds [markdown] on its own lines, with the cursor after it. */
+    /** Puts [markdown] in place of what's selected, on lines of its own, and goes on below them. */
+    internal fun insertLines(markdown: String) = field.write(field.writing.insertLines(markdown))
+
+    /** Adds [markdown] at the end on its own lines, with the cursor after it. */
     fun insertBlock(markdown: String) = field.insertBlock(withFiles(markdown))
 
     /** As backspace on the keyboard, from the emoji panel. */

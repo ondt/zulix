@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.ondt.zulix.core.api.Anchor
+import dev.ondt.zulix.core.api.GifApi
 import dev.ondt.zulix.core.api.PropagateMode
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
@@ -90,6 +91,7 @@ class FeedWriting(
     private val settings: ComposeSettings,
     private val forms: SendToForms,
     private val notes: SentNotes,
+    private val gifs: GifApi,
     private val scope: CoroutineScope,
     /** The feed's own conversation, or null for a feed of several. */
     private val home: () -> Conversation?,
@@ -150,6 +152,7 @@ class FeedWriting(
             ::preview,
             ::schedule,
             session.api,
+            gifs,
             newRequest,
             onFilesRemoved = { text, removed -> tell(FeedEffect.FilesRemoved(text, removed)) },
             scope,

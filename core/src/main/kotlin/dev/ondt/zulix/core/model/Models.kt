@@ -181,6 +181,8 @@ data class UserSettings(
     val animateImagePreviews: String = "on_hover",
     /** Whether a message sent from elsewhere opens its conversation (web_navigate_to_sent_message). */
     val goesToSentMessage: Boolean = true,
+    /** The language the account has Zulip in, such as "en" or "pt-br". */
+    val language: String = "en",
 )
 
 enum class ColorScheme(val apiValue: Int) { AUTOMATIC(1), DARK(2), LIGHT(3) }

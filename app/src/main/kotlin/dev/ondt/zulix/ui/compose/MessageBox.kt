@@ -160,6 +160,7 @@ fun MessageBox(
     emoji: EmojiChoices,
     focus: FocusRequester,
     onAddFiles: (List<FileSource>) -> Unit,
+    onFindGif: () -> Unit,
     modifier: Modifier = Modifier,
     /** Above the pill. */
     header: @Composable () -> Unit = {},
@@ -167,7 +168,6 @@ fun MessageBox(
     val text = message.field
     val room = rememberKeyboardRoom(state, settings)
     val keyboard = LocalSoftwareKeyboardController.current
-    val notYet = rememberNotYet()
     val density = LocalDensity.current
     val isShort = isShortWindow()
     val navigationBar = with(LocalDensity.current) { room.navigationBar().toDp() }
@@ -228,9 +228,17 @@ fun MessageBox(
     }
 
     val canUpload = realm.uploadLimit > 0
-    val shownTools = remember(tools, canUpload, pickers.camera != null) {
+    val notYet = rememberNotYet()
+    val hasGifs = realm.gifs.source != null
+    val shownTools = remember(tools, canUpload, pickers.camera != null, hasGifs) {
         tools.mapValues { (_, all) ->
-            all.filter { if (it == Tool.CAMERA) canUpload && pickers.camera != null else canUpload || !it.isFile }
+            all.filter {
+                when (it) {
+                    Tool.CAMERA -> canUpload && pickers.camera != null
+                    Tool.GIF -> hasGifs
+                    else -> canUpload || !it.isFile
+                }
+            }
         }
     }
 
@@ -262,6 +270,12 @@ fun MessageBox(
                 state.close()
                 keyboard?.hide()
                 state.snippets = SnippetPicker()
+            }
+
+            Tool.GIF -> {
+                state.close()
+                keyboard?.hide()
+                onFindGif()
             }
 
             Tool.POLL -> openForm(Widget.POLL)

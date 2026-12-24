@@ -6,6 +6,7 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
+import dev.ondt.zulix.core.model.GifSettings
 import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.Reminder
@@ -99,6 +100,7 @@ internal class SavedRealm(
     private val linkifiers: List<Linkifier>,
     private val guestWarning: Boolean,
     private val onboardingSteps: Set<String>,
+    private val gifs: GifSettings,
 ) {
     @Serializable
     class SavedVisibility(val channelId: Int, val topic: String, val visibility: TopicVisibility)
@@ -161,6 +163,7 @@ internal class SavedRealm(
             linkifiers = linkifiers,
             guestWarning = guestWarning,
             onboardingSteps = onboardingSteps,
+            gifs = gifs,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
 
@@ -258,6 +261,7 @@ internal class SavedRealm(
                 linkifiers = linkifiers,
                 guestWarning = guestWarning,
                 onboardingSteps = onboardingSteps,
+                gifs = gifs,
             )
         }
     }

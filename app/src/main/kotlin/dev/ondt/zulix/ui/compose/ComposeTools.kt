@@ -47,7 +47,7 @@ enum class Tool(
     PHOTOS("photos", ToolTab.ADD, R.drawable.ic_symbol_image, R.string.tool_photos),
     CAMERA("camera", ToolTab.ADD, R.drawable.ic_symbol_photo_camera, R.string.tool_camera),
     FILES("files", ToolTab.ADD, R.drawable.ic_symbol_attach_file, R.string.tool_files),
-    GIF("gif", ToolTab.ADD, R.drawable.ic_symbol_gif_box, R.string.tool_gif, isBuilt = false),
+    GIF("gif", ToolTab.ADD, R.drawable.ic_symbol_gif_box, R.string.tool_gif),
     VIDEO_CALL("video_call", ToolTab.ADD, R.drawable.ic_symbol_videocam, R.string.tool_video_call, isBuilt = false),
     VOICE_CALL("voice_call", ToolTab.ADD, R.drawable.ic_symbol_call, R.string.tool_voice_call, isBuilt = false),
     TIME("time", ToolTab.ADD, R.drawable.ic_symbol_schedule, R.string.tool_time),

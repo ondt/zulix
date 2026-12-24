@@ -983,6 +983,13 @@
     <string name="snippet_delete_title">Delete snippet?</string>
     <string name="snippet_delete_text">\u201c<xliff:g id="name">%s</xliff:g>\u201d will be gone everywhere you\'re logged in. This can\'t be undone.</string>
 
+    <!-- GIFs from Tenor, KLIPY or GIPHY -->
+    <string name="gif_search">Search <xliff:g id="service">%s</xliff:g></string>
+    <string name="gif_insert">Add to the message</string>
+    <string name="gif_powered_by">Powered by <xliff:g id="service">%s</xliff:g></string>
+    <string name="gif_none">No GIFs found</string>
+    <string name="gif_failed">Couldn\'t load GIFs</string>
+
     <!-- Editing a message in the compose box -->
     <string name="edit_banner">Editing message</string>
     <string name="edit_message_field">Edit message</string>
