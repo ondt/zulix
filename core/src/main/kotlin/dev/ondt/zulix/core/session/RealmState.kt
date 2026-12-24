@@ -4,6 +4,7 @@ import dev.ondt.zulix.core.api.ApiUserTopic
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.InitialSnapshot
 import dev.ondt.zulix.core.content.CodePlayground
+import dev.ondt.zulix.core.content.Linkifier
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.ColorScheme
@@ -118,6 +119,10 @@ data class RealmState(
     val stopWords: Set<String> = emptySet(),
     /** What a code block is in that doesn't say so. Empty for none. */
     val defaultCodeLanguage: String = "",
+    /** How big an uploaded file can be, in MiB. With 0 nothing can be uploaded. */
+    val maxUploadSize: Int = 25,
+    /** What the organization makes links of in messages. */
+    val linkifiers: List<Linkifier> = emptyList(),
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -259,6 +264,8 @@ data class RealmState(
                 accountUrls = accountUrls,
                 stopWords = stopWords.toSet(),
                 defaultCodeLanguage = defaultCodeLanguage.orEmpty(),
+                maxUploadSize = maxUploadSize,
+                linkifiers = linkifiers.map { it.toLinkifier() },
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -473,6 +480,8 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
 
     is Event.RealmPlaygrounds -> copy(codePlaygrounds = event.playgrounds.map { it.toCodePlayground() })
 
+    is Event.RealmLinkifiers -> copy(linkifiers = event.linkifiers.map { it.toLinkifier() })
+
     is Event.RemindersAdded -> copy(reminders = reminders.putAll(event.reminders.map { it.toReminder() }.associateBy { it.id }))
 
     is Event.ReminderRemoved -> copy(reminders = reminders.remove(event.id))
@@ -592,6 +601,7 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
 private fun RealmState.withRealmSetting(name: String, value: JsonElement): RealmState = when (name) {
     "enable_guest_user_indicator" -> value.boolean?.let { copy(guestIndicator = it) } ?: this
     "default_code_block_language" -> copy(defaultCodeLanguage = value.string.orEmpty())
+    "max_file_upload_size_mib" -> copy(maxUploadSize = value.int ?: maxUploadSize)
     "media_preview_size" -> copy(mediaPreviewSize = value.int ?: mediaPreviewSize)
     else -> messageRules.with(name, value).let { if (it === messageRules) this else copy(messageRules = it) }
 }

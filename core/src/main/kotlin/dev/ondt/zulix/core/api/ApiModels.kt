@@ -1,6 +1,7 @@
 package dev.ondt.zulix.core.api
 
 import dev.ondt.zulix.core.content.CodePlayground
+import dev.ondt.zulix.core.content.Linkifier
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
@@ -81,6 +82,8 @@ data class InitialSnapshot(
     @SerialName("realm_media_preview_size") val mediaPreviewSize: Int = 100,
     @SerialName("max_message_length") val maxMessageLength: Int = 10_000,
     @SerialName("max_topic_length") val maxTopicLength: Int = 60,
+    /** How big an uploaded file can be, in MiB. With 0 nothing can be uploaded. */
+    @SerialName("max_file_upload_size_mib") val maxUploadSize: Int = 25,
     @SerialName("realm_users") val users: List<ApiUser> = emptyList(),
     @SerialName("realm_non_active_users") val nonActiveUsers: List<ApiUser> = emptyList(),
     @SerialName("cross_realm_bots") val crossRealmBots: List<ApiUser> = emptyList(),
@@ -114,6 +117,8 @@ data class InitialSnapshot(
     @SerialName("stop_words") val stopWords: List<String> = emptyList(),
     /** The organization's code playgrounds. */
     @SerialName("realm_playgrounds") val playgrounds: List<ApiRealmPlayground> = emptyList(),
+    /** What the organization makes links of, such as "#123". */
+    @SerialName("realm_linkifiers") val linkifiers: List<ApiLinkifier> = emptyList(),
     /** What a code block without a language is in. Null and empty are none. */
     @SerialName("realm_default_code_block_language") val defaultCodeLanguage: String? = null,
     /** Your reminders that weren't sent yet. */
@@ -189,6 +194,16 @@ data class ApiRealmPlayground(
     @SerialName("url_template") val urlTemplate: String,
 ) {
     fun toCodePlayground() = CodePlayground(id, name, pygmentsLanguage, urlTemplate)
+}
+
+@Serializable
+data class ApiLinkifier(
+    val pattern: String,
+    @SerialName("url_template") val urlTemplate: String,
+    @SerialName("reverse_template") val reverseTemplate: String? = null,
+    @SerialName("alternative_url_templates") val alternativeUrlTemplates: List<String> = emptyList(),
+) {
+    fun toLinkifier() = Linkifier(pattern, listOf(urlTemplate) + alternativeUrlTemplates, reverseTemplate)
 }
 
 @Serializable

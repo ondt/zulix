@@ -208,6 +208,10 @@ sealed interface Event {
     @Serializable
     data class RealmPlaygrounds(@SerialName("realm_playgrounds") val playgrounds: List<ApiRealmPlayground> = emptyList()) : Event
 
+    /** The organization's linkifiers changed: always the whole list. */
+    @Serializable
+    data class RealmLinkifiers(@SerialName("realm_linkifiers") val linkifiers: List<ApiLinkifier> = emptyList()) : Event
+
     /**
      * An organization setting changed: one [property] with its [value] ("update"), or several
      * at once in [data] ("update_dict").
@@ -304,6 +308,7 @@ sealed interface Event {
                 "user_status" to null -> UserStatus.serializer()
                 "alert_words" to null -> AlertWords.serializer()
                 "realm_playgrounds" to null -> RealmPlaygrounds.serializer()
+                "realm_linkifiers" to null -> RealmLinkifiers.serializer()
                 "realm" to "update", "realm" to "update_dict" -> RealmUpdated.serializer()
                 "reminders" to "add" -> RemindersAdded.serializer()
                 "reminders" to "remove" -> ReminderRemoved.serializer()

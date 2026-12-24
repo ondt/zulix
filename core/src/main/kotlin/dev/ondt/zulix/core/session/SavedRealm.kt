@@ -1,6 +1,7 @@
 package dev.ondt.zulix.core.session
 
 import dev.ondt.zulix.core.content.CodePlayground
+import dev.ondt.zulix.core.content.Linkifier
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.Conversation
@@ -90,6 +91,8 @@ internal class SavedRealm(
     private val accountUrls: Map<String, String>,
     private val stopWords: Set<String>,
     private val defaultCodeLanguage: String,
+    private val maxUploadSize: Int,
+    private val linkifiers: List<Linkifier>,
 ) {
     @Serializable
     class SavedVisibility(val channelId: Int, val topic: String, val visibility: TopicVisibility)
@@ -145,6 +148,8 @@ internal class SavedRealm(
             accountUrls = accountUrls,
             stopWords = stopWords,
             defaultCodeLanguage = defaultCodeLanguage,
+            maxUploadSize = maxUploadSize,
+            linkifiers = linkifiers,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
 
@@ -236,6 +241,8 @@ internal class SavedRealm(
                 accountUrls = accountUrls,
                 stopWords = stopWords,
                 defaultCodeLanguage = defaultCodeLanguage,
+                maxUploadSize = maxUploadSize,
+                linkifiers = linkifiers,
             )
         }
     }
