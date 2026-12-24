@@ -85,6 +85,7 @@ import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.Spacing
 import dev.ondt.zulix.core.content.leadingSpaces
 import dev.ondt.zulix.core.content.resolveRealmUrl
+import dev.ondt.zulix.core.content.withLoginOf
 import dev.ondt.zulix.core.content.spacingBeforeItem
 import dev.ondt.zulix.core.content.spacingBetween
 import dev.ondt.zulix.core.content.trailingSpaces
@@ -141,8 +142,8 @@ data class ContentEnvironment(
     /** False when your web_animate_image_previews is "never": moving images then show a still. */
     val animatesImagePreviews: Boolean = true,
 ) {
-    /** The server writes links to itself without its address. */
-    fun absolute(url: String): String = resolveRealmUrl(realmUrl, url)
+    /** The server writes links to itself without its address. Those of uploads say whose login they need, too: see [withLoginOf]. */
+    fun absolute(url: String): String = withLoginOf(resolveRealmUrl(realmUrl, url), realmUrl, selfUserId)
 
     /** With the "text" set, emoji in messages show as :name:, as the web app does. */
     val showsEmojiAsText get() = emojiset == Emojiset.TEXT

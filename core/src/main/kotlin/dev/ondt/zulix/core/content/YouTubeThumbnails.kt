@@ -77,6 +77,19 @@ fun sendsLoginTo(url: String, realmUrl: String): Boolean {
 }
 
 /**
+ * [url], and for a file that needs a login, whose: that of [userId] on [realmUrl]. Two accounts can be on one
+ * server, and one may not see what the other does. It's in the part after #, which no server is sent, but by
+ * which the caches of pictures tell the two apart.
+ */
+fun withLoginOf(url: String, realmUrl: String, userId: Int): String =
+    if (sendsLoginTo(url, realmUrl)) "${url.substringBefore('#')}#$LOGIN$userId" else url
+
+/** The user ID that [withLoginOf] put into an address with this [fragment], or null. */
+fun loginIn(fragment: String?): Int? = fragment?.takeIf { it.startsWith(LOGIN) }?.removePrefix(LOGIN)?.toIntOrNull()
+
+private const val LOGIN = "login-of-"
+
+/**
  * Which of [sources] to try after the one at [index] failed, or first when [index] is -1,
  * passing over those [isMissing] says aren't there; the server's own picture is always tried.
  * Null when there is nothing left.
