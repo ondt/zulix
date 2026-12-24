@@ -839,7 +839,8 @@
     <string name="tool_bold">Bold</string>
     <string name="tool_italic">Italic</string>
     <string name="tool_link">Link</string>
-    <string name="tool_code">Code</string>
+    <string name="tool_code_block">Code block</string>
+    <string name="tool_code_inline">Inline code</string>
     <string name="tool_bullets">Bullets</string>
     <string name="tool_quote">Quote</string>
     <string name="tool_strike">Strike</string>

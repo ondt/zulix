@@ -53,8 +53,13 @@ private fun Writing.italic(): Writing {
     return if (isAroundItalic || isInsideItalic) toggle("*") else wrap("*")
 }
 
+/** Whether [Format.CODE] is about code within a line now, not a block of it. */
+val Writing.isCodeInline: Boolean get() = trimmed().hasInlineCode
+
+private val Writing.hasInlineCode get() = selected.isNotEmpty() && '\n' !in selected && !isAround("$FENCE\n", "\n$FENCE")
+
 private fun Writing.code(): Writing {
-    if (selected.isNotEmpty() && '\n' !in selected && !isAround("$FENCE\n", "\n$FENCE")) return toggle("`")
+    if (hasInlineCode) return toggle("`")
     val before = ownLineBefore("$FENCE\n")
     val formatted = toggle(before, ownLineAfter("\n$FENCE"))
     if (formatted.text.length < text.length) return formatted

@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,7 @@ import dev.ondt.zulix.core.compose.Format
 import dev.ondt.zulix.core.compose.format
 import dev.ondt.zulix.core.compose.hasListItem
 import dev.ondt.zulix.core.compose.indent
+import dev.ondt.zulix.core.compose.isCodeInline
 import dev.ondt.zulix.core.compose.newLineInList
 import dev.ondt.zulix.core.compose.timeMarkdown
 import dev.ondt.zulix.core.compose.typedTime
@@ -695,7 +697,7 @@ fun MessageBox(
         below = {
             if (left <= SHOWN_FROM && !isFinding) LengthNote(left)
             AnimatedVisibility(hasRow) {
-                FormatRow(tools.getValue(ToolTab.FORMAT), ::use) {
+                FormatRow(tools.getValue(ToolTab.FORMAT), text, { use(it) }) {
                     state.openTray(ToolTab.FORMAT)
                     keyboard?.hide()
                 }
@@ -800,6 +802,8 @@ private fun toolState(
 
         Tool.INDENT, Tool.OUTDENT -> ToolState(text.writing.hasListItem)
 
+        Tool.CODE -> ToolState(label = codeLabel(text))
+
         Tool.PREVIEW -> ToolState(isWritten)
 
         Tool.SCHEDULE -> ToolState(use.onSchedule != null && isSendable)
@@ -820,6 +824,13 @@ private fun toolState(
 
         else -> ToolState()
     }
+}
+
+/** Says which of the two the button makes, or takes away, with what's selected now. */
+@Composable
+private fun codeLabel(text: TextFieldState): String {
+    val isInline by remember(text) { derivedStateOf { text.writing.isCodeInline } }
+    return stringResource(if (isInline) R.string.tool_code_inline else R.string.tool_code_block)
 }
 
 /** With a keyboard that has keys, the web app's: Enter by the setting, and formatting (compose_ui.ts handle_keydown). */
@@ -936,12 +947,13 @@ private val SAID_AT = setOf(900, 100, 10, 0, -1)
 
 /** The tools to format what's selected, the first ones of the tray. */
 @Composable
-private fun FormatRow(tools: List<Tool>, onUse: (Tool) -> Unit, onMore: () -> Unit) = Row(
+private fun FormatRow(tools: List<Tool>, text: TextFieldState, onUse: (Tool) -> Unit, onMore: () -> Unit) = Row(
     Modifier.fillMaxWidth().padding(horizontal = 12.dp),
     Arrangement.SpaceBetween,
 ) {
     for (tool in tools.take(TOOLS_IN_ROW)) {
-        AppIconButton(tool.icon, stringResource(tool.label), { onUse(tool) }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        val label = if (tool == Tool.CODE) codeLabel(text) else stringResource(tool.label)
+        AppIconButton(tool.icon, label, { onUse(tool) }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     AppIconButton(
         R.drawable.ic_symbol_more_vert,

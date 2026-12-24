@@ -57,7 +57,7 @@ enum class Tool(
     BOLD("bold", ToolTab.FORMAT, R.drawable.ic_symbol_format_bold, R.string.tool_bold, Format.BOLD),
     ITALIC("italic", ToolTab.FORMAT, R.drawable.ic_symbol_format_italic, R.string.tool_italic, Format.ITALIC),
     LINK("link", ToolTab.FORMAT, R.drawable.ic_symbol_link, R.string.tool_link),
-    CODE("code", ToolTab.FORMAT, R.drawable.ic_symbol_code, R.string.tool_code, Format.CODE),
+    CODE("code", ToolTab.FORMAT, R.drawable.ic_symbol_code, R.string.tool_code_block, Format.CODE),
     BULLETS("bullets", ToolTab.FORMAT, R.drawable.ic_symbol_format_list_bulleted, R.string.tool_bullets, Format.BULLETS),
     QUOTE("quote", ToolTab.FORMAT, R.drawable.ic_symbol_format_quote, R.string.tool_quote, Format.QUOTE),
     STRIKE("strike", ToolTab.FORMAT, R.drawable.ic_symbol_strikethrough_s, R.string.tool_strike, Format.STRIKE),
