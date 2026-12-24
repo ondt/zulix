@@ -40,7 +40,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.FileUploads
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
 import dev.ondt.zulix.push.TestNotification
@@ -144,16 +144,13 @@ class FeedViewModel @AssistedInject constructor(
     @Assisted private val screen: Screen.Feed,
     /** Whether the feed is built ahead, out of sight, so that it can come in at once. */
     @Assisted isAhead: Boolean,
-    sessions: SessionManager,
+    shown: ShownLogin,
     private val openFeeds: OpenFeeds,
-    private val drafts: DraftStore,
-    private val uploads: FileUploads,
     private val openConversation: OpenConversation,
     private val notifications: MessageNotifications,
     val menu: MessageMenu,
     private val composeSettings: ComposeSettings,
     private val sendToForms: SendToForms,
-    val sentNotes: SentNotes,
     private val gifs: GifApi,
     private val testNotification: TestNotification,
     private val unseenFailures: UnseenFailures,
@@ -165,9 +162,12 @@ class FeedViewModel @AssistedInject constructor(
         fun create(screen: Screen.Feed, isAhead: Boolean): FeedViewModel
     }
 
-    private val login = sessions.requireLogin()
+    private val login = shown.get()
     private val account = login.account
     private val session = login.session
+    private val drafts = login.drafts
+    val sentNotes = login.sentNotes
+    val reactions = login.reactions
 
     /** For what's typed in the sheets here. */
     val forms = unfinished.of(account)
@@ -267,7 +267,7 @@ class FeedViewModel @AssistedInject constructor(
         viewModelScope.launch {
             // Counting the emoji used most reads the store, which first is to open this feed.
             window.first { it.isLoaded || it.error != null }
-            menu.refresh()
+            reactions.refresh()
         }
     }
 
@@ -318,11 +318,9 @@ class FeedViewModel @AssistedInject constructor(
     /** What's being written here. */
     val writing = FeedWriting(
         login,
-        drafts,
         composeSettings,
         sendToForms,
         forms,
-        sentNotes,
         gifs,
         viewModelScope,
         home = { conversation },
@@ -330,7 +328,6 @@ class FeedViewModel @AssistedInject constructor(
         isKnownEmpty = { windowNow.isKnownEmpty },
         isEditing = { editHere(session.edits.all.value) != null },
         edited = { editHere(session.edits.all.value)?.takeIf { it.isWritable }?.let(::editText) },
-        uploads,
         saved = saved.get<Bundle>(WRITING)?.getString(WRITING),
         ::dialogRequest,
         tell = { _effects.trySend(it) },
@@ -645,7 +642,7 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     suspend fun showTestNotification(message: Message) {
-        testNotification.show(message)?.let { _effects.send(FeedEffect.TestedNotification(it)) }
+        testNotification.show(login, message)?.let { _effects.send(FeedEffect.TestedNotification(it)) }
     }
 }
 

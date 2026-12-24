@@ -170,6 +170,12 @@ class FakeServer(
     /** While set, fetches of [pages] at an ID wait for it. */
     var holdPages: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+    /** How many requests wait for news now. */
+    var listening = 0
+
+    /** While set, sending a message waits for it. */
+    var holdSends: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** While set, fetches by ID wait for it. */
     var holdIds: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
@@ -230,7 +236,14 @@ class FakeServer(
                 val queue = queues[params["queue_id"]] ?: return badQueue()
                 val last = params.getValue("last_event_id").toLong()
                 queue.events.removeAll { it.first <= last }
-                if (params["dont_block"] != "true") while (queue.events.isEmpty()) queue.wake.receive()
+                if (params["dont_block"] != "true") {
+                    listening++
+                    try {
+                        while (queue.events.isEmpty()) queue.wake.receive()
+                    } finally {
+                        listening--
+                    }
+                }
                 json("""{"events":[${queue.events.joinToString { it.second }}]}""")
             }
 
@@ -336,7 +349,10 @@ class FakeServer(
 
             "GET realm/presence" -> json("""{"presences":{$presences},"server_timestamp":${serverSeconds()}.5}""")
 
-            "POST messages" -> json("""{"id":500}""")
+            "POST messages" -> {
+                holdSends?.await()
+                json("""{"id":500}""")
+            }
 
             "POST messages/flags/narrow" -> json(
                 """{"processed_count":1,"updated_count":1,"first_processed_id":1,"last_processed_id":3,"found_oldest":true,"found_newest":true}""",
@@ -376,10 +392,13 @@ class FakeServer(
 }
 
 /** The app's one HTTP client, with these [servers] on the internet and no others. */
-fun clientFor(vararg servers: FakeServer): HttpClient = zulipHttpClient(
-    MockEngine { request ->
-        val server = servers.find { Url(it.credentials.realmUrl).host == request.url.host } ?: error("No server at ${request.url.host}")
-        with(server) { handle(request) }
+fun clientFor(dispatcher: CoroutineDispatcher, vararg servers: FakeServer): HttpClient = zulipHttpClient(
+    MockEngine.create {
+        this.dispatcher = dispatcher
+        addHandler { request ->
+            val server = servers.find { Url(it.credentials.realmUrl).host == request.url.host } ?: error("No server at ${request.url.host}")
+            with(server) { handle(request) }
+        }
     },
     "test",
 )

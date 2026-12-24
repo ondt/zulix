@@ -17,7 +17,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.Trouble
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.data.debug.DebugLogs
 import dev.ondt.zulix.data.debug.PushEntry
 import dev.ondt.zulix.data.debug.PushEntry.What
@@ -48,9 +48,9 @@ class PushLogViewModel @Inject constructor(
     private val reader: PushConditionsReader,
     private val registrar: PushRegistrar,
     unseenFailures: UnseenFailures,
-    sessions: SessionManager,
+    shown: ShownLogin,
 ) : ViewModel() {
-    private val login = sessions.requireLogin()
+    private val login = shown.get()
 
     /** Oldest first, or null until read. */
     val entries: StateFlow<List<PushEntry>?> =

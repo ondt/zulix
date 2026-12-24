@@ -7,10 +7,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.data.UserInput
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
@@ -18,6 +22,7 @@ import dev.ondt.zulix.ui.AnimationSpeed
 import dev.ondt.zulix.ui.BubbleApp
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.showNavigationButtonsPlainly
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -29,6 +34,8 @@ import javax.inject.Inject
 class BubbleActivity : ComponentActivity() {
     @Inject lateinit var sessions: SessionManager
 
+    @Inject lateinit var shown: ShownLogin
+
     @Inject lateinit var userInput: UserInput
 
     @Inject lateinit var animationSpeed: AnimationSpeed
@@ -36,11 +43,13 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         StartTimes.runsWithoutScreen()
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { sessions.showOpen() } }
         enableEdgeToEdge()
         window.showNavigationButtonsPlainly()
         val conversation = MessageNotifications.conversation(intent) ?: return finish()
         setContent(animationSpeed.recomposerFor(this)) {
             val state by sessions.state.collectAsStateWithLifecycle()
+            (state as? SessionState.LoggedIn)?.let(shown::set)
             when (val current = state) {
                 is SessionState.LoggedIn -> BubbleApp(current, conversation, ::openInApp)
 

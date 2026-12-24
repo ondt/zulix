@@ -9,19 +9,20 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.User
-import dev.ondt.zulix.core.session.ZulipSession
-import dev.ondt.zulix.data.DraftStore
+import dev.ondt.zulix.data.SessionState
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Whose card is open, and in the login of which [session]. */
+/** Whose card is open, and in which [login]. */
 class OpenCard(
-    val session: ZulipSession,
+    val login: SessionState.LoggedIn,
     val userId: Int,
     /** Where the message was that it was opened from, if it was one. */
     val conversation: Conversation?,
     val madeUp: MadeUpPerson? = null,
-)
+) {
+    val session get() = login.session
+}
 
 /**
  * Someone who exists only in the app, with a card like anyone's. [user] isn't among the realm's people, so the card has
@@ -31,7 +32,7 @@ class MadeUpPerson(val user: User, val fields: List<ProfileField>)
 
 /** What cards do, and the open one as the screen turns. */
 @HiltViewModel
-class PersonCardViewModel @Inject constructor(private val drafts: DraftStore) : ViewModel() {
+class PersonCardViewModel @Inject constructor() : ViewModel() {
     /** Opened over a screen. One opened from a sheet is a step in that: see [SheetPeople]. */
     var card by mutableStateOf<OpenCard?>(null)
 
@@ -40,6 +41,4 @@ class PersonCardViewModel @Inject constructor(private val drafts: DraftStore) : 
         viewModelScope.launch { card.session.setUserMuted(card.userId, isMuted) }
     }
 
-    /** Opens the keyboard in [conversation], with [mention] added to what you're writing there. Show it next, unless it shows already. */
-    fun writeIn(conversation: Conversation, mention: String = "") = drafts.writeIn(conversation, mention)
 }

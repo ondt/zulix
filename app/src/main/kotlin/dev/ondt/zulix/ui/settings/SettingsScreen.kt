@@ -44,6 +44,7 @@ import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.PushRegistrar
 import dev.ondt.zulix.push.RegistrationProgress
 import dev.ondt.zulix.ui.Screen
@@ -74,13 +75,13 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val sessions: SessionManager,
+    shown: ShownLogin,
     private val pushRegistrar: PushRegistrar,
     accounts: AccountStore,
-    drafts: DraftStore,
     private val channelTouchSettings: ChannelTouchSettings,
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
-    private val login = sessions.requireLogin()
+    private val login = shown.get()
 
     /** The login's account from the first frame, as it was when the screen opened, until the saved one is read. */
     val account: StateFlow<Account?> =
@@ -89,8 +90,8 @@ class SettingsViewModel @Inject constructor(
     val realm: StateFlow<RealmState?> = login.session.state
 
     /** Logging out deletes them. */
-    val draftCount: StateFlow<Int> = drafts.drafts.map { it.listed.size }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), drafts.drafts.value.listed.size)
+    val draftCount: StateFlow<Int> = login.drafts.drafts.map { it.listed.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), login.drafts.drafts.value.listed.size)
     val markReadOnScroll: StateFlow<MarkReadOnScroll> = login.session.markReadOnScroll
 
     /** The account's own web_mark_read_on_scroll_policy, which "Same as desktop" follows, as it is now. */

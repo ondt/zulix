@@ -10,7 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.SessionState
 import javax.inject.Inject
 
 /** What to know about a test notification: why it may not have popped up, or that a real one wouldn't have. */
@@ -40,12 +40,12 @@ enum class TestNotificationNote(@param:StringRes val text: Int, private val sett
  */
 class TestNotification @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val sessions: SessionManager,
     private val notifications: MessageNotifications,
 ) {
-    suspend fun show(message: Message): TestNotificationNote? {
+    suspend fun show(login: SessionState.LoggedIn, message: Message): TestNotificationNote? {
         if (!notifications.areAllowed()) return TestNotificationNote.BLOCKED
-        val (account, session) = sessions.requireLogin()
+        val account = login.account
+        val session = login.session
         val topic = message.conversation as? Conversation.Topic
         val payload = PushPayload(
             type = "message",

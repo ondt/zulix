@@ -34,6 +34,11 @@ class SavedAccounts @Inject constructor(@ApplicationContext private val context:
         }
     }
 
+    /** Deletes everything of [account]. */
+    fun delete(account: AccountKey) {
+        for (part in SavedParts.Part.entries) Files(folder, unsentFolder, account.id).write(part, null)
+    }
+
     /** Deletes what [account] looked like, but not what it hasn't told the server yet. */
     fun deleteState(account: Account) = open(account).write(SavedParts.Part.STATE, null)
 

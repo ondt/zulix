@@ -14,7 +14,7 @@ import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.DraftStore
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -47,8 +47,10 @@ sealed interface ScheduledEffect {
 }
 
 @HiltViewModel
-class ScheduledViewModel @Inject constructor(sessions: SessionManager, private val drafts: DraftStore) : ViewModel() {
-    private val session = sessions.requireLogin().session
+class ScheduledViewModel @Inject constructor(shown: ShownLogin) : ViewModel() {
+    private val login = shown.get()
+    private val session = login.session
+    private val drafts = login.drafts
     val realm: StateFlow<RealmState?> = session.state
     val status: StateFlow<ConnectionStatus> = session.status
 

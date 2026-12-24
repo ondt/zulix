@@ -17,7 +17,7 @@ import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.DraftStore
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -59,14 +59,13 @@ data class FoundInbox(val query: String, val inbox: InboxList)
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    sessions: SessionManager,
+    shown: ShownLogin,
     homeTabs: HomeTabs,
     private val inboxSettings: InboxSettings,
     channelTouches: ChannelTouchSettings,
     states: HomeStates,
-    drafts: DraftStore,
 ) : ViewModel() {
-    private val login = sessions.requireLogin()
+    private val login = shown.get()
     private val session = login.session
 
     val layout: StateFlow<HomeLayout<HomeView>?> = homeTabs.chosen
@@ -84,8 +83,8 @@ class HomeViewModel @Inject constructor(
     }
 
     /** How many drafts there are. */
-    val draftCount: StateFlow<Int> = drafts.drafts.map { it.listed.size }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), drafts.drafts.value.listed.size)
+    val draftCount: StateFlow<Int> = login.drafts.drafts.map { it.listed.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), login.drafts.drafts.value.listed.size)
     val status: StateFlow<ConnectionStatus> = session.status
 
     /**

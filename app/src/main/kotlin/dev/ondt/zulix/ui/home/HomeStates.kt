@@ -19,11 +19,9 @@ import dev.ondt.zulix.core.recent.widenings
 import dev.ondt.zulix.core.recent.widest
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.newconversation.PickerChoices
 import dev.ondt.zulix.ui.newconversation.pickerChoices
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -41,8 +39,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
@@ -82,16 +82,17 @@ data class RecentBase(
 class HomeStates @Inject constructor(
     private val inboxSettings: InboxSettings,
     private val recentSettings: RecentSettings,
-    @param:AppScope private val scope: CoroutineScope,
 ) {
-    private var lists: Lists? = null
+    private val lists = ConcurrentHashMap<SessionState.LoggedIn, Lists>()
 
-    @Synchronized
-    private fun lists(login: SessionState.LoggedIn): Lists =
-        lists?.takeIf { it.session === login.session } ?: Lists(login).also { lists = it }
+    private fun lists(login: SessionState.LoggedIn): Lists = lists.computeIfAbsent(login, ::Lists).also {
+        // They end with the login. A screen on its way out can still ask for them after that.
+        login.scope.coroutineContext.job.invokeOnCompletion { lists -= login }
+    }
 
     private inner class Lists(login: SessionState.LoggedIn) {
         val session = login.session
+        private val scope = login.scope
         val home = MutableStateFlow<HomeUiState?>(null)
         val recentBase = MutableStateFlow<RecentBase?>(null)
         val recent = MutableStateFlow<RecentUiState?>(null)

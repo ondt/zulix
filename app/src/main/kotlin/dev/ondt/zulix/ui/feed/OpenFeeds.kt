@@ -1,14 +1,14 @@
 package dev.ondt.zulix.ui.feed
 
 import dev.ondt.zulix.ui.Screen
+import dagger.hilt.android.scopes.ActivityRetainedScoped
 import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
- * The feeds on the back stack, for the image viewer above one of them to follow it: the viewer
+ * The feeds on an activity's back stack, for the image viewer above one of them to follow it: the viewer
  * is a second view of the feed it was opened from, not a list of its own.
  */
-@Singleton
+@ActivityRetainedScoped
 class OpenFeeds @Inject constructor() {
     private val feeds = HashMap<Screen.Feed, FeedViewModel>()
 

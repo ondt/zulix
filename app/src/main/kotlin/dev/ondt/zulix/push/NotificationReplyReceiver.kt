@@ -104,7 +104,7 @@ class NotificationReplies @Inject constructor(
         notifications.showReply(conversation, text, isSent)
         if (isSent && read.isNotEmpty()) {
             try {
-                withTimeoutOrNull(MARK_READ_TIMEOUT) { sessions.markReadOutside(account, read) }
+                withTimeoutOrNull(MARK_READ_TIMEOUT) { sessions.markReadOutside(account.key, read) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

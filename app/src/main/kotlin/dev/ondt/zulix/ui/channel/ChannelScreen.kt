@@ -49,7 +49,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.search.toLink
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -210,12 +210,12 @@ private fun ChannelBar(
 
 @HiltViewModel
 class ChannelBarViewModel @Inject constructor(
-    sessions: SessionManager,
     motions: SwitchMotions,
+    shown: ShownLogin,
     private val notifications: MessageNotifications,
     @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
-    private val login = sessions.requireLogin()
+    private val login = shown.get()
     private val session = login.session
     val realm: StateFlow<RealmState?> = session.state
     val status: StateFlow<ConnectionStatus> = session.status

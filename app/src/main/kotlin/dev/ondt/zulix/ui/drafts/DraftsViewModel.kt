@@ -14,7 +14,7 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.compose.SendToForm
 import dev.ondt.zulix.ui.compose.SendToForms
@@ -32,12 +32,12 @@ import javax.inject.Inject
 
 @HiltViewModel
 class DraftsViewModel @Inject constructor(
-    sessions: SessionManager,
-    private val store: DraftStore,
+    shown: ShownLogin,
     private val sendToForms: SendToForms,
     unfinished: UnfinishedForms,
 ) : ViewModel() {
-    private val login = sessions.requireLogin()
+    private val login = shown.get()
+    private val store = login.drafts
     private val forms = unfinished.of(login.account)
     private val session = login.session
     val realm: StateFlow<RealmState?> = session.state

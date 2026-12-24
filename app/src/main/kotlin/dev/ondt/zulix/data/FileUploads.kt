@@ -23,7 +23,6 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.toBitmap
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipApi
@@ -33,8 +32,8 @@ import dev.ondt.zulix.core.compose.isPictureType
 import dev.ondt.zulix.core.compose.linkText
 import dev.ondt.zulix.core.compose.uploadedLink
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -43,8 +42,13 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -62,8 +66,6 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
 
 /** How far a file is on its way to the server. */
@@ -155,40 +157,96 @@ sealed interface FileSource {
 /** Where a camera app puts the photo it takes. */
 data class Photo(val id: String, val uri: Uri)
 
+/** What's kept about a file. */
+@Serializable
+private data class UploadInfo(
+    val account: String,
+    val name: String,
+    val type: String? = null,
+    val size: Long = -1,
+    /** Where it is on the phone, or null for the copy. */
+    val uri: String? = null,
+    val text: String? = null,
+    /** The upload on the server, to go on with. */
+    val upload: String? = null,
+    /** The file on the server. */
+    val url: String? = null,
+) {
+    /** Keeps names out of logs. */
+    override fun toString() = "UploadInfo"
+}
+
+/** Where files are kept until they're on the server: a folder for each, those of all accounts together. */
+private class UploadFolders(private val context: Context) {
+    fun all(): List<File> = FileUploads.folder(context).listFiles().orEmpty().asList()
+
+    fun readInfo(id: String): UploadInfo? = try {
+        UPLOAD_JSON.decodeFromString(infoOf(id).readText())
+    } catch (_: IOException) {
+        null
+    } catch (_: SerializationException) {
+        null
+    }
+
+    fun saveInfo(id: String, info: UploadInfo) {
+        try {
+            val file = infoOf(id)
+            checkNotNull(file.parentFile).mkdirs()
+            file.writeText(UPLOAD_JSON.encodeToString(info))
+        } catch (e: IOException) {
+            Log.w("FileUploads", "Couldn't save an upload", e) // it only won't go on if Android stops the app
+        }
+    }
+
+    fun delete(id: String, info: UploadInfo?) {
+        // Once it's on the server, that's done already.
+        if (info?.url == null) deleteContent(id, info)
+        File(FileUploads.folder(context), id).deleteRecursively()
+    }
+
+    fun deleteContent(id: String, info: UploadInfo?) {
+        contentOf(id).delete()
+        if (info?.uri != null) release(id, info.uri)
+    }
+
+    /** Gives up the permission to read [uri], unless another upload than [id] needs it, of whichever account. */
+    fun release(id: String, uri: String) {
+        val others = all().mapNotNull { if (it.name == id) null else readInfo(it.name) }
+        if (others.any { it.uri == uri && it.url == null }) return
+        try {
+            context.contentResolver.releasePersistableUriPermission(uri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // Android let go of it already.
+        }
+    }
+
+    fun contentOf(id: String) = File(File(FileUploads.folder(context), id), "content")
+    private fun infoOf(id: String) = File(File(FileUploads.folder(context), id), "info.json")
+}
+
+private val UPLOAD_JSON = Json { ignoreUnknownKeys = true }
+
 /**
- * Files on their way to the server, which go there as soon as they're added to a message. They belong to the app
- * rather than to a screen, so leaving the conversation doesn't stop them.
+ * Files of one account on their way to its server, which go there as soon as they're added to a message. They belong to
+ * the login rather than to a screen, so leaving the conversation doesn't stop them.
  *
  * Each has a folder of the app's own until then. It holds what's needed to go on after Android has stopped the app,
  * which happens when the draft with the file opens, and a copy of the file if Zulix couldn't read it later: a photo
  * just taken, or something pasted. The copy goes once the server has the file, or once the file has left the message.
  */
-@Singleton
-class FileUploads @Inject constructor(@ApplicationContext private val context: Context, @AppScope private val appScope: CoroutineScope) {
-    /** What's kept about a file. */
-    @Serializable
-    private data class Info(
-        val account: String,
-        val name: String,
-        val type: String? = null,
-        val size: Long = -1,
-        /** Where it is on the phone, or null for the copy. */
-        val uri: String? = null,
-        val text: String? = null,
-        /** The upload on the server, to go on with. */
-        val upload: String? = null,
-        /** The file on the server. */
-        val url: String? = null,
-    ) {
-        /** Keeps names out of logs. */
-        override fun toString() = "Info"
-    }
+class FileUploads(
+    private val context: Context,
+    /** For tidying up, which goes on after the login ends. */
+    private val appScope: CoroutineScope,
+    private val account: AccountKey,
+    private val api: ZulipApi,
+    /** For reading and writing files. */
+    private val io: CoroutineDispatcher,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + io)
+    private val kept = UploadFolders(context)
 
-    private class Login(val account: String, val api: ZulipApi) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    }
-
-    private class Upload(val file: AttachedFile, @Volatile var info: Info) {
+    private class Upload(val file: AttachedFile, @Volatile var info: UploadInfo) {
         var job: Job? = null
 
         /** Finds out what it is, and copies it if Zulix can't read it later. That goes on even while it's not in the text. */
@@ -207,11 +265,10 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
     /** Text that was cut or copied with files in it that aren't on the server yet: by their characters in the [text]. */
     class Clip(val id: String, val text: String, val files: Map<Char, AttachedFile>)
 
-    @Volatile private var login: Login? = null
     private val uploads = ConcurrentHashMap<String, Upload>()
 
     /** From before the app started, for drafts that open. */
-    private val left = ConcurrentHashMap<String, Info>()
+    private val left = ConcurrentHashMap<String, UploadInfo>()
 
     /** As many at once as in the web app (upload.ts). */
     private val turns = Semaphore(5)
@@ -227,15 +284,19 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
     /** Files that the server has got just now. */
     val finished: SharedFlow<AttachedFile> = _finished.asSharedFlow()
 
-    val realmUrl: String get() = login?.api?.credentials?.realmUrl.orEmpty()
+    private val _underWay = MutableStateFlow(0)
 
-    /** Uploads belong to the login. [used] are the ones its drafts wait for, or null if that isn't known. */
-    suspend fun open(account: String, api: ZulipApi, used: Set<String>?) {
-        login = Login(account, api)
-        withContext(Dispatchers.IO) {
-            val all = folder(context).listFiles().orEmpty().associateWith { readInfo(it.name) }
+    /** How many are being sent, or wait for their turn. */
+    val underWay: StateFlow<Int> = _underWay.asStateFlow()
+
+    val realmUrl: String get() = account.realmUrl
+
+    /** Finds those from before the app started. [used] are the ones that drafts wait for, or null if that isn't known. */
+    suspend fun load(used: Set<String>?) {
+        withContext(io) {
+            val all = kept.all().associateWith { kept.readInfo(it.name) }
             for ((folder, info) in all) {
-                if (info?.account == account && (used == null || folder.name in used)) left[folder.name] = info
+                if (info?.account == account.name && (used == null || folder.name in used)) left[folder.name] = info
             }
             for ((folder, info) in all) {
                 val isUnused = when {
@@ -243,31 +304,18 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
                     info == null -> folder.lastModified() < System.currentTimeMillis() - HOUR
 
                     // Another account still has its drafts.
-                    else -> info.account == account && !left.containsKey(folder.name)
+                    else -> info.account == account.name && !left.containsKey(folder.name)
                 }
-                if (isUnused) delete(folder.name, info)
+                if (isUnused) kept.delete(folder.name, info)
             }
         }
     }
 
     fun close() {
-        login?.scope?.cancel()
-        login = null
+        scope.cancel()
         clip = null
         uploads.clear()
         left.clear()
-    }
-
-    /** Deletes everything of the login, whose drafts are gone. */
-    suspend fun clear() {
-        val account = login?.account ?: return
-        close()
-        withContext(Dispatchers.IO) {
-            for (folder in folder(context).listFiles().orEmpty()) {
-                val info = readInfo(folder.name)
-                if (info == null || info.account == account) delete(folder.name, info)
-            }
-        }
     }
 
     /**
@@ -275,7 +323,7 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
      * internet. One with more than [limit] bytes fails.
      */
     fun add(sources: List<FileSource>, limit: Long): List<AttachedFile> {
-        val login = login ?: return emptyList()
+        if (!scope.isActive) return emptyList()
         return sources.map { source ->
             val id = (source as? FileSource.Taken)?.photo?.id ?: UUID.randomUUID().toString()
             val (name, type) = when (source) {
@@ -285,9 +333,9 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
                 is FileSource.Taken -> "IMG_${LocalDateTime.now().format(PHOTO_TIME)}.jpg" to "image/jpeg"
             }
             val file = AttachedFile(id, type, name ?: context.getString(R.string.file_unnamed), UploadState.Waiting)
-            val upload = Upload(file, Info(login.account, file.name, type))
+            val upload = Upload(file, UploadInfo(account.name, file.name, type))
             uploads[id] = upload
-            upload.reading = login.scope.launch(Dispatchers.IO) { read(upload, id, source, limit) }
+            upload.reading = scope.launch(io) { read(upload, id, source, limit) }
             start(file, limit)
             file
         }
@@ -314,7 +362,7 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
 
                     is FileSource.Text -> source.text.encodeToByteArray().let { copy(id, it.size.toLong(), limit, it::inputStream) }
 
-                    is FileSource.Taken -> contentOf(id).length().also {
+                    is FileSource.Taken -> kept.contentOf(id).length().also {
                         if (it == 0L) throw FileNotFoundException()
                         if (it > limit) throw TooBigException(it)
                     }
@@ -322,12 +370,12 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
                 currentCoroutineContext().ensureActive()
                 change(upload, id) { it.copy(name = file.name, type = file.type, size = size) }
             }
-            login?.scope?.launch { loadThumbnail(file, upload.info) }
+            scope.launch { loadThumbnail(file, upload.info) }
         } catch (e: IOException) {
             val uri = upload.info.uri
             // Without a size, it stays the failed one it is.
             change(upload, id) { it.copy(name = file.name, type = file.type, uri = null) }
-            if (uri != null) release(id, uri)
+            if (uri != null) kept.release(id, uri)
             file.state = UploadState.Failed(
                 when {
                     e is TooBigException -> UploadProblem.TooBig(e.size)
@@ -362,7 +410,7 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         }
         if (isKept) {
             synchronized(upload) { upload.info = upload.info.copy(uri = null) }
-            release(id, uri.toString())
+            kept.release(id, uri.toString())
         }
         return copied
     }
@@ -404,7 +452,7 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
     /** Copies what [open] gives and returns its size. It stops at [limit], whatever [saidSize] was, which is -1 if unknown. */
     private suspend fun copy(id: String, saidSize: Long, limit: Long, open: () -> InputStream): Long {
         if (saidSize > limit) throw TooBigException(saidSize)
-        val copy = contentOf(id)
+        val copy = kept.contentOf(id)
         var size = 0L
         try {
             Files.createDirectories(checkNotNull(copy.parentFile).toPath())
@@ -434,19 +482,19 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         (this is FileSystemException && reason == Os.strerror(OsConstants.ENOSPC))
 
     /** A place for a photo about to be taken. */
-    suspend fun newPhoto(): Photo = withContext(Dispatchers.IO) {
+    suspend fun newPhoto(): Photo = withContext(io) {
         val id = UUID.randomUUID().toString()
-        val file = contentOf(id)
+        val file = kept.contentOf(id)
         checkNotNull(file.parentFile).mkdirs()
         photo(id)
     }
 
     /** The one that [newPhoto] made as [id]. */
-    fun photo(id: String) = Photo(id, FileProvider.getUriForFile(context, BuildConfig.APPLICATION_ID + ".files", contentOf(id)))
+    fun photo(id: String) = Photo(id, FileProvider.getUriForFile(context, BuildConfig.APPLICATION_ID + ".files", kept.contentOf(id)))
 
     /** The camera closed without a photo. */
     fun discard(photo: Photo) {
-        appScope.launch(Dispatchers.IO) { delete(photo.id, null) }
+        appScope.launch(io) { kept.delete(photo.id, null) }
     }
 
     /** The file that a draft waits for as [id], to go on uploading it. One that's nowhere any more is there as failed. */
@@ -461,13 +509,13 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
         }
         val file = AttachedFile(id, info.type, info.name, state, link, info.text)
         uploads[id] = Upload(file, info)
-        login?.scope?.launch { loadThumbnail(file, info) }
+        scope.launch { loadThumbnail(file, info) }
         return file
     }
 
     /** Uploads [file], or goes on with that. [limit] is the most bytes it can have. */
     fun start(file: AttachedFile, limit: Long) {
-        val login = login ?: return
+        if (!scope.isActive) return
         val upload = file.id?.let(uploads::get)
         if (upload == null) {
             // It was given up already.
@@ -484,7 +532,7 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
             return
         }
         file.state = UploadState.Waiting
-        upload.job = login.scope.launch {
+        upload.job = scope.launch {
             reading?.join()
             if (!upload.isRead) return@launch
             turns.withPermit {
@@ -493,7 +541,7 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
                     if (upload.info.size > limit) {
                         UploadState.Failed(UploadProblem.TooBig(upload.info.size))
                     } else {
-                        send(upload, login.api)
+                        send(upload, api)
                         UploadState.Done
                     }
                 } catch (_: UnreadableFileException) {
@@ -506,6 +554,8 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
             }
             if (file.link != null) _finished.emit(file)
         }
+        _underWay.update { it + 1 }
+        upload.job?.invokeOnCompletion { _underWay.update { it - 1 } }
     }
 
     /** The file left the message, for now or for good. */
@@ -537,13 +587,12 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
             uploads -= id
         }
         val info = upload?.info ?: left.remove(id) ?: return
-        val login = login
-        appScope.launch(Dispatchers.IO) {
+        appScope.launch(io) {
             upload?.reading?.cancelAndJoin()
             // As it is once nothing changes it any more.
             val last = upload?.info ?: info
-            delete(id, last)
-            if (last.upload != null && last.url == null && login != null) cancel(login.api, last.upload)
+            kept.delete(id, last)
+            if (last.upload != null && last.url == null) cancel(api, last.upload)
         }
     }
 
@@ -626,7 +675,7 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
                 // What you called it meanwhile, too.
                 file.link = uploadedLink(file.text ?: done.filename ?: upload.info.name, done.url, upload.info.type)
                 change(upload, id) { it.copy(url = done.url, name = done.filename ?: it.name) }
-                deleteContent(id, upload.info)
+                kept.deleteContent(id, upload.info)
                 return
             } catch (e: CancellationException) {
                 throw e
@@ -654,9 +703,9 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
     private class UnreadableFileException : IOException()
     private class UnfinishedFileException : IOException()
 
-    private fun openAt(id: String, info: Info, from: Long): InputStream {
+    private fun openAt(id: String, info: UploadInfo, from: Long): InputStream {
         val stream = try {
-            info.uri?.let { context.contentResolver.openInputStream(it.toUri()) } ?: contentOf(id).inputStream()
+            info.uri?.let { context.contentResolver.openInputStream(it.toUri()) } ?: kept.contentOf(id).inputStream()
         } catch (e: RuntimeException) {
             throw FileNotFoundException(e.javaClass.simpleName)
         }
@@ -673,76 +722,37 @@ class FileUploads @Inject constructor(@ApplicationContext private val context: C
     }
 
     /** A small picture of it, for its place in the text. */
-    private suspend fun loadThumbnail(file: AttachedFile, info: Info) {
+    private suspend fun loadThumbnail(file: AttachedFile, info: UploadInfo) {
         val data: Any = when {
             !file.isPicture -> return
             info.url != null -> return
             info.uri != null -> info.uri.toUri()
-            else -> contentOf(checkNotNull(file.id))
+            else -> kept.contentOf(checkNotNull(file.id))
         }
         val request = ImageRequest.Builder(context).data(data).size(THUMBNAIL_SIZE).allowHardware(false).crossfade(false).build()
         val bitmap = SingletonImageLoader.get(context).execute(request).image?.toBitmap() ?: return
         file.thumbnail = bitmap.asImageBitmap()
     }
 
-    private fun change(upload: Upload, id: String, change: (Info) -> Info) {
+    private fun change(upload: Upload, id: String, change: (UploadInfo) -> UploadInfo) {
         synchronized(upload) { upload.info = change(upload.info) }
         // As it is by then, as these may run in another order.
-        appScope.launch(Dispatchers.IO) { synchronized(upload) { if (uploads[id] === upload) saveInfo(id, upload.info) } }
+        appScope.launch(io) { synchronized(upload) { if (uploads[id] === upload) kept.saveInfo(id, upload.info) } }
     }
-
-    private fun readInfo(id: String): Info? = try {
-        json.decodeFromString(infoOf(id).readText())
-    } catch (_: IOException) {
-        null
-    } catch (_: SerializationException) {
-        null
-    }
-
-    private fun saveInfo(id: String, info: Info) {
-        try {
-            val file = infoOf(id)
-            checkNotNull(file.parentFile).mkdirs()
-            file.writeText(json.encodeToString(info))
-        } catch (e: IOException) {
-            Log.w(TAG, "Couldn't save an upload", e) // it only won't go on if Android stops the app
-        }
-    }
-
-    private fun delete(id: String, info: Info?) {
-        // Once it's on the server, that's done already.
-        if (info?.url == null) deleteContent(id, info)
-        File(folder(context), id).deleteRecursively()
-    }
-
-    private fun deleteContent(id: String, info: Info?) {
-        contentOf(id).delete()
-        if (info?.uri != null) release(id, info.uri)
-    }
-
-    /** Gives up the permission to read [uri], unless another upload than [id] needs it. */
-    private fun release(id: String, uri: String) {
-        val others = left.filterKeys { it != id }.values + uploads.filterKeys { it != id }.values.map { it.info }
-        if (others.any { it.uri == uri && it.url == null }) return
-        try {
-            context.contentResolver.releasePersistableUriPermission(uri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: SecurityException) {
-            // Android let go of it already.
-        }
-    }
-
-    private fun contentOf(id: String) = File(File(folder(context), id), "content")
-    private fun infoOf(id: String) = File(File(folder(context), id), "info.json")
 
     companion object {
         /** Where they're kept. [FileProvider] gives cameras access to the same one (file_paths.xml). */
         fun folder(context: Context) = File(context.filesDir, "uploads")
 
-        private const val TAG = "FileUploads"
+        /** Deletes all of [account], whose drafts are gone. */
+        fun deleteAll(context: Context, account: AccountKey) {
+            val kept = UploadFolders(context)
+            for (folder in kept.all()) kept.readInfo(folder.name)?.takeIf { it.account == account.name }?.let { kept.delete(folder.name, it) }
+        }
+
         private const val HOUR = 3_600_000L
         private const val THUMBNAIL_SIZE = 144
         private val PHOTO_TIME = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
-        private val json = Json { ignoreUnknownKeys = true }
 
         /** The server doesn't know the upload any more. */
         private val GONE = setOf(404, 410)

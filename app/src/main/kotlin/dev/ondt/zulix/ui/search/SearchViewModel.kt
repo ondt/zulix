@@ -19,7 +19,7 @@ import dev.ondt.zulix.core.search.parseSearch
 import dev.ondt.zulix.core.search.searchSuggestions
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.RecentSearches
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.RestOfTopics
 import dev.ondt.zulix.ui.channel.knownTopics
@@ -41,12 +41,12 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    sessions: SessionManager,
+    shown: ShownLogin,
     private val recentSearches: RecentSearches,
     private val looks: SearchLooks,
     states: HomeStates,
 ) : ViewModel() {
-    private val login = sessions.requireLogin()
+    private val login = shown.get()
     private val session = login.session
     val realm = session.state
 

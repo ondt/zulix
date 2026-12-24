@@ -1,0 +1,194 @@
+package dev.ondt.zulix.data
+
+import dev.ondt.zulix.core.api.ZulipException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The sessions of the accounts in use. An account has one while something needs it, whether that's a
+ * screen, a bubble or a reply from a notification, never two: they'd write to the same files.
+ * Messages and files on their way need it too, so they still arrive after you open another account.
+ *
+ * Only an account that's on screen is connected, which means that the server tells it what's new.
+ */
+class LiveSessions(
+    private val accounts: AccountStore,
+    private val scope: CoroutineScope,
+    private val files: Files,
+    /** Whether the app is on screen, whichever account it shows. */
+    private val isAppVisible: Flow<Boolean>,
+) {
+    /** What an account has on the phone. */
+    interface Files {
+        /** Deletes what isn't of [keep], left from when the app was stopped. Before anything opens. */
+        suspend fun deleteAllExcept(keep: List<Account>)
+
+        /** Starts a session from what's saved of [account]. [isVisible] says whether it's on screen. */
+        suspend fun open(account: Account, generation: Int, isVisible: Flow<Boolean>): SessionState.LoggedIn
+
+        /** Ends the session, and returns once nothing writes any more. */
+        suspend fun close(login: SessionState.LoggedIn)
+
+        /** Before [open], when the account is to start over with what the server has. */
+        suspend fun reset(account: Account)
+
+        /** After [close], when the login is over. If you [loggedOut] yourself, nothing of the account may stay. */
+        suspend fun delete(account: AccountKey, loggedOut: Boolean)
+
+        /** Before connecting again. */
+        suspend fun onScreen()
+    }
+
+    private val tidied = scope.launch { files.deleteAllExcept(accounts.all().filterNot { it.hasEnded }) }
+
+    private val slots = ConcurrentHashMap<AccountKey, Slot>()
+
+    private fun slot(key: AccountKey) = slots.computeIfAbsent(key, ::Slot)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private inner class Slot(private val key: AccountKey) {
+        /** Has it while there's a session, or its files are being deleted. */
+        val turn = Mutex()
+
+        /** Counts the times the account started over. */
+        val generation = MutableStateFlow(0)
+        val isReset = AtomicBoolean()
+
+        /** How many screens show it. */
+        val shown = MutableStateFlow(0)
+
+        val isVisible = combine(isAppVisible, shown) { app, shown -> app && shown > 0 }.distinctUntilChanged()
+
+        /** Whether to be connected. For a little after leaving the app too, so that switching apps briefly doesn't connect again. */
+        private val isOnScreen = combine(isVisible, isAppVisible, ::Pair).distinctUntilChanged()
+            .transformLatest { (isVisible, isAppVisible) ->
+                // The app shows a moment before it says which account.
+                if (!isVisible) delay(if (isAppVisible) MOMENT else LINGER)
+                emit(isVisible)
+            }
+            .distinctUntilChanged()
+
+        val state: StateFlow<SessionState> = combine(
+            // What's known of pushes changes often. Only a different login needs a new session.
+            accounts.all.map { all -> all.find { it.key == key } }.distinctUntilChangedBy { it?.credentials to it?.hasEnded },
+            generation,
+            ::Pair,
+        ).transformLatest { (account, generation) ->
+            tidied.join()
+            turn.withLock {
+                if (account == null || account.hasEnded) {
+                    emit(SessionState.LoggedOut(account))
+                    return@withLock
+                }
+                if (isReset.getAndSet(false)) files.reset(account)
+                val login = files.open(account, generation, isVisible)
+                try {
+                    login.scope.launch { stayWhileBusy(login) }
+                    login.scope.launch { connect(login) }
+                    emit(login)
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { files.close(login) }
+                }
+            }
+        }.stateIn(scope, SharingStarted.WhileSubscribed(MOMENT.inWholeMilliseconds, replayExpirationMillis = 0), SessionState.Loading)
+
+        private suspend fun stayWhileBusy(login: SessionState.LoggedIn) =
+            combine(login.session.outgoing, login.drafts.uploads.underWay) { messages, files ->
+                files > 0 || messages.any { it.sentId == null && it.error == null }
+            }.distinctUntilChanged().collectLatest { isBusy -> if (isBusy) state.collect {} }
+
+        private suspend fun connect(login: SessionState.LoggedIn) = isOnScreen.collectLatest { isOnScreen ->
+            if (!isOnScreen) return@collectLatest
+            files.onScreen()
+            try {
+                login.session.run()
+            } catch (_: ZulipException) { // only thrown when the login no longer works
+                accounts.end(login.account)
+            }
+        }
+    }
+
+    init {
+        scope.launch {
+            var before = emptyMap<AccountKey, Boolean>()
+            accounts.all.collect { all ->
+                val now = all.associate { it.key to it.hasEnded }
+                for ((key, hadEnded) in before) if (now[key] != false && now[key] != hadEnded) delete(key)
+                before = now
+            }
+        }
+    }
+
+    private suspend fun delete(key: AccountKey) = slot(key).turn.withLock {
+        // You may have logged in again meanwhile.
+        val account = accounts.all().find { it.key == key }
+        if (account == null || account.hasEnded) files.delete(key, loggedOut = account == null)
+    }
+
+    /** The account stays in use while this is collected. [SessionState.LoggedOut] if there's no login for it, never another account. */
+    fun state(key: AccountKey): StateFlow<SessionState> = slot(key).state
+
+    /** Runs [block] with the session of the account, which starts just for this if need be. Null without a login. */
+    suspend fun <T> use(key: AccountKey, block: suspend (SessionState.LoggedIn) -> T): T? = coroutineScope {
+        val state = state(key)
+        val staying = launch { state.collect {} }
+        try {
+            (state.first { it != SessionState.Loading } as? SessionState.LoggedIn)?.let { block(it) }
+        } finally {
+            staying.cancel()
+        }
+    }
+
+    /** Says that a screen shows the account, until cancelled. */
+    suspend fun show(key: AccountKey): Nothing {
+        val shown = slot(key).shown
+        shown.update { it + 1 }
+        try {
+            awaitCancellation()
+        } finally {
+            // Turning the phone takes the screen away for a moment. Android's own word that the app is gone waits this long too.
+            scope.launch {
+                delay(700.milliseconds)
+                shown.update { it - 1 }
+            }
+        }
+    }
+
+    /** Has the account start over with what the server has. */
+    fun reset(key: AccountKey) {
+        val slot = slot(key)
+        slot.isReset.set(true)
+        slot.generation.update { it + 1 }
+    }
+
+    private companion object {
+        val MOMENT = 1.seconds
+        val LINGER = 20.seconds
+    }
+}

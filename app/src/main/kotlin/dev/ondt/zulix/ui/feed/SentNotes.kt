@@ -27,8 +27,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -44,9 +42,8 @@ sealed interface SentNote {
     data class NewVisibility(val topic: Conversation.Topic, val visibility: TopicVisibility) : SentNote
 }
 
-/** Every [SentNote] not told yet. The screen it was sent from may be gone. */
-@Singleton
-class SentNotes @Inject constructor() {
+/** Every [SentNote] of a login not told yet. The screen it was sent from may be gone. */
+class SentNotes {
     private class Entry(val note: SentNote) {
         private val since = TimeSource.Monotonic.markNow()
         val isOld get() = since.elapsedNow() > KEPT

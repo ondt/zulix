@@ -55,7 +55,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canRead
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.components.AppIcon
@@ -93,8 +93,8 @@ enum class ChannelKind(val label: Int) {
 }
 
 @HiltViewModel
-class ChannelsViewModel @Inject constructor(sessions: SessionManager, private val settings: InboxSettings) : ViewModel() {
-    private val account = sessions.requireLogin().account
+class ChannelsViewModel @Inject constructor(shown: ShownLogin, private val settings: InboxSettings) : ViewModel() {
+    private val account = shown.get().account
 
     /** "Find a channel". */
     val finding = Finding()

@@ -23,7 +23,7 @@ import dev.ondt.zulix.core.recent.Widening
 import dev.ondt.zulix.core.recent.widest
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -65,9 +65,9 @@ data class RecentUiState(
 
 /** The recent conversations view, as a tab or a screen of its own. */
 @HiltViewModel
-class RecentViewModel @Inject constructor(sessions: SessionManager, private val settings: RecentSettings, private val states: HomeStates) :
+class RecentViewModel @Inject constructor(shown: ShownLogin, private val settings: RecentSettings, private val states: HomeStates) :
     ViewModel() {
-    private val login = sessions.requireLogin()
+    private val login = shown.get()
     private val session = login.session
 
     /** "Find a conversation". */

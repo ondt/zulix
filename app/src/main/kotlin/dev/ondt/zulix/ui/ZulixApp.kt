@@ -244,7 +244,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
 
     val people = hiltViewModel<PersonCardViewModel>()
     fun openPerson(userId: Int, conversation: Conversation? = null) {
-        people.card = OpenCard(state.session, userId, conversation)
+        people.card = OpenCard(state, userId, conversation)
     }
 
     // From a bubble, the browser and other apps open full screen.
@@ -298,7 +298,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
     // For those opened from a sheet, as a step in it.
     val personCards: PersonCards = remember(state) {
         { userId, conversation, onDismiss ->
-            val card = remember(userId, conversation) { OpenCard(state.session, userId, conversation) }
+            val card = remember(userId, conversation) { OpenCard(state, userId, conversation) }
             realm?.let { PersonCardSheet(card, it, ::here, people, ::navigate, onDismiss) }
         }
     }
@@ -438,7 +438,7 @@ private fun LoggedInApp(state: SessionState.LoggedIn, request: LaunchRequest?, o
                             entry<Screen.MessageMenuSettings> { MessageMenuScreen(::back) }
                             entry<Screen.FormattingHelp> {
                                 FormattingHelpScreen(::back) {
-                                    people.card = OpenCard(state.session, it.user.id, conversation = null, madeUp = it)
+                                    people.card = OpenCard(state, it.user.id, conversation = null, madeUp = it)
                                 }
                             }
                         },

@@ -394,7 +394,7 @@ fun FeedScreen(
                 item = latest ?: shown.value,
                 realm = realm,
                 text = text,
-                quickReactions = remember(current) { viewModel.menu.quickReactions.value },
+                quickReactions = remember(current) { viewModel.reactions.now.value },
                 tiles = remember(current) { viewModel.menu.tiles.value },
                 isInConversation = viewModel.conversation != null,
                 onReact = { viewModel.toggleReaction(message, it) },
@@ -412,7 +412,7 @@ fun FeedScreen(
                 onDismiss = {
                     if (viewModel.pressed === current) {
                         viewModel.pressed = null
-                        viewModel.menu.refresh()
+                        viewModel.reactions.refresh()
                     }
                 },
             )

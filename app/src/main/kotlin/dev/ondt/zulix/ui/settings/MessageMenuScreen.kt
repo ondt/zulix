@@ -25,7 +25,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.EmojiImages
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.components.AddButton
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Group
@@ -54,8 +54,8 @@ import java.util.Collections
 import javax.inject.Inject
 
 @HiltViewModel
-class MessageMenuViewModel @Inject constructor(private val menu: MessageMenu, sessions: SessionManager) : ViewModel() {
-    private val login = sessions.requireLogin()
+class MessageMenuViewModel @Inject constructor(private val menu: MessageMenu, shown: ShownLogin) : ViewModel() {
+    private val login = shown.get()
     private val session = login.session
     val realm: StateFlow<RealmState?> = session.state
     val reactions = menu.reactions
@@ -64,17 +64,17 @@ class MessageMenuViewModel @Inject constructor(private val menu: MessageMenu, se
     private val organizations = session.state.filterNotNull().map { it.customEmoji }.distinctUntilChanged()
 
     /** The emoji of [QuickReactions.CUSTOM], empty until they're read. */
-    val custom: StateFlow<List<CustomReaction>> = combine(menu.custom.filterNotNull(), organizations) { chosen, _ ->
-        menu.customReactions(chosen, session)
+    val custom: StateFlow<List<CustomReaction>> = combine(login.reactions.custom.filterNotNull(), organizations) { chosen, _ ->
+        login.reactions.customReactions(chosen)
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     /** What each of the other choices gives now, once counted. */
     val previews: StateFlow<Map<QuickReactions, List<Emoji>>> = organizations.map {
-        (QuickReactions.entries - QuickReactions.CUSTOM).associateWith { menu.emoji(it, session) }
+        (QuickReactions.entries - QuickReactions.CUSTOM).associateWith { login.reactions.emoji(it) }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
 
     fun choose(reactions: QuickReactions) = menu.choose(reactions)
-    fun chooseCustom(emoji: List<Emoji>) = menu.chooseCustom(emoji, login.account)
+    fun chooseCustom(emoji: List<Emoji>) = login.reactions.chooseCustom(emoji)
     fun chooseTiles(tiles: List<MessageAction>) = menu.chooseTiles(tiles)
 
     /** Set while the emoji picker is open. */

@@ -42,6 +42,7 @@ import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DebugOptions
 import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.data.debug.Simulation
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.ConfirmDialog
@@ -82,13 +83,14 @@ private val Pages = listOf(
 class DebugViewModel @Inject constructor(
     private val options: DebugOptions,
     private val sessions: SessionManager,
+    shown: ShownLogin,
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     val effective: StateFlow<DebugSettings> = options.effective
     val saved: StateFlow<DebugSettings> = options.saved
 
     /** Only for screens of a login. */
-    val realm: StateFlow<RealmState?> by lazy { sessions.requireLogin().session.state }
+    val realm: StateFlow<RealmState?> by lazy { shown.get().session.state }
 
     fun setOn(isOn: Boolean) = options.setOn(isOn)
 

@@ -50,7 +50,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.MessageVersion
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.messageVersions
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.PageTopBar
@@ -87,14 +87,14 @@ fun editHistoryAction(message: Message, realm: RealmState): Int = when {
 private val RealmState.showsMovesOnly get() = messageRules.editHistory == EditHistoryVisibility.MOVES
 
 @HiltViewModel(assistedFactory = EditHistoryViewModel.Factory::class)
-class EditHistoryViewModel @AssistedInject constructor(@Assisted private val screen: Screen.EditHistory, sessions: SessionManager) :
+class EditHistoryViewModel @AssistedInject constructor(@Assisted private val screen: Screen.EditHistory, shown: ShownLogin) :
     ViewModel() {
     @AssistedFactory
     interface Factory {
         fun create(screen: Screen.EditHistory): EditHistoryViewModel
     }
 
-    private val session = sessions.requireLogin().session
+    private val session = shown.get().session
     val realm: StateFlow<RealmState?> = session.state
 
     /** Whether the message was edited and whether it was moved, as of now. */

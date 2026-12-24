@@ -58,7 +58,7 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.store.ShownTopics
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.BesideButton
@@ -165,7 +165,7 @@ class ChannelTopicsViewModel @AssistedInject constructor(
     @Assisted private val channelId: Int,
     /** Whether the list is built ahead, out of sight, so that it can come in at once. */
     @Assisted isAhead: Boolean,
-    sessions: SessionManager,
+    shownLogin: ShownLogin,
     private val views: TopicViewSettings,
 ) : ViewModel() {
     @AssistedFactory
@@ -173,7 +173,7 @@ class ChannelTopicsViewModel @AssistedInject constructor(
         fun create(channelId: Int, isAhead: Boolean): ChannelTopicsViewModel
     }
 
-    private val login = sessions.requireLogin()
+    private val login = shownLogin.get()
     private val session = login.session
 
     val status: StateFlow<ConnectionStatus> = session.status

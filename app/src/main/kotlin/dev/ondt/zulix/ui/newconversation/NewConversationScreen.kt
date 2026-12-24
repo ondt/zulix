@@ -52,7 +52,7 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.session.topicToSend
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
@@ -82,8 +82,8 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 @HiltViewModel
-class NewConversationViewModel @Inject constructor(sessions: SessionManager, states: HomeStates) : ViewModel() {
-    private val login = sessions.requireLogin()
+class NewConversationViewModel @Inject constructor(shown: ShownLogin, states: HomeStates) : ViewModel() {
+    private val login = shown.get()
     val realm = login.session.state
 
     /** Worked out ahead by [HomeStates.keepWarm], so the picker has them from its first frame. */

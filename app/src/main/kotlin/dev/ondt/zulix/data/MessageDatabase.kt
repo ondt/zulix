@@ -47,7 +47,7 @@ import javax.inject.Singleton
 class MessageDatabases @Inject constructor(@ApplicationContext private val context: Context) {
     val folder get() = File(context.cacheDir, "messages")
 
-    fun open(account: Account) = SqliteMessageDb(context, File(folder, fileName(account)).path, account.userId)
+    fun open(account: Account) = SqliteMessageDb(context, File(folder, fileName(account.key)).path, account.userId)
 
     /**
      * Deletes the messages of every account but those to [keep], for example after logging out, and
@@ -57,18 +57,18 @@ class MessageDatabases @Inject constructor(@ApplicationContext private val conte
         for (name in context.databaseList()) {
             if (name.startsWith(PREFIX) && name.endsWith(".db")) context.deleteDatabase(name)
         }
-        val kept = keep.map(::fileName)
+        val kept = keep.map { fileName(it.key) }
         for (file in folder.listFiles().orEmpty()) {
             if (file.name.startsWith(PREFIX) && file.name.endsWith(".db") && file.name !in kept) SQLiteDatabase.deleteDatabase(file)
         }
     }
 
     /** Deletes the messages of [account]. Nothing may have them open. */
-    fun delete(account: Account) {
+    fun delete(account: AccountKey) {
         SQLiteDatabase.deleteDatabase(File(folder, fileName(account)))
     }
 
-    private fun fileName(account: Account) = PREFIX + account.key.id + ".db"
+    private fun fileName(account: AccountKey) = PREFIX + account.id + ".db"
 
     private companion object {
         const val PREFIX = "history-"

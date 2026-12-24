@@ -45,12 +45,7 @@ class UnfinishedForms @Inject constructor(@ActivityRetainedSavedState saved: Sav
         return Json.encodeToString(latest.asReversed())
     }
 
-    /** Those of [account]. Another one's are let go. */
-    fun of(account: Account): OfAccount {
-        val prefix = "${account.key.name} "
-        left.removeAll { !it.key.startsWith(prefix) }
-        return OfAccount(prefix)
-    }
+    fun of(account: Account) = OfAccount("${account.key.name} ")
 
     inner class OfAccount internal constructor(private val prefix: String) {
         /**

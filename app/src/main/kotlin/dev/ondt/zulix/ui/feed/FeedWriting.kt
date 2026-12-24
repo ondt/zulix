@@ -92,11 +92,9 @@ private class PendingQuote(val message: Message, val text: MessageText, val part
 @Stable
 class FeedWriting(
     private val login: SessionState.LoggedIn,
-    private val drafts: DraftStore,
     private val settings: ComposeSettings,
     private val sendToForms: SendToForms,
     private val forms: UnfinishedForms.OfAccount,
-    private val notes: SentNotes,
     private val gifs: GifApi,
     private val scope: CoroutineScope,
     /** The feed's own conversation, or null for a feed of several. */
@@ -109,7 +107,6 @@ class FeedWriting(
     private val isEditing: () -> Boolean,
     /** The text of that edit, once it's there. */
     private val edited: () -> MessageText?,
-    uploads: FileUploads,
     /** What [save] gave before Android stopped the app, or null. */
     saved: String?,
     newRequest: (Int) -> ServerRequest,
@@ -117,9 +114,10 @@ class FeedWriting(
 ) {
     private val session = login.session
     private val account = login.account
+    private val drafts = login.drafts
 
     /** Saved in the draft [draftId] as you type. */
-    val text = MessageText(uploads) { session.emojiNames() }
+    val text = MessageText(drafts.uploads) { session.emojiNames() }
 
     /** With no [conversation], one has yet to be chosen. */
     private class Recipient(val conversation: Conversation?, val isPicked: Boolean = true)
@@ -276,8 +274,7 @@ class FeedWriting(
 
     private fun saveDraft(text: String) {
         savedText = text
-        // Another login's drafts are none of its business.
-        if (isOpen && drafts.isFor(account)) draftId = drafts.save(draftId, to, text)
+        if (isOpen && drafts.isOpen) draftId = drafts.save(draftId, to, text)
     }
 
     /** How many drafts there are for where the text goes, its own included. */
@@ -419,7 +416,7 @@ class FeedWriting(
         // Before it's sent, so that no answer is missed.
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val sent = session.sent.first { it.localId == localId }
-            session.state.value?.noteOf(sent)?.let(notes::add)
+            session.state.value?.noteOf(sent)?.let(login.sentNotes::add)
         }
         session.send(text, conversation, localId)
         if (elsewhere != null) {

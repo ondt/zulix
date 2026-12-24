@@ -28,7 +28,7 @@ import dev.ondt.zulix.core.session.TopicPlace
 import dev.ondt.zulix.core.session.checkMove
 import dev.ondt.zulix.core.session.moveTargets
 import dev.ondt.zulix.core.session.nextMoveLimit
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.channel.KnownTopics
@@ -76,7 +76,7 @@ sealed interface Gone {
 @HiltViewModel(assistedFactory = MoveMessagesViewModel.Factory::class)
 class MoveMessagesViewModel @AssistedInject constructor(
     @Assisted private val screen: Screen.MoveMessages,
-    sessions: SessionManager,
+    shown: ShownLogin,
     unseenFailures: UnseenFailures,
 ) : ViewModel() {
     @AssistedFactory
@@ -84,7 +84,7 @@ class MoveMessagesViewModel @AssistedInject constructor(
         fun create(screen: Screen.MoveMessages): MoveMessagesViewModel
     }
 
-    private val session = sessions.requireLogin().session
+    private val session = shown.get().session
     private val moves = session.moves
     private val sentAt = Instant.ofEpochSecond(screen.sentAt)
     val from: Conversation.Topic = screen.from

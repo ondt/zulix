@@ -98,7 +98,7 @@ fun PersonCardSheet(
     val everyone by remember(card) { if (card.madeUp == null) card.session.presence else emptyFlow() }.collectAsStateWithLifecycle(null)
     fun presenceOf(user: User) = if (card.madeUp == null) everyone?.of(user) else PresenceStatus.OFFLINE
     val copy = rememberCopy()
-    val actions = personActions(card, user, realm, here, viewModel::writeIn, onNavigate, copy)
+    val actions = personActions(card, user, realm, here, card.login.drafts::writeIn, onNavigate, copy)
 
     val notReal = card.madeUp?.let { rememberNotReal(it.user.name) }
 

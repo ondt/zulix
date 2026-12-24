@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import android.util.LruCache
 import androidx.datastore.core.CorruptionException
+import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
@@ -24,7 +25,9 @@ import dev.ondt.zulix.core.session.MessageEdits
 import dev.ondt.zulix.core.session.TopicMove
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.ui.compose.MessageText
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -35,11 +38,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -56,11 +61,11 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /** The drafts of every account, by [Drafts.account]. */
 @Serializable
-private data class StoredDrafts(val accounts: Map<String, List<StoredDraft>> = emptyMap())
+internal data class StoredDrafts(val accounts: Map<String, List<StoredDraft>> = emptyMap())
 
 /** For a channel's topic with [channelId] and [topic], or for a direct conversation with [userIds]. */
 @Serializable
-private data class StoredDraft(
+internal data class StoredDraft(
     val id: String,
     val text: String,
     val updatedAt: Long,
@@ -96,44 +101,73 @@ private object StoredDraftsSerializer : Serializer<StoredDrafts> {
     override suspend fun writeTo(t: StoredDrafts, output: OutputStream) = output.write(json.encodeToString(t).encodeToByteArray())
 }
 
-/**
- * Unsent text, messages to quote in it, and the text of unsaved edits.
- *
- * Unsent text is kept in drafts, for each account: they're in memory, and go to a file of the
- * app's own a moment after each change. Drafts are only on the phone, as the web app's are only in
- * the browser, and the file isn't part of the phone's backups (data_extraction_rules.xml). The
- * rest is kept while the app runs.
- */
+/** The drafts of all accounts, in one file of the app's own. */
 @Singleton
-class DraftStore @Inject constructor(
-    @ApplicationContext context: Context,
-    @AppScope private val appScope: CoroutineScope,
-    private val uploads: FileUploads,
+class DraftStores internal constructor(
+    private val store: DataStore<StoredDrafts>,
+    private val context: Context,
+    private val appScope: CoroutineScope,
+    /** Whether the app is on screen. When it no longer is, Android may end it at any time. */
+    private val isVisible: Flow<Boolean>,
+    /** For reading and writing files. */
+    private val io: CoroutineDispatcher,
 ) {
-    private val store = DataStoreFactory.create(
-        serializer = StoredDraftsSerializer,
-        corruptionHandler = ReplaceFileCorruptionHandler { StoredDrafts() },
-        produceFile = { file(context) },
+    @Inject constructor(@ApplicationContext context: Context, @AppScope appScope: CoroutineScope) : this(
+        DataStoreFactory.create(
+            serializer = StoredDraftsSerializer,
+            corruptionHandler = ReplaceFileCorruptionHandler { StoredDrafts() },
+            produceFile = { DraftStore.file(context) },
+        ),
+        context,
+        appScope,
+        ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) },
+        Dispatchers.IO,
     )
 
-    private val _drafts = MutableStateFlow(Drafts())
+    /** Those of [account], read, and what their files need to go on uploading with [api]. Close it before opening another for the same account. */
+    suspend fun open(account: AccountKey, api: ZulipApi): DraftStore =
+        DraftStore(store, appScope, isVisible, account, FileUploads(context, appScope, account, api, io)).also { it.load() }
+
+    /** Deletes what's kept for [account], after closing it. */
+    suspend fun delete(account: AccountKey) {
+        try {
+            store.updateData { StoredDrafts(it.accounts - account.name) }
+        } catch (e: IOException) {
+            Log.w("DraftStores", "Couldn't delete the drafts", e)
+        }
+        withContext(io) { FileUploads.deleteAll(context, account) }
+    }
+}
+
+/**
+ * Unsent text of one account, messages to quote in it, and the text of unsaved edits.
+ *
+ * Unsent text is kept in drafts: they're in memory, and go to the file of [DraftStores] a moment after
+ * each change. Drafts are only on the phone, as the web app's are only in the browser, and the
+ * file isn't part of the phone's backups (data_extraction_rules.xml). The rest is kept while the
+ * login is in use.
+ */
+class DraftStore internal constructor(
+    private val store: DataStore<StoredDrafts>,
+    private val appScope: CoroutineScope,
+    private val isVisible: Flow<Boolean>,
+    private val account: AccountKey,
+    val uploads: FileUploads,
+) {
+    private val _drafts = MutableStateFlow(Drafts(account.name))
     val drafts: StateFlow<Drafts> = _drafts.asStateFlow()
 
-    /** Whether the drafts are those of [account]. */
-    fun isFor(account: Account) = _drafts.value.account == account.key.name
+    /** Whether they can still change: not once the login is over. */
+    val isOpen get() = _drafts.value.account != null
 
-    /** Changes the drafts of the account, if one is logged in. */
+    /** Changes the drafts, unless the login is over. */
     private fun change(change: (Drafts) -> Drafts) = _drafts.update { if (it.account == null) it else change(it) }
-
-    @Volatile private var selfUserId = 0
 
     /** Drafts as the messages would look, by their text. */
     val rendered = LruCache<String, MessageContent>(200)
 
-    /** Reads the drafts of [account], and what their files need to go on uploading with [api]. Before any screen can show a compose box. */
-    suspend fun load(account: Account, api: ZulipApi) {
-        selfUserId = account.userId
-        _drafts.value = Drafts(account.key.name)
+    /** Before any screen can show a compose box. */
+    internal suspend fun load() {
         try {
             val saved = store.data.first()
             change { it.loaded(saved) }
@@ -142,7 +176,7 @@ class DraftStore @Inject constructor(
         }
         val now = _drafts.value
         val files = now.all.flatMapTo(HashSet()) { draft -> FileUploads.pendingIn(draft.text).map { it.second } }
-        uploads.open(checkNotNull(now.account), api, files.takeIf { now.isLoaded })
+        uploads.load(files.takeIf { now.isLoaded })
     }
 
     /** With those in [saved] too, once. */
@@ -154,7 +188,7 @@ class DraftStore @Inject constructor(
                 when {
                     it.hasNoConversation -> null
                     it.channelId != null -> Conversation.Topic(it.channelId, it.topic)
-                    else -> Conversation.Direct.of(it.userIds, selfUserId)
+                    else -> Conversation.Direct.of(it.userIds, this@DraftStore.account.userId)
                 },
                 it.text,
                 Instant.ofEpochMilli(it.updatedAt),
@@ -174,7 +208,7 @@ class DraftStore @Inject constructor(
             }
         }
         launch {
-            ProcessLifecycleOwner.get().lifecycle.currentStateFlow.collect { if (!it.isAtLeast(Lifecycle.State.STARTED)) write() }
+            isVisible.collect { if (!it) write() }
         }
     }
 
@@ -207,7 +241,7 @@ class DraftStore @Inject constructor(
         }
     }
 
-    /** The login is over. Its drafts stay on the phone for the next one, unless you logged out yourself: see [clear]. */
+    /** The login is over. Its drafts stay on the phone for the next one, until [DraftStores.delete]. */
     suspend fun close() {
         write()
         _drafts.value = Drafts()
@@ -219,13 +253,6 @@ class DraftStore @Inject constructor(
         writings.value = emptyMap()
         edits.clear()
         focusOnEditOf = null
-    }
-
-    /** Deletes the account's drafts, and forgets everything else. */
-    suspend fun clear() {
-        change { Drafts(it.account, isLoaded = true) }
-        uploads.clear()
-        close()
     }
 
     /**

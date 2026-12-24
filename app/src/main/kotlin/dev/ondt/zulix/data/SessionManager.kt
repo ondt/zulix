@@ -5,8 +5,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.Lazy
 import dev.ondt.zulix.core.api.ZulipApi
-import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.data.debug.ConnectionLog
 import dev.ondt.zulix.data.debug.DebugLogs
 import dev.ondt.zulix.data.debug.NetworkSimulation
@@ -19,34 +19,28 @@ import dev.ondt.zulix.push.PeopleNames
 import dev.ondt.zulix.push.PushRegistrar
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.feed.MessageMenu
+import dev.ondt.zulix.ui.feed.ReactionRow
+import dev.ondt.zulix.ui.feed.SentNotes
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.transformLatest
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
-import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
@@ -58,19 +52,29 @@ sealed interface SessionState {
     data class LoggedOut(val ended: Account? = null) : SessionState
 
     /** [generation] goes up when the same login starts over, see [SessionManager.resetSavedData]. */
-    data class LoggedIn(val account: Account, val session: ZulipSession, val generation: Int = 0) : SessionState {
+    class LoggedIn(
+        val account: Account,
+        val session: ZulipSession,
+        val drafts: DraftStore,
+        val reactions: ReactionRow,
+        /** Ends with the login, or when nothing uses it any more. */
+        val scope: CoroutineScope,
+        val generation: Int = 0,
+    ) : SessionState {
+        val sentNotes = SentNotes()
+
         /** What screens belong to: another login, or one that starts over, gets new ones. */
         val key get() = account.credentials to generation
     }
 }
 
-/** Owns the one live [ZulipSession], and keeps it connected while the app is on screen. */
+/** The open account, and the sessions of all those in use, see [LiveSessions]. */
 @Singleton
 class SessionManager @Inject constructor(
     private val accounts: AccountStore,
     private val httpClient: HttpClient,
     private val pushRegistrar: Lazy<PushRegistrar>,
-    private val drafts: DraftStore,
+    private val draftStores: DraftStores,
     private val recentSearches: RecentSearches,
     private val emojiPreloader: EmojiPreloader,
     private val emojiPicks: EmojiPickStore,
@@ -91,145 +95,181 @@ class SessionManager @Inject constructor(
     private val debugOptions: DebugOptions,
     @AppScope private val appScope: CoroutineScope,
 ) {
-    @Volatile private var latestLogin: SessionState.LoggedIn? = null
-
-    /** Counts the times the saved data was reset, each of which ends the session and starts another. */
-    private val generation = MutableStateFlow(0)
-
-    /** A reset asked for, for the next session to do before it opens anything. */
-    private val reset = AtomicReference<Account?>(null)
+    private val sessions = LiveSessions(accounts, appScope, Files(), isVisible())
 
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
+
+    /** The open account. */
     val state: StateFlow<SessionState> = _state
 
     init {
         appScope.launch {
-            // Push details change often. Only a different login needs a new session.
-            val logins = accounts.open.distinctUntilChangedBy { it?.credentials }
-            combine(logins, generation, ::Pair).collectLatest { (open, generation) ->
-                val account = open?.takeIf { !it.hasEnded }
-                // Logged out: that account's messages and state go.
-                val kept = accounts.all().filter { !it.hasEnded }
-                withContext(Dispatchers.IO) {
-                    databases.deleteAllExcept(kept)
-                    savedAccounts.deleteAllExcept(kept)
-                }
-                // The session before has closed everything by now.
-                val reset = reset.getAndSet(null)?.takeIf { it.credentials == account?.credentials }
-                if (reset != null) {
-                    withContext(Dispatchers.IO) {
-                        databases.delete(reset)
-                        savedAccounts.deleteState(reset)
-                    }
-                }
-                if (account == null) {
-                    notifications.forgetAccount()
-                    debugLogs.clear()
-                    StartTimes.current.value = null // it would count the time you take to log in
-                    debugOptions.endSimulation() // or logging in again could fail, with no way to the debug page
-                    _state.value = SessionState.LoggedOut(open)
-                    return@collectLatest
-                }
-                notifications.owner = ShortcutOwner(account)
-                CrashRecorder.secrets = kept.flatMap { listOfNotNull(it.apiKey, it.email, it.push?.key) }
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val messageDb = databases.open(account)
-                val session = ZulipSession(
-                    ZulipApi(httpClient, account.credentials),
-                    scope,
-                    onUnparseableEvent = { Log.w(TAG, "Couldn't read a '${it.type}' event", it.error) },
-                    messageDb = messageDb,
-                    storeDispatcher = Dispatchers.IO,
-                    onHistoryError = { Log.w(TAG, "The saved history failed", it) },
-                    connectivity = connectivity,
-                    debugLog = {
-                        Log.d(TAG, it)
-                        CrashRecorder.log.add(it)
-                    },
-                    onTopicMoved = { move ->
-                        drafts.onTopicMoved(move)
-                        scope.launch(Dispatchers.IO) { notifications.onTopicMoved(move, latestLogin?.session?.state?.value) }
-                    },
-                    onSent = drafts::onSent,
-                    savedParts = savedAccounts.open(account),
-                    onConnection = {
-                        connectionLog.add(it)
-                        StartTimes.on(it)
-                    },
-                )
-                coroutineScope {
-                    launch { drafts.load(account, session.api) }
-                    launch { markReads.restore(session, account) }
-                    // Under the splash screen, so that the first frame shows it. A phone that takes
-                    // longer goes on without, and shows it once it's read.
-                    launch { withTimeoutOrNull(SAVED_PATIENCE) { session.openSaved() } }
-                }
-                _state.value = SessionState.LoggedIn(account, session, generation).also { latestLogin = it }
-                scope.launch { drafts.keep(session) }
-                scope.launch { markReads.keep(session, account) }
-                scope.launch { emojiPreloader.run(session, account.realmUrl, isVisible(), messageMenu.quickReactions) }
-                scope.launch { emojiPicks.keep(session, account) }
-                scope.launch { messageMenu.follow(session, account) }
-                scope.launch { channelLooks.keep(session) }
-                scope.launch { peopleNames.keep(session, onChange = notifications::renameShortcuts) }
-                scope.launch(Dispatchers.IO) { notifications.refreshShortcuts(session, account) }
-                scope.launch { session.reportPresence(isVisible(), userInput.happened) }
-                scope.launch {
-                    debugLogs.whileOn {
-                        launch {
-                            isVisible().dropWhile { !it }.collect {
-                                connectionLog.addVisible(it)
-                                if (it) debugOptions.onStartSeen() else StartTimes.left()
-                            }
-                        }
-                        launch { connectivity.kind.collect(connectionLog::add) }
-                        launch { simulation.modes.dropWhile { it == Simulation.NORMAL }.collect(connectionLog::add) }
-                    }
-                }
-                scope.launch { startLog.keep() }
-                scope.launch {
-                    // The server is there again, so nothing waits out its pause first.
-                    simulation.modes.drop(1).collect { if (!it.isCutOff) session.reconnectNow() }
-                }
-                scope.launch {
-                    // From here on, Android may end the app at any time.
-                    isVisible().drop(1).collect { isVisible -> if (!isVisible) session.saveState() }
-                }
-                scope.launch {
-                    // Back on screen while still connected, within LINGER: a connection that's
-                    // down is tried again at once, rather than after its wait.
-                    isVisible().drop(1).collect { isVisible ->
-                        if (isVisible) {
-                            dropIdleConnections()
-                            session.reconnectNow()
-                        }
-                    }
-                }
-                try {
-                    isOnScreen().collectLatest { isOnScreen ->
-                        if (isOnScreen) {
-                            dropIdleConnections()
-                            run(account, session)
-                        }
-                    }
-                } finally {
-                    withContext(NonCancellable) {
-                        scope.coroutineContext[Job]?.cancelAndJoin() // a write under way finishes first
-                        drafts.close()
-                        withContext(Dispatchers.IO) { messageDb.close() }
+            accounts.open.map { it?.key }.distinctUntilChanged().collectLatest { key ->
+                if (key == null) return@collectLatest show(SessionState.LoggedOut())
+                sessions.state(key).collect { state ->
+                    when (state) {
+                        // What's on screen stays until there's something to replace it.
+                        SessionState.Loading -> Unit
+
+                        // Without an account, another one opens in a moment.
+                        is SessionState.LoggedOut -> if (state.ended != null) show(state)
+
+                        is SessionState.LoggedIn -> show(state)
                     }
                 }
             }
         }
+        appScope.launch {
+            accounts.all.map { all -> all.any { !it.hasEnded } }.distinctUntilChanged().collect { isAnyLoggedIn ->
+                if (isAnyLoggedIn) return@collect
+                notifications.forgetAccount()
+                debugLogs.clear()
+            }
+        }
     }
 
-    private suspend fun run(account: Account, session: ZulipSession) {
-        try {
-            session.run()
-        } catch (e: ZulipException) { // only thrown when the login no longer works
-            Log.w(TAG, "Logged out by the server: ${e.message}")
-            accounts.end(account)
+    private suspend fun show(state: SessionState) {
+        if (state is SessionState.LoggedOut) {
+            StartTimes.current.value = null // it would count the time you take to log in
+            debugOptions.endSimulation() // or logging in again could fail, with no way to the debug page
         }
+        _state.value = state
+    }
+
+    private inner class Files : LiveSessions.Files {
+        override suspend fun deleteAllExcept(keep: List<Account>) = withContext(Dispatchers.IO) {
+            databases.deleteAllExcept(keep)
+            savedAccounts.deleteAllExcept(keep)
+        }
+
+        override suspend fun reset(account: Account) = withContext(Dispatchers.IO) {
+            databases.delete(account.key)
+            savedAccounts.deleteState(account)
+        }
+
+        override suspend fun delete(account: AccountKey, loggedOut: Boolean) {
+            withContext(Dispatchers.IO) {
+                databases.delete(account)
+                savedAccounts.delete(account)
+            }
+            if (loggedOut) draftStores.delete(account)
+        }
+
+        override suspend fun open(account: Account, generation: Int, isVisible: Flow<Boolean>): SessionState.LoggedIn {
+            CrashRecorder.secrets = accounts.all().flatMap { listOfNotNull(it.apiKey, it.email, it.push?.key) }.filter { it.isNotEmpty() }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val messageDb = databases.open(account)
+            scope.coroutineContext.job.invokeOnCompletion { messageDb.close() }
+            try {
+                return open(account, generation, isVisible, scope, messageDb)
+            } catch (e: Exception) {
+                withContext(NonCancellable) { scope.coroutineContext.job.cancelAndJoin() }
+                throw e
+            }
+        }
+
+        /** A write under way finishes first. */
+        override suspend fun close(login: SessionState.LoggedIn) {
+            login.scope.coroutineContext.job.cancelAndJoin()
+            login.drafts.close()
+        }
+
+        override suspend fun onScreen() = dropIdleConnections()
+    }
+
+    private suspend fun open(
+        account: Account,
+        generation: Int,
+        isVisible: Flow<Boolean>,
+        scope: CoroutineScope,
+        messageDb: MessageDb,
+    ): SessionState.LoggedIn {
+        val api = ZulipApi(httpClient, account.credentials)
+        val drafts = draftStores.open(account.key, api)
+        lateinit var session: ZulipSession
+        session = ZulipSession(
+            api,
+            scope,
+            onUnparseableEvent = { Log.w(TAG, "Couldn't read a '${it.type}' event", it.error) },
+            messageDb = messageDb,
+            storeDispatcher = Dispatchers.IO,
+            onHistoryError = { Log.w(TAG, "The saved history failed", it) },
+            connectivity = connectivity,
+            debugLog = {
+                Log.d(TAG, it)
+                CrashRecorder.log.add(it)
+            },
+            onTopicMoved = { move ->
+                drafts.onTopicMoved(move)
+                scope.launch(Dispatchers.IO) { notifications.onTopicMoved(move, session.state.value) }
+            },
+            onSent = drafts::onSent,
+            savedParts = savedAccounts.open(account),
+            onConnection = {
+                connectionLog.add(it)
+                StartTimes.on(it)
+            },
+        )
+        val reactions = ReactionRow(messageMenu, session, account.key, appScope)
+        coroutineScope {
+            launch { markReads.restore(session, account) }
+            // Under the splash screen, so that the first frame shows it. A phone that takes
+            // longer goes on without, and shows it once it's read.
+            launch { withTimeoutOrNull(SAVED_PATIENCE) { session.openSaved() } }
+        }
+        val login = SessionState.LoggedIn(account, session, drafts, reactions, scope, generation)
+        scope.launch { drafts.keep(session) }
+        scope.launch { markReads.keep(session, account) }
+        scope.launch { emojiPicks.keep(session, account) }
+        scope.launch { reactions.follow() }
+        scope.launch { session.reportPresence(isVisible, userInput.happened) }
+        scope.launch {
+            // Another account can be in use too, but what follows is there once.
+            accounts.open.map { it?.key == account.key }.distinctUntilChanged().collectLatest { isOpen ->
+                if (isOpen) coroutineScope { whileOpen(login, isVisible) }
+            }
+        }
+        scope.launch {
+            // The server is there again, so nothing waits out its pause first.
+            simulation.modes.drop(1).collect { if (!it.isCutOff) session.reconnectNow() }
+        }
+        scope.launch {
+            // From here on, Android may end the app at any time.
+            isVisible.drop(1).collect { isVisible -> if (!isVisible) session.saveState() }
+        }
+        scope.launch {
+            // Back on screen while still connected, as leaving the app doesn't end that at once: a connection
+            // that's down is tried again at once, rather than after its wait.
+            isVisible.drop(1).collect { isVisible ->
+                if (isVisible) {
+                    dropIdleConnections()
+                    session.reconnectNow()
+                }
+            }
+        }
+        return login
+    }
+
+    private fun CoroutineScope.whileOpen(login: SessionState.LoggedIn, isVisible: Flow<Boolean>) {
+        val session = login.session
+        notifications.owner = ShortcutOwner(login.account)
+        launch { emojiPreloader.run(session, login.account.realmUrl, isVisible, login.reactions.now) }
+        launch { channelLooks.keep(session) }
+        launch { peopleNames.keep(session, onChange = notifications::renameShortcuts) }
+        launch(Dispatchers.IO) { notifications.refreshShortcuts(session, login.account) }
+        launch {
+            debugLogs.whileOn {
+                launch {
+                    isVisible.dropWhile { !it }.collect {
+                        connectionLog.addVisible(it)
+                        if (it) debugOptions.onStartSeen() else StartTimes.left()
+                    }
+                }
+                launch { connectivity.kind.collect(connectionLog::add) }
+                launch { simulation.modes.dropWhile { it == Simulation.NORMAL }.collect(connectionLog::add) }
+            }
+        }
+        launch { startLog.keep() }
     }
 
     /**
@@ -247,25 +287,15 @@ class SessionManager @Inject constructor(
         if (idle > 0) Log.d(TAG, "Back on screen: closed $idle idle connections, ${pool.connectionCount()} in use stay")
     }
 
-    /** True while the app is visible, without [isOnScreen]'s linger. */
     private fun isVisible(): Flow<Boolean> = ProcessLifecycleOwner.get().lifecycle.currentStateFlow
         .map { it.isAtLeast(Lifecycle.State.STARTED) }
         .distinctUntilChanged()
 
-    /** True while visible, and for a little after, so switching apps briefly doesn't reconnect. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun isOnScreen(): Flow<Boolean> = isVisible()
-        .transformLatest { isVisible ->
-            if (!isVisible) delay(LINGER)
-            emit(isVisible)
-        }
-        .distinctUntilChanged()
+    /** See [LiveSessions.use]. */
+    suspend fun <T> use(account: AccountKey, block: suspend (SessionState.LoggedIn) -> T): T? = sessions.use(account, block)
 
-    /**
-     * The login a screen belongs to. A logout can land between showing a screen
-     * and creating its view model, so this still answers for a moment after one.
-     */
-    fun requireLogin(): SessionState.LoggedIn = checkNotNull(latestLogin) { "Not logged in" }
+    /** Says that a screen shows the open account, whichever it is, until cancelled. */
+    suspend fun showOpen() = accounts.open.map { it?.key }.distinctUntilChanged().collectLatest { if (it != null) sessions.show(it) }
 
     suspend fun logIn(account: Account) {
         accounts.add(account)
@@ -286,8 +316,7 @@ class SessionManager @Inject constructor(
             Log.w(TAG, "The saved messages can't be read", e)
             emptyList()
         }
-        reset.set(login.account)
-        generation.update { it + 1 }
+        sessions.reset(login.account.key)
         // Nothing waits for these. Without an answer, the server drops them after a while.
         appScope.launch { withTimeoutOrNull(10.seconds) { login.session.deleteQueues(queueIds) } }
     }
@@ -296,9 +325,8 @@ class SessionManager @Inject constructor(
      * Marks messages of [account] read that you saw outside the app. Returns once the server has it;
      * if it can't be told now, the next start tells it.
      */
-    suspend fun markReadOutside(account: Account, messageIds: Collection<Long>) {
-        val login = state.first { it !is SessionState.Loading } as? SessionState.LoggedIn ?: return
-        if (login.account.credentials == account.credentials) login.session.markReadOutside(messageIds)
+    suspend fun markReadOutside(account: AccountKey, messageIds: Collection<Long>) {
+        sessions.use(account) { it.session.markReadOutside(messageIds) }
     }
 
     /** Logs out here even if the server can't be reached. */
@@ -308,10 +336,7 @@ class SessionManager @Inject constructor(
         withContext(NonCancellable) {
             withTimeoutOrNull(10.seconds) { pushRegistrar.get().unregister(account) }
             // While the login still works. Otherwise the server drops them after a day.
-            latestLogin?.takeIf { it.account.credentials == account.credentials }?.let { login ->
-                withTimeoutOrNull(5.seconds) { login.session.closeQueues() }
-            }
-            drafts.clear()
+            withTimeoutOrNull(5.seconds) { sessions.use(account.key) { it.session.closeQueues() } }
             recentSearches.clear(account)
             accounts.remove(account.key)
         }
@@ -319,7 +344,6 @@ class SessionManager @Inject constructor(
 
     private companion object {
         const val TAG = "SessionManager"
-        val LINGER = 20.seconds
 
         /** How long reading what the last run saved may hold up the first screen. */
         val SAVED_PATIENCE = 3.seconds
