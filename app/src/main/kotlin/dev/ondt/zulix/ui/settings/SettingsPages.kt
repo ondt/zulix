@@ -31,6 +31,7 @@ import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.emojiText
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.LauncherIcon
+import dev.ondt.zulix.push.ShortcutNamesViewModel
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.channel.ResolvedCheck
@@ -177,7 +178,9 @@ fun AppSettingsScreen(
     searchLooks: SearchLookViewModel = hiltViewModel(),
     launcherIcons: LauncherIconViewModel = hiltViewModel(),
     messageBox: MessageBoxSettingsViewModel = hiltViewModel(),
+    shortcutNames: ShortcutNamesViewModel = hiltViewModel(),
 ) {
+    val hasShortNames by shortcutNames.areShort.collectAsStateWithLifecycle()
     val tools by messageBox.tools.collectAsStateWithLifecycle()
     val emojiPicking by messageBox.emojiPicking.collectAsStateWithLifecycle()
     val searchStart by searchLooks.start.collectAsStateWithLifecycle()
@@ -214,6 +217,8 @@ fun AppSettingsScreen(
         messageBox::setEmojiPicking,
         launcherIcon,
         launcherIcons::choose,
+        hasShortNames,
+        shortcutNames::setShort,
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
     )
 }
@@ -244,6 +249,8 @@ fun AppSettingsContent(
     onChooseEmojiPicking: (EmojiPicking) -> Unit = {},
     launcherIcon: LauncherIcon? = LauncherIcon.ZULIX,
     onChooseLauncherIcon: (LauncherIcon) -> Unit = {},
+    hasShortNames: Boolean = true,
+    onSetShortNames: (Boolean) -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
     onResetTools: (() -> Unit)? = null,
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
@@ -256,6 +263,12 @@ fun AppSettingsContent(
     GroupHeading(stringResource(R.string.settings_look))
     Group {
         LauncherIconRow(launcherIcon, onChooseLauncherIcon)
+        GroupSwitch(
+            stringResource(R.string.settings_short_names),
+            hasShortNames,
+            onSetShortNames,
+            summary = stringResource(R.string.settings_short_names_summary),
+        )
         GroupSwitch(
             stringResource(R.string.settings_channel_squares),
             hasChannelSquares,

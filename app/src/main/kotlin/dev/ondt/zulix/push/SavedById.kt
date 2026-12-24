@@ -30,7 +30,7 @@ internal class SavedById<T>(context: Context, fileName: String, value: KSerializ
      * Saves each of [values] that differs from what's saved. [onChange] can be told of it first, and
      * whatever returns false there is only saved with a later change, or by the next start of the app.
      */
-    suspend fun keep(values: Flow<Map<Int, T>>, onChange: () -> Boolean = { true }) = values.distinctUntilChanged().collect { new ->
+    suspend fun keep(values: Flow<Map<Int, T>>, onChange: suspend () -> Boolean = { true }) = values.distinctUntilChanged().collect { new ->
         withContext(Dispatchers.IO) {
             if (new == all()) return@withContext
             saved = new

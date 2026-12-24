@@ -130,7 +130,7 @@ class AppStorage @Inject constructor(
         Place(StoragePart.ACCOUNT, accounts.folder),
         Place(StoragePart.ACCOUNT, accounts.unsentFolder),
         Place(StoragePart.ACCOUNT, looks.file),
-        Place(StoragePart.ACCOUNT, names.file),
+        *names.files.map { Place(StoragePart.ACCOUNT, it) }.toTypedArray(),
         Place(StoragePart.ACCOUNT, AccountStore.file(context)),
         Place(StoragePart.DRAFTS, DraftStore.file(context)),
         Place(StoragePart.DRAFTS, FileUploads.folder(context)),

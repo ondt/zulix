@@ -1268,6 +1268,8 @@
     <string name="settings_app_icon_octopus_dark">Octopus, dark</string>
     <string name="settings_app_icon_octopus_violet">Octopus, violet</string>
     <string name="settings_app_icon_note">The new icon may take a moment to appear. It may also leave your home screen. If it does, add it again from the list of apps.</string>
+    <string name="settings_short_names">Short names in shortcuts</string>
+    <string name="settings_short_names_summary">Alice N. instead of Alice Novak, in home screen shortcuts of group conversations</string>
     <string name="settings_channel_squares">Squares behind channel icons</string>
     <string name="settings_channel_squares_summary">A faint square in the channel\'s color, in Recent and in lists of channels</string>
     <string name="settings_source_sans">Source Sans in messages</string>
