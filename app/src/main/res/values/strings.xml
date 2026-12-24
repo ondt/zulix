@@ -472,6 +472,7 @@
     <!-- Suggestions to go on typing with -->
 
     <!-- Channel -->
+    <string name="channel_topic_list">Channel topics</string>
     <string name="channel_feed">Channel feed</string>
     <string name="open_channel_feed">Open channel feed</string>
     <!-- The two views of a channel, on the button that switches between them -->

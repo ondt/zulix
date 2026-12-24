@@ -581,7 +581,7 @@ private fun FeedScaffold(
                     }
                 },
                 actions = {
-                    FeedMenu(narrow, actions, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
+                    FeedMenu(narrow, channel, actions, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
                 },
             )
         },
@@ -806,6 +806,11 @@ private fun FeedMenu(narrow: Narrow, channel: Channel?, actions: FeedActions, on
             listOfNotNull(
                 searchHereAction(narrow) { onNavigate(Screen.Search(narrow)) },
                 MenuAction(stringResource(R.string.mark_all_read), R.drawable.ic_symbol_mark_chat_read, onClick = actions.markAllRead),
+                topic?.takeIf { channel?.isGeneralChatOnly != true }?.let {
+                    MenuAction(stringResource(R.string.channel_topic_list), R.drawable.ic_symbol_topic) {
+                        onNavigate(Screen.ChannelTopics(it.channelId))
+                    }
+                },
                 topic?.let {
                     MenuAction(stringResource(R.string.channel_feed), R.drawable.ic_symbol_format_align_left) {
                         onNavigate(Screen.Feed(Narrow.InChannel(it.channelId)))
