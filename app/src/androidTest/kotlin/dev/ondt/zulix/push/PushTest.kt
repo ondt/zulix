@@ -135,7 +135,10 @@ class PushTest {
     private fun registrar(tokens: PushTokenSource) = PushRegistrar(app, accounts, client, tokens)
         .apply { bouncerPublicKey = Base64.encode(bouncerPublic) }
 
-    private suspend fun logIn() = accounts.add(Account(realm, "me@example.com", "k", 5))
+    private suspend fun logIn() {
+        accounts.add(Account(realm, "me@example.com", "k", 5))
+        notifications.follow(accounts.all()) // as the app does
+    }
 
     private fun openRegistration(): Map<String, String> {
         val sealed = Base64.decode(registered!!.getValue("encrypted_push_registration"))
@@ -269,6 +272,22 @@ class PushTest {
         waitForShown { isEmpty() }
         val groups = app.getSystemService(NotificationManager::class.java).notificationChannelGroups.map { it.id }
         assertEquals(listOf(other.key.id), groups)
+    }
+
+    @Test fun logoutDuringAPushShowsNothing() = runTest {
+        registeredReceiver()
+        val account = accounts.all().single()
+        val payload = PushPayload(
+            type = "message", realmUrl = realm, userId = 5, messageId = 1, time = now, content = "hi", senderId = 8,
+            senderName = "Aaron", channelId = 7, channelName = "design", topic = "lunch",
+        )
+        val posted = notifications.show(account, payload) {
+            notifications.follow(emptyList())
+            NotificationReason.CHANNEL
+        }
+        assertNull(posted)
+        waitForShown { isEmpty() }
+        assertEquals(emptyList<String>(), app.getSystemService(NotificationManager::class.java).notificationChannelGroups.map { it.id })
     }
 
     /** Really taps it, and reads the intent the app's activity got. */

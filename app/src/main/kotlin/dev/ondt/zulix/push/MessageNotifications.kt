@@ -141,6 +141,12 @@ class MessageNotifications @Inject constructor(
 ) : RepliedTo {
     private val manager = NotificationManagerCompat.from(context)
 
+    /** The accounts that [follow] was last told of, or null before that. */
+    private var loggedIn: Set<AccountKey>? = null
+
+    /** A push may be under way while you log out, and must not bring anything of the account back. */
+    private fun isLoggedOut(account: AccountKey) = loggedIn?.contains(account) == false
+
     /**
      * Brings what Android has in line with [accounts], whenever they change: only those logged in have
      * notifications, shortcuts, and what's drawn on both, and each has channels of its own, under a heading
@@ -151,6 +157,7 @@ class MessageNotifications @Inject constructor(
     fun follow(accounts: List<Account>): Unit = synchronized(this) {
         val loggedIn = accounts.filterNot { it.hasEnded }
         val keys = loggedIn.mapTo(HashSet()) { it.key }
+        this.loggedIn = keys
         val names = keys.map(::AndroidNames)
         for (status in context.getSystemService<NotificationManager>()!!.activeNotifications) {
             if (names.none { it.isOwn(status.tag) }) manager.cancel(status.tag, status.id)
@@ -230,7 +237,7 @@ class MessageNotifications @Inject constructor(
      * channel. A less important one joins it quietly where it is: you were already alerted to
      * that conversation, and haven't looked yet.
      *
-     * Returns null if the message is in a notification already.
+     * Returns null if the message is in a notification already, or you logged out meanwhile.
      */
     suspend fun show(
         account: Account,
@@ -248,6 +255,7 @@ class MessageNotifications @Inject constructor(
         }
         val areNamesShort = shortcutNames.areShort.first()
         synchronized(this) {
+            if (isLoggedOut(account.key)) return null
             needChannels(account.key)
             val active = active(tag)
             val activeStyle = active?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
@@ -509,7 +517,8 @@ class MessageNotifications @Inject constructor(
             .also { copy -> messages.filter(keep).forEach(copy::addMessage) }
 
     /** The server's test, sent for [account]. */
-    fun showTest(account: Account) {
+    fun showTest(account: Account): Unit = synchronized(this) {
+        if (isLoggedOut(account.key)) return
         val names = AndroidNames(account.key)
         needChannels(account.key)
         // The channel that pops up, as you're waiting for it.
