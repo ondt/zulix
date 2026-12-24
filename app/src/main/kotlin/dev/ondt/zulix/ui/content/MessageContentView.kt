@@ -291,7 +291,7 @@ private fun CodeBlock(block: Block.Code) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(Modifier.fillMaxWidth()) {
             Box(Modifier.codeBlock(block)) {
-                Text(text.selectable(), style = codeStyle(), softWrap = false)
+                Text(text.selectable(owner = block), style = codeStyle(), softWrap = false)
             }
             // Within the code's height, so a one-line block doesn't grow to the buttons' touch area.
             Box(Modifier.matchParentSize()) {
@@ -307,7 +307,7 @@ private fun CodeBlock(block: Block.Code) {
 
 @Composable
 private fun CodeText(text: String, part: Block) =
-    Box(Modifier.codeBlock(part)) { Text(AnnotatedString(text).selectable(), style = codeStyle(), softWrap = false) }
+    Box(Modifier.codeBlock(part)) { Text(AnnotatedString(text).selectable(owner = part), style = codeStyle(), softWrap = false) }
 
 /**
  * The web app's pre (rendered_markdown.css): its background, 4px rounding, and padding of 5px, 7px
@@ -563,7 +563,7 @@ private fun ItemList(list: Block.ItemList) {
             ListItem(marker, markerStyle, markerEnd, textStart) {
                 CompositionLocalProvider(
                     LocalBulletDepth provides bulletDepth,
-                    LocalItemMarker provides if (LocalIsSelectable.current) LocalItemMarker.current + marker + " " else "",
+                    LocalItemMarker provides if (LocalSelectable.current != null) LocalItemMarker.current + marker + " " else "",
                 ) {
                     Blocks(item, bareText = !list.loose)
                 }
@@ -647,7 +647,7 @@ private fun SpoilerBlock(block: Block.Spoiler) {
         ) {
             CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontWeight = FontWeight.Bold)) {
                 if (block.header.isEmpty()) {
-                    Text(AnnotatedString(stringResource(R.string.spoiler)).selectable(), Modifier.weight(1f))
+                    Text(AnnotatedString(stringResource(R.string.spoiler)).selectable(owner = block), Modifier.weight(1f))
                 } else {
                     Blocks(block.header, Modifier.weight(1f))
                 }

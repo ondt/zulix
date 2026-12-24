@@ -41,20 +41,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.compose.contentMarkdown
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.CodePlaygrounds
+import dev.ondt.zulix.core.content.selected
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.SheetCopyButtons
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.isSheetTurningBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
-import dev.ondt.zulix.ui.content.LocalIsSelectable
 import dev.ondt.zulix.ui.content.LocalMessageContext
+import dev.ondt.zulix.ui.content.LocalSelectable
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
+import dev.ondt.zulix.ui.content.SelectableTexts
 import dev.ondt.zulix.ui.content.SelectedPlace
 import dev.ondt.zulix.ui.content.copiedText
 import dev.ondt.zulix.ui.content.select
@@ -67,13 +72,21 @@ val Message.hasSelectableText: Boolean
     get() = submessages.isNotEmpty() || content.blocks.any { it !is Block.Images && it !is Block.Media }
 
 /**
- * [message] as the feed shows it, with its text to select, copy and share, which a long press in
- * the feed can't do as it opens the menu. Looks like [SourceSheet]. A poll or a to-do list is its
- * [text], as "Copy text" copies it.
+ * [message] as the feed shows it, with its text to select, copy and share, which a long press in the feed can't do as it
+ * opens the menu. What's selected can be quoted and forwarded alone, too. Looks like [SourceSheet]. A poll or a to-do list
+ * is its [text], as "Copy text" copies it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
+fun SelectTextSheet(
+    message: Message,
+    text: String,
+    realm: RealmState,
+    /** Quotes this Markdown of it. */
+    onQuote: (String) -> Unit,
+    onForward: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val sheet = rememberFullSheetState()
     val isTurningBack = isSheetTurningBack()
     val scope = rememberCoroutineScope()
@@ -82,12 +95,22 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
     // What's selected, to select it again when the screen turns or the theme or text size changes.
     var selectedStart by rememberSaveable { mutableIntStateOf(0) }
     var selectedText by rememberSaveable { mutableStateOf("") }
-    fun close(first: suspend () -> Unit = {}) {
+    fun close(first: suspend () -> Unit = {}, then: () -> Unit = {}) {
         scope.launch {
             first()
             sheet.hide()
             onDismiss()
+            then()
         }
+    }
+    val texts = remember { SelectableTexts() }
+    val realmUrl = LocalContentEnvironment.current.realmUrl
+    fun closeWith(onPart: (String) -> Unit) {
+        val parts = texts.selected(selection) ?: return
+        val markdown = realm.contentMarkdown(message.content.blocks.selected(parts), realmUrl)
+        // Of a poll or a website's preview, the text alone.
+        val part = markdown.ifBlank { copiedText(selection.selectedTexts) }
+        if (part.isNotBlank()) close(then = { onPart(part) })
     }
     AppBottomSheet(onDismiss, sheet) {
         SheetTitle(
@@ -95,6 +118,8 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
             below = { Text(stringResource(R.string.select_text_hint)) },
         )
         val context = LocalContext.current
+        val quote = stringResource(R.string.action_quote_short)
+        val forward = stringResource(R.string.action_forward_short)
         val share = stringResource(R.string.select_text_share)
         val clipboard = LocalClipboard.current
         suspend fun copySelected() = clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, copiedText(selection.selectedTexts))))
@@ -122,6 +147,14 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
                     selection,
                     Modifier.appendTextContextMenuComponents {
                         if (selection.selectedTexts.isEmpty()) return@appendTextContextMenuComponents
+                        item(QuoteKey, quote) {
+                            closeWith(onQuote)
+                            this.close()
+                        }
+                        item(ForwardKey, forward) {
+                            closeWith(onForward)
+                            this.close()
+                        }
                         item(ShareKey, share) {
                             val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                                 .putExtra(Intent.EXTRA_TEXT, copiedText(selection.selectedTexts))
@@ -144,7 +177,7 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
                                 LocalClipboard provides clipboard,
                                 LocalContentEnvironment provides textOnly,
                                 LocalMessageContext provides MessageContext.of(message.flags, isMentionTinted = false),
-                                LocalIsSelectable provides true,
+                                LocalSelectable provides texts,
                                 LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                             ) {
                                 val place = Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 12.dp)
@@ -175,7 +208,10 @@ fun SelectTextSheet(message: Message, text: String, onDismiss: () -> Unit) {
                 selectedText = place?.text.orEmpty()
             }
         }
-        SheetCopyButtons({ close() }, { close(::copySelected) }, isEnabled = selection.selectedTexts.isNotEmpty())
+        val hasSelection = selection.selectedTexts.isNotEmpty()
+        SheetCopyButtons({ close() }, { close(::copySelected) }, hasSelection) {
+            TextAction(quote, { closeWith(onQuote) }, enabled = hasSelection)
+        }
     }
 }
 
@@ -205,4 +241,6 @@ private class EdgeScroll(private val scroll: ScrollState, private val edge: Floa
 
 private val SCROLL_EDGE = 40.dp
 
+private data object QuoteKey
+private data object ForwardKey
 private data object ShareKey

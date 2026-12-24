@@ -34,7 +34,7 @@ fun RealmState.pasted(text: String, html: String?, into: Writing, realmUrl: Stri
 }
 
 /** `#**channel>topic@message**` for an address on this server, or null for anything else (compose_paste.ts try_stream_topic_syntax_text). */
-private fun RealmState.conversationSyntax(address: String, realmUrl: String): String? {
+internal fun RealmState.conversationSyntax(address: String, realmUrl: String): String? {
     val parts = narrowParts(address.removeSuffix("/"), realmUrl) ?: return null
     if (parts.size % 2 != 0 || parts.size > 6 || parts[0] !in setOf("channel", "stream")) return null
     val channelId = parts[1].substringBefore('-').toIntOrNull() ?: return null

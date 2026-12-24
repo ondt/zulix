@@ -261,7 +261,11 @@ enum class MessageAction(
         run = {
             val message = message
             val text = text
-            show(R.string.action_select_text) { dismiss -> SelectTextSheet(message, text, dismiss) }
+            val realm = realm
+            val writing = viewModel.writing
+            show(R.string.action_select_text) { dismiss ->
+                SelectTextSheet(message, text, realm, { writing.quote(message, it) }, { writing.forward(message, it) }, dismiss)
+            }
         },
     ),
 

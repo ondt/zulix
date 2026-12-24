@@ -103,15 +103,19 @@ fun SheetHeading(text: Int) = Text(
 @Composable
 fun SheetDivider(modifier: Modifier = Modifier) = HorizontalDivider(modifier.padding(horizontal = SheetMargin, vertical = 4.dp))
 
-/** Under a text to read and copy, which scrolls: they keep their place. [onCopy] is null while there's nothing to copy yet. */
+/**
+ * Under a text to read and copy, which scrolls: they keep their place. [onCopy] is null while there's nothing to copy yet.
+ * [others] go between the two.
+ */
 @Composable
-fun SheetCopyButtons(onClose: () -> Unit, onCopy: (() -> Unit)?, isEnabled: Boolean = true) = Column {
+fun SheetCopyButtons(onClose: () -> Unit, onCopy: (() -> Unit)?, isEnabled: Boolean = true, others: @Composable () -> Unit = {}) = Column {
     HorizontalDivider()
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
     ) {
         TextAction(stringResource(R.string.close), onClose)
+        others()
         if (onCopy != null) MainButton(stringResource(R.string.source_copy), onCopy, enabled = isEnabled)
     }
 }

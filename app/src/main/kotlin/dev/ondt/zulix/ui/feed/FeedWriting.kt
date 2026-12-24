@@ -75,8 +75,8 @@ private class SavedWriting(
 /** Most quotes are there sooner, and saying so would only flicker. */
 private val QUOTING_SHOWN_AFTER = 500.milliseconds
 
-/** A [message] to quote, or to forward, in what [text] is at the moment. */
-private class PendingQuote(val message: Message, val text: MessageText, val isForward: Boolean = false) {
+/** A [message] to quote, or to forward, in what [text] is at the moment. With a [part], only that Markdown of it. */
+private class PendingQuote(val message: Message, val text: MessageText, val part: String?, val isForward: Boolean = false) {
     val turn = text.turn
 }
 
@@ -445,8 +445,11 @@ class FeedWriting(
 
     private fun awaitsQuote() = pending.any { it.text === text && it.isWanted }
 
-    /** Adds [message] to what's written, or if that's nothing yet, starts an answer where [message] is. */
-    fun quote(message: Message) {
+    /**
+     * Adds [message], or only a [part] of it, to what's written, or if that's nothing yet, starts an answer where
+     * [message] is.
+     */
+    fun quote(message: Message, part: String? = null) {
         scope.launch {
             val realm = session.state.filterNotNull().first()
             val conversation = message.conversation
@@ -457,17 +460,20 @@ class FeedWriting(
                 return@launch tell(FeedEffect.CannotReply)
             }
             if (isAnswer) writeTo(conversation)
-            write(PendingQuote(message, edited ?: text))
+            write(PendingQuote(message, edited ?: text, part))
         }
     }
 
-    /** Writes a message with [message] in it. What was being written stays a draft, and a sheet asks where the new one goes. */
-    fun forward(message: Message) {
+    /**
+     * Writes a message with [message], or only a [part] of it, in it. What was being written stays a draft, and a sheet
+     * asks where the new one goes.
+     */
+    fun forward(message: Message, part: String? = null) {
         if (isOpen) startNew()
         elsewhere = Recipient(null)
         val topic = (message.conversation as? Conversation.Topic)?.topic.orEmpty()
         ask { forms.create(login, scope, topic = topic, except = message.conversation, onChoose = it) }
-        write(PendingQuote(message, text, isForward = true))
+        write(PendingQuote(message, text, part, isForward = true))
     }
 
     private fun write(quote: PendingQuote) {
@@ -480,7 +486,7 @@ class FeedWriting(
             try {
                 val realm = session.state.filterNotNull().first()
                 val message = QuotedMessage(quote.message)
-                val source = session.api.messageSource(message.id)
+                val source = quote.part ?: session.api.messageSource(message.id)
                 val link = messageLink(account.realmUrl, message.conversation, message.id, realm.selfUserId)
                 val markdown = if (quote.isForward) forwarded(message, source, link, realm) else quoted(message, source, link)
                 pending -= quote
@@ -504,7 +510,7 @@ class FeedWriting(
     /** Once its text is gone, it starts another one. */
     private fun retry(quote: PendingQuote) = when {
         quote.isWanted -> write(quote)
-        quote.isForward -> forward(quote.message)
-        else -> quote(quote.message)
+        quote.isForward -> forward(quote.message, quote.part)
+        else -> quote(quote.message, quote.part)
     }
 }

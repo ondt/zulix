@@ -312,7 +312,7 @@ private fun codeMarkdown(code: String, language: String): String {
     return "\n\n$fence$language\n${code.removeSuffix("\n")}\n$fence\n\n"
 }
 
-private fun inlineCode(code: String): String {
+internal fun inlineCode(code: String): String {
     if (code.isEmpty()) return ""
     val space = if (Regex("^`|^ .*?[^ ].* $|`$").containsMatchIn(code)) " " else ""
     val used = Regex("`+").findAll(code).mapTo(HashSet()) { it.value.length }

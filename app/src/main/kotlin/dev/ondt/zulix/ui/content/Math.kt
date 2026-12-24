@@ -221,8 +221,8 @@ fun MathBlockView(block: Block.MathBlock, fallback: @Composable () -> Unit) {
     val height = ceil((max(box.height, tag?.height ?: 0f) + max(box.depth, tag?.depth ?: 0f)) * em).toInt()
     // Math reads left to right in any language, and scrolls from its left edge.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        if (LocalIsSelectable.current) {
-            SelectableMath(block.tex, ::widthIn, height) { draw() }
+        if (LocalSelectable.current != null) {
+            SelectableMath(block, ::widthIn, height) { draw() }
             return@CompositionLocalProvider
         }
         Spacer(
@@ -240,13 +240,14 @@ fun MathBlockView(block: Block.MathBlock, fallback: @Composable () -> Unit) {
     }
 }
 
-/** A display formula to select as one character of a text, copied as its [tex]. */
+/** A display formula to select as one character of a text, copied as its TeX. */
 @Composable
-private fun SelectableMath(tex: String, widthIn: (message: Int) -> Int, height: Int, draw: DrawScope.() -> Unit) =
+private fun SelectableMath(block: Block.MathBlock, widthIn: (message: Int) -> Int, height: Int, draw: DrawScope.() -> Unit) =
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val placeholder = with(LocalDensity.current) {
             Placeholder(widthIn(constraints.maxWidth).toSp(), height.toSp(), PlaceholderVerticalAlign.Center)
         }
+        val tex = block.tex
         val text = remember(tex) {
             buildAnnotatedString {
                 pushStringAnnotation(COPIED_AS, tex)
@@ -256,7 +257,7 @@ private fun SelectableMath(tex: String, widthIn: (message: Int) -> Int, height: 
             }
         }
         Text(
-            text.selectable(),
+            text.selectable(owner = block),
             Modifier.horizontalScroll(rememberScrollState()),
             inlineContent = mapOf(
                 BLOCK to InlineTextContent(placeholder) {

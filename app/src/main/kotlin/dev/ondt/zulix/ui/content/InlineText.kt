@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.CodeToken
 import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.content.parts
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.User
@@ -88,7 +89,7 @@ fun InlineText(
     val math = rememberInlineMath(inlines, style)
     val message = LocalMessageContext.current
     val textColor = style.color.takeOrElse { LocalContentColor.current }
-    val isSelectable = LocalIsSelectable.current
+    val isSelectable = LocalSelectable.current != null
     val font = style.messageFont
     val written = remember(inlines, colors, environment, math, message, textColor, font, isSelectable) {
         InlineWriter(colors, environment, math, message, textColor, font, isSelectable).write(inlines)
@@ -125,7 +126,7 @@ fun InlineText(
     val lineStyle = if (pictures.isEmpty()) style else style.copy(lineHeight = TextUnit.Unspecified)
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
-        written.text.selectable(copySeparator),
+        written.text.selectable(copySeparator, owner = inlines),
         modifier.drawMarks(written) { layout }.opensPeople(written) { layout },
         inlineContent = inlineContent + pictures,
         style = math.lineStyle(lineStyle),
@@ -274,7 +275,7 @@ private class InlineWriter(
     private val textColor: Color,
     /** The text's. */
     private val font: MessageFont,
-    /** Says how to copy it, and leaves links out (see [LocalIsSelectable]). */
+    /** Says how to copy it, and leaves links out (see [LocalSelectable]). */
     private val isSelectable: Boolean = false,
 ) {
     private val out = AnnotatedString.Builder()
@@ -284,6 +285,10 @@ private class InlineWriter(
     private val people = mutableListOf<MentionedPerson>()
     private val directory = environment.directory
     private val alertWords = environment.alertWords.takeIf { message.hasAlertWord && !it.isEmpty }
+
+    /** How many inlines have a number, and whether what's written is in one of them. */
+    private var parts = 0
+    private var inWhole = false
     private var inLink = false
     private var inCode = false
     private var linkHasAlertWord = false
@@ -306,50 +311,69 @@ private class InlineWriter(
         out.pop(index)
     }
 
+    /** What [write] writes is the inline with this number, or what of it can be selected by the character. */
+    private inline fun part(number: Int?, write: () -> Unit) {
+        if (number == null) return write()
+        val index = out.pushStringAnnotation(PART, number.toString())
+        write()
+        out.pop(index)
+    }
+
     /** A character that's only there for the layout. */
     private fun glue(char: Char) = copiedAs("") { out.append(char) }
 
-    private fun writeAll(inlines: List<Inline>): Unit = with(out) {
+    private fun writeAll(inlines: List<Inline>) {
         for (inline in inlines) {
-            when (inline) {
-                is Inline.Text -> writeText(inline.text)
-
-                is Inline.Styled -> when (inline.style) {
-                    Inline.Style.BOLD -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { writeAll(inline.children) }
-
-                    Inline.Style.ITALIC -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { writeAll(inline.children) }
-
-                    Inline.Style.STRIKETHROUGH ->
-                        withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { writeAll(inline.children) }
-
-                    Inline.Style.INSERTED, Inline.Style.DELETED, Inline.Style.MATCHED -> changed(inline.style) { writeAll(inline.children) }
-                }
-
-                is Inline.Code -> code(inline.text, inline.changes)
-
-                is Inline.Math -> {
-                    var isDrawn = false
-                    copiedAs(inline.tex) { isDrawn = math.append(out, inline, inLink) }
-                    if (!isDrawn) code(inline.tex)
-                }
-
-                is Inline.Link -> link(inline)
-
-                is Inline.Mention -> mention(inline)
-
-                // The text behind a picture is what copying and screen readers get: the emoji itself where there is one.
-                is Inline.Emoji ->
-                    if (environment.showsEmojiAsText) append(":${inline.name}:") else picture(inline.key, inline.text)
-
-                is Inline.CustomEmoji ->
-                    if (environment.showsEmojiAsText) append(":${inline.name}:") else picture(inline.key, ":${inline.name}:")
-
-                is Inline.Time -> time(inline)
-
-                is Inline.Picture -> picture(inline.key, inline.image.title.ifEmpty { "image" })
-
-                Inline.LineBreak -> append('\n')
+            val number = if (isSelectable && !inWhole && inline.parts == null) parts++ else null
+            if (number == null || inline is Inline.Text || inline is Inline.Code) {
+                write(inline, number)
+            } else {
+                inWhole = true
+                part(number) { write(inline, null) }
+                inWhole = false
             }
+        }
+    }
+
+    private fun write(inline: Inline, number: Int?): Unit = with(out) {
+        when (inline) {
+            is Inline.Text -> part(number) { writeText(inline.text) }
+
+            is Inline.Styled -> when (inline.style) {
+                Inline.Style.BOLD -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { writeAll(inline.children) }
+
+                Inline.Style.ITALIC -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { writeAll(inline.children) }
+
+                Inline.Style.STRIKETHROUGH ->
+                    withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { writeAll(inline.children) }
+
+                Inline.Style.INSERTED, Inline.Style.DELETED, Inline.Style.MATCHED -> changed(inline.style) { writeAll(inline.children) }
+            }
+
+            is Inline.Code -> code(inline.text, inline.changes, number)
+
+            is Inline.Math -> {
+                var isDrawn = false
+                copiedAs(inline.tex) { isDrawn = math.append(out, inline, inLink) }
+                if (!isDrawn) code(inline.tex)
+            }
+
+            is Inline.Link -> link(inline)
+
+            is Inline.Mention -> mention(inline)
+
+            // The text behind a picture is what copying and screen readers get: the emoji itself where there is one.
+            is Inline.Emoji ->
+                if (environment.showsEmojiAsText) append(":${inline.name}:") else picture(inline.key, inline.text)
+
+            is Inline.CustomEmoji ->
+                if (environment.showsEmojiAsText) append(":${inline.name}:") else picture(inline.key, ":${inline.name}:")
+
+            is Inline.Time -> time(inline)
+
+            is Inline.Picture -> picture(inline.key, inline.image.title.ifEmpty { "image" })
+
+            Inline.LineBreak -> append('\n')
         }
     }
 
@@ -511,7 +535,7 @@ private class InlineWriter(
     // lays out the same and leaves the text around it as it would be without the code. The PDI
     // follows a word joiner: after a space, it would otherwise allow a break before itself (UAX #14
     // LB10), and the code's end padding could start the next line alone.
-    private fun code(text: String, changes: List<Pair<IntRange, Inline.Style>> = emptyList()) =
+    private fun code(text: String, changes: List<Pair<IntRange, Inline.Style>> = emptyList(), number: Int? = null) =
         background(BoxFont.CODE, if (message.isMentionTinted) colors.codeInMention else colors.code, padding = Padding.CODE) {
             inCode = true
             out.withStyle(
@@ -528,7 +552,7 @@ private class InlineWriter(
                     changed(change) { writeText(text.substring(range)) }
                     from = range.last + 1
                 }
-                writeText(text.substring(from))
+                part(number) { writeText(text.substring(from)) }
                 glue(WORD_JOINER)
                 glue(POP_DIRECTIONAL_ISOLATE)
             }
@@ -710,7 +734,7 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
 @Composable
 private fun Modifier.opensPeople(written: Written, layout: () -> TextLayoutResult?): Modifier {
     val conversation = LocalMessageContext.current.conversation
-    if (written.people.isEmpty() || conversation == null || LocalIsSelectable.current) return this
+    if (written.people.isEmpty() || conversation == null || LocalSelectable.current != null) return this
     val open = LocalContentEnvironment.current.onOpenPerson
     val slop = with(LocalDensity.current) { MentionSlop.toPx() }
     return quietTap { at -> layout()?.personAt(at, written, slop)?.let { { open(it, conversation) } } }
