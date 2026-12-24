@@ -64,7 +64,6 @@ import dev.ondt.zulix.core.recent.RecentConversation
 import dev.ondt.zulix.core.recent.participants
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
@@ -128,7 +127,6 @@ fun RecentList(
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ui = state ?: return
-    StartContentShown()
     val now by produceState(Instant.now()) {
         // Desktop redraws its times every minute or so; so does this.
         while (true) {
@@ -166,10 +164,10 @@ fun RecentList(
     )
 
     if (ui.isLoading && !ui.hasAny) {
-        // Where the one of the first connection was a moment ago.
         LoadingSpinner(Modifier.fillMaxSize().padding(32.dp), isSlow = true)
         return
     }
+    StartContentShown()
 
     // Above the keyboard, so that every match can be scrolled into view.
     LazyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {

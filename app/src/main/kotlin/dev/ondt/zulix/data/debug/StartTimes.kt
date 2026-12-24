@@ -11,9 +11,6 @@ import android.os.Process
 import android.os.SystemClock
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.session.ConnectionEvent
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -147,15 +144,6 @@ object StartTimes {
         val now = SystemClock.uptimeMillis()
         current.update { if (it == null || it.isOver) it else it.change(now) }
     }
-}
-
-/** Put this next to the first thing worth looking at: it notes when that's on screen, if a start waits for it. */
-@Composable
-fun StartContentShown() = LaunchedEffect(Unit) {
-    val start = StartTimes.current.value
-    if (start == null || start.isOver || start.content != null) return@LaunchedEffect
-    withFrameNanos {} // the frame after the one it's first in
-    StartTimes.contentShown()
 }
 
 /** Writes each start down once it's over. */

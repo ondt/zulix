@@ -98,7 +98,6 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
-import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
@@ -152,6 +151,7 @@ import dev.ondt.zulix.ui.content.LocalPictureToShow
 import dev.ondt.zulix.ui.content.PictureToShow
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.ConversationPath
+import dev.ondt.zulix.ui.home.StartContentShown
 import dev.ondt.zulix.ui.home.StartupTasks
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.symbol

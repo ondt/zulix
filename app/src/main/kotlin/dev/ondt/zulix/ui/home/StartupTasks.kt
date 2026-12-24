@@ -10,12 +10,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
@@ -32,6 +34,15 @@ val LocalStartup = staticCompositionLocalOf<StartupInfo?> { null }
 
 /** At most this many lines; past that, the last one counts the rest. */
 private const val MAX_LINES = 4
+
+private val LineGap = 4.dp
+
+/** The height of [StartupTasks] with as many lines as it can have. */
+@Composable
+fun startupTasksRoom(): Dp {
+    val line = with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
+    return line * MAX_LINES + LineGap * (MAX_LINES - 1)
+}
 
 /**
  * Under a loading spinner: what it's waiting for, a muted line per task, in the order they
@@ -51,7 +62,7 @@ fun StartupTasks(fallback: String? = null, modifier: Modifier = Modifier) {
     }
     Column(
         modifier.clearAndSetSemantics {},
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LineGap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         for (line in lines) {

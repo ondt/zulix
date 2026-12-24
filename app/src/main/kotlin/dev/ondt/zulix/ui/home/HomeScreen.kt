@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.home
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -27,10 +26,8 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -61,7 +58,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -79,7 +75,6 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.data.debug.StartContentShown
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.TabCrossfade
 import dev.ondt.zulix.ui.absoluteUrl
@@ -97,7 +92,6 @@ import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
-import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.LocalBarsAround
@@ -132,15 +126,14 @@ fun HomeScreen(
     onNavigate: (Screen) -> Unit,
     isCurrent: Boolean = true,
     viewModel: HomeViewModel = hiltViewModel(),
-) {
+) = WithLoadingScreen(viewModel, serverAddress, onNavigate) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
-    val error by viewModel.connectionError.collectAsStateWithLifecycle()
     val draftCount by viewModel.draftCount.collectAsStateWithLifecycle()
-    val lists = rememberChannelListState(viewModel) ?: return
+    val lists = rememberChannelListState(viewModel) ?: return@WithLoadingScreen
     HomeContent(
-        serverAddress, state, layout ?: return, status, error, viewModel.presence, lists, onNavigate,
+        state, layout ?: return@WithLoadingScreen, status, viewModel.presence, lists, onNavigate,
         backEnabled = isCurrent,
         draftCount = draftCount,
         drafts = { DraftsScreen(from = null, onBack = null, onNavigate, onOpen = { onNavigate(it.toScreen()) }) },
@@ -175,11 +168,9 @@ private fun rememberChannelListState(viewModel: HomeViewModel): ChannelListState
  */
 @Composable
 fun HomeContent(
-    serverAddress: String,
     state: HomeUiState?,
     layout: HomeLayout<HomeView>,
     status: ConnectionStatus,
-    error: Throwable?,
     presence: Flow<Presence?>,
     lists: ChannelListState,
     onNavigate: (Screen) -> Unit,
@@ -254,10 +245,7 @@ fun HomeContent(
                                     } else {
                                         HomeList(
                                             tab,
-                                            serverAddress,
                                             state,
-                                            status,
-                                            error,
                                             presence,
                                             lists,
                                             PaddingValues(bottom = noticeRoom(hasButton = true)),
@@ -296,21 +284,18 @@ fun HomeListScreen(
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
-) {
+) = WithLoadingScreen(viewModel, serverAddress, onNavigate) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
-    val error by viewModel.connectionError.collectAsStateWithLifecycle()
-    val lists = rememberChannelListState(viewModel) ?: return
-    HomeListContent(view, serverAddress, state, status, error, viewModel.presence, lists, onBack, onNavigate)
+    val lists = rememberChannelListState(viewModel) ?: return@WithLoadingScreen
+    HomeListContent(view, state, status, viewModel.presence, lists, onBack, onNavigate)
 }
 
 @Composable
 fun HomeListContent(
     view: HomeView,
-    serverAddress: String,
     state: HomeUiState?,
     status: ConnectionStatus,
-    error: Throwable?,
     presence: Flow<Presence?>,
     lists: ChannelListState,
     onBack: () -> Unit,
@@ -326,10 +311,7 @@ fun HomeListContent(
     Box(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize()) {
         HomeList(
             view,
-            serverAddress,
             state,
-            status,
-            error,
             presence,
             lists,
             PaddingValues(bottom = padding.bottomBehind(bars) + noticeRoom(hasButton = true)),
@@ -361,10 +343,7 @@ private fun NewMessageButton(onNavigate: (Screen) -> Unit) {
 @Composable
 private fun HomeList(
     view: HomeView,
-    serverAddress: String,
     state: HomeUiState?,
-    status: ConnectionStatus,
-    error: Throwable?,
     presence: Flow<Presence?>,
     lists: ChannelListState,
     listPadding: PaddingValues,
@@ -376,8 +355,8 @@ private fun HomeList(
     onOpenView: (HomeView) -> Unit = { onNavigate(it.toScreen()) },
 ) {
     when {
-        // Past the first connection, or without one, the lists are only being worked out: a moment.
-        state == null -> if (status == ConnectionStatus.CONNECTING) FirstConnection(serverAddress, error)
+        // The lists are only being worked out from what's saved: a moment.
+        state == null -> Unit
 
         inboxList != null -> InboxTab(state, lists, inboxList, listPadding, onNavigate, onOpenView)
 
@@ -568,20 +547,6 @@ private fun YourRow(realm: RealmState) {
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun FirstConnection(serverAddress: String, error: Throwable?) = Column(
-    Modifier.fillMaxSize().padding(32.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-    horizontalAlignment = Alignment.CenterHorizontally,
-) {
-    // TalkBack says "Loading" for it and the lines, which it doesn't read; the error it does.
-    LoadingIndicator(Modifier.loadingSemantics())
-    if (error != null) Text(errorMessage(error), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-    // The steps, if they're on, stay through an error: the next try is the same step.
-    StartupTasks(fallback = if (error == null) stringResource(R.string.connecting, serverAddress) else null)
 }
 
 // region Rows and headings

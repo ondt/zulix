@@ -20,19 +20,25 @@ import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.SessionManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
 
 data class HomeUiState(
     val realm: RealmState,
@@ -81,7 +87,29 @@ class HomeViewModel @Inject constructor(
     val draftCount: StateFlow<Int> = drafts.drafts.map { it.listed.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), drafts.drafts.value.listed.size)
     val status: StateFlow<ConnectionStatus> = session.status
-    val connectionError: StateFlow<Throwable?> = session.connectionError
+
+    /**
+     * Why connecting failed, for the loading screen. It stays for [ERROR_LINGER] once the server has answered: most
+     * often the app shows right after, and another line would only flash.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val loadingError: StateFlow<Throwable?> = session.connectionError.transformLatest {
+        if (it == null) delay(ERROR_LINGER)
+        emit(it)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, session.connectionError.value)
+
+    /** Whether nothing was saved and the server hasn't answered yet. With a state, [uiState] may still take a moment. */
+    val hasNothingToShow: Boolean get() = session.state.value == null
+
+    /**
+     * Whether the loading screen has its button to Settings: once connecting failed, or loading has taken
+     * [SETTINGS_AFTER]. It stays from then on. Counted here, so that turning the phone or coming back from Settings
+     * doesn't start it over.
+     */
+    val offersSettings: StateFlow<Boolean> = flow {
+        withTimeoutOrNull(SETTINGS_AFTER) { session.connectionError.first { it != null } }
+        emit(true)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Asks the server for as long as it's collected, so only do that while the dots can be seen. */
     val presence: Flow<Presence?> = session.presence
@@ -124,5 +152,10 @@ class HomeViewModel @Inject constructor(
         rows.singleOrNull()?.let { return session.markConversationRead(it.conversation) }
         val unreads = session.state.value?.unreads ?: return
         session.markRead(rows.flatMap { unreads.ids(it.conversation) })
+    }
+
+    private companion object {
+        val SETTINGS_AFTER = 5.seconds
+        val ERROR_LINGER = 1.seconds
     }
 }
