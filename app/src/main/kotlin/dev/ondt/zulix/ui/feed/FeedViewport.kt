@@ -137,15 +137,16 @@ internal class FeedViewport(
     /**
      * Puts the message "Show more" opened at the top again if the feed has another shape since, as
      * after the screen turned. [items] come after [before] other rows, and [end] is the feed's top as an
-     * offset in the list. Call it before the first layout.
+     * offset in the list. Call it before the first layout. False if there's nothing to put there.
      */
-    fun bringBack(items: List<FeedItem>, before: Int, end: Int) {
-        val message = changes.broughtUp?.takeIf { it.shape != shape } ?: return
+    fun bringBack(items: List<FeedItem>, before: Int, end: Int): Boolean {
+        val message = changes.broughtUp?.takeIf { it.shape != shape } ?: return false
         val index = items.indexOfFirst { it.key == message.id }
-        if (index < 0) return
+        if (index < 0) return false
         // By the row above, as the message isn't measured yet.
         list.requestScrollToItem(index + before + 1, -(end - covered()))
         changes.broughtUp = message.copy(shape = shape)
+        return true
     }
 
     /**

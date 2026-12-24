@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
@@ -786,35 +787,45 @@ private fun MessageList(
     }
     // Offsets count from the end of the last row, which is this much higher with the switch below it.
     val room = with(LocalDensity.current) { (page?.room ?: 0.dp).roundToPx() }
-    val list = rememberLazyListState(
-        // By the row above, as the date's isn't measured yet. If there is none, the feed starts there.
-        initialFirstVisibleItemIndex = (dateIndex?.plus(if (dateTop != null) 1 else 0) ?: anchorIndex)?.plus(noteRows) ?: 0,
-        initialFirstVisibleItemScrollOffset = when {
-            dateTop != null -> dateTop - end
-            dateIndex != null -> -dateBottom
-            anchorIndex != null -> placedBottom ?: (room - constraints.maxHeight * 3 / 4)
-            else -> 0
-        },
-    )
+    val newerError = feed.error?.takeIf { feed.isErrorNewer }
+    val rowsBefore = (if (feed.isLoadingNewer || newerError != null) 1 else 0) + noteRows
+    // By the row above, as the date's isn't measured yet. If there is none, the feed starts there.
+    val openingIndex = (dateIndex?.plus(if (dateTop != null) 1 else 0) ?: anchorIndex)?.plus(rowsBefore) ?: 0
+    val openingOffset = when {
+        dateTop != null -> dateTop - end
+        dateIndex != null -> -dateBottom
+        anchorIndex != null -> placedBottom ?: (room - constraints.maxHeight * 3 / 4)
+        else -> 0
+    }
+    val list = rememberLazyListState(openingIndex, openingOffset)
 
     // For keeping an edge of a message in place as it grows or shrinks.
     val shape = with(LocalDensity.current) { listOf(constraints, density, fontScale, ZulixTheme.messageFont) }
-    val newerError = feed.error?.takeIf { feed.isErrorNewer }
-    val rowsBefore = (if (feed.isLoadingNewer || newerError != null) 1 else 0) + noteRows
     val stuckBar = rememberStuckBar(list, bar, barGap, items, rowsBefore)
     val covered by rememberUpdatedState(bar + noticeHeight)
-    val viewport = remember(list, stuckBar) { FeedViewport(list, scope, feedChanges, shape, bar, { covered }, stuckBar?.interactions) }
+    // What the heights of the rows depend on.
+    val width = with(LocalDensity.current) { "${constraints.maxWidth} $density $fontScale ${ZulixTheme.messageFont}" }
+    val place = FeedPlace.remember(list)
+    val viewport = remember(list, stuckBar, width) { FeedViewport(list, scope, feedChanges, shape, bar, { covered }, stuckBar?.interactions) }
 
     // Back from the image viewer: at the message of the image it showed last, its end a third of
     // the way up, or further along where the image wouldn't be in view then.
     // Before the first layout, so the list never shows where it was first.
-    val focus = remember(list) {
+    val focus = remember(list, width) {
         actions.takeFocus().also { focus ->
-            if (focus == null) {
-                viewport.bringBack(items, rowsBefore, end)
-            } else {
+            if (focus != null) {
                 val index = items.indexOfFirst { it is FeedItem.Posted && it.message.id == focus.messageId }
                 if (index >= 0) list.requestScrollToItem(index + rowsBefore, room - height / 3)
+                place.skip(width)
+            } else if (viewport.bringBack(items, rowsBefore, end)) {
+                place.skip(width)
+            } else {
+                place.find(
+                    width,
+                    feed.hasNewest,
+                    indexOf = { key -> items.indexOfFirst { it.key == key }.let { if (it < 0) it else it + rowsBefore } },
+                    open = { list.requestScrollToItem(openingIndex, openingOffset) },
+                )
             }
         }
     }
@@ -858,7 +869,9 @@ private fun MessageList(
     }
     CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight, LocalContentEnvironment provides feedEnvironment) {
         LazyColumn(
-            Modifier.fillMaxSize().background(background).onPlaced { viewport.coordinates = it },
+            Modifier.fillMaxSize().background(background)
+                .onPlaced { viewport.coordinates = it }
+                .onGloballyPositioned { place.onLaidOut(scope) },
             list,
             PaddingValues(top = FeedPadding + topPadding, bottom = FeedPadding + bottomPadding),
             reverseLayout = true,
