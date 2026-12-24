@@ -37,7 +37,7 @@ class MediaSettingsTest {
     }
 
     @Test fun ignoresOtherRealmSettings() {
-        val changed = realm.reduce(event("""{"type": "realm", "op": "update", "property": "name", "value": "Acme", "id": 1}"""))
+        val changed = realm.reduce(event("""{"type": "realm", "op": "update", "property": "description", "value": "Acme", "id": 1}"""))
         assertEquals(realm, changed)
     }
 

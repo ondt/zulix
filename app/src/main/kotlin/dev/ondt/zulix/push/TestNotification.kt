@@ -51,6 +51,7 @@ class TestNotification @Inject constructor(
             type = "message",
             realmUrl = account.realmUrl,
             userId = account.userId,
+            realmName = session.state.value?.realmName.orEmpty(),
             messageId = message.id,
             time = message.sentAt.epochSecond,
             content = pushContent(message.content.plainText),

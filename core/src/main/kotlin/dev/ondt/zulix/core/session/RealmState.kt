@@ -138,6 +138,8 @@ data class RealmState(
     val onboardingSteps: Set<String> = emptySet(),
     val gifs: GifSettings = GifSettings(),
     val calls: CallSettings = CallSettings(),
+    /** What the organization is called. */
+    val realmName: String = "",
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -258,6 +260,7 @@ data class RealmState(
             RealmState(
                 selfUserId = userId,
                 realmIconUrl = realmIconUrl,
+                realmName = realmName,
                 featureLevel = featureLevel,
                 emptyTopicName = emptyTopicName,
                 mandatoryTopics = mandatoryTopics,
@@ -663,6 +666,7 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
 
 /** Organization settings Zulix keeps, by their names in register (without "realm_") and in events. */
 private fun RealmState.withRealmSetting(name: String, value: JsonElement): RealmState = when (name) {
+    "name" -> copy(realmName = value.string.orEmpty())
     "enable_guest_user_indicator" -> value.boolean?.let { copy(guestIndicator = it) } ?: this
     "enable_guest_user_dm_warning" -> value.boolean?.let { copy(guestWarning = it) } ?: this
     "default_code_block_language" -> copy(defaultCodeLanguage = value.string.orEmpty())

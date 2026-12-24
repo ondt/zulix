@@ -24,6 +24,7 @@ import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.data.UserInput
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
+import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.AnimationSpeed
 import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.ZulixApp
@@ -54,8 +55,8 @@ class ZulixActivity : ComponentActivity() {
         // Until a frame has them. The state alone would let one with the old ones through.
         var hasLooks = savedLooks.areRead
         splash.setKeepOnScreenCondition { !hasLooks || sessions.state.value == SessionState.Loading }
-        // After a restart the saved screens already include whatever this intent asked for.
-        if (savedInstanceState == null) request = read(intent)
+        // After a restart the saved screens already include whatever this intent asked for, if it came that far.
+        if (savedInstanceState?.getBoolean(IS_REQUEST_OPEN) != false) request = read(intent)
         setContent(animationSpeed.recomposerFor(this)) {
             val state by sessions.state.collectAsStateWithLifecycle()
             LaunchedEffect(Unit) {
@@ -105,6 +106,11 @@ class ZulixActivity : ComponentActivity() {
         window.attributes = window.attributes
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(IS_REQUEST_OPEN, request != null)
+    }
+
     override fun onUserInteraction() {
         userInput.happened.set(true)
     }
@@ -123,6 +129,11 @@ class ZulixActivity : ComponentActivity() {
         if (intent.action == BubbleActivity.ACTION_FROM_BUBBLE) return BubbleHandoff.take()?.let { LaunchRequest(screen = it) }
         val redirect = intent.data?.takeIf(LoginRepository::isLoginRedirect)
         val conversation = MessageNotifications.conversation(intent)
-        return if (redirect == null && conversation == null) null else LaunchRequest(conversation, redirect)
+        if (redirect == null && conversation == null) return null
+        return LaunchRequest(conversation, redirect, owner = ShortcutOwner.of(intent))
+    }
+
+    private companion object {
+        const val IS_REQUEST_OPEN = "is_request_open"
     }
 }

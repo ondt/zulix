@@ -82,6 +82,7 @@ data class InitialSnapshot(
     @SerialName("event_queue_longpoll_timeout_seconds") val longPollTimeoutSeconds: Int = 90,
     @SerialName("user_id") val userId: Int,
     @SerialName("realm_icon_url") val realmIconUrl: String? = null,
+    @SerialName("realm_name") val realmName: String = "",
     @SerialName("realm_empty_topic_display_name") val emptyTopicName: String = "general chat",
     @SerialName("realm_mandatory_topics") val mandatoryTopics: Boolean = false,
     /** How tall previews are, in percent of the web app's 10em. Since feature level 469. */

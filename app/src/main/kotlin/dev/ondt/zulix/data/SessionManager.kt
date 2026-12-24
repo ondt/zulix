@@ -17,6 +17,7 @@ import dev.ondt.zulix.push.ChannelLooks
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PeopleNames
 import dev.ondt.zulix.push.PushRegistrar
+import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.feed.MessageMenu
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
@@ -127,6 +128,7 @@ class SessionManager @Inject constructor(
                     _state.value = SessionState.LoggedOut(wasRevoked)
                     return@collectLatest
                 }
+                notifications.owner = ShortcutOwner(account)
                 CrashRecorder.secrets = listOfNotNull(account.apiKey, account.email, account.push?.key)
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val messageDb = databases.open(account)
@@ -168,7 +170,7 @@ class SessionManager @Inject constructor(
                 scope.launch { messageMenu.follow(session, account) }
                 scope.launch { channelLooks.keep(session) }
                 scope.launch { peopleNames.keep(session, onChange = notifications::renameShortcuts) }
-                scope.launch(Dispatchers.IO) { notifications.refreshShortcuts(session, account.realmUrl) }
+                scope.launch(Dispatchers.IO) { notifications.refreshShortcuts(session, account) }
                 scope.launch { session.reportPresence(isVisible(), userInput.happened) }
                 scope.launch {
                     debugLogs.whileOn {

@@ -65,6 +65,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.TopicMove
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.session.shortNames
+import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.ui.components.channelSymbol
@@ -136,6 +137,11 @@ class MessageNotifications @Inject constructor(
 ) {
     private val manager = NotificationManagerCompat.from(context)
 
+    /** The account logged in. Null until that's known, as when Android starts the app only for a notification's button. */
+    @Volatile var owner: ShortcutOwner? = null
+
+    private fun PushPayload.owner() = ShortcutOwner(realmUrl, userId, realmName)
+
     /**
      * Direct messages and mentions pop up with a sound, the rest only sound. The single
      * channel of earlier versions goes, with whatever was set for it.
@@ -192,6 +198,7 @@ class MessageNotifications @Inject constructor(
      */
     suspend fun show(payload: PushPayload, reason: suspend () -> NotificationReason = { NotificationReason.of(payload) }): Posted? {
         val messageId = payload.messageId ?: return null
+        owner = payload.owner()
         val conversation = payload.conversation
         val tag = tag(conversation)
         val (sender, newReason) = coroutineScope {
@@ -224,6 +231,7 @@ class MessageNotifications @Inject constructor(
      */
     suspend fun showAsTest(payload: PushPayload) {
         val messageId = payload.messageId ?: return
+        owner = payload.owner()
         val conversation = payload.conversation
         val tag = testTag(conversation)
         val sender = sender(payload)
@@ -645,11 +653,12 @@ class MessageNotifications @Inject constructor(
 
     /**
      * The id of [conversation]'s shortcut in the launcher, which can't change. It's the [tag], unless the topic was
-     * moved since ([onTopicMoved]), or the shortcut with that id is one of a topic that moved away from there.
+     * moved since ([onTopicMoved]), or another shortcut has that id: one of a topic that moved away from there, or one
+     * on the home screen from another account, where the same numbers mean other people.
      */
     private fun launcherId(conversation: Conversation): String {
-        val all = shortcuts().filterNot { it.id.startsWith(GROUP_SHORTCUT) }
-        val own = all.filter { conversation(it.intent) == conversation }.map { it.id }
+        val all = allShortcuts().filterNot { it.id.startsWith(GROUP_SHORTCUT) }
+        val own = all.filter { it.isOwn() && conversation(it.intent) == conversation }.map { it.id }
         val ids = generateSequence(1) { it + 1 }.map { if (it == 1) tag(conversation) else "$it:${tag(conversation)}" }
         return ids.first().takeIf { it in own } ?: own.firstOrNull() ?: ids.first { id -> all.none { it.id == id } }
     }
@@ -780,8 +789,17 @@ class MessageNotifications @Inject constructor(
             .build()
     }
 
-    /** All there are: in the launcher's menu, on the home screen, and those Android keeps for notifications and bubbles. */
-    private fun shortcuts() = ShortcutManagerCompat.getShortcuts(
+    /** This account's in the launcher's menu and on the home screen, and those Android keeps for notifications and bubbles. */
+    private fun shortcuts() = allShortcuts().filter { it.isOwn() }
+
+    /** Those an earlier version made don't say whose they are, until [refreshShortcuts] sees to that. */
+    private fun ShortcutInfoCompat.isOwn(): Boolean {
+        val account = owner ?: return true
+        return ShortcutOwner.of(intent)?.isSameAccount(account) != false
+    }
+
+    /** Also those on the home screen of accounts that logged out. */
+    private fun allShortcuts() = ShortcutManagerCompat.getShortcuts(
         context,
         ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_PINNED or ShortcutManagerCompat.FLAG_MATCH_CACHED,
     ).distinctBy { it.id }
@@ -789,10 +807,13 @@ class MessageNotifications @Inject constructor(
     /**
      * Draws the icons of shortcuts again that an earlier version made, or that had to do without the person's
      * picture. Those whose picture can't be had now, or that Android refuses to change, wait for the next start.
-     * Also brings channels' names up to date, and yours. For other people's there's [renameShortcuts].
+     * Also brings channels' names up to date, yours and the organization's. For other people's there's [renameShortcuts].
      */
-    suspend fun refreshShortcuts(session: ZulipSession, realmUrl: String) {
+    suspend fun refreshShortcuts(session: ZulipSession, account: Account) {
+        val realmUrl = account.realmUrl
         val realm = session.state.filterNotNull().first()
+        val owner = ShortcutOwner(account, realm.realmName)
+        this.owner = owner
         try {
             val redrawn = shortcuts().filter { it.extras?.getInt(EXTRA_LOOK) != LOOK }.mapNotNull { shortcut ->
                 val conversation = conversation(shortcut.intent) ?: return@mapNotNull null
@@ -815,6 +836,9 @@ class MessageNotifications @Inject constructor(
                 if (redrawn.isNotEmpty()) shortcutManager.updateShortcuts(redrawn)
                 val relabeled = shortcuts().mapNotNull { relabeled(it, realm) }
                 if (relabeled.isNotEmpty()) shortcutManager.updateShortcuts(relabeled)
+                val signed = shortcuts().filter { ShortcutOwner.of(it.intent) != owner }
+                    .map { ShortcutInfo.Builder(context, it.id).setIntent(owner.putInto(Intent(it.intent))).build() }
+                if (signed.isNotEmpty()) shortcutManager.updateShortcuts(signed)
                 // Left in the launcher if the app ended while posting.
                 val left = shortcuts().filter { it.isDynamic && it.id.startsWith(GROUP_SHORTCUT) }.map { it.id }
                 if (left.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, left)
@@ -841,13 +865,14 @@ class MessageNotifications @Inject constructor(
 
     fun clearAll() = manager.cancelAll()
 
-    /** After logging out: no notification, shortcut, channel look or name of the account stays. */
+    /**
+     * After logging out: no notification, channel look or name of the account stays, and no shortcut, except that
+     * Android lets nobody but you take one off the home screen. Those say that the account is logged out ([ShortcutOwner]).
+     */
     fun forgetAccount() {
+        owner = null
         manager.cancelAll()
-        val shortcuts = ShortcutManagerCompat.getShortcuts(
-            context,
-            ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
-        )
+        val shortcuts = allShortcuts()
         if (shortcuts.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, shortcuts.map { it.id })
         ShortcutManagerCompat.removeAllDynamicShortcuts(context)
         channelLooks.clear()
@@ -979,6 +1004,7 @@ class MessageNotifications @Inject constructor(
             // The data only tells otherwise equal intents apart.
             intent.setData("conversation:${tag(conversation).hashCode()}".toUri())
                 .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
+            owner?.putInto(intent)
         }
         return intent
     }

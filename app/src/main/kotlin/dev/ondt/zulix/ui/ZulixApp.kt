@@ -17,6 +17,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.channel.ChannelScreen
 import dev.ondt.zulix.ui.components.ChannelSquaresViewModel
 import dev.ondt.zulix.ui.components.LocalChannelSquares
@@ -58,6 +60,7 @@ import dev.ondt.zulix.ui.home.LocalStartup
 import dev.ondt.zulix.ui.home.StartupInfo
 import dev.ondt.zulix.ui.image.ImageViewerScreen
 import dev.ondt.zulix.ui.image.ViewerTheme
+import dev.ondt.zulix.ui.login.ForeignShortcutScreen
 import dev.ondt.zulix.ui.login.LoginScreen
 import dev.ondt.zulix.ui.move.MoveMessagesScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
@@ -95,9 +98,14 @@ import kotlinx.coroutines.launch
 
 /**
  * What the activity was asked to show, until it has been shown: a [conversation] from a
- * notification, or a [screen] a bubble sent here.
+ * notification or shortcut, or a [screen] a bubble sent here. [owner] is the account it's in, if it says so.
  */
-data class LaunchRequest(val conversation: Conversation? = null, val loginRedirect: Uri? = null, val screen: Screen? = null)
+data class LaunchRequest(
+    val conversation: Conversation? = null,
+    val loginRedirect: Uri? = null,
+    val screen: Screen? = null,
+    val owner: ShortcutOwner? = null,
+)
 
 /**
  * A conversation's bubble: its feed, and what opens over it (images, videos, a message's history, moving messages,
@@ -127,13 +135,28 @@ fun Conversation.withEmptyTopic(emptyTopicName: String): Conversation =
 
 @Composable
 fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () -> Unit) {
+    var loginAddress by rememberSaveable { mutableStateOf("") }
+    val account = (state as? SessionState.LoggedIn)?.account
+    val asked = request?.owner
+    if (asked != null && state != SessionState.Loading && (account == null || !asked.isSameAccount(ShortcutOwner(account)))) {
+        val context = LocalContext.current
+        val owner = remember(asked) { ShortcutOwner.ofShortcuts(context, asked) }
+        if (owner == null) return LaunchedEffect(asked) { onRequestHandled() }
+        return ZulixTheme {
+            SideEffect { CrashRecorder.screens = "ForeignShortcut" }
+            ForeignShortcutScreen(owner, isOtherLoggedIn = account != null) {
+                loginAddress = owner.serverAddress
+                onRequestHandled()
+            }
+        }
+    }
     when (state) {
         // the splash screen covers this
         SessionState.Loading -> Box(Modifier)
 
         is SessionState.LoggedOut -> ZulixTheme {
             SideEffect { CrashRecorder.screens = "Login" }
-            LoginScreen(state.wasRevoked, request?.loginRedirect, onRequestHandled)
+            LoginScreen(state.wasRevoked, request?.loginRedirect, onRequestHandled, loginAddress)
             CrashPrompt()
         }
 

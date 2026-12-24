@@ -22,6 +22,11 @@
     <string name="login_submit">Log in</string>
     <string name="login_other_server">Use a different server</string>
     <string name="login_revoked">Your server ended this login. Please log in again.</string>
+    <!-- A shortcut on the home screen was tapped, but its account isn't logged in -->
+    <string name="shortcut_logged_out">You\'re logged out of <xliff:g id="organization">%s</xliff:g></string>
+    <string name="shortcut_other_account">This shortcut is from another account</string>
+    <string name="shortcut_other_account_text">To open it, log out in Settings, then log in to its account in <xliff:g id="organization">%s</xliff:g>.</string>
+    <string name="shortcut_open_app">Open Zulix</string>
     <string name="login_no_browser">There\'s no web browser to log in with.</string>
     <string name="login_or">or</string>
     <string name="login_private">Choose the account myself</string>

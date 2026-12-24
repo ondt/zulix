@@ -11,6 +11,7 @@ data class PushPayload(
     val type: String,
     @SerialName("realm_url") val realmUrl: String,
     @SerialName("user_id") val userId: Int,
+    @SerialName("realm_name") val realmName: String = "",
     @SerialName("message_id") val messageId: Long? = null,
     @SerialName("message_ids") val messageIds: List<Long> = emptyList(),
     val time: Long = 0,

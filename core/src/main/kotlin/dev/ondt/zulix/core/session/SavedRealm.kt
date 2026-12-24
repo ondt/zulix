@@ -103,6 +103,7 @@ internal class SavedRealm(
     private val onboardingSteps: Set<String>,
     private val gifs: GifSettings,
     private val calls: CallSettings,
+    private val realmName: String,
 ) {
     @Serializable
     class SavedVisibility(val channelId: Int, val topic: String, val visibility: TopicVisibility)
@@ -167,6 +168,7 @@ internal class SavedRealm(
             onboardingSteps = onboardingSteps,
             gifs = gifs,
             calls = calls,
+            realmName = realmName,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
 
@@ -266,6 +268,7 @@ internal class SavedRealm(
                 onboardingSteps = onboardingSteps,
                 gifs = gifs,
                 calls = calls,
+                realmName = realmName,
             )
         }
     }

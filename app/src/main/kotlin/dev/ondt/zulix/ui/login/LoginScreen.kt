@@ -124,7 +124,15 @@ class LoginViewModel @Inject constructor(private val logins: LoginRepository) : 
 }
 
 @Composable
-fun LoginScreen(wasRevoked: Boolean, redirect: Uri?, onRedirectHandled: () -> Unit, viewModel: LoginViewModel = hiltViewModel()) {
+fun LoginScreen(
+    wasRevoked: Boolean,
+    redirect: Uri?,
+    onRedirectHandled: () -> Unit,
+    /** The server's, to start with. */
+    address: String = "",
+    // Another address starts over, also if a login to another server was begun before.
+    viewModel: LoginViewModel = hiltViewModel(key = "login $address"),
+) {
     val state = viewModel.uiState
     // An auth tab hands the result straight back to this app. Browsers without one redirect to
     // zulip://, which arrives as [redirect], and Android may ask which Zulip app should take it.
@@ -160,6 +168,7 @@ fun LoginScreen(wasRevoked: Boolean, redirect: Uri?, onRedirectHandled: () -> Un
         viewModel::logInWithPassword,
         viewModel::logInWithApiKey,
         viewModel::changeServer,
+        address,
     )
 }
 
@@ -173,6 +182,7 @@ fun LoginContent(
     onPassword: (String, String) -> Unit,
     onApiKey: (String, String) -> Unit,
     onChangeServer: () -> Unit,
+    address: String = "",
 ) = Surface {
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -181,7 +191,7 @@ fun LoginContent(
     ) {
         Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (state.server == null) {
-                ServerStep(state, wasRevoked, onFindServer)
+                ServerStep(state, wasRevoked, address, onFindServer)
             } else {
                 MethodStep(state, state.server, canBrowsePrivately, onBrowser, onPassword, onApiKey, onChangeServer)
             }
@@ -190,8 +200,8 @@ fun LoginContent(
 }
 
 @Composable
-private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, onFindServer: (String) -> Unit) {
-    val address = rememberTextFieldState()
+private fun ServerStep(state: LoginUiState, wasRevoked: Boolean, startAddress: String, onFindServer: (String) -> Unit) {
+    val address = rememberTextFieldState(startAddress)
     fun submit() {
         if (address.text.isNotBlank()) onFindServer(address.text.toString())
     }
@@ -359,7 +369,7 @@ private fun CredentialsForm(
 }
 
 /** Some organizations have a name made only of spaces or characters that draw nothing. */
-private fun String.isVisible() =
+internal fun String.isVisible() =
     any { !it.isWhitespace() && !it.isISOControl() && it.category != CharCategory.FORMAT && it !in BLANK_LETTERS }
 
 /** Hangul fillers and the empty braille pattern count as letters and symbols, but look like nothing. */
