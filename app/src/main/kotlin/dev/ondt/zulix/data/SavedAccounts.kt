@@ -24,13 +24,13 @@ class SavedAccounts @Inject constructor(@ApplicationContext private val context:
 
     val unsentFolder get() = File(context.noBackupFilesDir, "unsent")
 
-    fun open(account: Account): SavedParts = Files(folder, unsentFolder, account.fileKey())
+    fun open(account: Account): SavedParts = Files(folder, unsentFolder, account.key.id)
 
-    /** Deletes what's saved of every account but [keep], for example after logging out. */
-    fun deleteAllExcept(keep: Account?) {
-        val kept = keep?.fileKey()
+    /** Deletes what's saved of every account but those to [keep], for example after logging out. */
+    fun deleteAllExcept(keep: List<Account>) {
+        val kept = keep.map { it.key.id }
         for (file in listOf(folder, unsentFolder).flatMap { it.listFiles().orEmpty().asList() }) {
-            if (file.name.substringBefore('.') != kept) file.delete()
+            if (file.name.substringBefore('.') !in kept) file.delete()
         }
     }
 

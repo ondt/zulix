@@ -16,12 +16,12 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.re2j)
 
-    // The contract tests of MessageDb, which the app's SQLite one runs too.
+    // The contract tests of MessageDb, which the app's SQLite one runs too, and a server for both to talk to.
     testFixturesApi(libs.junit)
+    testFixturesApi(libs.ktor.client.mock)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.ktor.client.mock)
 }
 
 // LicenseTextTest reads the HTML that the root project makes of Zulix's own documents in licenses/,

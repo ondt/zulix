@@ -53,7 +53,9 @@ import kotlin.time.Duration.Companion.seconds
 
 sealed interface SessionState {
     data object Loading : SessionState
-    data class LoggedOut(val wasRevoked: Boolean = false) : SessionState
+
+    /** [ended] is the open account, if the server ended its login. */
+    data class LoggedOut(val ended: Account? = null) : SessionState
 
     /** [generation] goes up when the same login starts over, see [SessionManager.resetSavedData]. */
     data class LoggedIn(val account: Account, val session: ZulipSession, val generation: Int = 0) : SessionState {
@@ -89,8 +91,6 @@ class SessionManager @Inject constructor(
     private val debugOptions: DebugOptions,
     @AppScope private val appScope: CoroutineScope,
 ) {
-    private var wasRevoked = false
-
     @Volatile private var latestLogin: SessionState.LoggedIn? = null
 
     /** Counts the times the saved data was reset, each of which ends the session and starts another. */
@@ -105,12 +105,14 @@ class SessionManager @Inject constructor(
     init {
         appScope.launch {
             // Push details change often. Only a different login needs a new session.
-            val logins = accounts.account.distinctUntilChangedBy { it?.credentials }
-            combine(logins, generation, ::Pair).collectLatest { (account, generation) ->
-                // Logged out, removed or replaced: that account's messages and state go.
+            val logins = accounts.open.distinctUntilChangedBy { it?.credentials }
+            combine(logins, generation, ::Pair).collectLatest { (open, generation) ->
+                val account = open?.takeIf { !it.hasEnded }
+                // Logged out: that account's messages and state go.
+                val kept = accounts.all().filter { !it.hasEnded }
                 withContext(Dispatchers.IO) {
-                    databases.deleteAllExcept(account)
-                    savedAccounts.deleteAllExcept(account)
+                    databases.deleteAllExcept(kept)
+                    savedAccounts.deleteAllExcept(kept)
                 }
                 // The session before has closed everything by now.
                 val reset = reset.getAndSet(null)?.takeIf { it.credentials == account?.credentials }
@@ -125,11 +127,11 @@ class SessionManager @Inject constructor(
                     debugLogs.clear()
                     StartTimes.current.value = null // it would count the time you take to log in
                     debugOptions.endSimulation() // or logging in again could fail, with no way to the debug page
-                    _state.value = SessionState.LoggedOut(wasRevoked)
+                    _state.value = SessionState.LoggedOut(open)
                     return@collectLatest
                 }
                 notifications.owner = ShortcutOwner(account)
-                CrashRecorder.secrets = listOfNotNull(account.apiKey, account.email, account.push?.key)
+                CrashRecorder.secrets = kept.flatMap { listOfNotNull(it.apiKey, it.email, it.push?.key) }
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val messageDb = databases.open(account)
                 val session = ZulipSession(
@@ -226,8 +228,7 @@ class SessionManager @Inject constructor(
             session.run()
         } catch (e: ZulipException) { // only thrown when the login no longer works
             Log.w(TAG, "Logged out by the server: ${e.message}")
-            wasRevoked = true
-            accounts.account().let { if (it?.credentials == account.credentials) accounts.setAccount(null) }
+            accounts.end(account)
         }
     }
 
@@ -267,9 +268,8 @@ class SessionManager @Inject constructor(
     fun requireLogin(): SessionState.LoggedIn = checkNotNull(latestLogin) { "Not logged in" }
 
     suspend fun logIn(account: Account) {
-        wasRevoked = false
-        accounts.setAccount(account)
-        pushRegistrar.get().requestRegistration()
+        accounts.add(account)
+        pushRegistrar.get().requestRegistration(account.key)
     }
 
     /**
@@ -303,8 +303,7 @@ class SessionManager @Inject constructor(
 
     /** Logs out here even if the server can't be reached. */
     suspend fun logOut() {
-        val account = accounts.account() ?: return
-        wasRevoked = false
+        val account = accounts.open() ?: return
         debugOptions.endSimulation() // so that the server hears of it
         withContext(NonCancellable) {
             withTimeoutOrNull(10.seconds) { pushRegistrar.get().unregister(account) }
@@ -314,7 +313,7 @@ class SessionManager @Inject constructor(
             }
             drafts.clear()
             recentSearches.clear(account)
-            accounts.setAccount(null)
+            accounts.remove(account.key)
         }
     }
 

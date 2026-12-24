@@ -73,6 +73,9 @@ import kotlin.time.TimeSource
 /** An error the server reported, or an answer that made no sense. Network failures surface as [IOException] instead. */
 open class ZulipException(val code: String, override val message: String, val httpStatus: Int, val retryAfter: Duration? = null) :
     Exception(message) {
+    /** The login doesn't work, or not any more. */
+    val isLoginRefused get() = httpStatus == 401
+
     companion object {
         /** An edit named the text it was made from, and the message has another one by now. */
         const val EXPECTATION_MISMATCH = "EXPECTATION_MISMATCH"

@@ -58,7 +58,7 @@ class RecentSearches @Inject constructor(@ApplicationContext context: Context) {
         emptyList() // from a version that kept them differently
     }
 
-    private fun key(account: Account) = stringPreferencesKey("${account.realmUrl} ${account.userId}")
+    private fun key(account: Account) = stringPreferencesKey(account.key.name)
 
     private companion object {
         const val TAG = "RecentSearches"

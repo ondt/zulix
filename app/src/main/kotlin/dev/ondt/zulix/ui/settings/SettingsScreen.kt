@@ -80,15 +80,18 @@ class SettingsViewModel @Inject constructor(
     private val channelTouchSettings: ChannelTouchSettings,
     @param:AppScope private val appScope: CoroutineScope,
 ) : ViewModel() {
+    private val login = sessions.requireLogin()
+
     /** The login's account from the first frame, as it was when the screen opened, until the saved one is read. */
     val account: StateFlow<Account?> =
-        accounts.account.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), sessions.requireLogin().account)
-    val realm: StateFlow<RealmState?> = sessions.requireLogin().session.state
+        accounts.all.map { all -> all.find { it.key == login.account.key } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), login.account)
+    val realm: StateFlow<RealmState?> = login.session.state
 
     /** Logging out deletes them. */
     val draftCount: StateFlow<Int> = drafts.drafts.map { it.listed.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), drafts.drafts.value.listed.size)
-    val markReadOnScroll: StateFlow<MarkReadOnScroll> = sessions.requireLogin().session.markReadOnScroll
+    val markReadOnScroll: StateFlow<MarkReadOnScroll> = login.session.markReadOnScroll
 
     /** The account's own web_mark_read_on_scroll_policy, which "Same as desktop" follows, as it is now. */
     val desktopMarkReadOnScroll: StateFlow<MarkReadOnScroll?> = realm
@@ -97,7 +100,7 @@ class SettingsViewModel @Inject constructor(
 
     /** Null until read. */
     val registrationProgress: StateFlow<RegistrationProgress?> =
-        pushRegistrar.progress.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        pushRegistrar.progress(login.account.key).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Why the last emoji set change failed, if it did. */
     val emojisetError = MutableStateFlow<Throwable?>(null)
@@ -117,7 +120,7 @@ class SettingsViewModel @Inject constructor(
         error.value = null
         viewModelScope.launch {
             try {
-                sessions.requireLogin().session.change()
+                login.session.change()
             } catch (e: IOException) {
                 error.value = e
             } catch (e: ZulipException) {
@@ -127,7 +130,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     /** Kept on this phone by [dev.ondt.zulix.data.MarkReadStore]; the server never hears of it. */
-    fun setMarkReadOnScroll(policy: MarkReadOnScroll) = sessions.requireLogin().session.setMarkReadOnScroll(policy)
+    fun setMarkReadOnScroll(policy: MarkReadOnScroll) = login.session.setMarkReadOnScroll(policy)
 
     /** Null for a moment at startup. */
     val channelTouches: StateFlow<ChannelTouches?> = channelTouchSettings.touches
@@ -139,7 +142,7 @@ class SettingsViewModel @Inject constructor(
         emojisetError.value = null
         viewModelScope.launch {
             try {
-                sessions.requireLogin().session.setEmojiset(key)
+                login.session.setEmojiset(key)
             } catch (e: IOException) {
                 emojisetError.value = e
             } catch (e: ZulipException) {
@@ -148,7 +151,7 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun retryRegistration() = pushRegistrar.requestRegistration()
+    fun retryRegistration() = pushRegistrar.requestRegistration(login.account.key)
 
     // Logging out closes this screen, so it can't run in this screen's scope.
     fun logOut() {

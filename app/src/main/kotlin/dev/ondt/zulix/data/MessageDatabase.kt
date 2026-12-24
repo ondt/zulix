@@ -34,7 +34,6 @@ import dev.ondt.zulix.core.store.TopicList
 import kotlinx.serialization.json.Json
 import java.io.Closeable
 import java.io.File
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -51,16 +50,16 @@ class MessageDatabases @Inject constructor(@ApplicationContext private val conte
     fun open(account: Account) = SqliteMessageDb(context, File(folder, fileName(account)).path, account.userId)
 
     /**
-     * Deletes the messages of every account but [keep], for example after logging out, and
+     * Deletes the messages of every account but those to [keep], for example after logging out, and
      * those that versions before 0.13 kept with the app's data.
      */
-    fun deleteAllExcept(keep: Account?) {
+    fun deleteAllExcept(keep: List<Account>) {
         for (name in context.databaseList()) {
             if (name.startsWith(PREFIX) && name.endsWith(".db")) context.deleteDatabase(name)
         }
-        val kept = keep?.let(::fileName)
+        val kept = keep.map(::fileName)
         for (file in folder.listFiles().orEmpty()) {
-            if (file.name.startsWith(PREFIX) && file.name.endsWith(".db") && file.name != kept) SQLiteDatabase.deleteDatabase(file)
+            if (file.name.startsWith(PREFIX) && file.name.endsWith(".db") && file.name !in kept) SQLiteDatabase.deleteDatabase(file)
         }
     }
 
@@ -69,16 +68,12 @@ class MessageDatabases @Inject constructor(@ApplicationContext private val conte
         SQLiteDatabase.deleteDatabase(File(folder, fileName(account)))
     }
 
-    private fun fileName(account: Account) = PREFIX + account.fileKey() + ".db"
+    private fun fileName(account: Account) = PREFIX + account.key.id + ".db"
 
     private companion object {
         const val PREFIX = "history-"
     }
 }
-
-/** Names an account's files, without showing the address or the user. */
-internal fun Account.fileKey(): String =
-    MessageDigest.getInstance("SHA-256").digest("$realmUrl $userId".encodeToByteArray()).take(12).joinToString("") { "%02x".format(it) }
 
 /**
  * The messages in SQLite, with the framework's own database classes: the schema is a few

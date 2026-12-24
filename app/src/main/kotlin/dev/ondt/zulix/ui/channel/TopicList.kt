@@ -82,7 +82,7 @@ class TopicViewSettings @Inject constructor(@ApplicationContext context: Context
         view.sort.key,
     )
 
-    private fun key(account: Account, channelId: Int) = stringSetPreferencesKey("${account.realmUrl} ${account.userId} $channelId")
+    private fun key(account: Account, channelId: Int) = stringSetPreferencesKey("${account.key.name} $channelId")
 
     private companion object {
         const val ONLY_UNREAD = "unread"

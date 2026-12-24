@@ -85,7 +85,7 @@ class PushReceiver @Inject constructor(
     private val log: PushLog? = null,
 ) {
     suspend fun receive(data: Map<String, String>, delivery: PushDelivery = PushDelivery()) {
-        val account = accounts.account() ?: return
+        val all = accounts.all().ifEmpty { return }
         // Filled in as more is known.
         var entry = PushEntry(
             System.currentTimeMillis(),
@@ -94,7 +94,7 @@ class PushReceiver @Inject constructor(
             wasLowered = delivery.wasLowered,
         )
         try {
-            val payload = read(data, account) { entry = entry.copy(what = it) } ?: return
+            val (account, payload) = readPush(data, all) { entry = entry.copy(what = it) } ?: return
             entry = entry.copy(
                 what = PushEntry.What.FAILED,
                 kind = when (payload.type) {
@@ -111,20 +111,6 @@ class PushReceiver @Inject constructor(
         } finally {
             log?.add(entry)
         }
-    }
-
-    /** The push, if it's one for this login. Else [refuse] hears why not. */
-    private fun read(data: Map<String, String>, account: Account, refuse: (PushEntry.What) -> Unit): PushPayload? {
-        // The old unencrypted format, sent alongside.
-        val encrypted = data["encrypted_data"] ?: return null.also { refuse(PushEntry.What.OLD_FORMAT) }
-        val push = account.push ?: return null.also { refuse(PushEntry.What.NOT_REGISTERED) }
-        // Meant for an earlier login.
-        if (data["push_key_id"]?.toLongOrNull() != push.keyId) return null.also { refuse(PushEntry.What.OTHER_LOGIN) }
-
-        val plaintext = PushCrypto.decrypt(Base64.decode(push.key), Base64.decode(encrypted))
-        val payload = ZulipJson.decodeFromString<PushPayload>(plaintext.decodeToString())
-        if (payload.userId == account.userId && isSameOrigin(payload.realmUrl, account.realmUrl)) return payload
-        return null.also { refuse(PushEntry.What.OTHER_LOGIN) }
     }
 
     /** Does what [payload] asks for. Returns [entry] with what came of it. */
@@ -156,4 +142,27 @@ class PushReceiver @Inject constructor(
         posted.isSilent -> PushEntry.What.SHOWN_QUIETLY
         else -> PushEntry.What.SHOWN
     }
+}
+
+/**
+ * The push in [data] and the one of [accounts] it's for. Outside, a push only names the key it's encrypted with, which
+ * this phone made up for one account; inside, it says the account too. Null if it isn't surely for one of them, and
+ * [refuse] hears why.
+ */
+internal fun readPush(
+    data: Map<String, String>,
+    accounts: List<Account>,
+    decrypt: (key: ByteArray, encrypted: ByteArray) -> ByteArray = PushCrypto::decrypt,
+    refuse: (PushEntry.What) -> Unit = {},
+): Pair<Account, PushPayload>? {
+    // The old unencrypted format, sent alongside.
+    val encrypted = data["encrypted_data"] ?: return null.also { refuse(PushEntry.What.OLD_FORMAT) }
+    val registered = accounts.filter { it.push != null }.ifEmpty { return null.also { refuse(PushEntry.What.NOT_REGISTERED) } }
+    val keyId = data["push_key_id"]?.toLongOrNull()
+    // One for none of them is meant for an earlier login.
+    val account = registered.find { it.push?.keyId == keyId } ?: return null.also { refuse(PushEntry.What.OTHER_LOGIN) }
+    val plaintext = decrypt(Base64.decode(account.push!!.key), Base64.decode(encrypted))
+    val payload = ZulipJson.decodeFromString<PushPayload>(plaintext.decodeToString())
+    if (payload.userId == account.userId && isSameOrigin(payload.realmUrl, account.realmUrl)) return account to payload
+    return null.also { refuse(PushEntry.What.OTHER_LOGIN) }
 }

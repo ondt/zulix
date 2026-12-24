@@ -60,13 +60,13 @@ class ReactionsTest {
 
     @After fun tearDown() {
         activity?.close()
-        runBlocking { graph.accounts().setAccount(null) }
+        runBlocking { graph.accounts().removeAll() }
         server.close()
     }
 
     /** Stores the account directly: a full login would also register with Google for push. */
     private fun start() {
-        runBlocking { graph.accounts().setAccount(Account(server.url, DemoServer.EMAIL, DemoServer.API_KEY, userId = 5)) }
+        runBlocking { graph.accounts().add(Account(server.url, DemoServer.EMAIL, DemoServer.API_KEY, userId = 5)) }
         activity = ActivityScenario.launch(ZulixActivity::class.java)
     }
 

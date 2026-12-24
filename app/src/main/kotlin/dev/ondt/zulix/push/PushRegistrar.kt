@@ -14,6 +14,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -22,6 +23,7 @@ import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.session.Trouble
 import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.PushRegistration
 import dev.ondt.zulix.data.debug.PushEntry
@@ -88,25 +90,31 @@ class PushRegistrar @Inject constructor(
     private val tokens: PushTokenSource,
     private val log: PushLog? = null,
 ) {
-    /** Registers in the background as soon as there's a network, then checks weekly that it still holds. */
-    fun requestRegistration() {
+    /** Registers [account] in the background as soon as there's a network. A weekly look at all of them sees that they still hold. */
+    fun requestRegistration(account: AccountKey) {
         val network = Constraints(requiredNetworkType = NetworkType.CONNECTED)
         val now = OneTimeWorkRequestBuilder<PushRegistrationWorker>()
             .setConstraints(network)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .setInputData(
+                workDataOf(PushRegistrationWorker.REALM_URL to account.realmUrl, PushRegistrationWorker.USER_ID to account.userId),
+            )
             .build()
         val weekly = PeriodicWorkRequestBuilder<PushRegistrationWorker>(7, TimeUnit.DAYS)
             .setConstraints(network)
             .setInitialDelay(7, TimeUnit.DAYS)
             .build()
         WorkManager.getInstance(context).apply {
-            enqueueUniqueWork(WORK_NOW, ExistingWorkPolicy.REPLACE, now)
+            enqueueUniqueWork(workNow(account), ExistingWorkPolicy.REPLACE, now)
             enqueueUniquePeriodicWork(WORK_WEEKLY, ExistingPeriodicWorkPolicy.UPDATE, weekly)
         }
     }
 
-    val progress: Flow<RegistrationProgress>
-        get() = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK_NOW).map { works ->
+    /** The same for every account, as after Google gave the phone another token, which they share. */
+    suspend fun requestRegistrations() = accounts.all().filterNot { it.hasEnded }.forEach { requestRegistration(it.key) }
+
+    fun progress(account: AccountKey): Flow<RegistrationProgress> =
+        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(workNow(account)).map { works ->
             when {
                 works.any { it.state == WorkInfo.State.RUNNING } -> RegistrationProgress.RUNNING
                 works.any { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount == 0 } -> RegistrationProgress.WAITING
@@ -114,9 +122,24 @@ class PushRegistrar @Inject constructor(
             }
         }
 
+    /** Registers those of the accounts that the server's record isn't right for. Throws the last failure once all were tried. */
+    suspend fun registerAll() {
+        var failure: Exception? = null
+        for (account in accounts.all()) {
+            try {
+                register(account.key)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+            }
+        }
+        failure?.let { throw it }
+    }
+
     /** Does nothing if the server's record is already right. Throws if it couldn't be made right. */
-    suspend fun register() {
-        val account = accounts.account() ?: return
+    suspend fun register(key: AccountKey) {
+        val account = accounts.loggedIn(key) ?: return
         val api = ZulipApi(httpClient, account.credentials)
         var hasToken = false
         try {
@@ -132,7 +155,11 @@ class PushRegistrar @Inject constructor(
                 e is PushUnavailableException || e is PushServiceException -> log?.add(PushEntry.What.SERVICE_REFUSED)
                 else -> log?.add(PushEntry.What.REGISTRATION_FAILED, Trouble.of(e))
             }
-            accounts.updatePush(account) { it?.copy(error = e.message ?: e.toString()) }
+            if (e is ZulipException && e.isLoginRefused) {
+                accounts.end(account)
+            } else {
+                accounts.updatePush(account) { it?.copy(error = e.message ?: e.toString()) }
+            }
             throw e
         }
     }
@@ -143,7 +170,7 @@ class PushRegistrar @Inject constructor(
         if (push == null || status == null) {
             push = PushRegistration(
                 deviceId = api.registerClientDevice(),
-                keyId = PushCrypto.newPushKeyId(),
+                keyId = newKeyId(),
                 key = Base64.encode(PushCrypto.newPushKey()),
             )
             accounts.updatePush(account) { push }
@@ -172,6 +199,12 @@ class PushRegistrar @Inject constructor(
         accounts.updatePush(account) { push.copy(confirmedTokenId = tokenId, error = null, confirmedAt = System.currentTimeMillis()) }
     }
 
+    /** One that no other account has, as it's all that tells their pushes apart from outside. */
+    private suspend fun newKeyId(): Long {
+        val taken = accounts.all().mapNotNull { it.push?.keyId }
+        return generateSequence(PushCrypto::newPushKeyId).first { it !in taken }
+    }
+
     /** The server forwards a registration in the background, which usually takes a few seconds. */
     private suspend fun awaitConfirmation(api: ZulipApi, deviceId: Int, tokenId: String) {
         repeat(CONFIRMATION_CHECKS) {
@@ -190,20 +223,22 @@ class PushRegistrar @Inject constructor(
         throw PushServiceException("Zulip's push service hasn't answered yet.")
     }
 
-    suspend fun sendTest() {
-        val account = checkNotNull(accounts.account())
+    suspend fun sendTest(key: AccountKey) {
+        val account = checkNotNull(accounts.loggedIn(key))
         val push = account.push ?: throw IOException("This phone isn't registered for notifications yet.")
         ZulipApi(httpClient, account.credentials).sendTestNotification(push.deviceId)
     }
 
+    /** Before [account] goes. The token goes with the last one. */
     suspend fun unregister(account: Account) {
+        val isLast = accounts.all().none { it.key != account.key && !it.hasEnded }
         WorkManager.getInstance(context).apply {
-            cancelUniqueWork(WORK_NOW)
-            cancelUniqueWork(WORK_WEEKLY)
+            cancelUniqueWork(workNow(account.key))
+            if (isLast) cancelUniqueWork(WORK_WEEKLY)
         }
         for (step in listOf<suspend () -> Unit>(
             { account.push?.let { ZulipApi(httpClient, account.credentials).removeClientDevice(it.deviceId) } },
-            { tokens.delete() },
+            { if (isLast) tokens.delete() },
         )) {
             try {
                 step()
@@ -219,7 +254,7 @@ class PushRegistrar @Inject constructor(
     internal var bouncerPublicKey = PushConfig.BOUNCER_PUBLIC_KEY
 
     private companion object {
-        const val WORK_NOW = "push"
+        fun workNow(account: AccountKey) = "push/${account.id}"
         const val WORK_WEEKLY = "push-weekly"
         const val CONFIRMATION_CHECKS = 15
 
@@ -245,7 +280,8 @@ class PushRegistrationWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result = try {
-        registrar.register()
+        val realmUrl = inputData.getString(REALM_URL)
+        if (realmUrl == null) registrar.registerAll() else registrar.register(AccountKey(realmUrl, inputData.getInt(USER_ID, 0)))
         Result.success()
     } catch (e: CancellationException) {
         throw e
@@ -253,5 +289,11 @@ class PushRegistrationWorker @AssistedInject constructor(
         Log.w("PushRegistration", "Attempt $runAttemptCount failed", e)
         val isPermanent = e is PushUnavailableException || (e is ZulipException && e.httpStatus in 400..499 && e.retryAfter == null)
         if (isPermanent) Result.failure() else Result.retry()
+    }
+
+    companion object {
+        /** Without them, it's for all accounts. */
+        const val REALM_URL = "realm_url"
+        const val USER_ID = "user_id"
     }
 }

@@ -3,6 +3,7 @@ package dev.ondt.zulix.core
 import dev.ondt.zulix.core.api.Credentials
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.zulipHttpClient
+import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -12,6 +13,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.headersOf
 import io.ktor.http.parseUrlEncodedParameters
 import io.ktor.utils.io.ByteChannel
@@ -26,11 +28,18 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
 /** Just enough of a Zulip server for session tests: user 5 is you, 8 is Aaron, channel 7 is "design". */
-class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeSource.Monotonic) {
+class FakeServer(
+    dispatcher: CoroutineDispatcher,
+    timeSource: TimeSource = TimeSource.Monotonic,
+    val credentials: Credentials = Credentials("https://chat.example.com", "me@example.com", "key"),
+) {
     /** Where the server's own work runs, such as sending an answer slowly. */
     private val serverScope = CoroutineScope(dispatcher)
 
     val requests = mutableListOf<Pair<String, Map<String, String>>>()
+
+    /** The Authorization header of each of the [requests]. */
+    val logins = mutableListOf<String?>()
     val history = mutableListOf<String>()
     val failures = ArrayDeque<Pair<String, HttpResponseSpec>>()
     var queueNumber = 0
@@ -87,7 +96,7 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
             },
             "test",
         ),
-        Credentials("https://chat.example.com", "me@example.com", "key"),
+        credentials,
         timeSource,
     )
 
@@ -115,7 +124,9 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
     fun topicMessage(id: Long, topic: String = "lunch", flags: String = "", sender: Int = 8, text: String = "m$id") = """{"id":$id,"type":"stream","stream_id":7,"subject":"$topic","display_recipient":"design","sender_id":$sender,
            "sender_full_name":"Aaron","avatar_url":null,"content":"<p>$text</p>","timestamp":${1_700_000_000 + id},"flags":[$flags]}"""
 
-    fun newMessage(id: Long, topic: String = "lunch", localId: String? = null, flags: String = "") = push("""{"type":"message","message":${topicMessage(id, topic)},"flags":[$flags]${localId?.let { ""","local_message_id":"$it"""" }.orEmpty()}}""")
+    fun newMessage(id: Long, topic: String = "lunch", localId: String? = null, flags: String = "") = push(
+        """{"type":"message","message":${topicMessage(id, topic)},"flags":[$flags]${localId?.let { ""","local_message_id":"$it"""" }.orEmpty()}}""",
+    )
 
     fun directMessage(id: Long, from: Int = 8, text: String = "m$id") = """{"id":$id,"type":"private","display_recipient":[{"id":5},{"id":$from}],"sender_id":$from,"sender_full_name":"Aaron",
            "content":"<p>$text</p>","timestamp":${1_700_000_000 + id},"flags":["read"]}"""
@@ -174,11 +185,12 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
     private fun channelOf(narrow: String?) = narrow?.let { Regex("\"operator\":\"channel\",\"operand\":(\\d+)").find(it)?.groupValues?.get(1) }
     private fun topicOf(narrow: String?) = narrow?.let { Regex("\"operator\":\"topic\",\"operand\":\"([^\"]*)\"").find(it)?.groupValues?.get(1) }
 
-    private suspend fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
+    internal suspend fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
         val path = "${request.method.value} ${request.url.encodedPath.removePrefix("/api/v1/")}"
         val params = request.url.parameters.entries().associate { it.key to it.value.first() } +
             String(request.body.toByteArray()).parseUrlEncodedParameters().entries().associate { it.key to it.value.first() }
         requests += path to params
+        logins += request.headers[HttpHeaders.Authorization]
         if (unreachable || drops.remove(path)) throw java.io.IOException("Connection reset")
         failures.firstOrNull { it.first == path }?.let { failure ->
             failures.remove(failure)
@@ -209,7 +221,9 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
                 if (slow == null) json(body) else slowly(body.toByteArray(), slow)
             }
 
-            "GET server_settings" -> json("""{"zulip_version":"13.5","zulip_feature_level":$featureLevel,"realm_url":"https://chat.example.com"}""")
+            "GET server_settings" -> json(
+                """{"zulip_version":"13.5","zulip_feature_level":$featureLevel,"realm_url":"https://chat.example.com"}""",
+            )
 
             "GET events" -> {
                 onEvents()
@@ -324,7 +338,9 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
 
             "POST messages" -> json("""{"id":500}""")
 
-            "POST messages/flags/narrow" -> json("""{"processed_count":1,"updated_count":1,"first_processed_id":1,"last_processed_id":3,"found_oldest":true,"found_newest":true}""")
+            "POST messages/flags/narrow" -> json(
+                """{"processed_count":1,"updated_count":1,"first_processed_id":1,"last_processed_id":3,"found_oldest":true,"found_newest":true}""",
+            )
 
             "POST messages/flags", "PATCH settings", "POST users/me/presence", "POST user_topics", "POST messages/10/reactions", "DELETE messages/10/reactions",
             "POST submessage",
@@ -358,3 +374,12 @@ class FakeServer(dispatcher: CoroutineDispatcher, timeSource: TimeSource = TimeS
 
     private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK) = respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
 }
+
+/** The app's one HTTP client, with these [servers] on the internet and no others. */
+fun clientFor(vararg servers: FakeServer): HttpClient = zulipHttpClient(
+    MockEngine { request ->
+        val server = servers.find { Url(it.credentials.realmUrl).host == request.url.host } ?: error("No server at ${request.url.host}")
+        with(server) { handle(request) }
+    },
+    "test",
+)

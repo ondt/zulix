@@ -248,7 +248,10 @@ dependencies {
     }
     implementation(libs.jna) { artifact { type = "aar" } }
 
+    testImplementation(testFixtures(project(":core")))
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.mockwebserver)
 
     androidTestImplementation(testFixtures(project(":core")))
     androidTestImplementation(platform(libs.compose.bom))

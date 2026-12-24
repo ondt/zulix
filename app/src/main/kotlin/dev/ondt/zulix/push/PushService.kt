@@ -27,7 +27,7 @@ class PushService : FirebaseMessagingService() {
     @Deprecated("Zulip's bouncer still needs registration tokens")
     override fun onNewToken(token: String) {
         log.add(PushEntry.What.NEW_TOKEN)
-        registrar.requestRegistration()
+        runBlocking { registrar.requestRegistrations() }
     }
 
     override fun onDeletedMessages() = log.add(PushEntry.What.DROPPED_BY_GOOGLE)

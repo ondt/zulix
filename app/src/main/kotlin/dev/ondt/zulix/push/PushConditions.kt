@@ -10,6 +10,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailabilityLight
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AccountStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,8 +42,8 @@ class PushConditionsReader @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val accounts: AccountStore,
 ) {
-    suspend fun read(): PushConditions = withContext(Dispatchers.IO) {
-        val push = accounts.account()?.push
+    suspend fun read(account: AccountKey): PushConditions = withContext(Dispatchers.IO) {
+        val push = accounts.loggedIn(account)?.push
         val notifications = NotificationManagerCompat.from(context)
         val power = context.getSystemService(PowerManager::class.java)
         val hasToken = push?.confirmedTokenId != null

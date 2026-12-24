@@ -79,7 +79,7 @@ class NotificationReplies @Inject constructor(
      * Everything fits in the 10 seconds Android gives a foreground broadcast.
      */
     suspend fun send(conversation: Conversation, text: String) {
-        val account = accounts.account()
+        val account = accounts.open()?.takeIf { !it.hasEnded }
         if (account == null) {
             notifications.showReply(conversation, text, isSent = false)
             return

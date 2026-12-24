@@ -7,23 +7,62 @@ import androidx.datastore.core.Serializer
 import androidx.datastore.dataStoreFile
 import dev.ondt.zulix.core.api.Credentials
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.GeneralSecurityException
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Serializable
-data class StoredState(val account: Account? = null, val pendingLogin: PendingLogin? = null)
+data class StoredState(
+    /** In the order they were added. */
+    val accounts: List<Account> = emptyList(),
+    /** The one that's open. One of [accounts], unless there are none. */
+    val openKey: AccountKey? = null,
+    val pendingLogin: PendingLogin? = null,
+) {
+    val open: Account? get() = accounts.find { it.key == openKey }
+}
+
+/** What tells accounts apart. Compare it whole wherever something is sent. */
+@Serializable
+data class AccountKey(val realmUrl: String, val userId: Int) {
+    /** For what the app keeps about the account by name. */
+    val name get() = "$realmUrl $userId"
+
+    /**
+     * The same in short, showing neither the address nor the person. Organizations number their people, channels and
+     * messages alike, so whatever outlives the open screens, or is told to Android, has this in its name.
+     */
+    @Transient val id: String = MessageDigest.getInstance("SHA-256")
+        .digest(name.encodeToByteArray()).take(12).toByteArray().toHexString()
+
+    override fun toString() = "AccountKey($id)"
+}
 
 @Serializable
-data class Account(val realmUrl: String, val email: String, val apiKey: String, val userId: Int, val push: PushRegistration? = null) {
+data class Account(
+    val realmUrl: String,
+    val email: String,
+    val apiKey: String,
+    val userId: Int,
+    val push: PushRegistration? = null,
+    /** When it was last opened, in milliseconds since 1970. */
+    val openedAt: Long = 0,
+    /** The server ended the login. What you wrote is still here, for when you log in again. */
+    val hasEnded: Boolean = false,
+) {
+    @Transient val key = AccountKey(realmUrl, userId)
+
     val credentials get() = Credentials(realmUrl, email, apiKey)
 
     /** What to call the server on screen. Not the organization's name, because that can be blank. */
@@ -53,7 +92,7 @@ data class PushRegistration(
 @Serializable
 data class PendingLogin(val realmUrl: String, val oneTimePad: String)
 
-/** Stores the account encrypted. Excluded from backups in the manifest. */
+/** Stores the accounts encrypted. Excluded from backups in the manifest. */
 @Singleton
 class AccountStore @Inject constructor(private val store: DataStore<StoredState>) {
     companion object {
@@ -61,11 +100,51 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
         fun file(context: Context): File = context.dataStoreFile("account.bin")
     }
 
-    val account: Flow<Account?> = store.data.map { it.account }
+    /** Those logged in and those whose login has ended, in the order they were added. */
+    val all: Flow<List<Account>> = store.data.map { it.accounts }.distinctUntilChanged()
 
-    suspend fun account(): Account? = store.data.first().account
-    suspend fun setAccount(account: Account?) {
-        store.updateData { StoredState(account) }
+    val open: Flow<Account?> = store.data.map { it.open }.distinctUntilChanged()
+
+    suspend fun all(): List<Account> = store.data.first().accounts
+
+    suspend fun open(): Account? = store.data.first().open
+
+    /** The account with this [key], if it's logged in. Never another one in its place. */
+    suspend fun loggedIn(key: AccountKey): Account? = all().find { it.key == key && !it.hasEnded }
+
+    /** Adds [account] and opens it. One that's there already gets the new login, in its old place. */
+    suspend fun add(account: Account) {
+        store.updateData { state ->
+            val old = state.accounts.find { it.key == account.key }
+            // The server gives every login of a person the same key, so what it knows of the phone still holds.
+            val new =
+                account.copy(push = old?.push.takeIf { old?.credentials == account.credentials }, openedAt = System.currentTimeMillis())
+            val accounts = if (old == null) state.accounts + new else state.accounts.map { if (it.key == new.key) new else it }
+            StoredState(accounts, new.key)
+        }
+    }
+
+    /** Does nothing if there's no account with this [key]. */
+    suspend fun open(key: AccountKey) {
+        store.updateData { state ->
+            if (state.openKey == key || state.accounts.none { it.key == key }) state else state.opening(key)
+        }
+    }
+
+    private fun StoredState.opening(key: AccountKey?) = copy(
+        accounts = accounts.map { if (it.key == key) it.copy(openedAt = System.currentTimeMillis()) else it },
+        openKey = key,
+    )
+
+    /** The server doesn't accept the login of [account] any more. Does nothing if you logged in again meanwhile. */
+    suspend fun end(account: Account) = change(account) { it.copy(apiKey = "", push = null, hasEnded = true) }
+
+    /** Forgets the account. If it was open, the one opened last before it opens. */
+    suspend fun remove(key: AccountKey) {
+        store.updateData { state ->
+            val left = state.copy(accounts = state.accounts.filter { it.key != key })
+            if (state.openKey != key) left else left.opening(left.accounts.maxByOrNull { it.openedAt }?.key)
+        }
     }
 
     suspend fun pendingLogin(): PendingLogin? = store.data.first().pendingLogin
@@ -73,15 +152,14 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
         store.updateData { it.copy(pendingLogin = login) }
     }
 
-    /** Does nothing if you logged out or switched account in the meantime. */
-    suspend fun updatePush(of: Account, change: (PushRegistration?) -> PushRegistration?) {
+    /** Does nothing if you logged out or in again in the meantime. */
+    suspend fun updatePush(of: Account, change: (PushRegistration?) -> PushRegistration?) = change(of) { it.copy(push = change(it.push)) }
+
+    private suspend fun change(account: Account, change: (Account) -> Account) {
         store.updateData { state ->
-            val account = state.account
-            if (account == null || account.credentials != of.credentials) {
-                state
-            } else {
-                state.copy(account = account.copy(push = change(account.push)))
-            }
+            state.copy(
+                accounts = state.accounts.map { if (it.key == account.key && it.credentials == account.credentials) change(it) else it },
+            )
         }
     }
 }
@@ -92,9 +170,9 @@ class StoredStateSerializer(private val cipher: ByteCipher) : Serializer<StoredS
     override suspend fun readFrom(input: InputStream): StoredState = try {
         json.decodeFromString(cipher.decrypt(input.readBytes()).decodeToString())
     } catch (e: GeneralSecurityException) {
-        throw CorruptionException("Can't decrypt the account", e)
+        throw CorruptionException("Can't decrypt the accounts", e)
     } catch (e: SerializationException) {
-        throw CorruptionException("Can't read the account", e)
+        throw CorruptionException("Can't read the accounts", e)
     }
 
     override suspend fun writeTo(t: StoredState, output: OutputStream) =

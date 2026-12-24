@@ -58,14 +58,14 @@ class RealServerTest {
         graph.homeTabs().choose(HomeView.defaultLayout)
         runBlocking {
             // Stored directly: a full login would also register with Google for push.
-            graph.accounts().setAccount(graph.logins().verifyApiKey(ServerSettings("", 0, site!!, "Zulip Dev"), email!!, apiKey!!))
+            graph.accounts().add(graph.logins().verifyApiKey(ServerSettings("", 0, site!!, "Zulip Dev"), email!!, apiKey!!))
         }
         activity = ActivityScenario.launch(ZulixActivity::class.java)
     }
 
     @After fun tearDown() {
         activity?.close()
-        if (site != null) runBlocking { graph.accounts().setAccount(null) }
+        if (site != null) runBlocking { graph.accounts().removeAll() }
     }
 
     private fun waitFor(matcher: SemanticsMatcher) = try {

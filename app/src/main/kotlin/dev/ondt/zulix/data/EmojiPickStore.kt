@@ -24,7 +24,7 @@ class EmojiPickStore @Inject constructor(@ApplicationContext context: Context) {
 
     /** Gives [session] what was kept for [account], then keeps every change. Runs until cancelled. */
     suspend fun keep(session: ZulipSession, account: Account) {
-        val key = stringPreferencesKey("${account.realmUrl} ${account.userId}")
+        val key = stringPreferencesKey(account.key.name)
         val saved = store.data.first()[key]?.let {
             try {
                 Json.decodeFromString<List<EmojiPick>>(it)

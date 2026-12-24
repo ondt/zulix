@@ -47,7 +47,7 @@ class UnfinishedForms @Inject constructor(@ActivityRetainedSavedState saved: Sav
 
     /** Those of [account]. Another one's are let go. */
     fun of(account: Account): OfAccount {
-        val prefix = "${account.realmUrl} ${account.userId} "
+        val prefix = "${account.key.name} "
         left.removeAll { !it.key.startsWith(prefix) }
         return OfAccount(prefix)
     }

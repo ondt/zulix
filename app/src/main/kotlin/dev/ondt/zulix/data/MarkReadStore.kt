@@ -23,7 +23,7 @@ import javax.inject.Singleton
 class MarkReadStore @Inject constructor(@ApplicationContext context: Context) {
     private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("mark_read") }
 
-    private fun key(account: Account) = stringPreferencesKey("${account.realmUrl} ${account.userId}")
+    private fun key(account: Account) = stringPreferencesKey(account.key.name)
 
     /** Gives [session] the choice kept for [account], if you made one. Before any screen can show a feed. */
     suspend fun restore(session: ZulipSession, account: Account) {

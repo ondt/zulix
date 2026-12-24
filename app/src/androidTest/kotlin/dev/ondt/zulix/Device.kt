@@ -3,6 +3,7 @@ package dev.ondt.zulix
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ondt.zulix.data.AccountStore
 import java.io.File
 
 /** Things only a real phone or emulator has. */
@@ -19,3 +20,6 @@ object Device {
         File(folder, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }
+
+/** Logs out of everything, without telling a server. */
+suspend fun AccountStore.removeAll() = all().forEach { remove(it.key) }

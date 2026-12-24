@@ -50,6 +50,8 @@ class PushLogViewModel @Inject constructor(
     unseenFailures: UnseenFailures,
     sessions: SessionManager,
 ) : ViewModel() {
+    private val login = sessions.requireLogin()
+
     /** Oldest first, or null until read. */
     val entries: StateFlow<List<PushEntry>?> =
         logs.pushes.entries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -62,15 +64,15 @@ class PushLogViewModel @Inject constructor(
     val conditions = MutableStateFlow<PushConditions?>(null)
 
     fun refresh() {
-        viewModelScope.launch { conditions.value = reader.read() }
+        viewModelScope.launch { conditions.value = reader.read(login.account.key) }
     }
 
     /** The test notification. */
-    val test = unseenFailures.request(viewModelScope, sessions.requireLogin().session, R.string.unseen_test_notification)
+    val test = unseenFailures.request(viewModelScope, login.session, R.string.unseen_test_notification)
 
     fun sendTest() {
         test.reset()
-        test.start(registrar::sendTest)
+        test.start { registrar.sendTest(login.account.key) }
     }
 }
 

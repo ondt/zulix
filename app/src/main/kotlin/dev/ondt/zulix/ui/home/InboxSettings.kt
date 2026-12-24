@@ -73,9 +73,9 @@ class InboxSettings @Inject constructor(@ApplicationContext context: Context, @A
         }
     }
 
-    private fun foldedKey(account: Account) = "$FOLDED${account.realmUrl} ${account.userId}"
+    private fun foldedKey(account: Account) = "$FOLDED${account.key.name}"
 
-    private fun key(account: Account) = stringPreferencesKey("filter ${account.realmUrl} ${account.userId}")
+    private fun key(account: Account) = stringPreferencesKey("filter ${account.key.name}")
 
     private companion object {
         const val FOLDED = "folded "

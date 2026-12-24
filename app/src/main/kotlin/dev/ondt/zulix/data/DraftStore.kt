@@ -119,10 +119,8 @@ class DraftStore @Inject constructor(
     private val _drafts = MutableStateFlow(Drafts())
     val drafts: StateFlow<Drafts> = _drafts.asStateFlow()
 
-    private val Account.key get() = "$realmUrl $userId"
-
     /** Whether the drafts are those of [account]. */
-    fun isFor(account: Account) = _drafts.value.account == account.key
+    fun isFor(account: Account) = _drafts.value.account == account.key.name
 
     /** Changes the drafts of the account, if one is logged in. */
     private fun change(change: (Drafts) -> Drafts) = _drafts.update { if (it.account == null) it else change(it) }
@@ -135,7 +133,7 @@ class DraftStore @Inject constructor(
     /** Reads the drafts of [account], and what their files need to go on uploading with [api]. Before any screen can show a compose box. */
     suspend fun load(account: Account, api: ZulipApi) {
         selfUserId = account.userId
-        _drafts.value = Drafts(account.key)
+        _drafts.value = Drafts(account.key.name)
         try {
             val saved = store.data.first()
             change { it.loaded(saved) }

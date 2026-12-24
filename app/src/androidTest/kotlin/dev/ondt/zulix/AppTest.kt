@@ -97,21 +97,13 @@ class AppTest {
 
     @After fun tearDown() {
         activity?.close()
-        runBlocking { accounts.setAccount(null) }
+        runBlocking { accounts.removeAll() }
         server.close()
     }
 
     /** Stores the account directly: a full login would also register with Google for push. */
     private fun start(loggedIn: Boolean = true) {
-        runBlocking {
-            accounts.setAccount(
-                if (!loggedIn) {
-                    null
-                } else {
-                    Account(server.url, DemoServer.EMAIL, DemoServer.API_KEY, userId = 5)
-                },
-            )
-        }
+        if (loggedIn) runBlocking { accounts.add(Account(server.url, DemoServer.EMAIL, DemoServer.API_KEY, userId = 5)) }
         activity = ActivityScenario.launch(ZulixActivity::class.java)
     }
 
@@ -965,7 +957,7 @@ class AppTest {
     }
 
     @Test fun aRevokedLoginReturnsToTheLoginScreen() {
-        runBlocking { accounts.setAccount(Account(server.url, DemoServer.EMAIL, "x".repeat(32), 5)) }
+        runBlocking { accounts.add(Account(server.url, DemoServer.EMAIL, "x".repeat(32), 5)) }
         activity = ActivityScenario.launch(ZulixActivity::class.java)
         waitFor("Your server ended this login")
     }

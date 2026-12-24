@@ -157,7 +157,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
 
         is SessionState.LoggedOut -> ZulixTheme {
             SideEffect { CrashRecorder.screens = "Login" }
-            LoginScreen(state.wasRevoked, request?.loginRedirect, onRequestHandled, loginAddress)
+            LoginScreen(state.ended != null, request?.loginRedirect, onRequestHandled, loginAddress)
             CrashPrompt()
         }
 

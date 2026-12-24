@@ -134,7 +134,7 @@ class PushTest {
     private fun registrar(tokens: PushTokenSource) = PushRegistrar(app, accounts, client, tokens)
         .apply { bouncerPublicKey = Base64.encode(bouncerPublic) }
 
-    private suspend fun logIn() = accounts.setAccount(Account(realm, "me@example.com", "k", 5))
+    private suspend fun logIn() = accounts.add(Account(realm, "me@example.com", "k", 5))
 
     private fun openRegistration(): Map<String, String> {
         val sealed = Base64.decode(registered!!.getValue("encrypted_push_registration"))
@@ -144,7 +144,7 @@ class PushTest {
     }
 
     private suspend fun push(payload: String, userId: Int = 5): Map<String, String> {
-        val push = accounts.account()!!.push!!
+        val push = accounts.open()!!.push!!
         val text = payload.replaceFirst("{", """{"realm_url":"$realm","realm_name":"Example","user_id":$userId,""").encodeToByteArray()
         val nonce = ByteArray(24) { it.toByte() }
         val box = ByteArray(text.size + 16)
@@ -159,16 +159,16 @@ class PushTest {
 
     private suspend fun registeredReceiver() {
         logIn()
-        registrar(FakeTokens("token-1")).register()
+        registrar(FakeTokens("token-1")).registerAll()
     }
 
     @Test fun registersATokenOnlyTheBouncerCanRead() = runTest {
         logIn()
-        registrar(FakeTokens("token-1")).register()
+        registrar(FakeTokens("token-1")).registerAll()
         val registration = openRegistration()
         assertEquals(listOf("fcm", "token-1"), listOf(registration["token_kind"], registration["token"]))
         assertEquals(setOf("token_kind", "token", "timestamp"), registration.keys)
-        val push = accounts.account()!!.push!!
+        val push = accounts.open()!!.push!!
         assertEquals(registered!!["token_id"], push.confirmedTokenId)
         assertEquals(33, Base64.decode(registered!!.getValue("push_key")).size)
     }
@@ -176,13 +176,13 @@ class PushTest {
     @Test fun registersAgainOnlyWhenTheTokenChanges() = runTest {
         logIn()
         val tokens = FakeTokens("token-1")
-        registrar(tokens).register()
+        registrar(tokens).registerAll()
         val keyId = registered!!["push_key_id"]
         registered = registered!! + ("marker" to "untouched")
-        registrar(tokens).register()
+        registrar(tokens).registerAll()
         assertEquals("untouched", registered!!["marker"])
         tokens.token = "token-2"
-        registrar(tokens).register()
+        registrar(tokens).registerAll()
         assertEquals("token-2", openRegistration()["token"])
         assertEquals(keyId, registered!!["push_key_id"])
         assertEquals(1, deviceCount)
@@ -191,9 +191,9 @@ class PushTest {
     @Test fun explainsARotatedBouncerKey() = runTest {
         logIn()
         confirms = false
-        val failure = runCatching { registrar(FakeTokens("token-1")).register() }.exceptionOrNull()
+        val failure = runCatching { registrar(FakeTokens("token-1")).registerAll() }.exceptionOrNull()
         assertTrue(failure is PushUnavailableException)
-        assertEquals(failure!!.message, accounts.account()!!.push!!.error)
+        assertEquals(failure!!.message, accounts.open()!!.push!!.error)
     }
 
     @Test fun groupsMessagesByConversation() = runTest {
@@ -297,7 +297,7 @@ class PushTest {
 
     @Test fun secretsStayOutOfLogs() = runTest {
         registeredReceiver()
-        val account = accounts.account()!!
+        val account = accounts.open()!!
         assertFalse(account.push!!.key in account.toString() || account.push!!.key in account.push.toString())
         assertNull(Regex("apiKey").find(account.toString()))
     }

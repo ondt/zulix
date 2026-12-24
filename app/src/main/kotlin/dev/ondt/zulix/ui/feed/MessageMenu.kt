@@ -205,8 +205,8 @@ class MessageMenu @Inject constructor(@ApplicationContext context: Context, @App
         private val COUNT_AGAIN = 10.minutes
         private val COUNT_DELAY = 5.seconds
 
-        private fun countedKey(account: Account) = stringPreferencesKey("counted_reactions ${account.realmUrl} ${account.userId}")
-        private fun customKey(account: Account) = stringPreferencesKey("custom_reactions ${account.realmUrl} ${account.userId}")
+        private fun countedKey(account: Account) = stringPreferencesKey("counted_reactions ${account.key.name}")
+        private fun customKey(account: Account) = stringPreferencesKey("custom_reactions ${account.key.name}")
 
         /** Skips actions this version doesn't have, for example after going back to an older one. */
         fun parseTiles(saved: String): List<MessageAction> =
