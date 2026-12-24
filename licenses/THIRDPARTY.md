@@ -19,7 +19,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Lucide, through Zulip | 9 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 105 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 133 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -29,6 +29,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Twemoji | 1882 pictures | CC-BY-4.0 |
 | emoji-datasource, through Zulip | the emoji picker's catalog | MIT |
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
+| Pygments and jsx-lexer, through Zulip | the names of code languages | BSD-2-Clause and MIT, popularity from Zulip Apache-2.0 |
 | katex.css rules | math layout code | MIT |
 
 All drawables in `app/src/main/res` come from the sources below; none is Zulix's own
@@ -209,25 +210,29 @@ Files: app/src/main/res/drawable/ic_symbol_*.xml, without _selected or _filled
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/default/24px.svg)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. The file is named after the symbol: add_circle, add_reaction, alarm,
- alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_upward, attach_file,
- bug_report, calendar_today, chat_bubble, chat_paste_go, check, chevron_right, close,
- cloud_off, content_copy, contract, database, dataset_linked, delete, description,
+Comment: Paths unchanged. The file is named after the symbol: add, add_circle, add_reaction,
+ alarm, alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_upward,
+ attach_file, backspace, bar_chart, bug_report, calendar_month, calendar_today, call, campaign,
+ chat, chat_bubble, chat_paste_go, check, checklist, chevron_right, close, close_fullscreen,
+ cloud_off, code, content_copy, contract, database, dataset_linked, delete, description,
  directions_car, do_not_disturb_on, done_all, download, drag_indicator, eco, edit, edit_note,
- edit_square, error, filter_alt, flag, folder, format_align_left, format_quote, group, history,
- history_toggle_off, image, inbox, info, keyboard_arrow_down, lightbulb, link, logout,
- manage_accounts, mark_chat_read, mark_chat_unread, memory, menu, more_vert, notifications,
- notifications_off, open_in_new, person, public, remove_done, reply,
- restart_alt, restaurant, schedule, screen_rotation, search, send, sentiment_satisfied,
- settings, smartphone, sports_soccer, star, swap_vert, sync_alt, tag, task, text_select_start,
- thumb_up, timer, topic, tune, unfold_less, unfold_more, visibility, visibility_off, workspaces,
- zoom_in_map.
+ edit_square, error, filter_alt, flag, folder, format_align_left, format_bold,
+ format_indent_decrease, format_indent_increase, format_italic, format_list_bulleted,
+ format_list_numbered, format_quote, forward, function, gif_box, group, history,
+ history_toggle_off, image, inbox, info, keyboard, keyboard_arrow_down, keyboard_return,
+ lightbulb, link, logout, manage_accounts, mark_chat_read, mark_chat_unread, match_case,
+ memory, menu, more_horiz, more_vert, notifications, notifications_off, open_in_full,
+ open_in_new, person, photo_camera, public, question_mark, remove_done, reply, restart_alt,
+ restaurant, schedule, screen_rotation, search, send, sentiment_satisfied, settings,
+ smartphone, sports_soccer, star, strikethrough_s, swap_vert, sync_alt, tag, task,
+ text_select_start, thumb_up, timer, top_panel_open, topic, tune, unfold_less, unfold_more,
+ videocam, visibility, visibility_off, waving_hand, workspaces, zoom_in_map.
 
 Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_*_filled.xml
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. Filled: add_reaction, group, inbox, pause, play_arrow, schedule, send, star, topic.
+Comment: Paths unchanged. Filled: add_reaction, group, inbox, pause, play_arrow, schedule, send, star.
   Weight 600: alternate_email, edit_note, format_align_left, menu, search, tag.
 ```
 
@@ -325,6 +330,17 @@ Comment: The syntax colors of code blocks. Zulip lists the file this way ("GitHu
  dark); Selectors have been modified for use with Zulip"). The file itself marks its light colors as
  Pygments' default colors and its dark ones as Pygments' Monokai style; Pygments is under
  BSD-2-Clause, copyright 2006-2022 by the respective authors (Pygments-BSD-2-Clause.txt).
+
+Files: core/src/main/resources/code/languages.txt
+Source: Pygments 2.21.0, https://pygments.org, jsx-lexer 2.0.1, https://github.com/fcurella/jsx-lexer,
+ and Zulip 13.5, tools/setup/lang.json
+Copyright: 2006-2022 by the respective authors (Pygments)
+           2017 Flavio Curella (jsx-lexer)
+           2012-2015 Dropbox, Inc., 2015-2023 Kandra Labs, Inc., and contributors (Zulip)
+License: BSD-2-Clause (Pygments-BSD-2-Clause.txt), Expat (MIT, jsx-lexer-MIT.txt) and
+ Apache-2.0 (Apache-2.0.txt)
+Comment: The names of the languages for code blocks, and how popular they are according to Zulip, made
+ by tools/generate-code-languages.py.
 
 Files: core/src/main/kotlin/dev/ondt/zulix/core/content/KatexLayout.kt
 Source: katex.css of KaTeX 0.17.0, https://katex.org
