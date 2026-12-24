@@ -142,7 +142,10 @@ class SessionManager @Inject constructor(
                         Log.d(TAG, it)
                         CrashRecorder.log.add(it)
                     },
-                    onTopicMoved = drafts::onTopicMoved,
+                    onTopicMoved = { move ->
+                        drafts.onTopicMoved(move)
+                        scope.launch(Dispatchers.IO) { notifications.onTopicMoved(move, latestLogin?.session?.state?.value) }
+                    },
                     onSent = drafts::onSent,
                     savedParts = savedAccounts.open(account),
                     onConnection = {
@@ -165,7 +168,7 @@ class SessionManager @Inject constructor(
                 scope.launch { messageMenu.follow(session, account) }
                 scope.launch { channelLooks.keep(session) }
                 scope.launch { peopleNames.keep(session, onChange = notifications::renameShortcuts) }
-                scope.launch(Dispatchers.IO) { notifications.redrawShortcuts(session, account.realmUrl) }
+                scope.launch(Dispatchers.IO) { notifications.refreshShortcuts(session, account.realmUrl) }
                 scope.launch { session.reportPresence(isVisible(), userInput.happened) }
                 scope.launch {
                     debugLogs.whileOn {

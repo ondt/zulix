@@ -62,6 +62,7 @@ import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.session.GENERAL_CHAT
 import dev.ondt.zulix.core.session.Named
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.TopicMove
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.session.shortNames
 import dev.ondt.zulix.data.AvatarStore
@@ -626,7 +627,7 @@ class MessageNotifications @Inject constructor(
     private fun launcherShortcut(conversation: Conversation, title: Title, person: Sender?): ShortcutInfoCompat.Builder {
         val symbol = symbol(conversation)
         val picture = person?.picture.takeIf { symbol == null }
-        return ShortcutInfoCompat.Builder(context, tag(conversation))
+        return ShortcutInfoCompat.Builder(context, launcherId(conversation))
             .setShortLabel(title.short.ifBlank { context.getString(R.string.app_name) })
             // Launchers show it where it fits, and the short one elsewhere. Always set for a group, as
             // Android can change it later, but not take it away.
@@ -640,6 +641,40 @@ class MessageNotifications @Inject constructor(
                 // Without the picture, the next start of the app tries again.
                 if (symbol != null || picture != null) setExtras(PersistableBundle().apply { putInt(EXTRA_LOOK, LOOK) })
             }
+    }
+
+    /**
+     * The id of [conversation]'s shortcut in the launcher, which can't change. It's the [tag], unless the topic was
+     * moved since ([onTopicMoved]), or the shortcut with that id is one of a topic that moved away from there.
+     */
+    private fun launcherId(conversation: Conversation): String {
+        val all = shortcuts().filterNot { it.id.startsWith(GROUP_SHORTCUT) }
+        val own = all.filter { conversation(it.intent) == conversation }.map { it.id }
+        val ids = generateSequence(1) { it + 1 }.map { if (it == 1) tag(conversation) else "$it:${tag(conversation)}" }
+        return ids.first().takeIf { it in own } ?: own.firstOrNull() ?: ids.first { id -> all.none { it.id == id } }
+    }
+
+    /**
+     * The shortcut a conversation's notification refers to, by which Android also keeps the settings for it:
+     * the launcher's, or a group's own ([withGroupShortcut]).
+     */
+    private fun shortcutId(conversation: Conversation) =
+        if (conversation.isGroup) GROUP_SHORTCUT + tag(conversation) else launcherId(conversation)
+
+    /** Takes the shortcuts of a topic along to its new name or channel, so that they don't open an empty one. */
+    fun onTopicMoved(move: TopicMove, realm: RealmState?): Unit = synchronized(this) {
+        if (!move.isWhole) return
+        runCatching {
+            val label = title(move.to, realm?.channel(move.to.channelId)?.name)
+            val moved = shortcuts().filter { conversation(it.intent) == move.from }.map {
+                ShortcutInfo.Builder(context, it.id)
+                    .setShortLabel(label)
+                    .setIntent(openIntent(move.to))
+                    .setIcon(Icon.createWithAdaptiveBitmap(filling(symbol(move.to)!!)))
+                    .build()
+            }
+            if (moved.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(moved)
+        }.onFailure { Log.w("MessageNotifications", "Couldn't move a topic's shortcuts: ${it::class.simpleName}") }
     }
 
     /** Whether the launcher lets apps ask to put something on the home screen. */
@@ -666,7 +701,7 @@ class MessageNotifications @Inject constructor(
         return synchronized(this) {
             runCatching {
                 val shortcut = launcherShortcut(conversation, title, person)
-                val old = shortcuts().find { it.id == tag(conversation) }
+                val old = shortcuts().find { it.id == shortcut.build().id }
                 if (old != null) {
                     shortcut.setRank(old.rank)
                     // Android asks with the old one as it is. A picture it may have isn't given up for none.
@@ -735,7 +770,7 @@ class MessageNotifications @Inject constructor(
     /** What to change of [shortcut], as Android leaves alone what isn't set. Null if its names are right. */
     private fun renamed(shortcut: ShortcutInfoCompat, areNamesShort: Boolean): ShortcutInfo? {
         val conversation = conversation(shortcut.intent) as? Conversation.Direct ?: return null
-        if (shortcut.id != tag(conversation)) return null // the one of a group's notification
+        if (shortcut.id.startsWith(GROUP_SHORTCUT)) return null
         val title = title(conversation, areNamesShort) ?: return null
         val long = title.full.takeIf { conversation.isGroup }
         if (shortcut.shortLabel.toString() == title.short && shortcut.longLabel?.toString() == long) return null
@@ -754,8 +789,9 @@ class MessageNotifications @Inject constructor(
     /**
      * Draws the icons of shortcuts again that an earlier version made, or that had to do without the person's
      * picture. Those whose picture can't be had now, or that Android refuses to change, wait for the next start.
+     * Also brings channels' names up to date, and yours. For other people's there's [renameShortcuts].
      */
-    suspend fun redrawShortcuts(session: ZulipSession, realmUrl: String) {
+    suspend fun refreshShortcuts(session: ZulipSession, realmUrl: String) {
         val realm = session.state.filterNotNull().first()
         try {
             val redrawn = shortcuts().filter { it.extras?.getInt(EXTRA_LOOK) != LOOK }.mapNotNull { shortcut ->
@@ -775,7 +811,10 @@ class MessageNotifications @Inject constructor(
                     .build()
             }
             synchronized(this) {
-                if (redrawn.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(redrawn)
+                val shortcutManager = context.getSystemService<ShortcutManager>()!!
+                if (redrawn.isNotEmpty()) shortcutManager.updateShortcuts(redrawn)
+                val relabeled = shortcuts().mapNotNull { relabeled(it, realm) }
+                if (relabeled.isNotEmpty()) shortcutManager.updateShortcuts(relabeled)
                 // Left in the launcher if the app ended while posting.
                 val left = shortcuts().filter { it.isDynamic && it.id.startsWith(GROUP_SHORTCUT) }.map { it.id }
                 if (left.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, left)
@@ -785,6 +824,19 @@ class MessageNotifications @Inject constructor(
         } catch (e: Exception) {
             Log.w("MessageNotifications", "Couldn't redraw the conversations' shortcuts: ${e::class.simpleName}")
         }
+    }
+
+    private fun relabeled(shortcut: ShortcutInfoCompat, realm: RealmState): ShortcutInfo? {
+        val conversation = conversation(shortcut.intent) ?: return null
+        val label = when {
+            conversation is Conversation.Topic -> title(conversation, (realm.channel(conversation.channelId) ?: return null).name)
+
+            conversation is Conversation.Direct && conversation.otherUserIds.isEmpty() ->
+                titleWithYourself(realm.userName(realm.selfUserId)).short
+
+            else -> return null
+        }
+        return ShortcutInfo.Builder(context, shortcut.id).setShortLabel(label).build().takeIf { shortcut.shortLabel.toString() != label }
     }
 
     fun clearAll() = manager.cancelAll()
@@ -1045,18 +1097,6 @@ class MessageNotifications @Inject constructor(
         private fun tag(conversation: Conversation) = when (conversation) {
             is Conversation.Topic -> "topic:${conversation.channelId}:${conversation.topic.lowercase()}"
             is Conversation.Direct -> "dm:${conversation.otherUserIds.joinToString(",")}"
-        }
-
-        /**
-         * The shortcut a conversation's notification refers to, by which Android also keeps the settings for it.
-         * The launcher's shortcut is always the one called [tag].
-         */
-        private fun shortcutId(conversation: Conversation) = if (conversation is Conversation.Direct &&
-            conversation.otherUserIds.size > 1
-        ) {
-            GROUP_SHORTCUT + tag(conversation)
-        } else {
-            tag(conversation)
         }
 
         private fun testTag(conversation: Conversation) = "test:${tag(conversation)}"

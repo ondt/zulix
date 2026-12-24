@@ -609,11 +609,11 @@ internal fun Event.UpdateMessage.movedTo(): Conversation.Topic? {
 internal fun Event.UpdateMessage.topicMove(selfUserId: Int): TopicMove? {
     if (propagateMode != "change_later" && propagateMode != "change_all") return null
     val from = Conversation.Topic(channelId ?: return null, origTopic ?: return null)
-    return movedTo()?.let { TopicMove(from, it, isYours = userId == selfUserId) }
+    return movedTo()?.let { TopicMove(from, it, isYours = userId == selfUserId, isWhole = propagateMode == "change_all") }
 }
 
-/** A topic that went to another name or channel. */
-data class TopicMove(val from: Conversation.Topic, val to: Conversation.Topic, val isYours: Boolean) {
+/** A topic that went to another name or channel. If not [isWhole], its messages before some point may have stayed. */
+data class TopicMove(val from: Conversation.Topic, val to: Conversation.Topic, val isYours: Boolean, val isWhole: Boolean) {
     /** Whether it was only marked as resolved, or that was taken back. */
     val isResolving get() = from.unresolved() == to.unresolved()
 }
