@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -21,9 +20,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -58,16 +59,12 @@ import dev.ondt.zulix.core.session.FeedState
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.content.InlineText
-import dev.ondt.zulix.ui.home.nameStyle
-import dev.ondt.zulix.ui.home.recipientBarName
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.use24HourTime
 import java.time.Instant
@@ -349,56 +346,14 @@ private fun CardPart(isFirst: Boolean, isLast: Boolean, content: @Composable () 
 }
 
 @Composable
-private fun CardHeader(conversation: Conversation, realm: RealmState, matches: List<IntRange>, onClick: () -> Unit) {
-    val colors = ZulixTheme.colors
-    val (name, icons) = recipientBarName(conversation, realm)
-    val channel = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
-    val isLarge = isLargeFont()
-    val title = @Composable { modifier: Modifier ->
-        Text(
-            name.withMatches(matches),
-            modifier,
-            color = colors.textStrong,
-            fontStyle = conversation.nameStyle,
-            maxLines = if (isLarge) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
-            style = RecipientBarText,
-            inlineContent = icons,
-        )
-    }
-    val place = @Composable { modifier: Modifier ->
-        Text(
-            channel?.name ?: stringResource(R.string.unknown_channel),
-            modifier,
-            color = colors.textStrong,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = RecipientBarText,
-        )
-    }
-    Column(
-        Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.search_open_result), role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { heading() }
-            .heightIn(min = 40.dp).padding(start = CardPadding, end = CardPadding, top = 10.dp, bottom = 5.dp),
-        Arrangement.Center,
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (conversation is Conversation.Direct) {
-                AppIcon(R.drawable.ic_symbol_group, size = 20.dp, tint = MaterialTheme.colorScheme.onSurface)
-                title(Modifier.weight(1f, fill = false))
-            } else {
-                ChannelIcon(channel)
-                if (isLarge) {
-                    place(Modifier.weight(1f, fill = false))
-                } else {
-                    place(Modifier.widthIn(max = 130.dp))
-                    AppIcon(R.drawable.ic_symbol_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
-                    title(Modifier.weight(1f, fill = false))
-                }
-            }
-        }
-        // On a line of its own, large text has room for more of it.
-        if (isLarge && conversation is Conversation.Topic) title(Modifier)
+private fun CardHeader(conversation: Conversation, realm: RealmState, matches: List<IntRange>, onClick: () -> Unit) = Box(
+    Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.search_open_result), role = Role.Button, onClick = onClick)
+        .semantics(mergeDescendants = true) { heading() }
+        .heightIn(min = 40.dp).padding(start = CardPadding, end = CardPadding, top = 10.dp, bottom = 5.dp),
+    Alignment.CenterStart,
+) {
+    CompositionLocalProvider(LocalContentColor provides ZulixTheme.colors.textStrong) {
+        ConversationLine(conversation, realm, matches = matches)
     }
 }
 

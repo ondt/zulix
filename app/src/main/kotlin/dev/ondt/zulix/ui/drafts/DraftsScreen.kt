@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -78,10 +77,8 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
-import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
-import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
@@ -96,12 +93,10 @@ import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
-import dev.ondt.zulix.ui.feed.RecipientBarText
+import dev.ondt.zulix.ui.feed.ConversationLine
 import dev.ondt.zulix.ui.feed.topicBar
 import dev.ondt.zulix.ui.home.SectionTitle
 import dev.ondt.zulix.ui.home.composeDirectNames
-import dev.ondt.zulix.ui.home.nameStyle
-import dev.ondt.zulix.ui.home.recipientBarName
 import dev.ondt.zulix.ui.home.rememberTabListState
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
@@ -466,43 +461,15 @@ private fun DraftItem(
 }
 
 @Composable
-private fun DraftHeader(conversation: Conversation, realm: RealmState, isSelected: Boolean?) {
-    val colors = ZulixTheme.colors
-    val channel = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
-    Row(
-        Modifier.fillMaxWidth()
-            .topicBar()
-            .heightIn(min = 38.dp).padding(horizontal = SidePadding, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (isSelected != null) Checkbox(isSelected, onCheckedChange = null)
-        when (conversation) {
-            is Conversation.Topic -> {
-                ChannelIcon(channel)
-                Text(
-                    channel?.name ?: stringResource(R.string.unknown_channel),
-                    Modifier.widthIn(max = 130.dp),
-                    style = RecipientBarText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                AppIcon(R.drawable.ic_symbol_chevron_right, size = 14.dp, tint = colors.recipientBarChevron)
-            }
-
-            is Conversation.Direct -> AppIcon(R.drawable.ic_symbol_person, size = 17.dp, tint = MaterialTheme.colorScheme.onSurface)
-        }
-        val (name, icons) = recipientBarName(conversation, realm)
-        Text(
-            name,
-            Modifier.weight(1f, fill = false),
-            style = RecipientBarText,
-            fontStyle = conversation.nameStyle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            inlineContent = icons,
-        )
-    }
+private fun DraftHeader(conversation: Conversation, realm: RealmState, isSelected: Boolean?) = Row(
+    Modifier.fillMaxWidth()
+        .topicBar()
+        .heightIn(min = 38.dp).padding(horizontal = SidePadding, vertical = 6.dp),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    if (isSelected != null) Checkbox(isSelected, onCheckedChange = null)
+    ConversationLine(conversation, realm)
 }
 
 /** At most [LongestDraft] high, and if there's more, its end fades into the [background]. */

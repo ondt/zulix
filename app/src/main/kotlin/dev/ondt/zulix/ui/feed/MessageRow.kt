@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
@@ -62,7 +61,6 @@ import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.withoutLinkPreviews
-import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.MentionTint
@@ -76,10 +74,9 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.ArchivedMark
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.quietTap
 import dev.ondt.zulix.ui.content.CollapsibleMessage
 import dev.ondt.zulix.ui.content.InterelementSpace
@@ -93,8 +90,6 @@ import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.content.rowFocus
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
-import dev.ondt.zulix.ui.home.nameStyle
-import dev.ondt.zulix.ui.home.recipientBarName
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
@@ -111,7 +106,7 @@ private val AvatarColumn = 52.5.dp
 
 /** The picture starts 1.4s from the message's top there (message_row.css .message-avatar), and [MessagePadding] is s of it. */
 private val AvatarTop = InterelementSpace * 0.4f
-private val Gutter = 12.dp
+internal val Gutter = 12.dp
 
 /** The web app's star and bot icon, 1em. They grow with the text, as there. */
 private val IconSize @Composable get() = with(LocalDensity.current) { 16.sp.toDp() }
@@ -615,9 +610,12 @@ fun OutgoingRow(
     }
 }
 
-/** The height of a [RecipientHeader], which grows with the text. */
+/** The height of a [RecipientHeader], which grows with the text. Large text has two lines in every one of them. */
 internal val RecipientBarHeight: Dp
-    @Composable get() = with(LocalDensity.current) { maxOf(38.dp, RecipientBarText.lineHeight.toDp()) }
+    @Composable get() {
+        val line = with(LocalDensity.current) { RecipientBarText.lineHeight.toDp() }
+        return if (isLargeFont()) line * 2 + 12.dp else maxOf(38.dp, line)
+    }
 
 /** Above a [RecipientHeader] in a feed. */
 internal val RecipientBarGap = 10.dp
@@ -639,42 +637,17 @@ fun RecipientHeader(
     /** Where in the topic's name a search found its words. */
     matches: List<IntRange> = emptyList(),
 ) {
-    val colors = ZulixTheme.colors
-    val channel: Channel? = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) }
-    Row(
+    ConversationLine(
+        conversation,
+        realm,
         modifier.fillMaxWidth().topicBar()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .height(RecipientBarHeight).padding(start = Gutter),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        showsChannel = showChannel,
+        matches = matches,
+        // All the bars are as high, as the one stuck to the top takes any of their places.
+        topicLines = 1,
     ) {
-        Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            if (conversation is Conversation.Direct) {
-                val isGroup = conversation.otherUserIds.size > 1
-                AppIcon(if (isGroup) R.drawable.ic_symbol_group else R.drawable.ic_symbol_person, size = 18.dp)
-            } else if (showChannel) {
-                ChannelIcon(channel)
-                Text(
-                    channel?.name ?: stringResource(R.string.unknown_channel),
-                    Modifier.widthIn(max = 130.dp),
-                    style = RecipientBarText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (channel?.isArchived == true) ArchivedMark(RecipientBarText.copy(fontWeight = FontWeight.Normal))
-                AppIcon(R.drawable.ic_symbol_chevron_right, size = 16.dp, tint = colors.recipientBarChevron)
-            }
-            val (name, icons) = recipientBarName(conversation, realm)
-            Text(
-                name.withMatches(matches),
-                Modifier.weight(1f, fill = false),
-                style = RecipientBarText,
-                fontStyle = conversation.nameStyle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                inlineContent = icons,
-            )
-        }
         // As high as the bar and up to its end, to be easy to hit.
         Box(Modifier.dateClickable(onDateClick).fillMaxHeight().padding(end = Gutter), Alignment.Center) {
             Text(dayName(date), style = MessageTypography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

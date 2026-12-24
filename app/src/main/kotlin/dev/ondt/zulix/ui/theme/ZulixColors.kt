@@ -136,13 +136,6 @@ data class ZulixColors(
     /** The faint square behind a channel's symbol. */
     fun channelSquare(channelColor: String): Color = webChannelIcon(channelColor).copy(alpha = 0.19f)
 
-    /**
-     * The chevron between a channel and a topic in a recipient bar, and in lists drawn like one:
-     * the web app's --color-message-header-icon-non-interactive, black or white at 30%
-     * (message_header.css .stream_topic_separator).
-     */
-    val recipientBarChevron get() = (if (isDark) Color.White else Color.Black).copy(alpha = 0.3f)
-
     /** The web app's grey counter on [fill]. */
     fun countBadgeOn(fill: Color): Color = countBadge.compositeOver(fill)
 }
