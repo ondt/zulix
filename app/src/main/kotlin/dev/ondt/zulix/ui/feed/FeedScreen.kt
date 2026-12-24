@@ -806,7 +806,8 @@ private fun MessageList(
     // What the heights of the rows depend on.
     val width = with(LocalDensity.current) { "${constraints.maxWidth} $density $fontScale ${ZulixTheme.messageFont}" }
     val place = FeedPlace.remember(list)
-    val viewport = remember(list, stuckBar, width) { FeedViewport(list, scope, feedChanges, shape, bar, { covered }, stuckBar?.interactions) }
+    val viewport =
+        remember(list, stuckBar, width) { FeedViewport(list, scope, feedChanges, shape, bar, { covered }, stuckBar?.interactions) }
 
     // Back from the image viewer: at the message of the image it showed last, its end a third of
     // the way up, or further along where the image wouldn't be in view then.
