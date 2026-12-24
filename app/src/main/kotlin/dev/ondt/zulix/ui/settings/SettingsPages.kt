@@ -542,38 +542,20 @@ private val ChannelAction.title
 private const val SOURCE_CODE_URL = "https://github.com/ondt/zulix"
 
 @Composable
-fun AboutScreen(
-    onBack: () -> Unit,
-    viewModel: SettingsViewModel = hiltViewModel(),
-    debug: DebugViewModel = hiltViewModel(),
-    onOpenLink: (String) -> Unit,
-    onOpenLicenses: () -> Unit,
-) {
-    val realm by viewModel.realm.collectAsStateWithLifecycle()
+fun AboutScreen(onBack: () -> Unit, debug: DebugViewModel = hiltViewModel(), onOpenLink: (String) -> Unit, onOpenLicenses: () -> Unit) {
     ReadLicenseIndexAhead()
     val onVersionClick = rememberDebugUnlock(isOn = { debug.effective.value.isOn }, turnOn = { debug.setOn(true) })
-    AboutContent(realm?.featureLevel, onBack, onVersionClick, onOpenLink, onOpenLicenses)
+    AboutContent(onBack, onVersionClick, onOpenLink, onOpenLicenses)
 }
 
 @Composable
-fun AboutContent(
-    featureLevel: Int?,
-    onBack: () -> Unit,
-    onVersionClick: () -> Unit,
-    onOpenLink: (String) -> Unit,
-    onOpenLicenses: () -> Unit,
-) {
+fun AboutContent(onBack: () -> Unit, onVersionClick: () -> Unit, onOpenLink: (String) -> Unit, onOpenLicenses: () -> Unit) {
     SettingsPage(stringResource(R.string.settings_about), onBack) {
         Group {
             // All of it takes the taps meant for the version, which is a small line on its own.
             GroupRow(
                 onClick = onVersionClick,
-                below = {
-                    Column {
-                        Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
-                        if (featureLevel != null) Text(stringResource(R.string.settings_server, featureLevel))
-                    }
-                },
+                below = { Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)) },
             ) { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge) }
         }
         Group {

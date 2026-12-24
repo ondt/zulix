@@ -36,6 +36,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DebugOptions
@@ -48,6 +49,7 @@ import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.PartVisibility
@@ -85,6 +87,9 @@ class DebugViewModel @Inject constructor(
     val effective: StateFlow<DebugSettings> = options.effective
     val saved: StateFlow<DebugSettings> = options.saved
 
+    /** Only for screens of a login. */
+    val realm: StateFlow<RealmState?> by lazy { sessions.requireLogin().session.state }
+
     fun setOn(isOn: Boolean) = options.setOn(isOn)
 
     fun set(option: DebugOption, isOn: Boolean) = options.set(option, isOn)
@@ -112,11 +117,13 @@ class DebugViewModel @Inject constructor(
 @Composable
 fun DebugScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: DebugViewModel = hiltViewModel()) {
     val saved by viewModel.saved.collectAsStateWithLifecycle()
+    val realm by viewModel.realm.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     DebugContent(
         saved,
+        realm?.featureLevel,
         onBack,
         onNavigate,
         viewModel::setOn,
@@ -144,6 +151,7 @@ fun DebugScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: Deb
 @Composable
 fun DebugContent(
     settings: DebugSettings,
+    featureLevel: Int?,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     onSetOn: (Boolean) -> Unit,
@@ -210,6 +218,9 @@ fun DebugContent(
                     onClick = { isConfirming = true },
                 )
             }
+
+            // At the end, where it moves nothing when the server is known late.
+            if (featureLevel != null) GroupNote(stringResource(R.string.settings_server, featureLevel))
         }
     }
     if (isConfirming) {
