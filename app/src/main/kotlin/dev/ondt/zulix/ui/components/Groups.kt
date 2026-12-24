@@ -136,7 +136,8 @@ private fun groupColors(container: Color = groupContainer(), content: Color = Ma
 /**
  * For rows with icons, switches, radio buttons or only text. From three lines on, Material's own alignment is the top,
  * and the least height of such a row is larger than its text needs, so there would be more space below than above, and
- * a switch or an icon would be higher than in the rows around it. Only rows that start with a picture have Material's.
+ * a switch or an icon would be higher than in the rows around it. Only rows of lists that start with a picture have
+ * Material's.
  */
 val RowAlignment = Alignment.CenterVertically
 
