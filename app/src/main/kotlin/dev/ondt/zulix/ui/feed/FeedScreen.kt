@@ -296,6 +296,8 @@ fun FeedScreen(
                     snackbar.showSnackbar(resources.getString(R.string.reminder_scheduled, resources.fullDateTime(effect.at, use24Hour)))
                 }
 
+                FeedEffect.CannotPin -> launch { snackbar.showSnackbar(resources.getString(R.string.add_to_home_screen_failed)) }
+
                 is FeedEffect.TestedNotification -> launch {
                     snackbar.currentSnackbarData?.dismiss() // the last test's
                     val settings = effect.note.settings(context)
@@ -342,6 +344,7 @@ fun FeedScreen(
                     onOpenReminder = viewModel::openReminder,
                     expand = { viewModel.setCollapsed(it, false) },
                     onDate = viewModel::askWhereToScroll,
+                    homeScreenRequest = viewModel::homeScreenRequest,
                 )
             },
             onBack = onBack, onNavigate = onNavigate, page = page,
@@ -438,6 +441,8 @@ class FeedActions(
     val expand: (Message) -> Unit = {},
     /** A day in the feed was tapped, to scroll to another. */
     val onDate: (LocalDate) -> Unit = {},
+    /** What asks to put the conversation on the home screen, or null if that can't be. */
+    val homeScreenRequest: () -> (() -> Unit)? = { null },
 )
 
 @Composable
@@ -758,8 +763,13 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
     // As the web app's can_mark_messages_read.
     if (narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions || narrow is Narrow.SentBy) return
     var isOpen by remember { mutableStateOf(false) }
+    var addToHomeScreen by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val open = {
+        addToHomeScreen = actions.homeScreenRequest() // each time, as the launcher can be another one by then
+        isOpen = true
+    }
     Box {
-        AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true })
+        AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), open)
         val topic = (narrow as? Narrow.InConversation)?.conversation as? Conversation.Topic
         AppMenu(
             isOpen,
@@ -771,6 +781,9 @@ private fun FeedMenu(narrow: Narrow, actions: FeedActions, onNavigate: (Screen) 
                     MenuAction(stringResource(R.string.channel_feed), R.drawable.ic_symbol_format_align_left) {
                         onNavigate(Screen.Feed(Narrow.InChannel(it.channelId)))
                     }
+                },
+                addToHomeScreen?.let {
+                    MenuAction(stringResource(R.string.add_to_home_screen), R.drawable.ic_symbol_add_to_home_screen, onClick = it)
                 },
                 onShowInfo?.let { channelInfoAction(it) },
             ),

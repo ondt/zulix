@@ -122,6 +122,9 @@ sealed interface FeedEffect {
     /** The message may still be sent as scheduled. With [isDraft], there's a draft of it, too. */
     data class UnscheduleFailed(val error: Throwable, val isDraft: Boolean) : FeedEffect
     data class ReminderScheduled(val at: Instant) : FeedEffect
+
+    /** The launcher couldn't be asked to put a shortcut on the home screen. */
+    data object CannotPin : FeedEffect
     data class TestedNotification(val note: TestNotificationNote) : FeedEffect
 }
 
@@ -436,6 +439,18 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     fun markAllRead() = attempt { session.markAllRead(narrow) }
+
+    /** Asks to put this conversation on the home screen. Null where the launcher can't, or for another kind of feed. */
+    fun homeScreenRequest(): (() -> Unit)? {
+        if (conversation == null || !notifications.canPin()) return null
+        return {
+            viewModelScope.launch(Dispatchers.Default) {
+                val conversation = conversation ?: return@launch
+                val realm = session.state.filterNotNull().first()
+                if (!notifications.requestPin(conversation, realm, account.realmUrl)) _effects.send(FeedEffect.CannotPin)
+            }
+        }
+    }
 
     fun setStarred(message: Message, starred: Boolean) = attempt { session.setStarred(message.id, starred) }
 

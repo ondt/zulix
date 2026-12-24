@@ -256,11 +256,14 @@ class MessageNotifications @Inject constructor(
 
     private class Sender(val person: Person, val picture: Bitmap?)
 
-    private suspend fun sender(payload: PushPayload): Sender {
-        val picture = avatar(payload.realmUrl, payload.senderAvatarUrl)
+    private suspend fun sender(payload: PushPayload) =
+        sender(payload.senderId, payload.senderName, payload.realmUrl, payload.senderAvatarUrl)
+
+    private suspend fun sender(userId: Int, name: String, realmUrl: String, avatarUrl: String?): Sender {
+        val picture = avatar(realmUrl, avatarUrl)
         val person = Person.Builder()
-            .setName(payload.senderName)
-            .setKey(payload.senderId.toString())
+            .setName(name)
+            .setKey(userId.toString())
             // Round, as Android would otherwise show it square.
             .setIcon(picture?.let { IconCompat.createWithBitmap(round(it)) })
             .build()
@@ -273,7 +276,7 @@ class MessageNotifications @Inject constructor(
         // With one person, Android shows the sender's name.
         conversationTitle = when {
             conversation.isGroup -> context.getString(R.string.notification_group_dm)
-            conversation is Conversation.Topic -> title(payload, conversation)
+            conversation is Conversation.Topic -> title(conversation, payload.channelName)
             else -> null
         }
         addMessage(
@@ -286,13 +289,16 @@ class MessageNotifications @Inject constructor(
     private class Title(val full: String, val short: String = full)
 
     private fun title(payload: PushPayload, areNamesShort: Boolean): Title = when (val conversation = payload.conversation) {
-        is Conversation.Topic -> Title(title(payload, conversation))
+        is Conversation.Topic -> Title(title(conversation, payload.channelName))
 
         is Conversation.Direct -> title(conversation, areNamesShort, payload)
             ?: Title(if (conversation.isGroup) context.getString(R.string.notification_group_dm) else payload.senderName)
     }
 
-    private fun title(payload: PushPayload, topic: Conversation.Topic) = "#${payload.channelName ?: "channel"} > ${shownTopic(topic.topic)}"
+    private fun title(topic: Conversation.Topic, channelName: String?) = "#${channelName ?: "channel"} > ${shownTopic(topic.topic)}"
+
+    /** Messages with yourself, which no push is about, are called as in the Direct tab. */
+    private fun titleWithYourself(name: String) = Title("$name ${context.getString(R.string.you_marker)}")
 
     /**
      * The other people's names, in the Direct tab's order, and in a group shortened if [areShort]. Those whose names
@@ -611,11 +617,16 @@ class MessageNotifications @Inject constructor(
      * is only for the launcher, as its notification has one of its own ([withGroupShortcut]).
      */
     private fun pushShortcut(payload: PushPayload, sender: Sender, areNamesShort: Boolean) {
-        val conversation = payload.conversation
-        val title = title(payload, areNamesShort)
+        val shortcut = launcherShortcut(payload.conversation, title(payload, areNamesShort), sender).build()
+        runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
+            .onFailure { Log.w("MessageNotifications", "Couldn't add a conversation shortcut: ${it::class.simpleName}") }
+    }
+
+    /** [person] is who a conversation with one person is with. */
+    private fun launcherShortcut(conversation: Conversation, title: Title, person: Sender?): ShortcutInfoCompat.Builder {
         val symbol = symbol(conversation)
-        val picture = sender.picture.takeIf { symbol == null }
-        val shortcut = ShortcutInfoCompat.Builder(context, tag(conversation))
+        val picture = person?.picture.takeIf { symbol == null }
+        return ShortcutInfoCompat.Builder(context, tag(conversation))
             .setShortLabel(title.short.ifBlank { context.getString(R.string.app_name) })
             // Launchers show it where it fits, and the short one elsewhere. Always set for a group, as
             // Android can change it later, but not take it away.
@@ -624,14 +635,53 @@ class MessageNotifications @Inject constructor(
             .setLocusId(locusId(conversation))
             .setIntent(openIntent(conversation))
             .apply {
-                if (symbol == null) setPerson(sender.person)
+                if (symbol == null && person != null) setPerson(person.person)
                 setIcon(IconCompat.createWithAdaptiveBitmap(picture?.let(::filling) ?: filling(symbol ?: noPicture())))
                 // Without the picture, the next start of the app tries again.
                 if (symbol != null || picture != null) setExtras(PersistableBundle().apply { putInt(EXTRA_LOOK, LOOK) })
             }
-            .build()
-        runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
-            .onFailure { Log.w("MessageNotifications", "Couldn't add a conversation shortcut: ${it::class.simpleName}") }
+    }
+
+    /** Whether the launcher lets apps ask to put something on the home screen. */
+    fun canPin(): Boolean = ShortcutManagerCompat.isRequestPinShortcutSupported(context)
+
+    /**
+     * Has Android ask you to put [conversation] on the home screen: the shortcut its notifications have in the launcher,
+     * or else a new one, which Android then keeps out of the launcher's menu. One that's there already can be
+     * put there once more. Waits a moment for the person's picture. Returns false if the launcher can't be asked.
+     */
+    suspend fun requestPin(conversation: Conversation, realm: RealmState, realmUrl: String): Boolean {
+        val areNamesShort = shortcutNames.areShort.first()
+        val user = (conversation as? Conversation.Direct)?.recipientIds(realm.selfUserId)?.singleOrNull()?.let { realm.users[it] }
+        val person = user?.let { sender(it.id, it.name, realmUrl, it.avatarUrl) }
+        val title = when (conversation) {
+            is Conversation.Topic -> Title(title(conversation, realm.channel(conversation.channelId)?.name))
+
+            is Conversation.Direct -> if (conversation.otherUserIds.isEmpty()) {
+                titleWithYourself(realm.userName(realm.selfUserId))
+            } else {
+                title(conversation, areNamesShort) ?: Title(realm.directName(conversation))
+            }
+        }
+        return synchronized(this) {
+            runCatching {
+                val shortcut = launcherShortcut(conversation, title, person)
+                val old = shortcuts().find { it.id == tag(conversation) }
+                if (old != null) {
+                    shortcut.setRank(old.rank)
+                    // Android asks with the old one as it is. A picture it may have isn't given up for none.
+                    if (symbol(conversation) != null || person?.picture != null) {
+                        ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut.build()))
+                    }
+                }
+                // Android would tell of one that's there already before you answer.
+                val callback = if (old?.isPinned == true) null else PinnedReceiver.pendingIntent(context).intentSender
+                ShortcutManagerCompat.requestPinShortcut(context, shortcut.build(), callback)
+            }.getOrElse {
+                Log.w("MessageNotifications", "Couldn't ask for a shortcut on the home screen: ${it::class.simpleName}")
+                false
+            }
+        }
     }
 
     /**

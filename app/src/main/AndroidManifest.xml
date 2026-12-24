@@ -127,6 +127,11 @@
             android:name=".push.NotificationReplyReceiver"
             android:exported="false" />
 
+        <!-- What the launcher tells once it has added a shortcut. -->
+        <receiver
+            android:name=".push.PinnedReceiver"
+            android:exported="false" />
+
         <!-- Where a camera app puts a photo for a message. -->
         <provider
             android:name="androidx.core.content.FileProvider"
