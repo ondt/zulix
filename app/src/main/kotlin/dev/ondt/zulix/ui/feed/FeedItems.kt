@@ -25,10 +25,10 @@ sealed interface FeedItem {
 
     /**
      * The line above the first message of a day, [below]. As in the web app it has that message's unread strip too, but not
-     * above the first of several unread ones ([followsUnread], message_row.css .recipient_row). Unlike there, it
-     * has a mention's background only when [above], the message right above it if there is one, has the same.
+     * above the first of several unread ones ([followsUnread], message_row.css .recipient_row). Its background is always a
+     * plain message's, also above a mention, unlike there.
      */
-    data class Date(val date: LocalDate, val above: Posted?, val below: Posted, val followsUnread: Boolean) : FeedItem {
+    data class Date(val date: LocalDate, val below: Posted, val followsUnread: Boolean) : FeedItem {
         val firstMessageId get() = below.message.id
         override val key get() = "date$firstMessageId"
     }
@@ -76,7 +76,6 @@ fun feedItems(
 ): List<FeedItem> {
     val items = ArrayList<FeedItem>(messages.size + outgoing.size + 8)
     var previous: Message? = null
-    var above: FeedItem.Posted? = null
     // Among the messages under the same bar.
     var followsUnread = false
     for (message in messages) {
@@ -98,12 +97,11 @@ fun feedItems(
         if (isNewRecipient) followsUnread = false
         when {
             isNewRecipient -> items += FeedItem.Recipient(message.conversation, day, message.id)
-            isNewDay -> items += FeedItem.Date(day, above, posted, followsUnread)
+            isNewDay -> items += FeedItem.Date(day, posted, followsUnread)
         }
         items += posted
         if (!message.isRead) followsUnread = true
         previous = message
-        above = posted
     }
     outgoing.forEachIndexed { index, message ->
         // The same rule as above, so nothing moves once the server confirms the message.
