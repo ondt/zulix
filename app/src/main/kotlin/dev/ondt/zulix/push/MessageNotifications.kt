@@ -198,7 +198,7 @@ class MessageNotifications @Inject constructor(
             if (activeReason != null && reason != activeReason) manager.cancel(tag, ID)
             pushShortcut(payload, sender)
             val isSilent = oldReason != null && newReason > oldReason
-            post(tag, build(style, conversation, reason.channelId, isSilent))
+            post(tag, conversation, build(style, conversation, reason.channelId, isSilent))
             return Posted(reason, isSilent)
         }
     }
@@ -223,7 +223,7 @@ class MessageNotifications @Inject constructor(
             val style = activeStyle(tag)?.copy { it.extras.getLong(EXTRA_MESSAGE_ID) != messageId } ?: newStyle()
             style.add(payload, messageId, sender)
             pushShortcut(payload, sender)
-            post(tag, build(style, conversation, TEST_CHANNEL_ID, isSilent = false))
+            post(tag, conversation, build(style, conversation, TEST_CHANNEL_ID, isSilent = false))
         }
     }
 
@@ -235,7 +235,7 @@ class MessageNotifications @Inject constructor(
 
     /** The same for real ones for [reason] in [conversation], which can have settings of its own. */
     fun importance(reason: NotificationReason, conversation: Conversation): Int {
-        val channel = manager.getNotificationChannelCompat(reason.channelId, tag(conversation))
+        val channel = manager.getNotificationChannelCompat(reason.channelId, shortcutId(conversation))
         val isGroupOff = manager.getNotificationChannelGroupCompat(GROUP_ID)?.isBlocked == true
         return channel?.importance?.takeUnless { isGroupOff } ?: NotificationManagerCompat.IMPORTANCE_NONE
     }
@@ -250,14 +250,18 @@ class MessageNotifications @Inject constructor(
         val conversation = payload.conversation
         isGroupConversation = conversation is Conversation.Topic || conversation.isGroup
         // With one person, Android shows the sender's name.
-        conversationTitle = if (isGroupConversation) title(payload).full else null
+        conversationTitle = when {
+            conversation.isGroup -> context.getString(R.string.notification_group_dm)
+            isGroupConversation -> title(payload).full
+            else -> null
+        }
         addMessage(
             NotificationCompat.MessagingStyle.Message(payload.content, payload.time * 1000, sender)
                 .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
         )
     }
 
-    /** What a conversation is called. [short] is for where [full] doesn't fit, if it can be much longer. */
+    /** What a conversation's shortcut in the launcher is called. [short] is for where [full] doesn't fit, if it can be much longer. */
     private class Title(val full: String, val short: String = full)
 
     private fun title(payload: PushPayload): Title = when (val conversation = payload.conversation) {
@@ -348,7 +352,7 @@ class MessageNotifications @Inject constructor(
                 .apply { if (!isSent) extras.putString(EXTRA_FAILED_TEXT, text) },
         )
         // A failure alerts, in case the shade was closed before it came.
-        post(tag, build(style, conversation, active?.channelId ?: reason.channelId, isSilent = isSent))
+        post(tag, conversation, build(style, conversation, active?.channelId ?: reason.channelId, isSilent = isSent))
     }
 
     /** Drops messages read on another device, and whole conversations once nothing is left. Returns how many messages went. */
@@ -368,7 +372,8 @@ class MessageNotifications @Inject constructor(
             if (left.none { it.person != null && !it.extras.getBoolean(EXTRA_READ) }) {
                 retire(status.tag, notification)
             } else {
-                post(status.tag, build(style.copy { it in left }, conversation, notification.channelId, isSilent = true))
+                val rebuilt = build(style.copy { it in left }, conversation, notification.channelId, isSilent = true)
+                post(status.tag, conversation, rebuilt)
             }
         }
         count
@@ -393,7 +398,8 @@ class MessageNotifications @Inject constructor(
             NotificationCompat.getBubbleMetadata(notification)?.isNotificationSuppressed == true
         if (isRetired) return
         last.extras.putBoolean(EXTRA_READ, true)
-        post(tag, build(style.copy { it === last }, conversation, notification.channelId, isSilent = true, isRead = true))
+        val rebuilt = build(style.copy { it === last }, conversation, notification.channelId, isSilent = true, isRead = true)
+        post(tag, conversation, rebuilt)
     }
 
     private fun NotificationCompat.MessagingStyle.copy(keep: (NotificationCompat.MessagingStyle.Message) -> Boolean) =
@@ -404,6 +410,7 @@ class MessageNotifications @Inject constructor(
 
     fun showTest() = post(
         "test",
+        conversation = null,
         // The channel that pops up, as you're waiting for it.
         NotificationCompat.Builder(context, NotificationReason.DIRECT_MESSAGE.channelId)
             .setSmallIcon(R.drawable.ic_notification)
@@ -434,7 +441,7 @@ class MessageNotifications @Inject constructor(
             .setColor(context.getColor(R.color.notification_accent))
             .setStyle(style)
             .setLargeIcon(conversationIcon(conversation, style))
-            .setShortcutId(tag(conversation))
+            .setShortcutId(shortcutId(conversation))
             .setLocusId(locusId(conversation))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion(channelId, unread, time))
@@ -570,8 +577,8 @@ class MessageNotifications @Inject constructor(
 
     /**
      * Makes the notification a conversation, which Android 11 and later show with the
-     * shortcut's icon. The launcher lists the latest in its menu for Zulix too: Android keeps
-     * shortcuts hidden from it from working for notifications before Android 13.
+     * shortcut's icon and label. The launcher lists the latest in its menu for Zulix too. A group's
+     * is only for the launcher, as its notification has one of its own ([withGroupShortcut]).
      */
     private fun pushShortcut(payload: PushPayload, sender: Person) {
         val conversation = payload.conversation
@@ -601,6 +608,34 @@ class MessageNotifications @Inject constructor(
     }
 
     /**
+     * Runs [post], which posts a group's notification, with the shortcut it refers to there. Android puts the
+     * label of a notification's shortcut in place of the title, so one shortcut can't say "Group DM" there and the
+     * people's names in the launcher. Android has no working way to hide a shortcut from the launcher only
+     * (setExcludedFromSurfaces keeps it from existing), but it keeps a long-lived one for as long as a notification,
+     * bubble or setting needs it, and NotificationManagerService does that before notify() returns, so that apps
+     * can take the shortcut out of the launcher right after posting.
+     */
+    private fun withGroupShortcut(conversation: Conversation, post: () -> Unit) {
+        // Before Android 11, notifications don't use their shortcut.
+        if (Build.VERSION.SDK_INT < 30) return post()
+        val id = shortcutId(conversation)
+        val shortcut = ShortcutInfoCompat.Builder(context, id)
+            .setShortLabel(context.getString(R.string.notification_group_dm))
+            .setLongLived(true)
+            .setLocusId(locusId(conversation))
+            .setIntent(openIntent(conversation))
+            .setIcon(symbol(conversation)?.let { IconCompat.createWithBitmap(it.draw()) })
+            .build()
+        runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
+            .onFailure { Log.w("MessageNotifications", "Couldn't add a group's shortcut: ${it::class.simpleName}") }
+        try {
+            post()
+        } finally {
+            runCatching { ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(id)) }
+        }
+    }
+
+    /**
      * Gives the shortcuts of direct conversations the names people have now, also those on the home
      * screen, which a new message may never come for. A group's gets its icon again with them, as
      * the ones older versions made have another.
@@ -624,6 +659,7 @@ class MessageNotifications @Inject constructor(
     /** What to change of [shortcut], as Android leaves alone what isn't set. Null if its names are right. */
     private fun renamed(shortcut: ShortcutInfoCompat): ShortcutInfo? {
         val conversation = conversation(shortcut.intent) as? Conversation.Direct ?: return null
+        if (shortcut.id != tag(conversation)) return null // the one of a group's notification
         val title = title(conversation) ?: return null
         val long = title.full.takeIf { conversation.isGroup }
         if (shortcut.shortLabel.toString() == title.short && shortcut.longLabel?.toString() == long) return null
@@ -733,7 +769,8 @@ class MessageNotifications @Inject constructor(
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun post(tag: String, notification: Notification) {
+    /** [conversation] is what it's about, if anything. */
+    private fun post(tag: String, conversation: Conversation?, notification: Notification) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS,
@@ -741,7 +778,11 @@ class MessageNotifications @Inject constructor(
         ) {
             return
         }
-        manager.notify(tag, ID, notification)
+        if (conversation?.isGroup == true) {
+            withGroupShortcut(conversation) { manager.notify(tag, ID, notification) }
+        } else {
+            manager.notify(tag, ID, notification)
+        }
     }
 
     private fun active(tag: String): Notification? =
@@ -815,6 +856,13 @@ class MessageNotifications @Inject constructor(
             is Conversation.Topic -> "topic:${conversation.channelId}:${conversation.topic.lowercase()}"
             is Conversation.Direct -> "dm:${conversation.otherUserIds.joinToString(",")}"
         }
+
+        /**
+         * The shortcut a conversation's notification refers to, by which Android also keeps the settings for it.
+         * The launcher's shortcut is always the one called [tag].
+         */
+        private fun shortcutId(conversation: Conversation) =
+            if (conversation is Conversation.Direct && conversation.otherUserIds.size > 1) "group:${tag(conversation)}" else tag(conversation)
 
         private fun testTag(conversation: Conversation) = "test:${tag(conversation)}"
 
