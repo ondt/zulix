@@ -53,7 +53,7 @@ import kotlin.time.Duration
  * web app's message_edit_form.hbs, laid out for a phone.
  */
 @Composable
-fun EditBox(
+internal fun EditBox(
     edit: MessageEdit,
     /** What you typed. Until the message's Markdown is here, it's empty and can't be changed. */
     text: MessageText,
@@ -61,6 +61,8 @@ fun EditBox(
     title: @Composable () -> Unit,
     parts: MessageBoxParts,
     drafts: Int,
+    /** About what isn't the edit itself. */
+    notices: List<Notice>,
     onOpen: (BoxPage) -> Unit,
     /** Whether you just chose to edit it, once: then the keyboard opens. Coming back to an open edit leaves it closed. */
     takeFocus: () -> Boolean,
@@ -138,7 +140,7 @@ fun EditBox(
             to,
             focus,
             header = { EditBanner(edit, timeLeft, text, onCancel, onRetry) },
-            notices = checkNotices(text, to, realm, parts.checks, obstacle) {
+            notices = notices + checkNotices(text, to, realm, parts.checks, obstacle) {
                 text.question = null
                 // It may have been changed since the question came.
                 if (!isSendable || !realm.isComplete(text)) return@checkNotices

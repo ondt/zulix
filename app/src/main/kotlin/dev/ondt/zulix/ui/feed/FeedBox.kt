@@ -93,6 +93,7 @@ internal fun FeedBox(
             { ConversationTitle(home, realm) },
             writing.box,
             drafts,
+            listOfNotNull(behindEditNotice(writing.text)),
             open,
             takeFocus = { viewModel.takeEditFocus(current) },
             onSave = { viewModel.saveEdit(current, it) },

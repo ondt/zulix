@@ -13,6 +13,7 @@ import dev.ondt.zulix.core.session.canResolveTopics
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.BoxNotice
 import dev.ondt.zulix.ui.compose.GuestsSeen
+import dev.ondt.zulix.ui.compose.MessageText
 import dev.ondt.zulix.ui.compose.Notice
 import dev.ondt.zulix.ui.compose.Obstacle
 import dev.ondt.zulix.ui.compose.composeTarget
@@ -157,6 +158,19 @@ internal fun writingNotices(
         )
     }
     return notices
+}
+
+/** Says where [text] is while an edit has the box, or null if that isn't new. */
+@Composable
+internal fun behindEditNotice(text: MessageText): Notice? {
+    if (text.notice != BoxNotice.BehindEdit) return null
+    return Notice(
+        BoxNotice.BehindEdit,
+        Notice.Kind.NEWS,
+        R.drawable.ic_symbol_info,
+        AnnotatedString(stringResource(R.string.behind_edit)),
+        onClose = { text.notice = null },
+    )
 }
 
 /** The guests that a direct message would go to, if the organization wants that said (compose_validate.ts warn_if_guest_in_dm_recipient). */

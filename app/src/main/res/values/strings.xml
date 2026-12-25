@@ -1046,6 +1046,8 @@
 
     <!-- Editing a message in the compose box -->
     <string name="edit_banner">Editing message</string>
+    <!-- In the box while a message is edited, once a text for a new message was opened there, such as what another app shared. -->
+    <string name="behind_edit">Your new message is saved. It shows here after this edit.</string>
     <string name="edit_message_field">Edit message</string>
     <string name="edit_loading">Loading the message…</string>
     <string name="edit_empty_hint">Save to delete the content</string>

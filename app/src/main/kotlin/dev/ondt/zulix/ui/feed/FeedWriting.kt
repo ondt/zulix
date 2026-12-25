@@ -252,6 +252,7 @@ class FeedWriting(
         drafts.drafts.value.failedMessage(chosen.id)?.let(session::discardOutgoing)
         tell(FeedEffect.OpenedDraft)
         show(chosen)
+        if (isEditing() && conversation == home()) text.notice = BoxNotice.BehindEdit
         drafts.takeUnscheduled(chosen.id)?.let {
             settings.lastScheduled = it
             text.notice = BoxNotice.Unscheduled(it)

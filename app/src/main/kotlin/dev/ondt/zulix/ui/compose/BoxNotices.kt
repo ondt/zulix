@@ -65,6 +65,9 @@ sealed interface BoxNotice {
     /** The message just sent went to [topic], whose answers you won't hear of. */
     data class SentToMuted(val topic: Conversation.Topic) : BoxNotice
 
+    /** The text was just put in the box, but an edit is in its place until that's over. */
+    data object BehindEdit : BoxNotice
+
     /** Text too long to paste without asking, and its [html]. */
     class HugePaste(val pasted: String, val html: String?) : BoxNotice
 }
@@ -89,8 +92,8 @@ internal fun boxNotices(
     val close = { message.notice = null }
     val file = stringResource(R.string.paste_file_name)
     when (val notice = message.notice) {
-        // The box for new messages shows the others.
-        null, is BoxNotice.Unscheduled, is BoxNotice.Moved, is BoxNotice.SentToMuted -> Unit
+        // The box for new messages shows the others, and the one of the edit the last.
+        null, is BoxNotice.Unscheduled, is BoxNotice.Moved, is BoxNotice.SentToMuted, BoxNotice.BehindEdit -> Unit
 
         BoxNotice.Uploading -> if (message.shownFiles.any { it.second.isUnderWay }) {
             notices += Notice(
