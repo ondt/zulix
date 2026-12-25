@@ -77,13 +77,6 @@ Copyright: 2013-2017 Cole Bemis (https://feathericons.com)
 License: Expat (MIT, Feather-MIT.txt)
 Comment: Converted to an Android vector drawable.
 
-Files: app/src/main/res/drawable/ic_copy.xml
-Source: Zulip 13.5, web/icons/copy.svg
-Copyright: 2013-2023 Cole Bemis (https://feathericons.com)
-License: Expat (MIT, Feather-MIT.txt)
-Comment: Zulip's note: "Icon has been modified by Vlad Koborov". Converted to an Android vector
- drawable.
-
 Files: app/src/main/res/drawable/ic_download.xml
 Source: Zulip 13.5, web/icons/download.svg
 Copyright: 2013-2023 Cole Bemis (https://feathericons.com)

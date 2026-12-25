@@ -55,7 +55,9 @@ import dev.ondt.zulix.ui.components.LocalReconnects
 import dev.ondt.zulix.ui.components.rememberReconnects
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
-import dev.ondt.zulix.ui.content.LinkMenuSheet
+import dev.ondt.zulix.ui.content.FileTransferDialog
+import dev.ondt.zulix.ui.content.FileTransfers
+import dev.ondt.zulix.ui.content.HoldMenuSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.rememberContentDirectory
 import dev.ondt.zulix.ui.content.viewerSource
@@ -491,7 +493,9 @@ private fun LoggedInApp(
     }
 
     val stores = rememberLoginStores(state)
-    val people = hiltViewModel<PersonCardViewModel>(rememberViewModelStoreOwner(stores))
+    val owner = rememberViewModelStoreOwner(stores)
+    val people = hiltViewModel<PersonCardViewModel>(owner)
+    val files = hiltViewModel<FileTransfers>(owner)
     fun openPerson(userId: Int, conversation: Conversation? = null) {
         people.card = OpenCard(state, userId, conversation)
     }
@@ -521,7 +525,8 @@ private fun LoggedInApp(
             mediaPreviewSize = mediaPreviewSize, animatesImagePreviews = animatesImagePreviews,
             onOpenLink = links::open,
             targetOf = links::targetOf,
-            onHoldLink = { people.link = it },
+            onHold = { people.held = it },
+            onFile = files::start,
             onOpenPerson = ::openPerson,
             onOpenGroup = { groupId, conversation -> people.group = OpenGroup(state, groupId, conversation) },
             onOpenVideo = links::openVideo,
@@ -732,7 +737,8 @@ private fun LoggedInApp(
                 people.group?.takeIf { it.login.session === state.session }?.let { group ->
                     groupSheets(group.groupId, group.conversation) { people.group = null }
                 }
-                people.link?.let { LinkMenuSheet(it) { people.link = null } }
+                people.held?.let { HoldMenuSheet(it) { people.held = null } }
+                FileTransferDialog(files)
                 if (bubble == null) CrashPrompt()
             }
         }

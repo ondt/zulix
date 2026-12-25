@@ -103,7 +103,6 @@ import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.LocalFirstShown
 import dev.ondt.zulix.ui.components.PictureTries
-import dev.ondt.zulix.ui.components.holdArea
 import dev.ondt.zulix.ui.components.rememberPictureTries
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.components.triedAgain
@@ -311,7 +310,8 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
         tries.isFailed -> stringResource(R.string.retry)
         else -> null
     }
-    Box(Modifier.background(image.changeColor() ?: frameColor()).padding(frame)) {
+    val held = { _: Offset -> if (missing == null) environment.held(image) else environment.heldMissing(image) }
+    Box(Modifier.background(image.changeColor() ?: frameColor()).holds(held).padding(frame)) {
         Box(
             Modifier
                 .pictureToShow(toShow)
@@ -676,7 +676,8 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                             image.changeColor()?.compositeOver(ZulixTheme.colors.messageBackground)
                                 ?: if (missing != null || tries.isFailed || tries.isAgain) frameColor() else Color.Transparent,
                         )
-                        .padding(start = start, end = end, top = vertical, bottom = vertical),
+                        .padding(start = start, end = end, top = vertical, bottom = vertical)
+                        .holds { if (missing == null) environment.held(image) else environment.heldMissing(image) },
                 ) {
                     key(tries.number) {
                         AsyncImage(
@@ -759,9 +760,7 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
                 Text(
                     AnnotatedString(preview.title).selectable(),
                     // The link's text. The rest opens it too, but isn't text of its own.
-                    Modifier.holdArea { at ->
-                        titleLayout?.takeIf { it.hasTextAt(at) }?.let { { environment.onHoldLink(environment.held(preview)) } }
-                    },
+                    Modifier.holds { at -> if (titleLayout?.hasTextAt(at) == true) environment.held(preview) else null },
                     color = colors.link,
                     style = title,
                     maxLines = 2,

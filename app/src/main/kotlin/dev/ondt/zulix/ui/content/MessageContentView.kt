@@ -1,8 +1,5 @@
 package dev.ondt.zulix.ui.content
 
-import android.content.ClipData
-import android.os.Build
-import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
@@ -34,13 +31,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,9 +52,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -110,8 +102,6 @@ import dev.ondt.zulix.ui.theme.WebFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageFont
 import dev.ondt.zulix.ui.theme.webEm
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** What drawing a message needs to know about its surroundings. */
 data class ContentEnvironment(
@@ -131,8 +121,10 @@ data class ContentEnvironment(
     val onOpenLink: (String) -> Unit = {},
     /** What that opens. */
     val targetOf: (String) -> LinkTarget = { LinkTarget.Other },
-    /** Opens the menu of a link that's held. */
-    val onHoldLink: (HeldLink) -> Unit = {},
+    /** Opens the menu of what's held in a message. */
+    val onHold: (Held) -> Unit = {},
+    /** Saves, shares or copies a file. */
+    val onFile: (HeldFile, FileAction) -> Unit = { _, _ -> },
     /** Opens someone's card, in a message or other place of this conversation, if any. */
     val onOpenPerson: (userId: Int, conversation: Conversation?) -> Unit = { _, _ -> },
     /** The same for a user group and its people. */
@@ -236,16 +228,29 @@ private fun Spacing.toDp(): Dp = maxOf(InterelementSpace * spaces, webPx() * px)
 private fun BlockView(block: Block) {
     when (block) {
         is Block.Paragraph -> InlineText(block.inlines)
+
         is Block.Heading -> InlineText(block.inlines, style = headingStyle(block.level))
+
         is Block.Code -> CodeBlock(block)
+
         is Block.Quote -> QuoteBlock(block)
+
         is Block.ItemList -> ItemList(block)
+
         is Block.Spoiler -> SpoilerBlock(block)
-        is Block.MathBlock -> MathBlockView(block) { CodeText(block.tex, block) }
+
+        is Block.MathBlock -> MathBlockView(block) {
+            Box(Modifier.holds { HeldMath(block.tex) }) { CodeText(block.tex, block) }
+        }
+
         is Block.Images -> MediaGallery(block)
+
         is Block.Media -> DisableSelection { AudioPlayer(block) }
+
         is Block.Table -> TableView(block)
+
         is Block.LinkPreview -> LinkPreview(block)
+
         Block.Rule -> Rule()
     }
 }
@@ -278,27 +283,26 @@ private fun headingStyle(level: Int): TextStyle {
 }
 
 /**
- * The web app's code block, with its copy button at the top end, and after it a button to open the
- * code in the organization's playground for its language where there is one (rendered_markdown.ts
- * adds them, rendered_markdown.css .code-buttons-container). Code reads left to right in any
- * message, as there (rendered_markdown.css pre: direction ltr).
+ * The web app's code block, with a button at the top end to open the code in the organization's
+ * playground for its language where there is one (rendered_markdown.ts adds it, rendered_markdown.css
+ * .code-buttons-container). In place of the web app's copy button, which shows only under a pointer,
+ * holding the code opens a menu. Code reads left to right in any message, as there
+ * (rendered_markdown.css pre: direction ltr).
  */
 @Composable
 private fun CodeBlock(block: Block.Code) {
     val text = codeText(block.tokens)
-    val playgrounds = LocalContentEnvironment.current.codePlaygrounds.forLanguage(block.language)
+    val environment = LocalContentEnvironment.current
+    val playgrounds = environment.codePlaygrounds.forLanguage(block.language)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().holds { HeldCode(block.text, block.language) }) {
             Box(Modifier.codeBlock(block)) {
                 Text(text.selectable(owner = block), style = codeStyle(), softWrap = false)
             }
-            // Within the code's height, so a one-line block doesn't grow to the buttons' touch area.
-            Box(Modifier.matchParentSize()) {
-                Row(Modifier.align(Alignment.TopEnd)) {
-                    CopyCodeButton(block.text, isLast = playgrounds.isEmpty())
-                    // The code as the web app takes it from the page, with the newline the server ends it with.
-                    if (playgrounds.isNotEmpty()) PlaygroundButton(block.text + "\n", playgrounds)
-                }
+            // The code as the web app takes it from the page, with the newline the server ends it with.
+            if (playgrounds.isNotEmpty()) {
+                // Within the code's height, so a one-line block doesn't grow to the button's touch area.
+                Box(Modifier.matchParentSize(), Alignment.TopEnd) { PlaygroundButton(block.text + "\n", playgrounds) }
             }
         }
     }
@@ -342,50 +346,8 @@ private fun codeStyle(): TextStyle {
 }
 
 /**
- * The web app's copy button (code_buttons_container.hbs, rendered_markdown.css .copy_codeblock,
- * app_components.css .copy-button). The web app shows it while the pointer is over the code; a
- * phone has no pointer, so it's always there. It copies the code, and as there turns into a green
- * check for a second. Android 13 and later show that something was copied themselves; earlier ones
- * get a toast.
- */
-@Composable
-private fun CopyCodeButton(code: String, isLast: Boolean) {
-    val clipboard = LocalClipboard.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val copiedText = stringResource(R.string.copied)
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(1000)
-            copied = false
-        }
-    }
-    val dark = ZulixTheme.colors.isDark
-    val label = stringResource(R.string.copy_code)
-    CodeButton(
-        icon = if (copied) R.drawable.ic_check else R.drawable.ic_copy,
-        tint = when {
-            copied -> if (dark) CopiedDark else CopiedLight
-            dark -> CopyIconDark
-            else -> CopyIconLight
-        },
-        label = label,
-        isLast = isLast,
-    ) {
-        scope.launch {
-            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, code)))
-            copied = true
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-}
-
-/**
  * The web app's button to view the code in a playground (code_buttons_container.hbs
- * .code_external_link, which looks like the copy button, with the external link icon). With one
+ * .code_external_link). With one
  * playground for the language it opens the code there, its label "View in" the playground's name;
  * with several, it lists them ("View in" each), as the web app's popover does
  * (playground_links_popover.ts). The link is the playground's template with the code put in, as
@@ -399,13 +361,12 @@ private fun PlaygroundButton(code: String, playgrounds: List<CodePlayground>) {
     Box {
         CodeButton(
             icon = R.drawable.ic_external_link,
-            tint = if (ZulixTheme.colors.isDark) CopyIconDark else CopyIconLight,
+            tint = if (ZulixTheme.colors.isDark) CodeButtonDark else CodeButtonLight,
             label = if (single != null) {
                 stringResource(R.string.view_in_playground_named, single.name)
             } else {
                 stringResource(R.string.view_in_playground)
             },
-            isLast = true,
         ) {
             if (single != null) environment.onOpenLink(single.url(code)) else isOpen = true
         }
@@ -422,26 +383,24 @@ private fun PlaygroundButton(code: String, playgrounds: List<CodePlayground>) {
 }
 
 /**
- * A button in a code block's top end, as the web app draws them (rendered_markdown.css
- * .code-buttons-container, .copy_codeblock and .code_external_link, app_components.css
- * .copy-button): an icon at 1.1363em of the code's text, so 15sp at 16sp, with 0.125em of padding
- * inside a 1px border and 4px rounding, 4px from the top, the last 4px from the end and the others
- * 3px apart. The web app blurs the code behind them; here they're on the code's background, nearly
- * opaque, so code under them stays out of the way. A button takes taps over more than it shows:
- * 40dp tall, or the code's height where that's less, and the one before the last 40dp wide.
+ * The button in a code block's top end, as the web app draws it (rendered_markdown.css
+ * .code-buttons-container and .code_external_link, app_components.css .copy-button): an icon at
+ * 1.1363em of the code's text, so 15sp at 16sp, with 0.125em of padding inside a 1px border and 4px
+ * rounding, 4px from the top and the end. The web app blurs the code behind it; here it's on the
+ * code's background, nearly opaque, so code under it stays out of the way. It takes taps over more
+ * than it shows: 40dp tall, or the code's height where that's less.
  */
 @Composable
-private fun CodeButton(@DrawableRes icon: Int, tint: Color, label: String, isLast: Boolean, onClick: () -> Unit) {
+private fun CodeButton(@DrawableRes icon: Int, tint: Color, label: String, onClick: () -> Unit) {
     val colors = ZulixTheme.colors
     val px = webPx()
     val iconSize = em() * 0.825f * 1.1363f
     val interaction = remember { MutableInteractionSource() }
-    val gap = px * 3
     Box(
-        (if (isLast) Modifier.height(40.dp) else Modifier.size(40.dp))
+        Modifier.height(40.dp)
             .leavesLongPress()
             .clickable(interaction, indication = null, onClickLabel = label, role = Role.Button, onClick = onClick)
-            .padding(top = px * 4, end = if (isLast) px * 4 else gap / 2, start = if (isLast) gap / 2 else 0.dp),
+            .padding(top = px * 4, end = px * 4, start = px * 1.5f),
         contentAlignment = Alignment.TopEnd,
     ) {
         val shape = RoundedCornerShape(px * 4)
@@ -449,7 +408,7 @@ private fun CodeButton(@DrawableRes icon: Int, tint: Color, label: String, isLas
             Modifier
                 .clip(shape)
                 .background(colors.codeBlock.compositeOver(colors.messageBackground).copy(alpha = 0.9f))
-                .border(1.dp, if (colors.isDark) CopyBorderDark else CopyBorderLight, shape)
+                .border(1.dp, if (colors.isDark) CodeButtonBorderDark else CodeButtonBorderLight, shape)
                 .indication(interaction, ripple())
                 .padding(iconSize * 0.125f),
         ) {
@@ -458,14 +417,12 @@ private fun CodeButton(@DrawableRes icon: Int, tint: Color, label: String, isLas
     }
 }
 
-// app_variables.css --color-copy-button, --color-copy-button-square-bg-active and
-// --color-copy-button-success: --grey-600 and --grey-400 at 70%, at 11% and 18%, and green.
-private val CopyIconLight = Color.hsl(229f, 0.09f, 0.36f, 0.7f)
-private val CopyIconDark = Color.hsl(229f, 0.10f, 0.70f, 0.7f)
-private val CopyBorderLight = Color.hsl(229f, 0.09f, 0.36f, 0.11f)
-private val CopyBorderDark = Color.hsl(229f, 0.09f, 0.60f, 0.18f)
-private val CopiedLight = Color(0xFF07833C)
-private val CopiedDark = Color(0xFF57C273)
+// app_variables.css --color-copy-button and --color-copy-button-square-bg-active: --grey-600 and
+// --grey-400 at 70%, at 11% and 18%.
+private val CodeButtonLight = Color.hsl(229f, 0.09f, 0.36f, 0.7f)
+private val CodeButtonDark = Color.hsl(229f, 0.10f, 0.70f, 0.7f)
+private val CodeButtonBorderLight = Color.hsl(229f, 0.09f, 0.36f, 0.11f)
+private val CodeButtonBorderDark = Color.hsl(229f, 0.09f, 0.60f, 0.18f)
 
 /**
  * The web app's quote (rendered_markdown.css blockquote): a 4px bar of the quote color 0.2188em in,

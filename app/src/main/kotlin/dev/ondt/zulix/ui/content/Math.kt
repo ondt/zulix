@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -67,6 +68,7 @@ import dev.ondt.zulix.core.content.layoutKatex
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.webEm
 import java.util.EnumMap
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -225,12 +227,22 @@ fun MathBlockView(block: Block.MathBlock, fallback: @Composable () -> Unit) {
             SelectableMath(block, ::widthIn, height) { draw() }
             return@CompositionLocalProvider
         }
+        val room = remember { Ref<Int>() }
+        // The empty room beside the formula and its number isn't part of them.
+        val held = { at: Offset ->
+            val whole = (room.value ?: 0).toFloat()
+            val isOnFormula = abs(at.x - whole / 2) <= box.width * em / 2
+            val isOnTag = tag != null && at.x >= whole - tag.width * em
+            if (isOnFormula || isOnTag) HeldMath(block.tex) else null
+        }
         Spacer(
             Modifier
                 .fillMaxWidth()
                 .partScroll(block)
+                .holds(held)
                 .layout { measurable, constraints ->
                     val width = widthIn(constraints.minWidth)
+                    room.value = width
                     val placeable = measurable.measure(Constraints.fixed(width, height))
                     layout(width, height) { placeable.place(0, 0) }
                 }

@@ -1841,9 +1841,20 @@
     </plurals>
     <string name="group_deactivated">This group has been deactivated.</string>
     <string name="group_empty">This group has no members.</string>
-    <!-- The menu of a link in a message, and what TalkBack calls it -->
+    <!-- The menus of files, code and formulas in a message, and what TalkBack calls all of them -->
+    <string name="held_options">Options for <xliff:g id="what">%s</xliff:g></string>
+    <string name="file_save">Save</string>
+    <string name="file_share">Share</string>
+    <string name="file_copy_picture">Copy picture</string>
+    <string name="file_saved">Saved to <xliff:g id="folder">%s</xliff:g></string>
+    <string name="file_load_failed">Couldn\'t load the file</string>
+    <string name="file_received"><xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
+    <string name="code">Code</string>
+    <string name="math">Formula</string>
+    <string name="math_copy">Copy as TeX</string>
+    <!-- The menu of a link in a message -->
     <string name="link">Link</string>
-    <string name="link_options">Options for link <xliff:g id="link">%s</xliff:g></string>
+    <string name="link_copy">Copy link</string>
     <string name="link_copy_address">Copy link address</string>
     <string name="link_copy_text">Copy link text</string>
     <string name="link_share">Share link</string>

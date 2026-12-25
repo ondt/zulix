@@ -144,7 +144,7 @@ import dev.ondt.zulix.core.content.sendsLoginTo
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DownloadProgress
-import dev.ondt.zulix.data.ImageDownloads
+import dev.ondt.zulix.data.FileDownloads
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.DarkSystemBars
 import dev.ondt.zulix.ui.EntryMorph
@@ -154,7 +154,9 @@ import dev.ondt.zulix.ui.ScreenBack
 import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.SpotPlace
 import dev.ondt.zulix.ui.ViewerImage
+import dev.ondt.zulix.ui.content.FileAction
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.file
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.loadingSemantics
 import kotlinx.coroutines.Job
@@ -165,6 +167,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.net.URI
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -560,15 +563,25 @@ fun ImageViewerScreen(
                         { currentKey?.let { animateZoom(it, Zoom()) } },
                     )
                 }
-                if (ImageDownloads.canSave && image != null) {
+                if (FileDownloads.canSave && image != null) {
                     ViewerButton(R.drawable.ic_symbol_download, stringResource(R.string.audio_download), {
                         scope.launch {
-                            val done = ImageDownloads.save(context, absolute(image.url), image.title)
+                            val done = try {
+                                FileDownloads.save(context, absolute(image.url), image.title)
+                                true
+                            } catch (_: IOException) {
+                                false
+                            }
                             snackbar.showSnackbar(if (done) saved else notSaved)
                         }
                     })
                 }
                 if (image != null) {
+                    ViewerButton(
+                        R.drawable.ic_symbol_share,
+                        stringResource(R.string.file_share),
+                        { environment.onFile(environment.file(image.url, image.title, isPicture = true), FileAction.SHARE) },
+                    )
                     ViewerButton(
                         R.drawable.ic_symbol_open_in_new,
                         stringResource(R.string.open_in_browser),

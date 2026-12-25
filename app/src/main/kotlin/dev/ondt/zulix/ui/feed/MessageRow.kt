@@ -98,8 +98,9 @@ import dev.ondt.zulix.ui.content.LongMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
 import dev.ondt.zulix.ui.content.MessageLength
-import dev.ondt.zulix.ui.content.heldLinks
+import dev.ondt.zulix.ui.content.heldParts
 import dev.ondt.zulix.ui.content.rowFocus
+import dev.ondt.zulix.ui.content.spokenName
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.theme.MessageTypography
@@ -352,7 +353,7 @@ private fun MessageRowContent(
     }
 }
 
-/** For TalkBack, to which the whole message is one thing: the cards and groups that taps on its sender and mentions open, and its links' menus. */
+/** For TalkBack, to which the whole message is one thing: the cards and groups that taps on its sender and mentions open, and the menus of what can be held. */
 @Composable
 private fun Modifier.partActions(message: Message, isHidden: Boolean, onOpen: (Int) -> Unit): Modifier {
     val resources = LocalResources.current
@@ -373,10 +374,10 @@ private fun Modifier.partActions(message: Message, isHidden: Boolean, onOpen: (I
                         true
                     }
                 }
-        val links = if (isHidden) emptyList() else environment.heldLinks(message.content).distinct().take(MAX_LINK_ACTIONS)
-        val linkMenus = links.map { link ->
-            CustomAccessibilityAction(resources.getString(R.string.link_options, link.text)) {
-                environment.onHoldLink(link)
+        val parts = if (isHidden) emptyList() else environment.heldParts(message.content).distinct().take(MAX_PART_ACTIONS)
+        val partMenus = parts.map { part ->
+            CustomAccessibilityAction(resources.getString(R.string.held_options, part.spokenName)) {
+                environment.onHold(part)
                 true
             }
         }
@@ -386,7 +387,7 @@ private fun Modifier.partActions(message: Message, isHidden: Boolean, onOpen: (I
                 onOpen(id)
                 true
             }
-        }.toList() + groupSheets + linkMenus
+        }.toList() + groupSheets + partMenus
     }
 }
 
@@ -396,7 +397,7 @@ private val MentionedGroup = Regex("data-user-group-id=\"(\\d+)\"")
 
 /** A message that mentions a whole team would make a long menu. */
 private const val MAX_PERSON_ACTIONS = 8
-private const val MAX_LINK_ACTIONS = 8
+private const val MAX_PART_ACTIONS = 12
 
 /**
  * [message] without its link previews if you hid them. When that changes, here or on another

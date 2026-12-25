@@ -1,8 +1,10 @@
 package dev.ondt.zulix.data
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.Lifecycle
 import dagger.Lazy
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.MessageDb
@@ -75,6 +77,7 @@ sealed interface SessionState {
 /** The open account, and the sessions of all those in use, see [LiveSessions]. */
 @Singleton
 class SessionManager @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val accounts: AccountStore,
     private val httpClient: HttpClient,
     private val pushRegistrar: Lazy<PushRegistrar>,
@@ -158,7 +161,10 @@ class SessionManager @Inject constructor(
                 databases.delete(account)
                 savedAccounts.delete(account)
             }
-            if (loggedOut) draftStores.delete(account)
+            if (loggedOut) {
+                draftStores.delete(account)
+                FileDownloads.deleteShared(context, onlyOld = false)
+            }
         }
 
         override suspend fun open(account: Account, generation: Int, isVisible: Flow<Boolean>): SessionState.LoggedIn {

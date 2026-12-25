@@ -6,6 +6,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
@@ -13,6 +14,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.components.holdArea
 import dev.ondt.zulix.ui.components.longPressOver
 
 /**
@@ -109,6 +111,13 @@ val LocalMessageContext = staticCompositionLocalOf { MessageContext() }
 
 /** What a long press on the message being drawn does, for links and media in it, which take the press. Null where it does nothing. */
 val LocalMessageLongPress = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** Holding this opens the menu of [held], if it has one there. */
+@Composable
+internal fun Modifier.holds(held: (Offset) -> Held?): Modifier {
+    val open = LocalContentEnvironment.current.onHold
+    return holdArea { at -> held(at)?.let { { open(it) } } }
+}
 
 /** Goes before the taps of something in a message, or around several such things. */
 @Composable

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Where a camera app puts a photo taken for a message (FileUploads.kt). -->
+<!-- Where a camera app puts a photo taken for a message (FileUploads.kt), and copies of files for other apps (FileDownloads.kt). -->
 <paths>
     <files-path name="uploads" path="uploads/" />
+    <cache-path name="shared" path="shared/" />
 </paths>

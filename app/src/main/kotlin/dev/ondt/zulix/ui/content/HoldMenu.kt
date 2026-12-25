@@ -1,0 +1,236 @@
+package dev.ondt.zulix.ui.content
+
+import android.content.Intent
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.content.Block
+import dev.ondt.zulix.core.content.Image
+import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.content.MediaKind
+import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.content.plainText
+import dev.ondt.zulix.core.content.resolveRealmUrl
+import dev.ondt.zulix.core.content.sendsLoginTo
+import dev.ondt.zulix.data.FileDownloads
+import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.SheetDivider
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.rememberCopy
+import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.theme.SourceCode
+
+/** What in a message has a menu of its own when it's held. */
+sealed interface Held
+
+/** A link. The [address] is whole and works anywhere. [text] is null for a picture that has none. */
+data class HeldLink(val address: String, val text: String?) : Held
+
+/**
+ * An uploaded file, or another site's picture or video. The [address] is the file's own, for people: it never says whose login to
+ * use, as [url] does, from which the file is loaded.
+ */
+data class HeldFile(val name: String, val address: String, val url: String, val isPicture: Boolean = false) : Held
+
+/** A piece of code, with the [language] of a code block. */
+data class HeldCode(val code: String, val language: String? = null) : Held
+
+/** The source of a formula. */
+data class HeldMath(val tex: String) : Held
+
+internal fun ContentEnvironment.held(link: Inline.Link): Held {
+    if (!isUpload(link.url)) return held(link.url, linkText(link))
+    return file(link.url, linkText(link))
+}
+
+internal fun ContentEnvironment.held(preview: Block.LinkPreview): Held = held(preview.url, preview.title)
+
+/** A site's video, such as YouTube's, has no file. */
+internal fun ContentEnvironment.held(image: Image): Held = when (image.kind) {
+    MediaKind.IMAGE, MediaKind.VIDEO -> file(image.originalUrl, image.title, image.kind == MediaKind.IMAGE)
+    MediaKind.YOUTUBE, MediaKind.EMBED_VIDEO -> held(image.originalUrl, "")
+}
+
+/** A picture that's gone, or that you may not see. */
+internal fun ContentEnvironment.heldMissing(image: Image): Held = held(image.originalUrl, "")
+
+internal fun ContentEnvironment.file(url: String, title: String, isPicture: Boolean = false): HeldFile {
+    val address = resolveRealmUrl(realmUrl, url)
+    return HeldFile(FileDownloads.nameIn(address) ?: title.ifEmpty { address }, address, absolute(url), isPicture)
+}
+
+private fun ContentEnvironment.isUpload(url: String): Boolean = sendsLoginTo(resolveRealmUrl(realmUrl, url), realmUrl)
+
+private fun ContentEnvironment.held(url: String, text: String) = HeldLink(resolveRealmUrl(realmUrl, url), text.trim().ifEmpty { null })
+
+/** As it reads in the message, see [InlineText]: links to channels have the channel's current name. */
+private fun ContentEnvironment.linkText(link: Inline.Link): String {
+    val target = link.channel ?: return link.children.withoutPictures().plainText()
+    val channel = directory.channel(target.channelId) ?: return link.children.withoutPictures().plainText()
+    val topic = target.topic?.let { " > " + it.ifEmpty { directory.emptyTopicName } }.orEmpty()
+    return "#" + channel.name + topic + if (target.isMessage) " @ 💬" else ""
+}
+
+private fun List<Inline>.withoutPictures(): List<Inline> = mapNotNull {
+    when (it) {
+        is Inline.Picture -> null
+        is Inline.Styled -> it.copy(children = it.children.withoutPictures())
+        else -> it
+    }
+}
+
+/** What in [content] has a menu, in its order, but what's within a line of text comes last. */
+internal fun ContentEnvironment.heldParts(content: MessageContent): List<Held> {
+    val parts = mutableListOf<Held>()
+    val small = mutableListOf<Held>()
+    fun inlines(list: List<Inline>) {
+        for (inline in list) {
+            when (inline) {
+                is Inline.Link -> {
+                    if (inline.children.withoutPictures().isNotEmpty()) parts += held(inline)
+                    pictures(inline.children).mapTo(parts) { held(it.image) }
+                }
+
+                is Inline.Styled -> inlines(inline.children)
+
+                is Inline.Picture -> parts += held(inline.image)
+
+                is Inline.Code -> small += HeldCode(inline.text)
+
+                is Inline.Math -> small += HeldMath(inline.tex)
+
+                else -> {}
+            }
+        }
+    }
+    fun blocks(list: List<Block>) {
+        for (block in list) {
+            when (block) {
+                is Block.Paragraph -> inlines(block.inlines)
+                is Block.Heading -> inlines(block.inlines)
+                is Block.Quote -> blocks(block.blocks)
+                is Block.ItemList -> block.items.forEach(::blocks)
+                is Block.Spoiler -> blocks(block.header + block.content)
+                is Block.Table -> (listOf(block.header) + block.rows).forEach { row -> row.forEach { inlines(it.inlines) } }
+                is Block.LinkPreview -> if (block.title.isNotEmpty()) parts += held(block)
+                is Block.Images -> block.images.mapTo(parts) { held(it) }
+                is Block.Code -> parts += HeldCode(block.text, block.language)
+                is Block.MathBlock -> parts += HeldMath(block.tex)
+                else -> {}
+            }
+        }
+    }
+    blocks(content.blocks)
+    return parts + small
+}
+
+/** What TalkBack calls it. */
+internal val Held.spokenName: String get() = when (this) {
+    is HeldLink -> text ?: address
+    is HeldFile -> name
+    is HeldCode -> code.trim().lineSequence().first().take(LONGEST_SPOKEN)
+    is HeldMath -> tex.trim().take(LONGEST_SPOKEN)
+}
+
+private const val LONGEST_SPOKEN = 60
+
+/** What a long press on [held] opens. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HoldMenuSheet(held: Held, onDismiss: () -> Unit) {
+    val copy = rememberCopy()
+    val context = LocalContext.current
+    val environment = LocalContentEnvironment.current
+    val title = when (held) {
+        is HeldLink -> stringResource(R.string.link)
+        is HeldFile -> held.name
+        is HeldCode -> stringResource(R.string.code)
+        is HeldMath -> stringResource(R.string.math)
+    }
+    AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
+        val close = rememberSheetCloser()
+
+        @Composable
+        fun Row(@StringRes label: Int, @DrawableRes icon: Int, run: () -> Unit) =
+            PlainRow(stringResource(label), { close(run) }, icon = icon)
+
+        // An address can be longer than the screen.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
+            when (held) {
+                is HeldLink -> {
+                    Subject(held.address)
+                    Row(R.string.link_copy_address, R.drawable.ic_symbol_link) { copy(held.address) }
+                    if (held.text != null) Row(R.string.link_copy_text, R.drawable.ic_symbol_content_copy) { copy(held.text) }
+                    Row(R.string.link_share, R.drawable.ic_symbol_share) {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, held.address)
+                        context.startActivity(Intent.createChooser(send, null))
+                    }
+                }
+
+                is HeldFile -> {
+                    Subject(held.name)
+                    if (FileDownloads.canSave) {
+                        Row(R.string.file_save, R.drawable.ic_symbol_download) { environment.onFile(held, FileAction.SAVE) }
+                    }
+                    Row(R.string.file_share, R.drawable.ic_symbol_share) { environment.onFile(held, FileAction.SHARE) }
+                    if (held.isPicture) {
+                        Row(R.string.file_copy_picture, R.drawable.ic_symbol_content_copy) { environment.onFile(held, FileAction.COPY) }
+                    }
+                    Row(R.string.link_copy, R.drawable.ic_symbol_link) { copy(held.address) }
+                }
+
+                is HeldCode -> {
+                    Subject(held.code.trimEnd(), isCode = true)
+                    Row(R.string.copy_code, R.drawable.ic_symbol_content_copy) { copy(held.code) }
+                    // The code as the web app takes it from the page, with the newline the server ends it with.
+                    environment.codePlaygrounds.forLanguage(held.language).forEach { playground ->
+                        PlainRow(
+                            stringResource(R.string.view_in_playground_named, playground.name),
+                            { close { environment.onOpenLink(playground.url(held.code + "\n")) } },
+                            icon = R.drawable.ic_symbol_open_in_new,
+                        )
+                    }
+                }
+
+                is HeldMath -> {
+                    Subject(held.tex.trim(), isCode = true)
+                    Row(R.string.math_copy, R.drawable.ic_symbol_content_copy) { copy(held.tex) }
+                }
+            }
+        }
+    }
+}
+
+/** What the menu is about: an address or a name whole, code and formulas with their first lines. */
+@Composable
+private fun Subject(text: String, isCode: Boolean = false) {
+    val style = MaterialTheme.typography.run { if (isCode) bodyMedium.copy(fontFamily = SourceCode) else bodyLarge }
+    Text(
+        text,
+        Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp).semantics { heading() },
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = if (isCode) 3 else Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
+        style = style.copy(textDirection = TextDirection.Ltr),
+    )
+    SheetDivider()
+}

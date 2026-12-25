@@ -10,7 +10,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.data.SessionState
-import dev.ondt.zulix.ui.content.HeldLink
+import dev.ondt.zulix.ui.content.Held
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -43,8 +43,8 @@ class PersonCardViewModel @Inject constructor() : ViewModel() {
     /** The user group whose people are shown over a screen. */
     var group by mutableStateOf<OpenGroup?>(null)
 
-    /** The link whose menu is open over a screen. */
-    var link by mutableStateOf<HeldLink?>(null)
+    /** What's held in a message, whose menu is open over a screen. */
+    var held by mutableStateOf<Held?>(null)
 
     /** Mutes or unmutes who [card] is of. It shows at once, and if the server refuses, a message says so. */
     fun setMuted(card: OpenCard, isMuted: Boolean) {
