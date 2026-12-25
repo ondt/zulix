@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -126,6 +127,37 @@ fun AppIconButton(
     ) {
         AppIcon(id, contentDescription = contentDescription)
         name?.Tooltip(contentDescription)
+    }
+}
+
+/**
+ * An icon button that shows whether something is on. Then it has a color and another shape, both the library's. Holding it
+ * shows its name.
+ */
+@Composable
+fun OnOffIconButton(
+    @DrawableRes id: Int,
+    contentDescription: String,
+    isOn: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val name = rememberHeldName()
+    IconToggleButton(
+        isOn,
+        { onClick() },
+        IconButtonDefaults.toggleableShapes(),
+        modifier.then(name.hold()),
+        enabled,
+        IconButtonDefaults.iconToggleButtonColors(
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+    ) {
+        AppIcon(id, contentDescription = contentDescription)
+        name.Tooltip(contentDescription)
     }
 }
 

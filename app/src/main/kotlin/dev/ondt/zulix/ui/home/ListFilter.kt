@@ -24,8 +24,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -73,12 +71,12 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChipText
 import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.OnOffIconButton
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.chipIconSize
 import dev.ondt.zulix.ui.components.pageTitleStyle
-import dev.ondt.zulix.ui.components.rememberHeldName
 import kotlin.math.roundToInt
 
 // The header of Recent and the Inbox: the title with a filter button and View. The filter button puts a field in the
@@ -181,16 +179,18 @@ private fun TitleBar(title: String, below: String?, count: Int, onBack: (() -> U
         }
     }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant // as the actions in Material's bars
-    if (count == 0) {
-        AppIconButton(R.drawable.ic_symbol_filter_alt, stringResource(R.string.filter), onFilter, tint = quiet)
-    } else {
-        val label = pluralStringResource(R.plurals.filter_on, count, count)
-        val name = rememberHeldName()
-        FilledTonalIconButton(onFilter, IconButtonDefaults.shapes(), name.hold()) {
-            AppIcon(R.drawable.ic_symbol_filter_alt_filled, contentDescription = label)
-            name.Tooltip(label)
+    val label = if (count == 0) stringResource(R.string.filter) else pluralStringResource(R.plurals.filter_on, count, count)
+    // A tap opens the filters and turns nothing off, so for TalkBack it isn't a switch.
+    val button = Modifier.clearAndSetSemantics {
+        contentDescription = label
+        role = Role.Button
+        onClick {
+            onFilter()
+            true
         }
     }
+    val icon = if (count == 0) R.drawable.ic_symbol_filter_alt else R.drawable.ic_symbol_filter_alt_filled
+    OnOffIconButton(icon, label, count > 0, onFilter, button)
     AppIconButton(R.drawable.ic_symbol_tune, stringResource(R.string.recent_view), onView, tint = quiet)
 }
 

@@ -2,12 +2,16 @@ package dev.ondt.zulix.ui.feed
 
 import android.view.WindowManager
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +34,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheet
@@ -39,6 +44,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -864,14 +870,38 @@ private val IconInset = 1.5.dp
 
 /** Its content is centered by what's seen, from the top of the icon to the label's baseline, and starts [shift] down. */
 @Composable
-internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int, hold: Hold? = null, onClick: () -> Unit) = Box(
-    Modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh).combinedClickable(
-        role = Role.Button,
-        onLongClickLabel = hold?.label,
-        onLongClick = hold?.onHold,
-        onClick = onClick,
-    ),
-) {
+internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int, hold: Hold? = null, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    Box(
+        Modifier.tileShape(look.isOn, interactions).background(if (look.isOn) colors.primaryContainer else colors.surfaceContainerHigh)
+            .combinedClickable(
+                interactions,
+                ripple(),
+                role = Role.Button,
+                onLongClickLabel = hold?.label,
+                onLongClick = hold?.onHold,
+                onClick = onClick,
+            ),
+    ) { TileContent(look, isDestructive, shift) }
+}
+
+/** As Material's buttons, which can't be held: round while it's on, with corners that tighten while it's pressed. Its size stays. */
+@Composable
+private fun Modifier.tileShape(isOn: Boolean, interactions: InteractionSource): Modifier {
+    val isPressed by interactions.collectIsPressedAsState()
+    val pressed by animateFloatAsState(if (isPressed) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "pressed")
+    val shape = if (isOn) CircleShape else MaterialTheme.shapes.large
+    val pressedShape = MaterialTheme.shapes.small
+    return graphicsLayer {
+        val corner = lerp(shape.topStart.toPx(size, this), pressedShape.topStart.toPx(size, this), pressed)
+        this.shape = RoundedCornerShape(corner.coerceAtLeast(0f))
+        clip = true
+    }
+}
+
+@Composable
+private fun TileContent(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int) {
     val colors = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp).layout { measurable, constraints ->
@@ -884,10 +914,21 @@ internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () ->
         Arrangement.spacedBy(6.dp),
         Alignment.CenterHorizontally,
     ) {
-        AppIcon(look.icon, tint = if (isDestructive) colors.error else colors.onSurfaceVariant)
+        AppIcon(
+            look.icon,
+            tint = when {
+                isDestructive -> colors.error
+                look.isOn -> colors.onPrimaryContainer
+                else -> colors.onSurfaceVariant
+            },
+        )
         Text(
             stringResource(look.short),
-            color = if (isDestructive) colors.error else colors.onSurface,
+            color = when {
+                isDestructive -> colors.error
+                look.isOn -> colors.onPrimaryContainer
+                else -> colors.onSurface
+            },
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

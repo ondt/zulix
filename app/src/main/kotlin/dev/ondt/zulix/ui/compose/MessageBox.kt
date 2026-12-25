@@ -29,7 +29,6 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -122,6 +121,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.BackBeforeKeyboard
 import dev.ondt.zulix.ui.components.DateTimePicker
 import dev.ondt.zulix.ui.components.LoadingSpinner
+import dev.ondt.zulix.ui.components.OnOffIconButton
 import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
@@ -740,12 +740,13 @@ fun MessageBox(
             }
         },
         start = {
-            ToggleButton(
+            OnOffIconButton(
                 if (state.hasTray) R.drawable.ic_symbol_keyboard else R.drawable.ic_symbol_add,
                 stringResource(if (state.hasTray) R.string.compose_keyboard else R.string.compose_tools),
                 state.hasTray,
-                !use.isReadOnly,
-            ) { toggleTray() }
+                { toggleTray() },
+                enabled = !use.isReadOnly,
+            )
             if (isExpanded) {
                 AppIconButton(
                     R.drawable.ic_symbol_match_case,
@@ -761,12 +762,13 @@ fun MessageBox(
             }
         },
         end = {
-            ToggleButton(
+            OnOffIconButton(
                 R.drawable.ic_symbol_sentiment_satisfied,
                 stringResource(if (isFinding) R.string.compose_emoji_close else R.string.compose_emoji),
                 isFinding,
-                !use.isReadOnly,
-            ) { findEmoji() }
+                { findEmoji() },
+                enabled = !use.isReadOnly,
+            )
             if (isExpanded && !isShort && canUpload) PictureButton(R.drawable.ic_symbol_image, R.string.tool_photos) { use(Tool.PHOTOS) }
         },
         arrows = {
@@ -973,27 +975,6 @@ private fun rememberHasSelection(text: TextFieldState): Boolean {
         has = !selection.collapsed
     }
     return has
-}
-
-/** Opens and closes the tray or the emoji. Its color and shape while they're open are the library's. */
-@Composable
-private fun ToggleButton(@DrawableRes icon: Int, label: String, isOpen: Boolean, isEnabled: Boolean, onToggle: () -> Unit) {
-    val name = rememberHeldName()
-    IconToggleButton(
-        isOpen,
-        { onToggle() },
-        IconButtonDefaults.toggleableShapes(),
-        name.hold(),
-        enabled = isEnabled,
-        colors = IconButtonDefaults.iconToggleButtonColors(
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ),
-    ) {
-        AppIcon(icon, contentDescription = label)
-        name.Tooltip(label)
-    }
 }
 
 @Composable

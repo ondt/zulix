@@ -157,7 +157,7 @@ enum class MessageAction(
         "star",
         Group.STAR,
         Look(R.string.action_star, R.drawable.ic_symbol_star),
-        lookFor = { if (message.isStarred) Look(R.string.action_unstar, R.drawable.ic_symbol_star_selected) else STAR.look },
+        lookFor = { if (message.isStarred) Look(R.string.action_unstar, R.drawable.ic_symbol_star_selected, isOn = true) else STAR.look },
         run = { viewModel.setStarred(message, !message.isStarred) },
     ),
 
@@ -333,8 +333,13 @@ enum class MessageAction(
         DEBUG,
     }
 
-    /** [short] is for a tile, which has room for about two words. */
-    class Look(@param:StringRes val label: Int, @param:DrawableRes val icon: Int, @param:StringRes val short: Int = label)
+    /** [short] is for a tile, which has room for about two words. What [isOn], and would be turned off, has another color and shape there. */
+    class Look(
+        @param:StringRes val label: Int,
+        @param:DrawableRes val icon: Int,
+        @param:StringRes val short: Int = label,
+        val isOn: Boolean = false,
+    )
 
     /** What a long press does, by the name [label]. */
     class Hold(
