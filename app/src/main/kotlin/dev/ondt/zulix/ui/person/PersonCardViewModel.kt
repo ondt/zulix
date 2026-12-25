@@ -31,11 +31,17 @@ class OpenCard(
  */
 class MadeUpPerson(val user: User, val fields: List<ProfileField>)
 
+/** Which user group's people are open, and in which [login]. [conversation] as in [OpenCard]. */
+class OpenGroup(val login: SessionState.LoggedIn, val groupId: Int, val conversation: Conversation?)
+
 /** What cards do, and what a tap or a long press in a message has open, as the screen turns. */
 @HiltViewModel
 class PersonCardViewModel @Inject constructor() : ViewModel() {
     /** Opened over a screen. One opened from a sheet is a step in that: see [SheetPeople]. */
     var card by mutableStateOf<OpenCard?>(null)
+
+    /** The user group whose people are shown over a screen. */
+    var group by mutableStateOf<OpenGroup?>(null)
 
     /** The link whose menu is open over a screen. */
     var link by mutableStateOf<HeldLink?>(null)

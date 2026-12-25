@@ -147,7 +147,7 @@ fun InlineText(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val usual = LocalViewConfiguration.current
     val hasLinks = !isSelectable && written.text.hasLinkAnnotations(0, written.text.length)
-    val opens = hasLinks || (!isSelectable && message.conversation != null && written.people.isNotEmpty())
+    val opens = hasLinks || (!isSelectable && message.conversation != null && written.mentions.isNotEmpty())
     val wider = remember(usual, opens) { if (opens) RoomForTaps(usual) { layout } else usual }
     CompositionLocalProvider(LocalViewConfiguration provides wider) {
         Text(
@@ -247,15 +247,15 @@ private class Written(
     val text: AnnotatedString,
     val marks: List<Mark>,
     val icons: Set<InlineIcon>,
-    val people: List<MentionedPerson>,
+    val mentions: List<Mentioned>,
     val links: List<WrittenLink>,
 )
 
 /** Where a link is in the text, and what its menu is about. */
 private class WrittenLink(val link: HeldLink, val start: Int, val end: Int)
 
-/** Where a mention of someone is in the text. */
-private class MentionedPerson(val userId: Int, val start: Int, val end: Int)
+/** Where a mention of a person or a group is in the text. */
+private class Mentioned(val id: Int, val isGroup: Boolean, val start: Int, val end: Int)
 
 /**
  * An icon in the text, as the web app draws its icon font there: [size] em of the web app's text square,
@@ -343,7 +343,7 @@ private class InlineWriter(
     private val marks = mutableListOf<Mark>()
     private val icons = mutableSetOf<InlineIcon>()
     private val emoji = mutableListOf<IntRange>()
-    private val people = mutableListOf<MentionedPerson>()
+    private val mentions = mutableListOf<Mentioned>()
     private val links = mutableListOf<WrittenLink>()
     private val directory = environment.directory
     private val alertWords = environment.alertWords.takeIf { message.hasAlertWord && !it.isEmpty }
@@ -362,7 +362,7 @@ private class InlineWriter(
         writeAll(inlines)
         // An empty table cell, which copying a row still counts.
         if (isSelectable && out.length == 0) glue(WORD_JOINER)
-        return Written(out.toAnnotatedString(), marks, icons, people, links)
+        return Written(out.toAnnotatedString(), marks, icons, mentions, links)
     }
 
     /** What [write] writes is copied as [text]. */
@@ -665,7 +665,9 @@ private class InlineWriter(
                 )
             }
         }
-        if (!isGroup) mention.userId?.let { people += MentionedPerson(it, start, out.length) }
+        // As in the web app, nothing opens for everyone, nor for a group that's gone.
+        val id = if (isGroup) mention.groupId?.takeIf { it in directory.userGroups } else mention.userId
+        if (id != null) mentions += Mentioned(id, isGroup, start, out.length)
     }
 
     /**
@@ -791,7 +793,7 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
 }
 
 /**
- * A tap on a mention opens the person's card, in a message of a feed. A long press opens the
+ * A tap on a mention opens the person's card or the group's people, in a message of a feed. A long press opens the
  * message's menu as anywhere on it, which a link would keep for itself, so a mention isn't one.
  * Links take the taps right on them themselves.
  */
@@ -799,15 +801,16 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
 private fun Modifier.takesTaps(written: Written, layout: () -> TextLayoutResult?): Modifier {
     if (LocalSelectable.current != null) return this
     val conversation = LocalMessageContext.current.conversation
-    val open = LocalContentEnvironment.current.onOpenPerson
+    val environment = LocalContentEnvironment.current
     val areas = LocalTapAreas.current ?: remember { TapAreas() }
-    if ((conversation == null || written.people.isEmpty()) && !written.text.hasLinkAnnotations(0, written.text.length)) return this
+    if ((conversation == null || written.mentions.isEmpty()) && !written.text.hasLinkAnnotations(0, written.text.length)) return this
     return tapSpots(areas) {
         val text = layout()?.takeIf { it.layoutInput.text.text == written.text.text } ?: return@tapSpots emptyList()
         buildList {
             if (conversation != null) {
-                written.people.forEach { person ->
-                    addAll(text.spots(person.start, person.end) { open(person.userId, conversation) })
+                written.mentions.forEach { mentioned ->
+                    val open = if (mentioned.isGroup) environment.onOpenGroup else environment.onOpenPerson
+                    addAll(text.spots(mentioned.start, mentioned.end) { open(mentioned.id, conversation) })
                 }
             }
             addAll(text.linkSpots())

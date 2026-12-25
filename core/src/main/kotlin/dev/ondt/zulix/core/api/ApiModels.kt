@@ -450,14 +450,23 @@ data class ApiChannelFolder(
 data class ApiUserGroup(
     val id: Int,
     val name: String = "",
+    val description: String = "",
     val members: List<Int> = emptyList(),
     @SerialName("direct_subgroup_ids") val directSubgroupIds: List<Int> = emptyList(),
     val deactivated: Boolean = false,
     @SerialName("is_system_group") val isSystemGroup: Boolean = false,
     @SerialName("can_mention_group") val canMention: JsonElement? = null,
 ) {
-    fun toUserGroup() =
-        UserGroup(id, name, members.toSet(), directSubgroupIds.toSet(), deactivated, isSystemGroup, GroupSetting.of(canMention))
+    fun toUserGroup() = UserGroup(
+        id,
+        name,
+        members.toSet(),
+        directSubgroupIds.toSet(),
+        deactivated,
+        isSystemGroup,
+        GroupSetting.of(canMention),
+        description,
+    )
 }
 
 @Serializable

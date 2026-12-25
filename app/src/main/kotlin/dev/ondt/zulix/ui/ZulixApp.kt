@@ -85,8 +85,11 @@ import dev.ondt.zulix.ui.organizations.SwitchNote
 import dev.ondt.zulix.ui.organizations.WayBack
 import dev.ondt.zulix.ui.organizations.rememberAccountScreens
 import dev.ondt.zulix.ui.organizations.rememberLoginStores
+import dev.ondt.zulix.ui.person.GroupSheets
+import dev.ondt.zulix.ui.person.LocalGroupSheets
 import dev.ondt.zulix.ui.person.LocalPersonCards
 import dev.ondt.zulix.ui.person.OpenCard
+import dev.ondt.zulix.ui.person.OpenGroup
 import dev.ondt.zulix.ui.person.PersonCardSheet
 import dev.ondt.zulix.ui.person.PersonCardViewModel
 import dev.ondt.zulix.ui.person.PersonCards
@@ -518,6 +521,7 @@ private fun LoggedInApp(
             targetOf = links::targetOf,
             onHoldLink = { people.link = it },
             onOpenPerson = ::openPerson,
+            onOpenGroup = { groupId, conversation -> people.group = OpenGroup(state, groupId, conversation) },
             onOpenVideo = links::openVideo,
             onPlayVideo = { navigate(Screen.VideoPlayer(it.originalUrl, it.title)) },
             onOpenImage = {
@@ -548,12 +552,19 @@ private fun LoggedInApp(
         }
     }
 
+    val groupSheets: GroupSheets = remember(state) {
+        { groupId, conversation, onDismiss ->
+            realm?.let { UserGroupSheet(groupId, conversation, it, state.session.presence, onDismiss) }
+        }
+    }
+
     ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, messageFont, isBouncy) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
         val startup = remember(state) { StartupInfo(state.session.running, state.account.serverAddress) }
         CompositionLocalProvider(
             LocalContentEnvironment provides environment,
             LocalPersonCards provides personCards,
+            LocalGroupSheets provides groupSheets,
             LocalContainerTransform provides transforms,
             LocalStartup provides startup,
             LocalDebugOptions provides debugOptions,
@@ -714,6 +725,9 @@ private fun LoggedInApp(
                 }
                 people.card?.takeIf { it.session === state.session }?.let { card ->
                     realm?.let { PersonCardSheet(card, it, ::here, people, ::navigate) { people.card = null } }
+                }
+                people.group?.takeIf { it.login.session === state.session }?.let { group ->
+                    groupSheets(group.groupId, group.conversation) { people.group = null }
                 }
                 people.link?.let { LinkMenuSheet(it) { people.link = null } }
                 if (bubble == null) CrashPrompt()

@@ -135,6 +135,8 @@ data class ContentEnvironment(
     val onHoldLink: (HeldLink) -> Unit = {},
     /** Opens someone's card, in a message or other place of this conversation, if any. */
     val onOpenPerson: (userId: Int, conversation: Conversation?) -> Unit = { _, _ -> },
+    /** The same for a user group and its people. */
+    val onOpenGroup: (groupId: Int, conversation: Conversation?) -> Unit = { _, _ -> },
     val onOpenImage: (Image) -> Unit = {},
     /** Opens the image viewer at an image of a message, with the other images of the feed it's in. */
     val onOpenInGallery: (ViewerImage) -> Unit = {},

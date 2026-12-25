@@ -18,6 +18,8 @@ data class UserGroup(
     val isSystemGroup: Boolean = false,
     /** Who may mention it with a notification. Anyone may mention it silently. */
     val canMention: GroupSetting = GroupSetting.NOBODY,
+    /** Plain text, and may be empty. */
+    val description: String = "",
 )
 
 /**

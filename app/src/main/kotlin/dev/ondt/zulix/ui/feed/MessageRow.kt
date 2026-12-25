@@ -352,7 +352,7 @@ private fun MessageRowContent(
     }
 }
 
-/** For TalkBack, to which the whole message is one thing: the cards that taps on its sender and mentions open, and its links' menus. */
+/** For TalkBack, to which the whole message is one thing: the cards and groups that taps on its sender and mentions open, and its links' menus. */
 @Composable
 private fun Modifier.partActions(message: Message, isHidden: Boolean, onOpen: (Int) -> Unit): Modifier {
     val resources = LocalResources.current
@@ -364,6 +364,15 @@ private fun Modifier.partActions(message: Message, isHidden: Boolean, onOpen: (I
         val mentions = if (isHidden) emptySequence() else MentionedUser.findAll(message.html)
         val mentioned = mentions.mapNotNull { it.groupValues[1].toIntOrNull() }
         val people = (sequenceOf(message.senderId) + mentioned).distinct().take(MAX_PERSON_ACTIONS)
+        val groups = if (isHidden) emptySequence() else MentionedGroup.findAll(message.html)
+        val groupSheets =
+            groups.mapNotNull { it.groupValues[1].toIntOrNull()?.let(directory.userGroups::get) }.distinct().take(MAX_PERSON_ACTIONS)
+                .map { group ->
+                    CustomAccessibilityAction(resources.getString(R.string.group_open, directory.groupName(group))) {
+                        environment.onOpenGroup(group.id, message.conversation)
+                        true
+                    }
+                }
         val links = if (isHidden) emptyList() else environment.heldLinks(message.content).distinct().take(MAX_LINK_ACTIONS)
         val linkMenus = links.map { link ->
             CustomAccessibilityAction(resources.getString(R.string.link_options, link.text)) {
@@ -377,12 +386,13 @@ private fun Modifier.partActions(message: Message, isHidden: Boolean, onOpen: (I
                 onOpen(id)
                 true
             }
-        }.toList() + linkMenus
+        }.toList() + groupSheets + linkMenus
     }
 }
 
 /** A person's mention in the HTML; those of groups and of everyone have no number there. */
 private val MentionedUser = Regex("data-user-id=\"(\\d+)\"")
+private val MentionedGroup = Regex("data-user-group-id=\"(\\d+)\"")
 
 /** A message that mentions a whole team would make a long menu. */
 private const val MAX_PERSON_ACTIONS = 8

@@ -494,6 +494,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
                 it.id,
                 it.copy(
                     name = event.data["name"].string ?: it.name,
+                    description = event.data["description"].string ?: it.description,
                     isDeactivated = event.data["deactivated"].boolean ?: it.isDeactivated,
                     canMention = event.data["can_mention_group"]?.let(GroupSetting::of) ?: it.canMention,
                 ),

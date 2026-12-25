@@ -22,23 +22,34 @@ typealias PersonCards = @Composable (userId: Int, conversation: Conversation?, o
 
 val LocalPersonCards = compositionLocalOf<PersonCards> { { _, _, _ -> } }
 
+/** The same for the people of a user group. */
+typealias GroupSheets = @Composable (groupId: Int, conversation: Conversation?, onDismiss: () -> Unit) -> Unit
+
+val LocalGroupSheets = compositionLocalOf<GroupSheets> { { _, _, _ -> } }
+
 @Serializable
 private class OpenedPerson(val userId: Int, val conversation: Conversation?)
 
+@Serializable
+private class OpenedGroup(val groupId: Int, val conversation: Conversation?)
+
 private val OpenedPersonSaver = Saver<OpenedPerson?, String>({ person -> person?.let(Json::encodeToString) }, Json::decodeFromString)
+private val OpenedGroupSaver = Saver<OpenedGroup?, String>({ group -> group?.let(Json::encodeToString) }, Json::decodeFromString)
 
 /**
- * The [content] of one of a sheet's [steps], in which people open their card as the next step, whether they're in a list, a
- * message or a link. What leads to a screen closes all of the sheet first, so that it isn't there again when you come back.
+ * The [content] of one of a sheet's [steps], in which people open their card and groups their people as the next step,
+ * whether they're in a list, a message or a link. What leads to a screen closes all of the sheet first, so that it isn't there again when you come back.
  * Other apps, such as the browser, open over it. [outside] is where the sheet was opened.
  */
 @Composable
 internal fun SheetPeople(steps: SheetSteps, outside: ContentEnvironment, content: @Composable () -> Unit) {
     var opened by rememberSaveable(stateSaver = OpenedPersonSaver) { mutableStateOf(null) }
+    var openedGroup by rememberSaveable(stateSaver = OpenedGroupSaver) { mutableStateOf(null) }
     val here = LocalContentEnvironment.current
     val environment = remember(here, outside, steps) {
         here.copy(
             onOpenPerson = { userId, conversation -> opened = OpenedPerson(userId, conversation) },
+            onOpenGroup = { groupId, conversation -> openedGroup = OpenedGroup(groupId, conversation) },
             onOpenLink = { link ->
                 when (val target = outside.targetOf(link)) {
                     is LinkTarget.Person -> opened = OpenedPerson(target.userId, conversation = null)
@@ -55,5 +66,6 @@ internal fun SheetPeople(steps: SheetSteps, outside: ContentEnvironment, content
     CompositionLocalProvider(LocalContentEnvironment provides environment) {
         content()
         opened?.let { LocalPersonCards.current(it.userId, it.conversation) { opened = null } }
+        openedGroup?.let { LocalGroupSheets.current(it.groupId, it.conversation) { openedGroup = null } }
     }
 }

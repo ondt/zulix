@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.BottomSheetDefaults
@@ -129,13 +130,14 @@ private fun NameWithDetails(name: String, person: Reactor, user: User?, realm: R
         }
     }
 
-/** The people with these [ids] by name, you too, in the part of a sheet that scrolls. [presenceOf] as in [PersonRow]. */
+/** The people with these [ids] by name, you too, below what's [above], in the part of a sheet that scrolls. [presenceOf] as in [PersonRow]. */
 @Composable
 internal fun PeopleList(
     ids: List<Int>,
     realm: RealmState,
     minHeight: Dp = Dp.Unspecified,
     presenceOf: ((User) -> PresenceStatus?)? = null,
+    above: LazyListScope.() -> Unit = {},
     onOpen: (Int) -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val people = remember(ids, realm.users, realm.mutedUserIds) {
@@ -147,6 +149,7 @@ internal fun PeopleList(
         Modifier.fillMaxWidth().heightIn(min = minHeight, max = if (maxHeight < 480.dp) maxHeight else maxHeight * 0.7f),
         contentPadding = PaddingValues(vertical = PersonRowSizes.VerticalPadding),
     ) {
+        above()
         items(people, key = { it.userId }) { PersonRow(it, realm, { onOpen(it.userId) }, presenceOf) }
     }
 }

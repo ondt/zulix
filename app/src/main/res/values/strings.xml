@@ -1814,6 +1814,14 @@
     <string name="muted_reveal_label">Reveal message from muted user</string>
     <string name="muted_hide">Hide</string>
     <string name="muted_hide_label">Hide message from muted user</string>
+    <!-- A user group, opened from its mention (user_group_info_popover.hbs) -->
+    <string name="group_open">Show people in <xliff:g id="group">%s</xliff:g></string>
+    <plurals name="group_members">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> member</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> members</item>
+    </plurals>
+    <string name="group_deactivated">This group has been deactivated.</string>
+    <string name="group_empty">This group has no members.</string>
     <!-- The menu of a link in a message, and what TalkBack calls it -->
     <string name="link">Link</string>
     <string name="link_options">Options for link <xliff:g id="link">%s</xliff:g></string>
