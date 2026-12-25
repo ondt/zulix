@@ -116,6 +116,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.FileSource
+import dev.ondt.zulix.ui.BuiltInParts
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.BackBeforeKeyboard
@@ -231,6 +232,7 @@ fun MessageBox(
     // The focus comes back to the text without opening the keyboard.
     var staysClosed by remember { mutableStateOf(false) }
     val roomAbove = remember { RoomAbove() }
+    val scope = rememberCoroutineScope()
     var openMenuOf by remember { mutableStateOf<Char?>(null) }
     var renamed by remember { mutableStateOf<AttachedFile?>(null) }
     val waitsFor = whyNotSendable(message) ?: use.waitsFor
@@ -259,14 +261,22 @@ fun MessageBox(
         state.finding = null
     }
 
+    /** The tray takes the keyboard's place. That stays until the tray is there. */
+    fun openTray(tab: ToolTab = state.tab) {
+        state.openTray(tab)
+        scope.launch {
+            snapshotFlow { !state.hasTray || (room.hasTray && room.tray.isShown) }.first { it }
+            if (state.hasTray) keyboard?.hide()
+        }
+    }
+
     fun toggleTray() {
         stopFinding(takesItsPlace = true)
         if (state.hasTray) {
             state.closeTray(toKeyboard = true)
             openKeyboard()
         } else {
-            state.openTray()
-            keyboard?.hide()
+            openTray()
         }
     }
 
@@ -502,14 +512,17 @@ fun MessageBox(
     val opened = remember { Animatable(0f) }
     var last by remember { mutableStateOf<EmojiFinding?>(null) }
     val finding = state.finding ?: last
+    var pickerParts by remember { mutableStateOf(BuiltInParts()) }
     val motion = SteadyMotion.defaultSpatialSpec<Float>()
     LaunchedEffect(state.finding) {
         if (state.finding != null) {
             last = state.finding
+            pickerParts.buildAndShow()
             opened.animateTo(1f, motion)
         } else {
             opened.animateTo(0f, motion)
             last = null
+            pickerParts = BuiltInParts()
         }
     }
     val isFinding = state.finding != null
@@ -607,7 +620,6 @@ fun MessageBox(
             val scroll = rememberSaveable(message, message.blocks, saver = ScrollState.Saver) {
                 ScrollState(if (message.blocks > 0) Int.MAX_VALUE else 0)
             }
-            val scope = rememberCoroutineScope()
             val takesEnter by rememberUpdatedState {
                 // The text can't change again while it's being changed.
                 hasUseForEnter().also { if (it) scope.launch { useEnter() } }
@@ -753,8 +765,7 @@ fun MessageBox(
                     stringResource(R.string.compose_formatting),
                     {
                         stopFinding(takesItsPlace = true)
-                        state.openTray(ToolTab.FORMAT)
-                        keyboard?.hide()
+                        openTray(ToolTab.FORMAT)
                     },
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     enabled = !use.isReadOnly,
@@ -805,28 +816,33 @@ fun MessageBox(
             PartVisibility(hasRow) {
                 FormatRow(tools.getValue(ToolTab.FORMAT), text, { use(it) }) {
                     stopFinding(takesItsPlace = true)
-                    state.openTray(ToolTab.FORMAT)
-                    keyboard?.hide()
+                    openTray(ToolTab.FORMAT)
                 }
             }
         },
         tray = {
             if (room.hasTray) {
-                Tray(
-                    shownTools,
-                    state.tab,
-                    onTab = { state.tab = it },
-                    onOrder = settings::setOrder,
-                    onUse = { use(it) },
-                    toolState = { toolState(it, text, use, realm, isSendable, entersSend) },
-                    Modifier.padding(bottom = navigationBar),
-                ) { BackspaceButton(message, isEnabled = !use.isReadOnly) { written() } }
+                BuiltInParts(room.tray) {
+                    Tray(
+                        shownTools,
+                        state.tab,
+                        onTab = { state.tab = it },
+                        onOrder = settings::setOrder,
+                        onUse = { use(it) },
+                        toolState = { toolState(it, text, use, realm, isSendable, entersSend) },
+                        Modifier.padding(bottom = navigationBar),
+                    ) { BackspaceButton(message, isEnabled = !use.isReadOnly) { written() } }
+                }
             }
         },
         picker = {
             if (finding != null) {
                 Box(whileThere.semantics { isTraversalGroup = true }) {
-                    EmojiPickerAbove(realm, emoji, finding, isAboveField = !isExpanded, fadesBelow = { !roomAbove.isCut }) { pickEmoji(it) }
+                    BuiltInParts(pickerParts) {
+                        EmojiPickerAbove(realm, emoji, finding, isAboveField = !isExpanded, fadesBelow = { !roomAbove.isCut }) {
+                            pickEmoji(it)
+                        }
+                    }
                 }
             }
         },

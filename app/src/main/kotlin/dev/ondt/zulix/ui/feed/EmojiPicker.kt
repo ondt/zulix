@@ -14,7 +14,6 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -99,6 +98,8 @@ import dev.ondt.zulix.core.model.wholeRows
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.EmojiImages
+import dev.ondt.zulix.ui.LocalBuiltInParts
+import dev.ondt.zulix.ui.WithWidth
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.EnterMark
@@ -117,6 +118,8 @@ import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.compose.EmojiFinding
 import dev.ondt.zulix.ui.compose.EmojiRow
 import dev.ondt.zulix.ui.compose.find
+import dev.ondt.zulix.ui.rememberSlices
+import dev.ondt.zulix.ui.sliced
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -190,8 +193,8 @@ fun EmojiPickerSheet(
 
 @Composable
 private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoices, onPick: (Emoji) -> Unit) =
-    BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) {
-        val columns = columnsFor(maxWidth)
+    WithWidth(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) { width ->
+        val columns = columnsFor(width)
         val field = rememberTextFieldState()
         val typed = field.text.toString()
         var named by remember { mutableStateOf<Emoji?>(null) }
@@ -220,7 +223,7 @@ private fun EmojiPicker(realm: RealmState, yours: Set<Emoji>, choices: EmojiChoi
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 ServerContentView(choices.sections, Modifier.fillMaxSize()) { sections ->
                     if (typed.isBlank()) {
-                        EmojiCatalog(sections, grid, picker)
+                        EmojiCatalog(sections, width, grid, picker)
                     } else {
                         FoundEmoji(found, typed, mark, realm, ::pickFound)
                     }
@@ -246,9 +249,9 @@ internal fun EmojiPickerAbove(
     /** No row is cut at the bottom to show that there are more. */
     fadesBelow: () -> Boolean,
     onPick: (Emoji) -> Unit,
-) = BoxWithConstraints(Modifier.fillMaxSize()) {
+) = WithWidth(Modifier.fillMaxSize()) { width ->
     val typed = finding.field.text.toString()
-    val columns = columnsFor(maxWidth)
+    val columns = columnsFor(width)
     var named by remember { mutableStateOf<Emoji?>(null) }
     LaunchedEffect(choices, columns) { choices.load(columns) }
     LaunchedEffect(typed) { named = null }
@@ -263,7 +266,7 @@ internal fun EmojiPickerAbove(
     }
     ServerContentView(choices.sections, Modifier.fillMaxSize().then(untilTouched)) {
         if (typed.isBlank()) {
-            EmojiCatalog(it, grid, picker, Modifier.padding(top = PANEL_TOP), fadesBelow)
+            EmojiCatalog(it, width, grid, picker, Modifier.padding(top = PANEL_TOP), fadesBelow)
         } else {
             FoundEmoji(remember(it, typed) { it.find(typed) }, typed, finding.mark, realm, onPick, isInBox = true, isAboveField)
         }
@@ -339,12 +342,13 @@ private fun FoundEmoji(
 @Composable
 private fun EmojiCatalog(
     all: List<EmojiSection>,
+    width: Dp,
     grid: LazyGridState,
     picker: Picker,
     modifier: Modifier = Modifier,
     fadesBelow: () -> Boolean = { false },
-) = BoxWithConstraints(modifier.fillMaxSize()) {
-    val columns = columnsFor(maxWidth)
+) = Column(modifier.fillMaxSize()) {
+    val columns = columnsFor(width)
     val sections = remember(all, columns) { all.map { it.copy(choices = it.shown(columns)) } }
     val scope = rememberCoroutineScope()
     // Every section but the first is a heading followed by its emoji.
@@ -367,24 +371,22 @@ private fun EmojiCatalog(
         }
     }
     val titles = sections.map { stringResource(it.category.title) }
-    Column(Modifier.fillMaxSize()) {
-        EmojiTabs(sections.map { it.category }, selected) { index ->
-            val tab = PickedTab(index)
-            picked = tab
-            scope.launch {
-                grid.scrollToItem(starts[index])
-                if (picked === tab) picked = PickedTab(index, grid.position)
+    EmojiTabs(sections.map { it.category }, width, selected) { index ->
+        val tab = PickedTab(index)
+        picked = tab
+        scope.launch {
+            grid.scrollToItem(starts[index])
+            if (picked === tab) picked = PickedTab(index, grid.position)
+        }
+    }
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+        EmojiGrid(grid, columns, Modifier.fadingTop(grid, fadesBelow)) {
+            sections.forEachIndexed { index, section ->
+                if (index > 0) heading(section.category.title)
+                emoji(section.choices, section.category, picker)
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            EmojiGrid(grid, columns, Modifier.fadingTop(grid, fadesBelow)) {
-                sections.forEachIndexed { index, section ->
-                    if (index > 0) heading(section.category.title)
-                    emoji(section.choices, section.category, picker)
-                }
-            }
-            FastScrollbar(grid, label = { index -> titles[starts.indexOfLast { it <= index }.coerceAtLeast(0)] })
-        }
+        FastScrollbar(grid, label = { index -> titles[starts.indexOfLast { it <= index }.coerceAtLeast(0)] })
     }
 }
 
@@ -404,77 +406,76 @@ private val LazyGridState.position get() = firstVisibleItemIndex to firstVisible
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: (Int) -> Unit) =
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val fits = maxWidth / categories.size >= MIN_TAB_WIDTH * LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val tabWidth = if (fits) (maxWidth - TABS_PADDING * 2) / categories.size else SCROLLING_TAB_WIDTH
-        val pillWidth = (tabWidth - 4.dp).coerceAtMost(PILL_WIDTH)
-        val scroll = rememberScrollState()
-        var isDragging by remember { mutableStateOf(false) }
-        val dragged =
-            Modifier.dragAcrossTabs(categories.size, selected, scroll.takeIf { !fits }, onSelect, onDragging = { isDragging = it })
-        val tabs = @Composable {
-            // The ripple goes on the pill instead of the whole tab.
-            CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                categories.forEachIndexed { index, category ->
-                    val title = stringResource(category.title)
-                    val name = rememberHeldName()
-                    val interactions = remember { MutableInteractionSource() }
-                    val isSelected = index == selected
-                    Tab(
-                        isSelected,
-                        { onSelect(index) },
-                        (if (fits) Modifier.height(TABS_HEIGHT) else Modifier.size(SCROLLING_TAB_WIDTH, TABS_HEIGHT)).then(name.hold())
-                            .semantics { contentDescription = title },
-                        selectedContentColor = MaterialTheme.colorScheme.onSurface,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        interactionSource = interactions,
+private fun EmojiTabs(categories: List<EmojiCategory>, width: Dp, selected: Int, onSelect: (Int) -> Unit) = Box(Modifier.fillMaxWidth()) {
+    val fits = width / categories.size >= MIN_TAB_WIDTH * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val tabWidth = if (fits) (width - TABS_PADDING * 2) / categories.size else SCROLLING_TAB_WIDTH
+    val pillWidth = (tabWidth - 4.dp).coerceAtMost(PILL_WIDTH)
+    val scroll = rememberScrollState()
+    var isDragging by remember { mutableStateOf(false) }
+    val dragged =
+        Modifier.dragAcrossTabs(categories.size, selected, scroll.takeIf { !fits }, onSelect, onDragging = { isDragging = it })
+    val tabs = @Composable {
+        // The ripple goes on the pill instead of the whole tab.
+        CompositionLocalProvider(LocalRippleConfiguration provides null) {
+            categories.forEachIndexed { index, category ->
+                val title = stringResource(category.title)
+                val name = rememberHeldName()
+                val interactions = remember { MutableInteractionSource() }
+                val isSelected = index == selected
+                Tab(
+                    isSelected,
+                    { onSelect(index) },
+                    (if (fits) Modifier.height(TABS_HEIGHT) else Modifier.size(SCROLLING_TAB_WIDTH, TABS_HEIGHT)).then(name.hold())
+                        .semantics { contentDescription = title },
+                    selectedContentColor = MaterialTheme.colorScheme.onSurface,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    interactionSource = interactions,
+                ) {
+                    val pill = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                    val fading by animateColorAsState(
+                        pill,
+                        if (isDragging) snap() else MaterialTheme.motionScheme.defaultEffectsSpec(),
+                        label = "pill",
+                    )
+                    Box(
+                        Modifier.size(pillWidth, PILL_HEIGHT).clip(CircleShape)
+                            // A fade would trail behind the finger.
+                            .background(if (isDragging) pill else fading)
+                            .indication(interactions, ripple()),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        val pill = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
-                        val fading by animateColorAsState(
-                            pill,
-                            if (isDragging) snap() else MaterialTheme.motionScheme.defaultEffectsSpec(),
-                            label = "pill",
-                        )
-                        Box(
-                            Modifier.size(pillWidth, PILL_HEIGHT).clip(CircleShape)
-                                // A fade would trail behind the finger.
-                                .background(if (isDragging) pill else fading)
-                                .indication(interactions, ripple()),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AppIcon(category.icon)
-                            name.Tooltip(title, PILL_HEIGHT)
-                        }
+                        AppIcon(category.icon)
+                        name.Tooltip(title, PILL_HEIGHT)
                     }
                 }
             }
         }
-        if (fits) {
-            SecondaryTabRow(
-                selected,
-                Modifier.padding(horizontal = TABS_PADDING).then(dragged),
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                indicator = {},
-                divider = {},
-                tabs = tabs,
-            )
-        } else {
-            SecondaryScrollableTabRow(
-                selected,
-                dragged,
-                scroll,
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                edgePadding = TABS_PADDING,
-                indicator = {},
-                minTabWidth = SCROLLING_TAB_WIDTH,
-                divider = {},
-                tabs = tabs,
-            )
-        }
     }
+    if (fits) {
+        SecondaryTabRow(
+            selected,
+            Modifier.padding(horizontal = TABS_PADDING).then(dragged),
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            indicator = {},
+            divider = {},
+            tabs = tabs,
+        )
+    } else {
+        SecondaryScrollableTabRow(
+            selected,
+            dragged,
+            scroll,
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            edgePadding = TABS_PADDING,
+            indicator = {},
+            minTabWidth = SCROLLING_TAB_WIDTH,
+            divider = {},
+            tabs = tabs,
+        )
+    }
+}
 
 /**
  * Selects the tab under a finger that moves sideways, from the moment it does until it's lifted,
@@ -606,7 +607,7 @@ private val GRID_PADDING = EmojiImages.PICKER_MARGIN_DP.dp
 @Composable
 private fun EmojiGrid(state: LazyGridState, columns: Int, modifier: Modifier, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
     GridCells.Fixed(columns),
-    modifier.fillMaxSize(),
+    modifier.fillMaxSize().sliced(rememberSlices(state, LocalBuiltInParts.current)),
     state,
     PaddingValues(start = GRID_PADDING, end = GRID_PADDING, bottom = 8.dp),
     content = content,

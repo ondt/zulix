@@ -2,26 +2,17 @@ package dev.ondt.zulix.ui.feed
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.layout.SubcomposeLayoutState
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.util.fastForEach
-import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ondt.zulix.ui.BUILDING_NANOS
+import dev.ondt.zulix.ui.BuiltInParts
 import kotlinx.coroutines.flow.first
 
 /**
@@ -72,12 +63,16 @@ internal class Arrivals(private val list: LazyListState) {
     private fun buildPart(rows: List<Arrival>) {
         val end = System.nanoTime() + BUILDING_NANOS
         val isLate = rows.first().frames++ >= MOST_FRAMES
-        // Showing them takes time, too.
-        if (isLate || (rows.all { it.build(end) } && System.nanoTime() < end - BUILDING_NANOS / 2)) showNext()
+        // Those out of view have nothing to build. Showing the others takes time, too.
+        if (isLate ||
+            (rows.all { !it.row.hasPlace || it.row.build(end, BUILDING_NANOS / 2) } && System.nanoTime() < end - BUILDING_NANOS / 2)
+        ) {
+            showNext()
+        }
     }
 
     private fun showNext() = waiting.removeAt(0).forEach {
-        it.isShown = true
+        it.row.show()
         tellShown(it.item)
     }
 
@@ -99,61 +94,14 @@ internal class Arrivals(private val list: LazyListState) {
 /** A row of the [Arrivals]. */
 @Stable
 internal class Arrival(val item: FeedItem) {
-    var isShown by mutableStateOf(false)
+    val row = BuiltInParts()
     var frames = 0
-
-    internal val layout = SubcomposeLayoutState()
-    private var composition: SubcomposeLayoutState.PausedPrecomposition? = null
-    private var row: SubcomposeLayoutState.PrecomposedSlotHandle? = null
-    private var isMeasured = false
-
-    /** Null while the list doesn't have the row, as it's out of view. */
-    internal var constraints: Constraints? = null
-    internal var content: @Composable () -> Unit = {}
-
-    /** Goes on until [end], a time of [System.nanoTime]. Returns whether it's done. */
-    fun build(end: Long): Boolean {
-        val constraints = constraints ?: return true
-        fun hasTime() = System.nanoTime() < end - BUILDING_NANOS / 2
-        val composition = composition ?: layout.createPausedPrecomposition(Unit, content).also { composition = it }
-        if (row == null) {
-            if (!composition.isComplete) composition.resume { System.nanoTime() > end }
-            if (!composition.isComplete || !hasTime()) return false
-            row = composition.apply()
-        }
-        if (!isMeasured) {
-            if (!hasTime()) return false
-            row?.run { repeat(placeablesCount) { premeasure(it, constraints) } }
-            isMeasured = true
-        }
-        return true
-    }
-
-    /** The list has let go of the row, and with it of what was built. */
-    internal fun leave() {
-        composition?.cancel()
-        row?.dispose()
-        composition = null
-        row = null
-        isMeasured = false
-        constraints = null
-    }
 }
 
 /** A row of a list, which waits for its turn with an [arrival]. */
 @Composable
 internal fun Arriving(arrival: Arrival?, row: @Composable () -> Unit) {
-    if (arrival == null) return row()
-    val latest by rememberUpdatedState(row)
-    val content = remember(arrival) { @Composable { latest() } }
-    arrival.content = content
-    DisposableEffect(arrival) { onDispose { arrival.leave() } }
-    SubcomposeLayout(arrival.layout) { constraints ->
-        arrival.constraints = constraints
-        if (!arrival.isShown) return@SubcomposeLayout layout(constraints.maxWidth, 0) {}
-        val placeables = subcompose(Unit, content).fastMap { it.measure(constraints) }
-        layout(constraints.maxWidth, placeables.maxOfOrNull { it.height } ?: 0) { placeables.fastForEach { it.place(0, 0) } }
-    }
+    if (arrival == null) row() else BuiltInParts(arrival.row, row)
 }
 
 /** With [isInPlace] false, the list doesn't show yet, or not all of it. */

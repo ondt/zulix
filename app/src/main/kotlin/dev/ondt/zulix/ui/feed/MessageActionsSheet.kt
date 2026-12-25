@@ -119,6 +119,7 @@ import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.data.LocalDebugOptions
+import dev.ondt.zulix.ui.BuiltInParts
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.LocalEntryTransition
@@ -370,11 +371,16 @@ fun MessageActionsSheet(
                 ?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         }
     }
+    val card = remember { BuiltInParts(isShown = sheet.menuState.isVisible) }
     LaunchedEffect(Unit) {
         // The window comes up with the message exactly over its row, so the row can go unnoticed.
         repeat(2) { withFrameNanos {} }
         // After the screen turned, it's open already, unless it was still opening then. Back may lead to it later.
-        if (!sheet.menuState.isVisible) sheet.menuState.show()
+        if (!sheet.menuState.isVisible) {
+            sheet.first.built.awaitShown()
+            card.buildAndShow()
+            sheet.menuState.show()
+        }
     }
     BoxWithConstraints(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
         val density = LocalDensity.current
@@ -481,7 +487,9 @@ fun MessageActionsSheet(
             layout(card.width, card.height) { if (showsCard) card.placeWithLayer(0, 0) { alpha = sheet.menuAlpha } }
         }
         CompositionLocalProvider(LocalMessageChanges provides pressed.changes) {
-            PressedCard(pressed, item, realm, text, place, top, gap, onClick = ::dismiss, sides.then(fading))
+            Box(sides) {
+                BuiltInParts(card) { PressedCard(pressed, item, realm, text, place, top, gap, onClick = ::dismiss, fading) }
+            }
         }
         pressed.question?.let { question -> question { pressed.question = null } }
     }

@@ -3,7 +3,9 @@ package dev.ondt.zulix.ui.components
 import android.view.View
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -20,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -77,6 +81,8 @@ fun AppBottomSheet(
                     sheetState = sheetState,
                     // Going to a lower step, the spot of a double tap is outside by the second one.
                     properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = !steps.isMoving),
+                    // The sheet opens as soon as it has any height, so it has none before all of it is built.
+                    dragHandle = { Box(Modifier.goneUnless { steps.first.built.isShown }) { BottomSheetDefaults.DragHandle() } },
                 ) {
                     // In the sheet's own window.
                     val view = LocalView.current
@@ -90,6 +96,11 @@ fun AppBottomSheet(
             }
         }
     }
+}
+
+private fun Modifier.goneUnless(isThere: () -> Boolean) = layout { measurable, constraints ->
+    val content = measurable.measure(constraints)
+    if (isThere()) layout(content.width, content.height) { content.place(0, 0) } else layout(0, 0) {}
 }
 
 /**
@@ -184,7 +195,7 @@ internal class WindowBack(private val scope: CoroutineScope, private val shrinks
     /** Runs after a gesture went through, until [shrinking] is back at 0. */
     private var returning: Job? = null
 
-    /** Asked when a back goes through: closes the sheet itself and is true, where Material's would only take it half way down. */
+    /** Asked when a back goes through: closes the sheet itself and is true, where Material's would not. */
     var closesInstead: () -> Boolean = { false }
 
     private val windowBack = object : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, false) {

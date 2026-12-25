@@ -60,6 +60,8 @@ import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventHandler
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import dev.ondt.zulix.ui.BuiltInParts
+import dev.ondt.zulix.ui.LocalBuiltInParts
 import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.person.SheetPeople
@@ -96,7 +98,7 @@ internal open class SheetSteps(
 ) {
     /** One content of the sheet. [id] is the same after the screen has turned, and what's saved in the content goes by it. */
     @Stable
-    class Step(private val id: Int, isWaiting: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    class Step(private val id: Int, isWaiting: Boolean, isBuilt: Boolean, content: @Composable ColumnScope.() -> Unit) {
         var content by mutableStateOf(content)
 
         /** What the content would have where it's written. */
@@ -104,6 +106,9 @@ internal open class SheetSteps(
 
         /** TalkBack says it as the step comes. */
         var title by mutableStateOf<String?>(null)
+
+        /** The sheet doesn't go to it before it's built. */
+        val built = BuiltInParts(isBuilt)
 
         /** It's laid out, but the sheet doesn't go to it yet. */
         var isWaiting by mutableStateOf(isWaiting)
@@ -117,13 +122,13 @@ internal open class SheetSteps(
         override fun equals(other: Any?) = this === other
     }
 
-    val first = Step(0, isWaiting = false) {}
+    val first = Step(0, isWaiting = false, isBuilt = restored > 0 || firstState.isVisible) {}
     private val later = mutableStateListOf<Step>()
     val all: List<Step> get() = listOf(first) + later
 
     /** The step to be at. */
     val top: Step get() = later.lastOrNull { it.isLive } ?: first
-    private val Step.isLive get() = !isLeaving && !isWaiting
+    private val Step.isLive get() = !isLeaving && !isWaiting && built.isShown
 
     /** How many there are after the first. */
     val count: Int get() = later.count { it.isLive }
@@ -169,9 +174,13 @@ internal open class SheetSteps(
     val isHiding: Boolean get() = isClosing && state.isAnimationRunning
     val isMoving: Boolean get() = !move.isDone
 
-    /** Whether back would take the sheet half way down: it's at its first step, and higher than its half-open stop. */
-    val wouldHalve: Boolean
-        get() = top === first && state.hasPartiallyExpandedState && state.currentValue == SheetValue.Expanded
+    /**
+     * Whether back closes the sheet itself. Material's would only take it half way down from higher than its half-open stop, and
+     * ignores back until the sheet has come up.
+     */
+    val closesOnBack: Boolean
+        get() = top === first &&
+            (!state.isVisible || (state.hasPartiallyExpandedState && state.currentValue == SheetValue.Expanded))
 
     /** Of what's in the sheet now, as last laid out. */
     protected var contentHeight = 0
@@ -210,7 +219,7 @@ internal open class SheetSteps(
     fun topOf(step: Step, height: Int): Int = if (isMoving) height - ownHeight(step) else 0
 
     /** What doesn't show keeps the size it had, whatever the keyboard does meanwhile. */
-    fun isLaidOut(step: Step) = isRestoring || step === top || step.isWaiting || step.height < 0 || shows(step)
+    fun isLaidOut(step: Step) = isRestoring || step === top || step.isWaiting || !step.built.isShown || step.height < 0 || shows(step)
     fun shows(step: Step) = step === move.to || (step === move.from && !move.isDone)
 
     /**
@@ -303,7 +312,7 @@ internal open class SheetSteps(
     /** Back, on any step but the first. The back button only ever completes it. */
     val back = object : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, false) {
         override fun onBackStarted(event: NavigationEvent) {
-            if (!isClosing) start(before(top), isFollowing = true)
+            if (!isClosing && top !== first) start(before(top), isFollowing = true)
         }
 
         override fun onBackProgressed(event: NavigationEvent) {
@@ -468,7 +477,7 @@ internal fun SheetStep(
     var wasReady by remember { mutableStateOf(isReady || steps.isRestoring) }
     if (isReady && !wasReady) SideEffect { wasReady = true }
     val waits = LocalStepWaits.current || !(wasReady || isLate)
-    val step = remember(steps) { SheetSteps.Step(id, waits, content) }
+    val step = remember(steps) { SheetSteps.Step(id, waits, isBuilt = steps.isRestoring, content) }
     SideEffect {
         step.content = content
         step.locals = locals
@@ -512,9 +521,9 @@ internal fun SheetContent(
         owner.navigationEventDispatcher.addHandler(steps.back)
         onDispose { steps.back.remove() }
     }
-    SideEffect {
-        steps.back.isBackEnabled = top !== steps.first
-        owner.closesInstead = { steps.wouldHalve.also { if (it) close() } }
+    SideEffect { owner.closesInstead = { steps.closesOnBack.also { if (it) close() } } }
+    LaunchedEffect(steps) {
+        snapshotFlow { steps.top !== steps.first || !steps.state.isVisible }.collect { steps.back.isBackEnabled = it }
     }
 
     val statusBar = WindowInsets.safeDrawing
@@ -534,6 +543,8 @@ internal fun SheetContent(
                         val content = if (step === steps.first) first else step.content
                         val shown = @Composable {
                             CompositionLocalProvider(
+                                // Not what the step is written in.
+                                LocalBuiltInParts provides step.built,
                                 LocalSheetSteps provides steps,
                                 LocalSheetStep provides step,
                                 LocalStepWaits provides false,
@@ -549,7 +560,8 @@ internal fun SheetContent(
                                 SheetPeople(steps, outside) { Column(Modifier.fillMaxWidth().then(insets), content = content) }
                             }
                         }
-                        step.locals?.let { CompositionLocalProvider(it, shown) } ?: shown()
+                        LaunchedEffect(step) { step.built.buildAndShow() }
+                        BuiltInParts(step.built) { step.locals?.let { CompositionLocalProvider(it, shown) } ?: shown() }
                     }
                 }
             }

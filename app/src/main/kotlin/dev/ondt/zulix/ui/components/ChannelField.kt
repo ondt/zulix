@@ -35,11 +35,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.ui.LocalBuiltInParts
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.PickerRow
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
+import dev.ondt.zulix.ui.rememberSlices
+import dev.ondt.zulix.ui.sliced
 
 /** A form's field for a [channel], for [onOpen] to show the [ChannelPicker]. */
 @Composable
@@ -111,7 +114,7 @@ fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, onDismiss:
                 pick,
                 Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
             )
-            LazyColumn(Modifier.fillMaxSize(), list) {
+            LazyColumn(Modifier.fillMaxSize().sliced(rememberSlices(list, LocalBuiltInParts.current)), list) {
                 items(shown, key = { it.id }) { channel ->
                     PickerRow(channel.name, { pick(channel) }, takesEnter = channel === shown.getOrNull(mark.index)) {
                         ChannelIcon(channel, size = 20.dp)

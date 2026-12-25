@@ -40,6 +40,9 @@ interface BuiltAhead {
 /** How much of a frame building ahead takes at most. The rest is for what else is in the frame. */
 internal const val BUILDING_NANOS = 4_000_000L
 
+/** The same while someone waits for it, with nothing moving. */
+internal const val HURRIED_NANOS = 6_000_000L
+
 /**
  * Lays out the list of a view that doesn't show yet a slice at a time, as many in a frame as there's time for. All its rows
  * at once take several frames' time, which the movement to the view would stand still for. If the view shows before it's
@@ -52,6 +55,9 @@ internal class Slices(isWhole: Boolean) {
 
     /** The list's, once it's there. */
     internal var remeasurement: Remeasurement? = null
+
+    /** Whether it was asked to lay out anything yet. Before that, measuring it again does nothing. */
+    internal var hasList = false
 
     /** Derived, for what depends only on this not to change with each slice. */
     val isWhole: Boolean by derivedStateOf { laidOut == COUNT }
@@ -70,8 +76,9 @@ internal class Slices(isWhole: Boolean) {
         do {
             laidOut++
             onSlice()
-            // Without a list yet, this one is laid out with it.
-            (remeasurement ?: return).forceRemeasure()
+            // This one is laid out with the list then.
+            if (!hasList) return
+            remeasurement?.forceRemeasure()
             val now = System.nanoTime()
             longest = maxOf(longest, now - last)
             last = now
@@ -125,6 +132,7 @@ internal val BuiltAhead?.orPlace: BuiltAhead?
 internal fun Modifier.sliced(slices: Slices, fromBottom: Boolean = false) = this
     .then(SlicedElement(slices))
     .layout { measurable, constraints ->
+        slices.hasList = true
         if (slices.part == 0f) return@layout layout(constraints.maxWidth, constraints.maxHeight) {}
         val height = (constraints.maxHeight * slices.part).toInt()
         val list = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))

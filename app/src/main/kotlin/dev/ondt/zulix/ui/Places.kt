@@ -162,11 +162,6 @@ internal class Place(
         isWoken = false
         if (isNowUp) firstShown.come()
     }
-
-    private companion object {
-        /** While someone waits for it, with nothing moving. */
-        const val HURRIED_NANOS = 6_000_000L
-    }
 }
 
 /** The screen or tab this is on, or null outside of any. */

@@ -79,6 +79,7 @@ import dev.ondt.zulix.core.session.TopicPlace
 import dev.ondt.zulix.core.session.canMoveOutOf
 import dev.ondt.zulix.core.session.canMoveWithin
 import dev.ondt.zulix.core.session.canSubscribeOthers
+import dev.ondt.zulix.ui.BuiltInParts
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.RestOfTopics
@@ -111,6 +112,7 @@ import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.suggestTopics
 import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.home.ConversationPath
+import dev.ondt.zulix.ui.rememberPartsOfPlace
 
 /**
  * Moves messages to another topic or channel, as the web app's dialog (stream_popover.ts
@@ -241,23 +243,29 @@ private fun MoveScaffold(
     onConfirm: () -> Unit,
     onClose: () -> Unit,
     content: @Composable () -> Unit,
-) = Scaffold(
-    topBar = {
-        PageTopBar(stringResource(title), onClose, isForm = true) {
-            // In the bar, so that the keyboard never covers it.
-            RequestButton(stringResource(action), isBusy, onConfirm, enabled = canConfirm)
+) {
+    val parts = rememberPartsOfPlace()
+    Scaffold(
+        topBar = {
+            PageTopBar(stringResource(title), onClose, isForm = true) {
+                // In the bar, so that the keyboard never covers it.
+                RequestButton(stringResource(action), isBusy, onConfirm, enabled = canConfirm)
+            }
+        },
+    ) { padding ->
+        BuiltInParts(parts) {
+            Column(
+                Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    Arrangement.spacedBy(12.dp),
+                ) { content() }
+                if (error != null) RequestErrorBanner(error)
+            }
         }
-    },
-) { padding ->
-    Column(
-        Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(vertical = 12.dp),
-            Arrangement.spacedBy(12.dp),
-        ) { content() }
-        if (error != null) RequestErrorBanner(error)
     }
 }
 

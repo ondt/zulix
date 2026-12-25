@@ -47,7 +47,10 @@ fun HalfOpenSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope
     SheetWindow({ steps.close {} }, shrinksOnBack = { steps.top === steps.first }) {
         LaunchedEffect(steps) {
             // After the screen turned, it's open already.
-            if (!steps.menuState.isVisible) steps.menuState.show()
+            if (!steps.menuState.isVisible) {
+                steps.first.built.awaitShown()
+                steps.menuState.show()
+            }
         }
         BoxWithConstraints(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
             val height = constraints.maxHeight

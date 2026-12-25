@@ -44,6 +44,7 @@ import dev.ondt.zulix.data.MarkReadStore
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.PushRegistrar
 import dev.ondt.zulix.push.RegistrationProgress
+import dev.ondt.zulix.ui.BuiltInParts
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
@@ -60,6 +61,7 @@ import dev.ondt.zulix.ui.home.ChannelTapSettings
 import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.LogOutDialog
+import dev.ondt.zulix.ui.rememberPartsOfPlace
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -379,15 +381,18 @@ internal fun SettingsPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scroll = rememberScrollState()
+    val parts = rememberPartsOfPlace()
     Scaffold(
         topBar = { PageTopBar(title, onBack, actions = actions) },
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
     ) { padding ->
         val bars = padding.behindGestureBar()
-        Column(
-            Modifier.padding(bars).fillMaxSize().verticalScroll(scroll)
-                .padding(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
-            content = content,
-        )
+        BuiltInParts(parts) {
+            Column(
+                Modifier.padding(bars).fillMaxSize().verticalScroll(scroll)
+                    .padding(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
+                content = content,
+            )
+        }
     }
 }

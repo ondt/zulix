@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,12 +47,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.LocalBuiltInParts
+import dev.ondt.zulix.ui.WithWidth
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.FloatingElevation
 import dev.ondt.zulix.ui.components.animatedTile
 import dev.ondt.zulix.ui.components.holdScroll
 import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.rememberSlices
+import dev.ondt.zulix.ui.sliced
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
@@ -91,7 +94,7 @@ private fun Tiles(
     onReset: () -> Unit,
     onUse: (Tool) -> Unit,
     toolState: @Composable (Tool) -> ToolState,
-) = BoxWithConstraints(Modifier.fillMaxSize().padding(top = 4.dp)) {
+) = WithWidth(Modifier.fillMaxSize().padding(top = 4.dp)) { width ->
     var tools by remember(saved) { mutableStateOf(saved) }
     val grid = rememberLazyGridState()
     val haptics = LocalHapticFeedback.current
@@ -103,8 +106,9 @@ private fun Tiles(
     var moved by remember { mutableStateOf<Tool?>(null) }
     val isLarge = isLargeFont()
     LazyVerticalGrid(
-        GridCells.Fixed((maxWidth / if (isLarge) LargeTileWidth else TileWidth).toInt().coerceAtLeast(1)),
-        Modifier.fillMaxSize().scrollBar(grid.scrollIndicatorState, MaterialTheme.colorScheme.outline),
+        GridCells.Fixed((width / if (isLarge) LargeTileWidth else TileWidth).toInt().coerceAtLeast(1)),
+        Modifier.fillMaxSize().scrollBar(grid.scrollIndicatorState, MaterialTheme.colorScheme.outline)
+            .sliced(rememberSlices(grid, LocalBuiltInParts.current)),
         grid,
         PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(TileGap),

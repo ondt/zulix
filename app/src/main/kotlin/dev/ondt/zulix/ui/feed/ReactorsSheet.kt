@@ -61,6 +61,7 @@ import dev.ondt.zulix.core.session.Reactor
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.emojiByReactor
 import dev.ondt.zulix.core.session.reactorsByEmoji
+import dev.ondt.zulix.ui.LocalBuiltInParts
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.isLargeFont
@@ -68,6 +69,8 @@ import dev.ondt.zulix.ui.components.isLastSheetStep
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.rememberSlices
+import dev.ondt.zulix.ui.sliced
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.launch
 
@@ -149,7 +152,8 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, isGone: Bool
             // The same height on every tab, with room for everyone, so that the sheet doesn't jump between them.
             val most = if (maxHeight < 480.dp) maxHeight else maxHeight * 0.7f
             val height = peopleHeight(everyone.size, isBelow).coerceAtMost(most)
-            HorizontalPager(pager, Modifier.fillMaxWidth().height(height), key = { tabKey(pages[it]?.first) }) { page ->
+            val slices = rememberSlices(pager, LocalBuiltInParts.current)
+            HorizontalPager(pager, Modifier.fillMaxWidth().height(height).sliced(slices), key = { tabKey(pages[it]?.first) }) { page ->
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = RowPadding)) {
                     val group = pages.getOrNull(page)
                     if (group != null) {

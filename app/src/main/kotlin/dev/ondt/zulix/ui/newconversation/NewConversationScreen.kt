@@ -79,6 +79,8 @@ import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.SectionTitle
+import dev.ondt.zulix.ui.rememberSlices
+import dev.ondt.zulix.ui.sliced
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -285,7 +287,7 @@ private fun RecipientPicker(
             }
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), list) {
+    LazyColumn(Modifier.fillMaxSize().sliced(rememberSlices(list)), list) {
         fun showChannels() {
             if (shownChannels.isEmpty()) return
             item(key = "channels") { SectionTitle(stringResource(R.string.section_channels)) }

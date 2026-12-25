@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.ui.BuiltInParts
 import dev.ondt.zulix.ui.components.SteadyMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -50,6 +51,10 @@ class KeyboardRoom(
     var hasTray by mutableStateOf(false)
         private set
 
+    /** The tray's content, which is built before anything moves for it. */
+    internal var tray by mutableStateOf(BuiltInParts())
+        private set
+
     private val below get() = above.getBottom(density)
 
     val hasKeyboard by derivedStateOf { imeTarget.getBottom(density) > 0 }
@@ -70,6 +75,7 @@ class KeyboardRoom(
     suspend fun showTray(shows: Boolean, toKeyboard: Boolean, motion: AnimationSpec<Float>) {
         if (shows) {
             hasTray = true
+            tray.buildAndShow()
             val height = keyboardHeight.toFloat()
             if (ime.getBottom(density) > navigationBars.getBottom(density)) held.snapTo(height) else held.animateTo(height, motion)
             return
@@ -84,6 +90,7 @@ class KeyboardRoom(
         if (held.value > keyboard) held.animateTo(maxOf(keyboard, navigationBars.getBottom(density).toFloat()), motion)
         held.snapTo(0f)
         hasTray = false
+        tray = BuiltInParts()
     }
 
     /** Remembers the keyboard's height, and calls [onOpened] when it opens. */

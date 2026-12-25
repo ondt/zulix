@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -19,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
@@ -47,11 +48,12 @@ private val TOUCH_WIDTH = 24.dp
  * its bar fits in the grid's right padding. While dragged, [label] says where you are.
  */
 @Composable
-fun FastScrollbar(state: LazyGridState, label: (firstVisibleIndex: Int) -> String, modifier: Modifier = Modifier) =
-    BoxWithConstraints(modifier.fillMaxSize()) {
+fun FastScrollbar(state: LazyGridState, label: (firstVisibleIndex: Int) -> String, modifier: Modifier = Modifier) {
+    var height by remember { mutableIntStateOf(0) }
+    Box(modifier.fillMaxSize().onSizeChanged { height = it.height }) {
         val scope = rememberCoroutineScope()
         val haptics = LocalHapticFeedback.current
-        val track = with(LocalDensity.current) { (maxHeight - THUMB_HEIGHT).toPx() }.coerceAtLeast(1f)
+        val track = (height - with(LocalDensity.current) { THUMB_HEIGHT.toPx() }).coerceAtLeast(1f)
         val scrollable by remember { derivedStateOf { state.canScrollForward || state.canScrollBackward } }
         val progress by remember {
             derivedStateOf {
@@ -109,3 +111,4 @@ fun FastScrollbar(state: LazyGridState, label: (firstVisibleIndex: Int) -> Strin
             }
         }
     }
+}

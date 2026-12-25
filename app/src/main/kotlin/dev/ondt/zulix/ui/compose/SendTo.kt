@@ -77,6 +77,7 @@ import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.session.topicProblem
 import dev.ondt.zulix.core.session.topicToSend
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.ui.LocalBuiltInParts
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.channel.RestOfTopics
 import dev.ondt.zulix.ui.channel.knownTopics
@@ -121,6 +122,8 @@ import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.PickerChoices
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
+import dev.ondt.zulix.ui.rememberSlices
+import dev.ondt.zulix.ui.sliced
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -389,7 +392,7 @@ internal fun SendToContent(
     // As tall whatever there is to choose from, so that the fields stay where they are.
     Column(Modifier.fillMaxWidth().fillMaxHeight(SEND_TO_HEIGHT)) {
         // The fields scroll too: beside the keyboard in landscape there's no room for them and the list.
-        LazyColumn(Modifier.weight(1f), list) {
+        LazyColumn(Modifier.weight(1f).sliced(rememberSlices(list, LocalBuiltInParts.current)), list) {
             item(key = "title") { SheetTitle(stringResource(R.string.send_to_title)) }
             if (header != null) item(key = "header") { header() }
             item(key = "kind") {
