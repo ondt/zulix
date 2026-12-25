@@ -2,8 +2,6 @@ package dev.ondt.zulix.ui.home
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,13 +52,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.isOutOfBounds
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -99,6 +92,7 @@ import dev.ondt.zulix.ui.TabCrossfade
 import dev.ondt.zulix.ui.TabSwitch
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
@@ -107,6 +101,7 @@ import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSquare
+import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.UnreadCount
@@ -114,6 +109,7 @@ import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.noticeRoom
+import dev.ondt.zulix.ui.components.onHold
 import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.LocalBarsAround
@@ -167,6 +163,7 @@ fun HomeScreen(
         state, layout ?: return@WithLoadingScreen, status, viewModel.presence, lists, onNavigate,
         backEnabled = isCurrent,
         isReturn = isReturn,
+        tabActions = { tab, show -> tabActions(tab, viewModel, show, onNavigate) },
         awaitLists = viewModel::awaitLists,
         draftCount = draftCount,
         drafts = { DraftsScreen(from = null, onBack = null, onNavigate, onOpen = { onNavigate(it.toScreen()) }) },
@@ -174,6 +171,19 @@ fun HomeScreen(
         reminders = { RemindersScreen(onBack = null, onNavigate) },
     ) { narrow ->
         FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate)
+    }
+    val realm = state?.realm
+    if (viewModel.asksToMarkAllRead && realm != null) {
+        val close = { viewModel.asksToMarkAllRead = false }
+        MarkAllReadDialog(
+            realm,
+            withMuted = true,
+            onConfirm = {
+                close()
+                viewModel.markAllRead()
+            },
+            onDismiss = close,
+        )
     }
 }
 
@@ -210,6 +220,8 @@ fun HomeContent(
     onNavigate: (Screen) -> Unit,
     backEnabled: Boolean = true,
     isReturn: () -> Boolean = { false },
+    /** What the menu of a held tab offers above "Customize tabs", and a way to show the tab. */
+    tabActions: @Composable (HomeView, show: () -> Unit) -> List<MenuAction> = { _, _ -> emptyList() },
     /** Until all lists can be built ahead. */
     awaitLists: suspend () -> Unit = {},
     draftCount: Int = 0,
@@ -252,7 +264,14 @@ fun HomeContent(
     Scaffold(
         Modifier.screenAround(bars).nestedScroll(still),
         bottomBar = {
-            HomeNavigation(tabs, view, state, Modifier.goneBehindBox(bars)) { tab ->
+            HomeNavigation(
+                tabs,
+                view,
+                state,
+                Modifier.goneBehindBox(bars),
+                actions = { tab -> tabActions(tab) { chosen = tab } },
+                onCustomize = { onNavigate(Screen.CustomizeTabs) },
+            ) { tab ->
                 if (tab == HomeView.MORE && view != tab) before = view
                 if (tab == view) reselected.tryEmit(tab) else chosen = tab
             }
@@ -511,8 +530,14 @@ private fun HomeNavigation(
     selected: HomeView,
     state: HomeUiState?,
     modifier: Modifier,
+    /** Of the menu a held tab opens. */
+    actions: @Composable (HomeView) -> List<MenuAction>,
+    onCustomize: () -> Unit,
     onSelect: (HomeView) -> Unit,
 ) {
+    // The one held last, whose menu may still be closing.
+    var held by remember { mutableStateOf<HomeView?>(null) }
+    var isMenuOpen by remember { mutableStateOf(false) }
     val labels = (tabs + HomeView.MORE).map { it to stringResource(it.label) }
     BoxWithConstraints(modifier) {
         val insets = ShortNavigationBarDefaults.windowInsets.asPaddingValues()
@@ -522,28 +547,52 @@ private fun HomeNavigation(
         // Not Material's surfaceContainer: messages and groups have it, and would run into the bar.
         val organizations = LocalOrganizations.current?.takeIf { it.list.hasSeveral }
         val switchLabel = stringResource(R.string.organization_switch)
+        val menuLabel = stringResource(R.string.more_options)
         ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
             // The bar makes all its items equally wide, so it gets one: this row of all the tabs.
             Row {
                 labels.forEachIndexed { index, (tab, label) ->
                     val isMore = tab == HomeView.MORE
-                    ShortNavigationBarItem(
-                        selected = tab == selected,
-                        onClick = { onSelect(tab) },
-                        icon = {
-                            BadgedBox(
-                                badge = { if (isMore) NewsDot(organizations?.list?.hasNews == true) else CountBadge(state.unreadIn(tab)) },
-                            ) {
-                                AppIcon(if (tab == selected) tab.selectedIcon else tab.icon)
-                            }
-                        },
-                        label = {
-                            CompositionLocalProvider(LocalDensity provides sizes.density) { Text(label, maxLines = 1, softWrap = false) }
-                        },
-                        modifier = Modifier.weight(sizes.widths[index].value).fillMaxHeight().then(
-                            if (isMore && organizations != null) Modifier.onHold(switchLabel, organizations.openList) else Modifier,
-                        ),
-                    )
+                    val hold = if (isMore && organizations != null) {
+                        organizations.openList
+                    } else {
+                        {
+                            held = tab
+                            isMenuOpen = true
+                        }
+                    }
+                    Box(Modifier.weight(sizes.widths[index].value).fillMaxHeight(), propagateMinConstraints = true) {
+                        ShortNavigationBarItem(
+                            selected = tab == selected,
+                            onClick = { onSelect(tab) },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (isMore) NewsDot(organizations?.list?.hasNews == true) else CountBadge(state.unreadIn(tab))
+                                    },
+                                ) {
+                                    AppIcon(if (tab == selected) tab.selectedIcon else tab.icon)
+                                }
+                            },
+                            label = {
+                                CompositionLocalProvider(LocalDensity provides sizes.density) {
+                                    Text(label, maxLines = 1, softWrap = false)
+                                }
+                            },
+                            modifier = Modifier.onHold(onHold = hold).semantics {
+                                val action = CustomAccessibilityAction(if (isMore && organizations != null) switchLabel else menuLabel) {
+                                    hold()
+                                    true
+                                }
+                                customActions = listOf(action)
+                            },
+                        )
+                        if (held == tab) {
+                            val customize =
+                                MenuAction(stringResource(R.string.customize_tabs), R.drawable.ic_symbol_edit, onClick = onCustomize)
+                            AppMenu(isMenuOpen, { isMenuOpen = false }, actions(tab) + customize, isAbove = true)
+                        }
+                    }
                 }
             }
         }
@@ -556,39 +605,6 @@ private fun NewsDot(isShown: Boolean) {
     if (!isShown) return
     val description = stringResource(R.string.organization_news)
     Badge(Modifier.semantics { contentDescription = description }, containerColor = MaterialTheme.colorScheme.primary)
-}
-
-/** Material's item has no long press. This takes the press from it once it's held, and TalkBack offers it as an action. */
-@Composable
-private fun Modifier.onHold(label: String, action: () -> Unit): Modifier {
-    val haptics = LocalHapticFeedback.current
-    val current by rememberUpdatedState(action)
-    return pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            // Null once it's held.
-            val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                while (true) {
-                    val press = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == down.id }
-                    if (press == null || !press.pressed || press.isOutOfBounds(size, extendedTouchPadding)) break
-                }
-            }
-            if (ended != null) return@awaitEachGesture
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            current()
-            do {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                event.changes.forEach { it.consume() }
-            } while (event.changes.any { it.pressed })
-        }
-    }.semantics {
-        customActions = listOf(
-            CustomAccessibilityAction(label) {
-                current()
-                true
-            },
-        )
-    }
 }
 
 /** Added to a label's own width, so that it stays off its neighbors and the screen's edges. */

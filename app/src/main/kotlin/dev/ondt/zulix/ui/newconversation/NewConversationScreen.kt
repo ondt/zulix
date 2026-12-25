@@ -122,7 +122,7 @@ fun NewConversationScreen(
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val choices by viewModel.choices.collectAsStateWithLifecycle()
-    realm?.let { NewConversationContent(screen.channelId, it, choices, onBack, onStart) }
+    realm?.let { NewConversationContent(screen.channelId, it, choices, onBack, onStart, screen.isDirect) }
 }
 
 /** Pick people to message them, or a channel and then name a topic. */
@@ -135,6 +135,8 @@ fun NewConversationContent(
     choices: PickerChoices?,
     onBack: () -> Unit,
     onStart: (Conversation) -> Unit,
+    /** Only people are offered, no channels. */
+    isDirect: Boolean = false,
 ) {
     var channelId by rememberSaveable { mutableStateOf(initialChannelId) }
     // Back to choosing if it's archived meanwhile, as in the web app.
@@ -150,14 +152,11 @@ fun NewConversationContent(
     val start = { target?.let(onStart) }
     Scaffold(
         topBar = {
-            val title =
-                if (channel ==
-                    null
-                ) {
-                    stringResource(R.string.new_message)
-                } else {
-                    stringResource(R.string.new_conversation_topic_in, channel.name)
-                }
+            val title = when {
+                channel != null -> stringResource(R.string.new_conversation_topic_in, channel.name)
+                isDirect -> stringResource(R.string.new_direct_message)
+                else -> stringResource(R.string.new_message)
+            }
             PageTopBar(title, { if (channelId != null && initialChannelId == null) channelId = null else onBack() }) {
                 // In the bar, so that it keeps its place and the keyboard never covers it. A channel is picked with a tap.
                 if (channel != null || target != null) {
@@ -176,6 +175,7 @@ fun NewConversationContent(
                     { pickedIds = it },
                     choices ?: remember(realm.users, realm.channels, realm.mutedUserIds) { realm.pickerChoices() },
                     { channelId = it.id },
+                    isDirect,
                 )
             }
         }
@@ -213,6 +213,7 @@ private fun RecipientPicker(
     onPick: (List<Int>) -> Unit,
     choices: PickerChoices,
     onPickChannel: (Channel) -> Unit,
+    isDirect: Boolean,
 ) {
     val field = rememberTextFieldState()
     val query = field.text.toString()
@@ -233,7 +234,7 @@ private fun RecipientPicker(
     }
 
     // Once you've picked someone, this is a direct message to them.
-    val shownChannels = if (pickedIds.isEmpty()) channels else emptyList()
+    val shownChannels = if (pickedIds.isEmpty() && !isDirect) channels else emptyList()
 
     // The best match is at the top, whichever of the two it's in.
     fun List<Choice<*>>.bestFit() = firstOrNull()?.let { fit(it.folded, words) } ?: Int.MAX_VALUE
@@ -248,7 +249,7 @@ private fun RecipientPicker(
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PickField(
             field,
-            stringResource(R.string.new_conversation_filter),
+            stringResource(if (isDirect) R.string.search_filter_people else R.string.new_conversation_filter),
             found,
             mark,
             {

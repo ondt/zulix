@@ -11,12 +11,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.ShownLogin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 
@@ -160,6 +161,20 @@ class HomeViewModel @Inject constructor(
         rows.singleOrNull()?.let { return session.markConversationRead(it.conversation) }
         val unreads = session.state.value?.unreads ?: return
         session.markRead(rows.flatMap { unreads.ids(it.conversation) })
+    }
+
+    /** Whether marking everything read was asked for and waits for a yes. */
+    var asksToMarkAllRead by mutableStateOf(false)
+
+    fun markAllRead() {
+        viewModelScope.launch {
+            try {
+                session.markEverythingRead()
+            } catch (_: IOException) {
+                // Only if nothing is known to be unread, so nothing looks different either.
+            } catch (_: ZulipException) {
+            }
+        }
     }
 
     private companion object {

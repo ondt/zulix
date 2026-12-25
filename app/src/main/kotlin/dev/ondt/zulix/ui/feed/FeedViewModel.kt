@@ -510,7 +510,18 @@ class FeedViewModel @AssistedInject constructor(
     /** After a refusal the icon goes back to what it was. */
     fun setVisibility(topic: Conversation.Topic, visibility: TopicVisibility) = attempt { session.setTopicVisibility(topic, visibility) }
 
-    fun markAllRead() = attempt { session.markAllRead(narrow) }
+    /** Whether marking the combined feed read was asked for and waits for a yes. */
+    var asksToMarkAllRead by mutableStateOf(false)
+
+    /** Asks before it does that in the combined feed, whose messages are of all conversations. */
+    fun markAllRead() = if (narrow == Narrow.CombinedFeed && mayHaveUnread()) asksToMarkAllRead = true else markRead()
+
+    fun markRead() = attempt { session.markAllRead(narrow) }
+
+    /** Whether the combined feed has anything unread, as far as that's known. */
+    private fun mayHaveUnread() = session.state.value?.let { realm ->
+        realm.oldUnreadsMissing || realm.unreads.byConversation.keys.any { !realm.isMuted(it) }
+    } == true
 
     /** Asks to put this conversation or channel on the home screen. Null where the launcher can't, or for another kind of feed. */
     fun homeScreenRequest(): (() -> Unit)? {

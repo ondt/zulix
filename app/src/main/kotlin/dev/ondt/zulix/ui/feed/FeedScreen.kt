@@ -156,6 +156,7 @@ import dev.ondt.zulix.ui.content.LocalPictureToShow
 import dev.ondt.zulix.ui.content.PictureToShow
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.ConversationPath
+import dev.ondt.zulix.ui.home.MarkAllReadDialog
 import dev.ondt.zulix.ui.home.StartContentShown
 import dev.ondt.zulix.ui.home.StartupTasks
 import dev.ondt.zulix.ui.home.TopicSheet
@@ -338,6 +339,19 @@ fun FeedScreen(
     }
     TellMoves(viewModel, snackbar, onNavigate)
     TellSent(viewModel, snackbar, onBack)
+    val realmToRead = state?.realm
+    if (viewModel.asksToMarkAllRead && realmToRead != null) {
+        val close = { viewModel.asksToMarkAllRead = false }
+        MarkAllReadDialog(
+            realmToRead,
+            withMuted = false,
+            onConfirm = {
+                close()
+                viewModel.markRead()
+            },
+            onDismiss = close,
+        )
+    }
     if (page != null) SideEffect { page.onMarkAllRead = viewModel::markAllRead }
     val activity = LocalActivity.current as? ZulixActivity
     LifecycleResumeEffect(viewModel, activity) {

@@ -10,10 +10,13 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiPick
 import dev.ondt.zulix.core.model.EmojiSection
+import dev.ondt.zulix.core.model.IsKind
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
+import dev.ondt.zulix.core.model.Search
+import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserSettings
@@ -2134,6 +2137,12 @@ class ZulipSession(
         if (_status.value == ConnectionStatus.LIVE) markNarrowRead(narrow, known) else read(known)
     }
 
+    /** The same for everything that's unread, muted or not (unread_ops.ts mark_all_as_read). */
+    suspend fun markEverythingRead() = withContext(confined + NonCancellable) {
+        val known = _state.value?.unreads?.ids?.toSet() ?: return@withContext
+        if (_status.value == ConnectionStatus.LIVE) markNarrowRead(EVERYTHING_UNREAD, known) else read(known)
+    }
+
     /**
      * Asks the server to mark [narrow] read, which reaches unread messages this session doesn't
      * know of. That isn't one of the [WaitingChanges], as later it could mark messages you haven't seen, but
@@ -2483,6 +2492,8 @@ class ZulipSession(
     // endregion
 
     private companion object {
+        val EVERYTHING_UNREAD = Narrow.Search(Search(listOf(SearchTerm.Is(IsKind.UNREAD))))
+
         /** About a year of reacting for most people. */
         const val MAX_PICKS = 1000
 
