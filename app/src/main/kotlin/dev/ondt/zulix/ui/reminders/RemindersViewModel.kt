@@ -41,6 +41,9 @@ sealed interface ReminderEffect {
     /** With [canUndo], its time is still to come. */
     class Deleted(val reminder: Reminder, val canUndo: Boolean) : ReminderEffect
 
+    /** It was set again, with this new [id]. */
+    class Restored(val id: Int) : ReminderEffect
+
     /** Its time passed before it could be set again. */
     data object TooLate : ReminderEffect
 
@@ -134,7 +137,7 @@ class RemindersViewModel @Inject constructor(shown: ShownLogin) : ViewModel() {
     /** Sets [reminder] again, which was just deleted. */
     fun restore(reminder: Reminder) {
         toTheEnd {
-            if (session.setAgain(reminder)) null else ReminderEffect.TooLate
+            session.setAgain(reminder)?.let(ReminderEffect::Restored) ?: ReminderEffect.TooLate
         }
     }
 

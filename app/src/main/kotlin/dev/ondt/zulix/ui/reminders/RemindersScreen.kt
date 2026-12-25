@@ -4,9 +4,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -43,6 +45,7 @@ fun RemindersScreen(
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     val latestOnNavigate by rememberUpdatedState(onNavigate)
+    var restored by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             fun say(text: String, onUndo: (() -> Unit)? = null) = scope.launch { snackbar.tell(text, resources, onUndo) }
@@ -54,6 +57,8 @@ fun RemindersScreen(
                     onUndo = { viewModel.restore(effect.reminder) }.takeIf { effect.canUndo },
                 )
 
+                is ReminderEffect.Restored -> restored = effect.id
+
                 ReminderEffect.TooLate -> say(resources.getString(R.string.reminder_too_late))
 
                 ReminderEffect.MessageGone -> say(resources.getString(R.string.reminder_message_gone))
@@ -62,7 +67,7 @@ fun RemindersScreen(
             }
         }
     }
-    RemindersContent(reminders, realm, status, onBack, viewModel::open, viewModel::delete, viewModel.busy, snackbar)
+    RemindersContent(reminders, realm, status, onBack, viewModel::open, viewModel::delete, viewModel.busy, snackbar, restored)
 }
 
 @Composable
@@ -75,6 +80,8 @@ fun RemindersContent(
     onDelete: (Reminder) -> Unit,
     busy: Set<Int> = emptySet(),
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    /** The ID of the one that was just set again. */
+    restored: Int? = null,
 ) = LaterPage(
     stringResource(R.string.reminders),
     reminders,
@@ -83,6 +90,7 @@ fun RemindersContent(
     status,
     onBack,
     snackbar,
+    restored,
     empty = {
         EmptyState(
             R.drawable.ic_symbol_alarm,

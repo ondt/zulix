@@ -13,6 +13,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -49,6 +51,8 @@ internal fun <T> LaterPage(
     /** Null when this is a tab. */
     onBack: (() -> Unit)?,
     snackbar: SnackbarHostState,
+    /** The [key] of the item whose deletion was just undone. The list goes to it, as it may come back out of sight. */
+    restored: Any? = null,
     empty: @Composable () -> Unit,
     card: @Composable (T, RealmState, Modifier) -> Unit,
 ) = Scaffold(
@@ -62,12 +66,24 @@ internal fun <T> LaterPage(
 
             items.isEmpty() -> empty()
 
-            else -> LazyColumn(
-                Modifier.fillMaxSize(),
-                rememberTabListState(),
-                PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars) + noticeRoomOnceShown(status)),
-            ) {
-                items(items, key) { card(it, realm, animatedRow()) }
+            else -> {
+                val list = rememberTabListState()
+                val back = if (restored == null) -1 else items.indexOfFirst { key(it) == restored }
+                LaunchedEffect(restored, back >= 0) {
+                    if (back < 0) return@LaunchedEffect
+                    withFrameNanos {} // laid out with it
+                    val isInSight = with(list.layoutInfo) {
+                        visibleItemsInfo.any { it.index == back && it.offset >= 0 && it.offset + it.size <= viewportEndOffset }
+                    }
+                    if (!isInSight) list.animateScrollToItem(back)
+                }
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    list,
+                    PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars) + noticeRoomOnceShown(status)),
+                ) {
+                    items(items, key) { card(it, realm, animatedRow()) }
+                }
             }
         }
         ConnectionNotice(

@@ -616,7 +616,7 @@ class FeedViewModel @AssistedInject constructor(
     fun restoreReminder(reminder: Reminder) {
         val request = dialogRequest(R.string.unseen_remind)
         request.close() // no dialog waits for it
-        request.start { if (!session.setAgain(reminder)) _effects.send(FeedEffect.ReminderTooLate) }
+        request.start { if (session.setAgain(reminder) == null) _effects.send(FeedEffect.ReminderTooLate) }
     }
 
     /** What a sheet shows of [reminder]. */

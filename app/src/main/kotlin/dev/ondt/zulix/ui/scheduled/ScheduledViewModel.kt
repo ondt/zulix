@@ -39,6 +39,9 @@ sealed interface ScheduledEffect {
     class Open(val conversation: Conversation) : ScheduledEffect
     class Deleted(val message: ScheduledMessage) : ScheduledEffect
 
+    /** It's scheduled again, with this new [id]. */
+    class Restored(val id: Int) : ScheduledEffect
+
     /** Its time has passed, so instead of being scheduled again it's a draft. */
     data object KeptAsDraft : ScheduledEffect
 
@@ -108,8 +111,10 @@ class ScheduledViewModel @Inject constructor(shown: ShownLogin) : ViewModel() {
             return@toTheEnd
         }
         try {
-            session.api.scheduleMessage(message.conversation, message.content, message.at, checkNotNull(session.state.value).selfUserId)
+            val selfUserId = checkNotNull(session.state.value).selfUserId
+            val id = session.api.scheduleMessage(message.conversation, message.content, message.at, selfUserId)
             draftId?.let { drafts.drop(it, message) }
+            _effects.send(ScheduledEffect.Restored(id))
         } catch (e: IOException) {
             _effects.send(ScheduledEffect.Failed(e, isDraft = true))
         } catch (e: ZulipException) {

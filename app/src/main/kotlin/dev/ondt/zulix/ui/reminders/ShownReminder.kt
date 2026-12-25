@@ -52,9 +52,6 @@ private fun List<Block>.under(sender: String): List<Block> {
     return listOf(Block.Paragraph(listOf(name, Inline.LineBreak) + first.inlines)) + drop(1)
 }
 
-/** Sets [reminder] again after it was deleted. False if its time has passed. */
-suspend fun ZulipSession.setAgain(reminder: Reminder): Boolean {
-    if (reminder.at <= Instant.now()) return false
-    api.createReminder(reminder.messageId, reminder.at, reminder.note)
-    return true
-}
+/** Sets [reminder] again after it was deleted, and returns its new ID, or null if its time has passed. */
+suspend fun ZulipSession.setAgain(reminder: Reminder): Int? =
+    if (reminder.at <= Instant.now()) null else api.createReminder(reminder.messageId, reminder.at, reminder.note)

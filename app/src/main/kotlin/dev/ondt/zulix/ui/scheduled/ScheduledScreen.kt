@@ -5,9 +5,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -40,12 +42,14 @@ fun ScheduledScreen(
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     val latestOnOpen by rememberUpdatedState(onOpen)
+    var restored by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             fun say(text: String, onUndo: (() -> Unit)? = null) = scope.launch { snackbar.tell(text, resources, onUndo) }
             when (effect) {
                 is ScheduledEffect.Open -> latestOnOpen(effect.conversation)
                 is ScheduledEffect.Deleted -> say(resources.getString(R.string.scheduled_deleted)) { viewModel.restore(effect.message) }
+                is ScheduledEffect.Restored -> restored = effect.id
                 ScheduledEffect.KeptAsDraft -> say(resources.getString(R.string.scheduled_too_late))
                 is ScheduledEffect.Failed -> say(resources.scheduledError(effect.error, effect.isDraft))
             }
@@ -67,6 +71,7 @@ fun ScheduledScreen(
         viewModel::delete,
         busy = viewModel.busy,
         snackbar,
+        restored,
     )
 }
 
@@ -84,6 +89,8 @@ fun ScheduledContent(
     onDelete: (ScheduledMessage) -> Unit,
     busy: Set<Int> = emptySet(),
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    /** The ID of the one that was just scheduled again. */
+    restored: Int? = null,
 ) = LaterPage(
     stringResource(R.string.scheduled),
     messages,
@@ -92,6 +99,7 @@ fun ScheduledContent(
     status,
     onBack,
     snackbar,
+    restored,
     empty = {
         EmptyState(
             R.drawable.ic_symbol_calendar_month,
