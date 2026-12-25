@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
@@ -74,6 +73,9 @@ private val ReactionPillHeight = 27.5.dp
 
 /** 44px. */
 private val ReactionPillMinWidth = 50.5.dp
+
+/** 21px. One line's pill is lower than twice that, so its ends are half circles. */
+private val ReactionPillShape = RoundedCornerShape(24.dp)
 
 /** The pill's padding: 4px before the emoji, 5px after the count and 2.5px above and below. */
 private val ReactionPadding = PaddingValues(start = 4.5.dp, end = 5.5.dp, top = 3.dp, bottom = 3.dp)
@@ -126,7 +128,6 @@ fun ReactionRow(chips: List<ReactionChip>, onToggle: ((Emoji) -> Unit)?, onShowR
 private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReactors: () -> Unit) {
     val colors = ZulixTheme.colors
     val haptics = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(50)
     val nameOf = reactorNamer()
     // The web app's vote text: the names joined with ", " (comma_separated_usernames), or the count.
     val label = chip.names?.joinToString(", ") { nameOf(it) } ?: "${chip.count}"
@@ -134,9 +135,13 @@ private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReac
     val yours = stringResource(R.string.reaction_yours)
     Row(
         Modifier
-            .clip(shape)
+            .clip(ReactionPillShape)
             .background(if (chip.isYours) colors.reactionBackgroundYours else colors.reactionBackground)
-            .border(if (chip.isYours) 1.5.dp else 1.dp, if (chip.isYours) colors.reactionBorderYours else colors.reactionBorder, shape)
+            .border(
+                if (chip.isYours) 1.5.dp else 1.dp,
+                if (chip.isYours) colors.reactionBorderYours else colors.reactionBorder,
+                ReactionPillShape,
+            )
             .tapArea(onToggle)
             .combinedClickable(
                 onClickLabel = onToggle?.let { stringResource(if (chip.isYours) R.string.reaction_remove else R.string.reaction_add) },
@@ -159,8 +164,6 @@ private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReac
             Text(
                 ":${chip.emoji.name}:",
                 Modifier.padding(horizontal = ReactionItemMargin).widthIn(max = 160.dp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 style = ZulixTheme.messageFont.small,
                 color = colors.reactionText,
             )
@@ -173,12 +176,10 @@ private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReac
             )
         }
         // Names as wide as the screen allows: a pill that doesn't fit beside others goes to the next
-        // line, and only one wider than a whole line is cut short.
+        // line, and the names in one wider than a whole line wrap.
         Text(
             label,
             Modifier.padding(horizontal = ReactionItemMargin).clearAndSetSemantics {},
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             style = ZulixTheme.messageFont.reactionCount,
             color = colors.reactionText,
             fontWeight = when {
