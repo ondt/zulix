@@ -54,8 +54,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.compose.MessageBoxSettingsViewModel
 import dev.ondt.zulix.ui.compose.isReordered
 import dev.ondt.zulix.ui.home.ChannelAction
-import dev.ondt.zulix.ui.home.ChannelTouch
-import dev.ondt.zulix.ui.home.ChannelTouches
+import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.home.InboxIndentViewModel
 import dev.ondt.zulix.ui.search.SearchLookViewModel
 import dev.ondt.zulix.ui.search.SearchResults
@@ -203,6 +202,7 @@ fun AppSettingsScreen(
     val searchStart by searchLooks.start.collectAsStateWithLifecycle()
     val searchResults by searchLooks.results.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
+    val channelTaps by viewModel.channelTaps.collectAsStateWithLifecycle()
     val switchMotion by switchMotions.chosen.collectAsStateWithLifecycle()
     val resolvedCheck by resolvedChecks.place.collectAsStateWithLifecycle()
     val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
@@ -222,6 +222,8 @@ fun AppSettingsScreen(
         messageFonts::setSourceSans,
         feedLook,
         feedLooks::choose,
+        channelTaps ?: ChannelTaps(),
+        viewModel::changeChannelTaps,
         switchMotion,
         switchMotions::choose,
         resolvedCheck,
@@ -254,6 +256,8 @@ fun AppSettingsContent(
     onSetSourceSans: (Boolean) -> Unit = {},
     feedLook: FeedLook = FeedLook.MESSAGES,
     onChooseFeedLook: (FeedLook) -> Unit = {},
+    channelTaps: ChannelTaps = ChannelTaps(),
+    onChangeChannelTaps: ((ChannelTaps) -> ChannelTaps) -> Unit = {},
     switchMotion: SwitchMotion = SwitchMotion.SLIDE,
     onChooseSwitchMotion: (SwitchMotion) -> Unit = {},
     resolvedCheck: ResolvedCheck = ResolvedCheck.AT_END,
@@ -305,6 +309,12 @@ fun AppSettingsContent(
             summary = stringResource(R.string.settings_bouncy_animations_summary),
         )
         FeedLookRow(feedLook, onChooseFeedLook)
+        ChannelTapRow(R.string.settings_channel_tap, channelTaps.channels, ChannelTaps.inChannels) { tap ->
+            onChangeChannelTaps { it.copy(channels = tap) }
+        }
+        ChannelTapRow(R.string.settings_inbox_tap, channelTaps.inbox, ChannelTaps.inInbox) { tap ->
+            onChangeChannelTaps { it.copy(inbox = tap) }
+        }
         SwitchMotionRow(switchMotion, onChooseSwitchMotion)
         ResolvedCheckRow(resolvedCheck, onSetResolvedCheck)
         SearchStartRow(searchStart, onChooseSearchStart)
@@ -317,12 +327,6 @@ fun AppSettingsContent(
             icon = R.drawable.ic_symbol_edit,
             summary = stringResource(R.string.settings_customize_tabs_summary),
             onClick = { onNavigate(Screen.CustomizeTabs) },
-        )
-        GroupRow(
-            stringResource(R.string.channel_touch),
-            icon = R.drawable.ic_symbol_tag,
-            summary = stringResource(R.string.channel_touch_summary),
-            onClick = { onNavigate(Screen.ChannelTouchSettings) },
         )
         GroupRow(
             stringResource(R.string.message_menu),
@@ -382,44 +386,10 @@ private fun markReadName(policy: MarkReadOnScroll) = stringResource(
     },
 )
 
-/** What a tap and a long press on a channel do in the two lists of channels, from This app. */
+/** What a tap on a channel does in one of the two lists of channels. */
 @Composable
-fun ChannelTouchScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
-    val touches by viewModel.channelTouches.collectAsStateWithLifecycle()
-    touches?.let { ChannelTouchContent(it, onBack, viewModel::changeChannelTouches) }
-}
-
-@Composable
-fun ChannelTouchContent(touches: ChannelTouches, onBack: () -> Unit, onChange: ((ChannelTouches) -> ChannelTouches) -> Unit) =
-    SettingsPage(stringResource(R.string.channel_touch), onBack) {
-        GroupNote(stringResource(R.string.channel_touch_note))
-        ChannelTouchChoices(R.string.channel_touch_channels, touches.channels, ChannelTouches.inChannels) { change ->
-            onChange { it.copy(channels = change(it.channels)) }
-        }
-        ChannelTouchChoices(R.string.channel_touch_inbox, touches.inbox, ChannelTouches.inInbox) { change ->
-            onChange { it.copy(inbox = change(it.inbox)) }
-        }
-    }
-
-@Composable
-private fun ChannelTouchChoices(
-    @StringRes heading: Int,
-    touch: ChannelTouch,
-    choices: List<ChannelAction>,
-    onChange: ((ChannelTouch) -> ChannelTouch) -> Unit,
-) {
-    GroupHeading(stringResource(heading))
-    Group {
-        ChannelActionRow(stringResource(R.string.channel_touch_tap), touch.tap, choices) { action -> onChange { it.copy(tap = action) } }
-        ChannelActionRow(stringResource(R.string.channel_touch_hold), touch.hold, choices) { action -> onChange { it.copy(hold = action) } }
-    }
-}
-
-/** Shows what's chosen, and opens the choices. */
-@Composable
-private fun ChannelActionRow(title: String, selected: ChannelAction, choices: List<ChannelAction>, onSelect: (ChannelAction) -> Unit) {
-    DialogChoiceRow(title, selected, choices, { stringResource(it.title) }, onSelect)
-}
+private fun ChannelTapRow(title: Int, selected: ChannelAction, choices: List<ChannelAction>, onSelect: (ChannelAction) -> Unit) =
+    DialogChoiceRow(stringResource(title), selected, choices, { stringResource(it.title) }, onSelect)
 
 /** The same for how feeds look. */
 @Composable
@@ -571,9 +541,9 @@ private fun <T> DialogChoiceRow(
 
 private val ChannelAction.title
     get() = when (this) {
-        ChannelAction.TOPICS -> R.string.channel_touch_topics
+        ChannelAction.TOPICS -> R.string.channel_tap_topics
         ChannelAction.FEED -> R.string.channel_feed
-        ChannelAction.FOLD -> R.string.channel_touch_fold
+        ChannelAction.FOLD -> R.string.channel_tap_fold
     }
 
 // endregion

@@ -19,7 +19,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Lucide, through Zulip | 9 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 143 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 147 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -213,14 +213,14 @@ Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. The file is named after the symbol: add, add_circle, add_reaction,
  add_to_home_screen, alarm, alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_forward, arrow_upward,
- attach_file, backspace, bar_chart, bug_report, calendar_clock, calendar_month, calendar_today, call, campaign,
+ attach_file, backspace, bar_chart, bug_report, calendar_clock, calendar_month, calendar_today, call, campaign, cancel,
  chat, chat_bubble, chat_paste_go, check, checklist, chevron_right, close, close_fullscreen,
- cloud_off, code, content_copy, contract, database, dataset_linked, delete, description,
+ cloud_off, code, colorize, content_copy, contract, database, dataset_linked, delete, description,
  directions_car, do_not_disturb_on, done_all, download, drag_indicator, drive_file_move, eco, edit, edit_calendar,
  edit_note, edit_square, error, filter_alt, flag, folder, format_align_left, format_bold,
  format_indent_decrease, format_indent_increase, format_italic, format_list_bulleted,
  format_list_numbered, format_quote, forward, function, gif_box, group, group_off, history,
- history_toggle_off, image, inbox, info, keyboard, keyboard_arrow_down, keyboard_return,
+ history_toggle_off, image, inbox, info, keep, keep_off, keyboard, keyboard_arrow_down, keyboard_return,
  lightbulb, link, lock, logout, manage_accounts, manage_search, mark_chat_read, mark_chat_unread, match_case,
  memory, menu, more_horiz, more_vert, movie, music_note, notifications, notifications_off,
  open_in_full, open_in_new, person, person_edit, person_off, photo_camera, public, question_mark, refresh, remove_done,

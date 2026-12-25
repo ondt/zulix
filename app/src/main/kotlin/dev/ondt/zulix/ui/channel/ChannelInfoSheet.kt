@@ -59,12 +59,16 @@ fun ChannelInfoSheet(channel: Channel, realm: RealmState, onDismiss: () -> Unit)
     Column(
         Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
             .padding(horizontal = SheetMargin).padding(bottom = 12.dp),
-        Arrangement.spacedBy(16.dp),
-    ) {
+    ) { ChannelInfo(channel, realm) }
+}
+
+/** What there is to know about a channel, for a sheet that has room for it. */
+@Composable
+internal fun ChannelInfo(channel: Channel, realm: RealmState, modifier: Modifier = Modifier) =
+    Column(modifier, Arrangement.spacedBy(16.dp)) {
         Description(channel)
         Facts(channel, realm)
     }
-}
 
 @Composable
 private fun Description(channel: Channel) {

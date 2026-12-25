@@ -1,7 +1,5 @@
 package dev.ondt.zulix.ui.channel
 
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -43,7 +41,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Narrow
@@ -51,8 +48,6 @@ import dev.ondt.zulix.core.search.toLink
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
-import dev.ondt.zulix.push.MessageNotifications
-import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.BUILDING_NANOS
 import dev.ondt.zulix.ui.BuiltAhead
 import dev.ondt.zulix.ui.LocalPage
@@ -76,12 +71,10 @@ import dev.ondt.zulix.ui.feed.addToHomeScreenAction
 import dev.ondt.zulix.ui.organizations.AboveWayBack
 import dev.ondt.zulix.ui.organizations.LocalWayBack
 import dev.ondt.zulix.ui.search.searchHereAction
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -224,12 +217,8 @@ private fun ChannelBar(
 }
 
 @HiltViewModel
-class ChannelBarViewModel @Inject constructor(
-    motions: SwitchMotions,
-    shown: ShownLogin,
-    private val notifications: MessageNotifications,
-    @param:ApplicationContext private val context: Context,
-) : ViewModel() {
+class ChannelBarViewModel @Inject constructor(motions: SwitchMotions, shown: ShownLogin, private val homeShortcut: ChannelHomeShortcut) :
+    ViewModel() {
     private val login = shown.get()
     private val session = login.session
     val realm: StateFlow<RealmState?> = session.state
@@ -238,15 +227,10 @@ class ChannelBarViewModel @Inject constructor(
 
     fun link(channelId: Int): String? = realm.value?.let { Narrow.InChannel(channelId).toLink(login.account.realmUrl, it) }
 
-    fun canPin() = notifications.canPin()
+    fun canPin() = homeShortcut.canAdd()
 
     fun addToHomeScreen(channel: Channel) {
-        viewModelScope.launch {
-            val isAsked = withContext(Dispatchers.Default) {
-                notifications.requestPin(ShortcutOwner(login.account.key, realm.value?.realmName.orEmpty()), channel)
-            }
-            if (!isAsked) Toast.makeText(context, R.string.add_to_home_screen_failed, Toast.LENGTH_SHORT).show()
-        }
+        viewModelScope.launch { homeShortcut.add(channel) }
     }
 }
 

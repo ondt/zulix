@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** What touching a channel can do. */
+/** What a tap on a channel can do. A long press always opens its menu. */
 enum class ChannelAction {
     TOPICS,
     FEED,
@@ -30,20 +30,9 @@ enum class ChannelAction {
     FOLD,
 }
 
-/** What a tap and a long press on a channel do, which may be the same. */
+/** What a tap on a channel does in the Channels tab and in the Inbox. */
 @Immutable
-data class ChannelTouch(val tap: ChannelAction, val hold: ChannelAction) {
-    val folds get() = tap == ChannelAction.FOLD || hold == ChannelAction.FOLD
-
-    companion object {
-        val TopicsFirst = ChannelTouch(ChannelAction.TOPICS, ChannelAction.FEED)
-        val FeedFirst = ChannelTouch(ChannelAction.FEED, ChannelAction.TOPICS)
-    }
-}
-
-/** What touching a channel does in the Channels tab and in the Inbox. */
-@Immutable
-data class ChannelTouches(val channels: ChannelTouch = ChannelTouch.TopicsFirst, val inbox: ChannelTouch = ChannelTouch.FeedFirst) {
+data class ChannelTaps(val channels: ChannelAction = ChannelAction.TOPICS, val inbox: ChannelAction = ChannelAction.FEED) {
     companion object {
         val inChannels = listOf(ChannelAction.TOPICS, ChannelAction.FEED)
         val inInbox = listOf(ChannelAction.TOPICS, ChannelAction.FEED, ChannelAction.FOLD)
@@ -52,36 +41,37 @@ data class ChannelTouches(val channels: ChannelTouch = ChannelTouch.TopicsFirst,
 
 /** Kept on this phone, whichever account you use. */
 @Singleton
-class ChannelTouchSettings @Inject constructor(@ApplicationContext context: Context, @AppScope scope: CoroutineScope) {
+class ChannelTapSettings @Inject constructor(@ApplicationContext context: Context, @AppScope scope: CoroutineScope) {
     private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("channel_touch") }
 
-    private val _touches = MutableStateFlow<ChannelTouches?>(null)
+    private val _taps = MutableStateFlow<ChannelTaps?>(null)
 
     /** Null for a moment at startup. Changes show at once and are saved in the background. */
-    val touches: StateFlow<ChannelTouches?> = _touches.asStateFlow()
+    val taps: StateFlow<ChannelTaps?> = _taps.asStateFlow()
 
     init {
         scope.launch {
             val saved = store.data.first()
-            val default = ChannelTouches()
-            _touches.value = ChannelTouches(
-                saved.touch(CHANNELS, ChannelTouches.inChannels) ?: default.channels,
-                saved.touch(INBOX, ChannelTouches.inInbox) ?: default.inbox,
+            val default = ChannelTaps()
+            _taps.value = ChannelTaps(
+                saved.tap(CHANNELS, ChannelTaps.inChannels) ?: default.channels,
+                saved.tap(INBOX, ChannelTaps.inInbox) ?: default.inbox,
             )
-            _touches.filterNotNull().drop(1).collect { touches ->
+            _taps.filterNotNull().drop(1).collect { taps ->
                 store.edit {
-                    it[CHANNELS] = touches.channels.run { "$tap,$hold" }
-                    it[INBOX] = touches.inbox.run { "$tap,$hold" }
+                    it[CHANNELS] = taps.channels.name
+                    it[INBOX] = taps.inbox.name
                 }
             }
         }
     }
 
-    fun change(change: (ChannelTouches) -> ChannelTouches) = _touches.update { it?.let(change) }
+    fun change(change: (ChannelTaps) -> ChannelTaps) = _taps.update { it?.let(change) }
 
-    private fun Preferences.touch(key: Preferences.Key<String>, choices: List<ChannelAction>): ChannelTouch? {
-        val actions = this[key].orEmpty().split(",").mapNotNull { name -> choices.find { it.name == name } }
-        return if (actions.size == 2) ChannelTouch(actions[0], actions[1]) else null
+    /** Up to 0.95 a long press had a choice too, which is saved after a comma. */
+    private fun Preferences.tap(key: Preferences.Key<String>, choices: List<ChannelAction>): ChannelAction? {
+        val name = this[key]?.substringBefore(",")
+        return choices.find { it.name == name }
     }
 
     private companion object {

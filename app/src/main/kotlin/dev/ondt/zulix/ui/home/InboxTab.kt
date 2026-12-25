@@ -25,6 +25,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -51,6 +54,7 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.components.AppFilterChip
@@ -65,6 +69,7 @@ import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelClickable
+import dev.ondt.zulix.ui.components.channelPresses
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.markSize
@@ -114,6 +119,8 @@ internal fun InboxTab(
     val view = found?.view ?: state.inboxView
     val inbox = found?.inbox ?: state.inbox
     val filter = viewModel.inboxFilter
+    var menuFor by rememberSaveable { mutableStateOf<Int?>(null) }
+    menuFor?.let { ChannelSheet(it, state.realm, onNavigate, { menuFor = null }, tapOpens = lists.taps.inbox) }
     if (viewModel.isInboxViewOpen) InboxViewSheet(state, lists, viewModel) { viewModel.isInboxViewOpen = false }
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
         InboxFilterStrip(state.inboxView, viewModel)
@@ -121,7 +128,7 @@ internal fun InboxTab(
             InboxEmpty(onOpenView)
             return@Column
         }
-        val rows = InboxRows(rememberRealmOfRows(state.realm), lists, isIndented, viewModel::markRead, onNavigate)
+        val rows = InboxRows(rememberRealmOfRows(state.realm), lists, isIndented, viewModel::markRead, { menuFor = it.channel.id }, onNavigate)
         FilteredColumn(
             view to found?.query,
             filter,
@@ -151,6 +158,7 @@ private class InboxRows(
     val lists: ChannelListState,
     val isIndented: Boolean,
     val onMarkRead: (List<ConversationRow>) -> Unit,
+    val onMenu: (InboxChannel) -> Unit,
     val onNavigate: (Screen) -> Unit,
 )
 
@@ -196,11 +204,12 @@ private fun LazyListScope.inboxRows(
             item(key = part + key, contentType = "channel") {
                 InboxChannelHeader(
                     channel,
-                    rows.lists.touches.inbox,
+                    rows.lists.taps.inbox,
                     isFolded,
                     animatedRow(),
                     onFold = { rows.lists.onFold(setOf(key), !isFolded) },
                     onMarkRead = { rows.onMarkRead(channel.topics) },
+                    onMenu = { rows.onMenu(channel) },
                     rows.onNavigate,
                 )
             }
@@ -336,28 +345,31 @@ private fun InboxDirectHeader(
 @Composable
 private fun InboxChannelHeader(
     item: InboxChannel,
-    touch: ChannelTouch,
+    tap: ChannelAction,
     isFolded: Boolean,
     modifier: Modifier,
     onFold: () -> Unit,
     onMarkRead: () -> Unit,
+    onMenu: () -> Unit,
     onNavigate: (Screen) -> Unit,
-) = InboxHeader(
-    item.channel.name,
-    modifier.channelClickable(item.channel.id, onNavigate, touch, item.channel.isGeneralChatOnly, isFolded, onFold),
-    icon = { ChannelIcon(item.channel, size = 22.dp) },
-    arrow = {
-        val foldsByTap = touch.tap == ChannelAction.FOLD && !item.channel.isGeneralChatOnly
-        FoldArrow(isFolded, onFold.takeUnless { foldsByTap }, isSpoken = !touch.folds || item.channel.isGeneralChatOnly)
-    },
-    isMuted = item.channel.isMuted,
 ) {
-    // Its topics that are unmuted or followed show even while muted ones don't.
-    // TODO: Make the mark tappable, opening the channel's mute setting as on desktop. Parked until
-    // muting and following are worked on as a feature.
-    if (item.channel.isMuted) Mark(TopicVisibility.MUTED.symbol, TopicVisibility.MUTED.description)
-    if (item.hasMention) MentionMark(onlyMuted = item.channel.isMuted)
-    UnreadCount(item.unread, background = MaterialTheme.colorScheme.surface, onMarkRead = onMarkRead)
+    val foldsByTap = tap == ChannelAction.FOLD && !item.channel.isGeneralChatOnly
+    InboxHeader(
+        item.channel.name,
+        modifier.then(if (foldsByTap) Modifier.foldState(isFolded) else Modifier)
+            .channelClickable(channelPresses(item.channel, onNavigate, tap, onMenu, isFolded, onFold)),
+        icon = { ChannelIcon(item.channel, size = 22.dp) },
+        // The arrow folds whatever the tap does.
+        arrow = { FoldArrow(isFolded, onFold.takeUnless { foldsByTap }, isSpoken = !foldsByTap) },
+        isMuted = item.channel.isMuted,
+    ) {
+        // Its topics that are unmuted or followed show even while muted ones don't.
+        // TODO: Make the mark tappable, opening the channel's mute setting as on desktop. Parked until
+        // muting and following are worked on as a feature.
+        if (item.channel.isMuted) Mark(TopicVisibility.MUTED.symbol, TopicVisibility.MUTED.description)
+        if (item.hasMention) MentionMark(onlyMuted = item.channel.isMuted)
+        UnreadCount(item.unread, background = MaterialTheme.colorScheme.surface, onMarkRead = onMarkRead)
+    }
 }
 
 /** The arrow is right after the name; the end is for the count and what goes with it. */

@@ -77,7 +77,6 @@ import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.home.ChannelAction
-import dev.ondt.zulix.ui.home.ChannelTouch
 import dev.ondt.zulix.ui.theme.Roboto
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
@@ -239,66 +238,49 @@ private val UnreadCountStyle = TextStyle(
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
 )
 
-/**
- * What a channel does when you touch it, wherever it stands for the channel: a tap opens its topics,
- * a long press its feed (all topics together), or as [touch] says, which the Channels tab and the
- * Inbox let you choose. For [ChannelAction.FOLD] it also takes [isFolded] and [onFold]. A channel with
- * only the general chat opens that conversation whatever [touch] is, like the web app.
- */
-@Composable
-fun Modifier.channelClickable(
-    channelId: Int,
-    onNavigate: (Screen) -> Unit,
-    touch: ChannelTouch,
-    generalChatOnly: Boolean,
-    isFolded: Boolean,
-    onFold: () -> Unit,
-): Modifier {
-    val presses = channelPresses(channelId, onNavigate, touch, generalChatOnly, isFolded, onFold)
-    return then(if (touch.folds && !generalChatOnly) Modifier.foldState(isFolded) else Modifier).combinedClickable(
-        onClickLabel = presses.label,
-        onClick = presses.onClick,
-        onLongClickLabel = presses.longLabel,
-        onLongClick = presses.onLongClick,
-    )
-}
-
 /** What a tap and a long press on a channel do, with what TalkBack calls them. */
 class ChannelPresses(val label: String?, val onClick: () -> Unit, val longLabel: String? = null, val onLongClick: (() -> Unit)? = null)
 
-/** The same as [channelClickable], for a Material row, which takes them itself. */
+/**
+ * What a channel in a list does when you touch it: a tap does what [tap] says, which the Channels tab and the Inbox let
+ * you choose, and a long press opens its menu. For [ChannelAction.FOLD] it also takes [isFolded] and [onFold]. A channel
+ * with only the general chat opens that conversation whatever [tap] is, like the web app.
+ */
 @Composable
 fun channelPresses(
-    channelId: Int,
+    channel: Channel,
     onNavigate: (Screen) -> Unit,
-    touch: ChannelTouch,
-    generalChatOnly: Boolean,
+    tap: ChannelAction,
+    onMenu: () -> Unit,
     isFolded: Boolean = false,
     onFold: () -> Unit = {},
 ): ChannelPresses {
-    if (generalChatOnly) {
-        return ChannelPresses(
-            stringResource(R.string.action_open_conversation),
-            { onNavigate(Conversation.Topic(channelId, "").toScreen()) },
-        )
-    }
     val haptics = LocalHapticFeedback.current
-    fun act(action: ChannelAction) = when (action) {
-        ChannelAction.TOPICS -> onNavigate(Screen.ChannelTopics(channelId))
-        ChannelAction.FEED -> onNavigate(Screen.Feed(Narrow.InChannel(channelId)))
-        ChannelAction.FOLD -> onFold()
-    }
     return ChannelPresses(
-        touch.tap.label(isFolded),
-        onClick = { act(touch.tap) },
-        // TalkBack offers it only where it does something else.
-        longLabel = if (touch.hold == touch.tap) null else touch.hold.label(isFolded),
+        if (channel.isGeneralChatOnly) stringResource(R.string.action_open_conversation) else tap.label(isFolded),
+        onClick = {
+            when {
+                channel.isGeneralChatOnly -> onNavigate(Conversation.Topic(channel.id, "").toScreen())
+                tap == ChannelAction.TOPICS -> onNavigate(Screen.ChannelTopics(channel.id))
+                tap == ChannelAction.FEED -> onNavigate(Screen.Feed(Narrow.InChannel(channel.id)))
+                else -> onFold()
+            }
+        },
+        stringResource(R.string.channel_menu),
         onLongClick = {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            act(touch.hold)
+            onMenu()
         },
     )
 }
+
+/** For what isn't a Material row, which takes [channelPresses] itself. */
+fun Modifier.channelClickable(presses: ChannelPresses): Modifier = combinedClickable(
+    onClickLabel = presses.label,
+    onClick = presses.onClick,
+    onLongClickLabel = presses.longLabel,
+    onLongClick = presses.onLongClick,
+)
 
 @Composable
 private fun ChannelAction.label(isFolded: Boolean) = when (this) {

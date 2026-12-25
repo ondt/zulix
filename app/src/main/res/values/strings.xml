@@ -502,6 +502,45 @@
     <string name="show_channel_topics">show the topics</string>
     <string name="show_channel_feed">show the feed</string>
     <string name="channel_info">Channel info</string>
+    <!-- Its menu, from a long press in a list -->
+    <string name="channel_menu">Channel actions menu</string>
+    <string name="channel_mute">Mute channel</string>
+    <string name="channel_unmute">Unmute channel</string>
+    <string name="channel_pin">Pin to top</string>
+    <string name="channel_unpin">Unpin from top</string>
+    <string name="copy_link_to_channel">Copy link to channel</string>
+    <string name="channel_unsubscribe">Unsubscribe</string>
+    <string name="channel_unsubscribe_title">Unsubscribe from <xliff:g id="channel">%s</xliff:g>?</string>
+    <string name="channel_unsubscribe_text">Once you leave this channel, you will not be able to rejoin.</string>
+    <string name="channel_unsubscribe_last_text">You are its last subscriber. Your organization will lose access to its messages, and nobody will be able to subscribe to it in the future.</string>
+    <string name="channel_change_color">Change color</string>
+    <!-- Read aloud, one for each color to choose from, in their order -->
+    <string-array name="channel_color_names">
+        <item>Brown</item>
+        <item>Dusty red</item>
+        <item>Red</item>
+        <item>Orange red</item>
+        <item>Orange</item>
+        <item>Light orange</item>
+        <item>Light green</item>
+        <item>Green</item>
+        <item>Lime</item>
+        <item>Yellow green</item>
+        <item>Light yellow</item>
+        <item>Yellow</item>
+        <item>Mint</item>
+        <item>Light turquoise</item>
+        <item>Light blue</item>
+        <item>Blue</item>
+        <item>Periwinkle</item>
+        <item>Lavender</item>
+        <item>Gray</item>
+        <item>Warm gray</item>
+        <item>Dusty pink</item>
+        <item>Pink</item>
+        <item>Purple</item>
+        <item>Violet</item>
+    </string-array>
     <string name="channel_no_description">No description.</string>
     <string name="channel_public">Public</string>
     <string name="channel_public_text">Everyone except guests can view and join</string>
@@ -609,6 +648,7 @@
     <string name="added_to_home_screen">Added to the home screen</string>
     <string name="add_to_home_screen_failed">Couldn\'t add it to the home screen</string>
     <string name="mark_all_read">Mark all messages as read</string>
+    <string name="mark_all_unread">Mark all messages as unread</string>
     <string name="action_copy">Copy text</string>
     <string name="action_select_text">Select text</string>
     <string name="action_message_details">Show message details</string>
@@ -1396,15 +1436,10 @@
     <string name="settings_search_results_cards">By conversation</string>
     <string name="settings_search_results_cards_summary">A card for each conversation with its newest matches</string>
     <string name="settings_customize_tabs_summary">The tabs at the bottom of the home screen</string>
-    <string name="channel_touch">Tapping a channel</string>
-    <string name="channel_touch_summary">What a tap and a long press do in the Channels tab and the Inbox</string>
-    <string name="channel_touch_note">Kept only on this phone.</string>
-    <string name="channel_touch_channels">Channels tab</string>
-    <string name="channel_touch_inbox">Inbox</string>
-    <string name="channel_touch_tap">Tap</string>
-    <string name="channel_touch_hold">Long press</string>
-    <string name="channel_touch_topics">Topic list</string>
-    <string name="channel_touch_fold">Collapse its topics</string>
+    <string name="settings_channel_tap">Tapping a channel in the Channels tab</string>
+    <string name="settings_inbox_tap">Tapping a channel in the Inbox</string>
+    <string name="channel_tap_topics">Topic list</string>
+    <string name="channel_tap_fold">Collapse its topics</string>
     <string name="settings_emojiset">Emoji theme</string>
     <string name="settings_emojiset_error">Couldn\'t change the emoji theme: <xliff:g id="reason">%s</xliff:g></string>
     <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>
@@ -1729,6 +1764,7 @@
     <!-- Short, as a toast has only two lines -->
     <string name="unseen_resolve">Not resolved: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_unresolve">Still resolved: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_unsubscribe">Couldn\'t unsubscribe: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_snippet">Couldn\'t save the snippet: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_delete_snippet">Couldn\'t delete the snippet: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_delete_reminder">Couldn\'t delete the reminder: <xliff:g id="reason">%s</xliff:g></string>
@@ -1740,6 +1776,7 @@
     <string name="unseen_link_previews">Couldn\'t change the message\'s link previews: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_star">Couldn\'t star or unstar the message: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_topic_visibility">Couldn\'t change the topic\'s notifications: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_channel">Couldn\'t change the channel: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_setting">Couldn\'t change a setting of your account: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_reaction">Couldn\'t change your reaction: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_read">Couldn\'t mark as read or unread: <xliff:g id="reason">%s</xliff:g></string>

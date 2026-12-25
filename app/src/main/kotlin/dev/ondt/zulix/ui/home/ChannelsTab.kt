@@ -57,6 +57,8 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canRead
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.channel.ChannelSheet
+import dev.ondt.zulix.ui.channel.ChannelSheetViewModel
 import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChannelIcon
@@ -122,10 +124,12 @@ internal fun ChannelsTopBar(onBack: (() -> Unit)?, viewModel: ChannelsViewModel 
 @Composable
 internal fun ChannelsTab(
     state: HomeUiState,
-    touch: ChannelTouch,
+    tap: ChannelAction,
     listPadding: PaddingValues,
     onNavigate: (Screen) -> Unit,
     viewModel: ChannelsViewModel = hiltViewModel(),
+    /** The same that the sheet has. */
+    actions: ChannelSheetViewModel = hiltViewModel(),
 ) {
     val folded = viewModel.folded.collectAsStateWithLifecycle().value ?: return
     val query = viewModel.finding.field.text.toString().trim()
@@ -133,6 +137,8 @@ internal fun ChannelsTab(
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val listState = rememberTabListState()
     val notYet = rememberNotYet()
+    var menuFor by rememberSaveable { mutableStateOf<Int?>(null) }
+    val onMenu = { channel: Channel -> menuFor = channel.id }
     val focusManager = LocalFocusManager.current
     val open = { screen: Screen ->
         focusManager.clearFocus()
@@ -170,7 +176,7 @@ internal fun ChannelsTab(
                 }
                 if (!isFolded) {
                     channels(group, isExpanded = key in expanded, onExpand = { expanded = expanded + key }) { row, shapes ->
-                        SubscribedRow(row, touch, shapes, open)
+                        SubscribedRow(row, tap, shapes, open, onMenu)
                     }
                 }
             }
@@ -185,8 +191,8 @@ internal fun ChannelsTab(
             ) { channel, shapes ->
                 when {
                     channel == null -> CreateRow(shapes, notYet)
-                    kind == ChannelKind.AVAILABLE -> AvailableRow(channel, realm, touch, shapes, open, onSubscribe = notYet)
-                    else -> ArchivedRow(channel, touch, shapes, open)
+                    kind == ChannelKind.AVAILABLE -> AvailableRow(channel, realm, tap, shapes, open, onMenu) { actions.subscribe(channel) }
+                    else -> ArchivedRow(channel, tap, shapes, open, onMenu)
                 }
             }
         }
@@ -205,6 +211,7 @@ internal fun ChannelsTab(
             }
         }
     }
+    menuFor?.let { ChannelSheet(it, realm, open, { menuFor = null }, tapOpens = tap) }
 }
 
 /** The rows of a section, the inactive ones behind a row that brings them. */
@@ -336,12 +343,18 @@ private fun ChannelName(name: String, isUnread: Boolean, modifier: Modifier = Mo
 
 /** Of a muted one only the icon and the name are dimmed: what's unread in it stays as easy to read. */
 @Composable
-private fun SubscribedRow(row: ChannelRow, touch: ChannelTouch, shapes: ListItemShapes, onNavigate: (Screen) -> Unit) {
+private fun SubscribedRow(
+    row: ChannelRow,
+    tap: ChannelAction,
+    shapes: ListItemShapes,
+    onNavigate: (Screen) -> Unit,
+    onMenu: (Channel) -> Unit,
+) {
     val channel = row.channel
     val dimmed = if (channel.isMuted) Modifier.alpha(MUTED) else Modifier
     ChannelLine(
         shapes,
-        channelPresses(channel.id, onNavigate, touch, channel.isGeneralChatOnly),
+        channelPresses(channel, onNavigate, tap, { onMenu(channel) }),
         lead = { ChannelIcon(channel, dimmed, 20.dp) },
     ) {
         Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,9 +398,10 @@ private fun CreateRow(shapes: ListItemShapes, onCreate: () -> Unit) = ChannelLin
 private fun AvailableRow(
     channel: Channel,
     realm: RealmState,
-    touch: ChannelTouch,
+    tap: ChannelAction,
     shapes: ListItemShapes,
     onNavigate: (Screen) -> Unit,
+    onMenu: (Channel) -> Unit,
     onSubscribe: () -> Unit,
 ) {
     val isLarge = isLargeFont()
@@ -401,7 +415,7 @@ private fun AvailableRow(
     val canSubscribe = remember(realm, channel) { realm.canRead(channel) }
     ChannelLine(
         shapes,
-        channelPresses(channel.id, onNavigate, touch, channel.isGeneralChatOnly),
+        channelPresses(channel, onNavigate, tap, { onMenu(channel) }),
         lead = { ChannelIcon(channel, size = 20.dp) },
     ) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
@@ -432,9 +446,15 @@ private fun AvailableRow(
 }
 
 @Composable
-private fun ArchivedRow(channel: Channel, touch: ChannelTouch, shapes: ListItemShapes, onNavigate: (Screen) -> Unit) = ChannelLine(
+private fun ArchivedRow(
+    channel: Channel,
+    tap: ChannelAction,
+    shapes: ListItemShapes,
+    onNavigate: (Screen) -> Unit,
+    onMenu: (Channel) -> Unit,
+) = ChannelLine(
     shapes,
-    channelPresses(channel.id, onNavigate, touch, channel.isGeneralChatOnly),
+    channelPresses(channel, onNavigate, tap, { onMenu(channel) }),
     lead = { ChannelIcon(channel, size = 20.dp) },
 ) { ChannelName(channel.name, isUnread = false, Modifier.weight(1f)) }
 

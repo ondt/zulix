@@ -58,8 +58,8 @@ import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
-import dev.ondt.zulix.ui.home.ChannelTouchSettings
-import dev.ondt.zulix.ui.home.ChannelTouches
+import dev.ondt.zulix.ui.home.ChannelTapSettings
+import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.LogOutDialog
 import kotlinx.coroutines.CoroutineScope
@@ -78,7 +78,7 @@ class SettingsViewModel @Inject constructor(
     shown: ShownLogin,
     private val pushRegistrar: PushRegistrar,
     accounts: AccountStore,
-    private val channelTouchSettings: ChannelTouchSettings,
+    private val channelTapSettings: ChannelTapSettings,
 ) : ViewModel() {
     private val login = shown.get()
 
@@ -140,9 +140,9 @@ class SettingsViewModel @Inject constructor(
     fun setMarkReadOnScroll(policy: MarkReadOnScroll) = login.session.setMarkReadOnScroll(policy)
 
     /** Null for a moment at startup. */
-    val channelTouches: StateFlow<ChannelTouches?> = channelTouchSettings.touches
+    val channelTaps: StateFlow<ChannelTaps?> = channelTapSettings.taps
 
-    fun changeChannelTouches(change: (ChannelTouches) -> ChannelTouches) = channelTouchSettings.change(change)
+    fun changeChannelTaps(change: (ChannelTaps) -> ChannelTaps) = channelTapSettings.change(change)
 
     /** Shows at once; the session takes it back if the server refuses. */
     fun setEmojiset(key: String) {
