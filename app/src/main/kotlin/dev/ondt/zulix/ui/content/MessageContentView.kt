@@ -131,6 +131,8 @@ data class ContentEnvironment(
     val onOpenLink: (String) -> Unit = {},
     /** What that opens. */
     val targetOf: (String) -> LinkTarget = { LinkTarget.Other },
+    /** Opens the menu of a link that's held. */
+    val onHoldLink: (HeldLink) -> Unit = {},
     /** Opens someone's card, in a message or other place of this conversation, if any. */
     val onOpenPerson: (userId: Int, conversation: Conversation?) -> Unit = { _, _ -> },
     val onOpenImage: (Image) -> Unit = {},

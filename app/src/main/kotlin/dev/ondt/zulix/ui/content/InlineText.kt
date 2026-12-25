@@ -70,6 +70,7 @@ import dev.ondt.zulix.ui.components.LocalTapAreas
 import dev.ondt.zulix.ui.components.TapAreas
 import dev.ondt.zulix.ui.components.TapSpot
 import dev.ondt.zulix.ui.components.checkStyle
+import dev.ondt.zulix.ui.components.holdArea
 import dev.ondt.zulix.ui.components.sharpIconMask
 import dev.ondt.zulix.ui.components.tapSpots
 import dev.ondt.zulix.ui.theme.CodeColors
@@ -152,7 +153,8 @@ fun InlineText(
         Text(
             written.text.selectable(copySeparator, owner = inlines),
             modifier.drawMarks(written) { layout }.takesTaps(written) { layout }
-                .then(if (hasLinks || pictures.isNotEmpty()) Modifier.leavesLongPress() else Modifier),
+                .then(if (hasLinks || pictures.isNotEmpty()) Modifier.leavesLongPress() else Modifier)
+                .then(if (hasLinks) Modifier.opensLinkMenus(written, pictures.keys) { layout } else Modifier),
             inlineContent = inlineContent + pictures.mapValues { (_, picture) -> picture.withoutTouchArea(usual) },
             style = math.lineStyle(lineStyle),
             maxLines = maxLines,
@@ -241,7 +243,16 @@ private const val LEFT_TO_RIGHT_ISOLATE = '\u2066'
 private const val POP_DIRECTIONAL_ISOLATE = '\u2069'
 
 /** The text with what [drawMarks] draws on it, and the icons in it. */
-private class Written(val text: AnnotatedString, val marks: List<Mark>, val icons: Set<InlineIcon>, val people: List<MentionedPerson>)
+private class Written(
+    val text: AnnotatedString,
+    val marks: List<Mark>,
+    val icons: Set<InlineIcon>,
+    val people: List<MentionedPerson>,
+    val links: List<WrittenLink>,
+)
+
+/** Where a link is in the text, and what its menu is about. */
+private class WrittenLink(val link: HeldLink, val start: Int, val end: Int)
 
 /** Where a mention of someone is in the text. */
 private class MentionedPerson(val userId: Int, val start: Int, val end: Int)
@@ -333,6 +344,7 @@ private class InlineWriter(
     private val icons = mutableSetOf<InlineIcon>()
     private val emoji = mutableListOf<IntRange>()
     private val people = mutableListOf<MentionedPerson>()
+    private val links = mutableListOf<WrittenLink>()
     private val directory = environment.directory
     private val alertWords = environment.alertWords.takeIf { message.hasAlertWord && !it.isEmpty }
 
@@ -350,7 +362,7 @@ private class InlineWriter(
         writeAll(inlines)
         // An empty table cell, which copying a row still counts.
         if (isSelectable && out.length == 0) glue(WORD_JOINER)
-        return Written(out.toAnnotatedString(), marks, icons, people)
+        return Written(out.toAnnotatedString(), marks, icons, people, links)
     }
 
     /** What [write] writes is copied as [text]. */
@@ -523,6 +535,7 @@ private class InlineWriter(
         // A link would take the long press that starts a selection.
         if (isSelectable) out.write() else out.withLink(annotation) { write() }
         inLink = false
+        links += WrittenLink(environment.held(link), start, out.length)
         // A link with an alert word in it (rendered_markdown.css a:has(.alert-word)).
         val decoration = (changeColor ?: if (linkHasAlertWord) colors.linkAlertWord else colors.link).copy(alpha = 0.3f)
         var from = start
@@ -815,6 +828,29 @@ private fun TextLayoutResult.linkSpots(): List<TapSpot> {
     return text.getLinkAnnotations(0, text.length).flatMap { link ->
         spots(link.start, link.end) { link.item.linkInteractionListener?.onClick(link.item) }
     }
+}
+
+/** Holding a link's text opens the link's menu. */
+@Composable
+private fun Modifier.opensLinkMenus(written: Written, pictures: Set<String>, layout: () -> TextLayoutResult?): Modifier {
+    val hold = LocalContentEnvironment.current.onHoldLink
+    return holdArea { at -> layout()?.linkAt(at, written, pictures)?.let { { hold(it) } } }
+}
+
+/** The link whose text is right at [at]. A picture in a link, by one of the [pictures]' keys, isn't its text. */
+private fun TextLayoutResult.linkAt(at: Offset, written: Written, pictures: Set<String>): HeldLink? {
+    val text = layoutInput.text
+    if (text.text != written.text.text) return null
+    val isOnPicture = text.getStringAnnotations(INLINE_CONTENT_TAG, 0, text.length).any { range ->
+        range.item in pictures && spots(range.start, range.end) {}.any { at in it.place }
+    }
+    if (isOnPicture) return null
+    return written.links.firstOrNull { link -> spots(link.start, link.end) {}.any { at in it.place } }?.link
+}
+
+/** Whether [at] is right on a line's text. */
+internal fun TextLayoutResult.hasTextAt(at: Offset) = (0 until lineCount).any { line ->
+    Rect(getLineLeft(line), getLineTop(line), getLineRight(line), getLineBottom(line)).contains(at)
 }
 
 /** The text from [start] to [end], a spot for each line it's on. */

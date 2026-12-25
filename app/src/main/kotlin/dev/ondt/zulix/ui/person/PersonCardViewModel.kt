@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.ui.content.HeldLink
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -30,11 +31,14 @@ class OpenCard(
  */
 class MadeUpPerson(val user: User, val fields: List<ProfileField>)
 
-/** What cards do, and the open one as the screen turns. */
+/** What cards do, and what a tap or a long press in a message has open, as the screen turns. */
 @HiltViewModel
 class PersonCardViewModel @Inject constructor() : ViewModel() {
     /** Opened over a screen. One opened from a sheet is a step in that: see [SheetPeople]. */
     var card by mutableStateOf<OpenCard?>(null)
+
+    /** The link whose menu is open over a screen. */
+    var link by mutableStateOf<HeldLink?>(null)
 
     /** Mutes or unmutes who [card] is of. It shows at once, and if the server refuses, a message says so. */
     fun setMuted(card: OpenCard, isMuted: Boolean) {

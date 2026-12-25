@@ -1814,6 +1814,12 @@
     <string name="muted_reveal_label">Reveal message from muted user</string>
     <string name="muted_hide">Hide</string>
     <string name="muted_hide_label">Hide message from muted user</string>
+    <!-- The menu of a link in a message, and what TalkBack calls it -->
+    <string name="link">Link</string>
+    <string name="link_options">Options for link <xliff:g id="link">%s</xliff:g></string>
+    <string name="link_copy_address">Copy link address</string>
+    <string name="link_copy_text">Copy link text</string>
+    <string name="link_share">Share link</string>
     <!-- After a guest's name in a mention, as the web app writes "@{name} (guest)". -->
     <string name="mention_guest"><xliff:g id="name">%s</xliff:g> (guest)</string>
     <!-- The web app's names for the built-in groups (settings_config.ts system_user_groups_list). -->

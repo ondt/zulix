@@ -53,11 +53,13 @@ import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.channel.ChannelScreen
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
+import dev.ondt.zulix.ui.content.LinkMenuSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.rememberContentDirectory
 import dev.ondt.zulix.ui.content.viewerSource
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.feed.FeedScreen
+import dev.ondt.zulix.ui.feed.UserGroupSheet
 import dev.ondt.zulix.ui.history.EditHistoryScreen
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
 import dev.ondt.zulix.ui.home.HomeListScreen
@@ -514,6 +516,7 @@ private fun LoggedInApp(
             mediaPreviewSize = mediaPreviewSize, animatesImagePreviews = animatesImagePreviews,
             onOpenLink = links::open,
             targetOf = links::targetOf,
+            onHoldLink = { people.link = it },
             onOpenPerson = ::openPerson,
             onOpenVideo = links::openVideo,
             onPlayVideo = { navigate(Screen.VideoPlayer(it.originalUrl, it.title)) },
@@ -712,6 +715,7 @@ private fun LoggedInApp(
                 people.card?.takeIf { it.session === state.session }?.let { card ->
                     realm?.let { PersonCardSheet(card, it, ::here, people, ::navigate) { people.card = null } }
                 }
+                people.link?.let { LinkMenuSheet(it) { people.link = null } }
                 if (bubble == null) CrashPrompt()
             }
         }

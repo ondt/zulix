@@ -78,9 +78,12 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.HoldAreas
+import dev.ondt.zulix.ui.components.LocalHoldAreas
 import dev.ondt.zulix.ui.components.LocalTapAreas
 import dev.ondt.zulix.ui.components.TapAreas
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.holdAreas
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.quietTap
 import dev.ondt.zulix.ui.components.tapArea
@@ -95,6 +98,7 @@ import dev.ondt.zulix.ui.content.LongMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
 import dev.ondt.zulix.ui.content.MessageLength
+import dev.ondt.zulix.ui.content.heldLinks
 import dev.ondt.zulix.ui.content.rowFocus
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
@@ -274,9 +278,10 @@ private fun MessageRowContent(
     val environment = LocalContentEnvironment.current
     val openPerson: ((Int) -> Unit)? = if (opensPeople) ({ environment.onOpenPerson(it, message.conversation) }) else null
     val haptics = LocalHapticFeedback.current
+    val holdAreas = remember { HoldAreas() }
     val longPress = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        onLongPress()
+        (holdAreas.atPress() ?: onLongPress)()
     }
     val tapAreas = remember { TapAreas() }
     Row(
@@ -291,8 +296,9 @@ private fun MessageRowContent(
                 indication = null,
                 interactionSource = null,
             )
-            .then(if (openPerson != null) Modifier.personActions(message, isHidden, openPerson) else Modifier)
+            .then(if (openPerson != null) Modifier.partActions(message, isHidden, openPerson) else Modifier)
             .tapAreas(tapAreas)
+            .holdAreas(holdAreas)
             .padding(top = if (item.isBelowBar) BelowBarSpace else 0.dp)
             .padding(MessagePadding),
     ) {
@@ -303,6 +309,7 @@ private fun MessageRowContent(
             LocalMessageContext provides context,
             LocalMessageLongPress provides pressLink,
             LocalTapAreas provides tapAreas,
+            LocalHoldAreas provides holdAreas.takeIf { opensPeople },
         ) {
             MessageLayout(
                 showSender = item.showSender,
@@ -345,24 +352,32 @@ private fun MessageRowContent(
     }
 }
 
-/** For TalkBack, to which the whole message is one thing: the cards that taps on its sender and mentions open. */
+/** For TalkBack, to which the whole message is one thing: the cards that taps on its sender and mentions open, and its links' menus. */
 @Composable
-private fun Modifier.personActions(message: Message, isHidden: Boolean, onOpen: (Int) -> Unit): Modifier {
+private fun Modifier.partActions(message: Message, isHidden: Boolean, onOpen: (Int) -> Unit): Modifier {
     val resources = LocalResources.current
     val unknown = stringResource(R.string.widget_unknown_user)
     val muted = stringResource(R.string.widget_muted_user)
-    val directory = LocalContentEnvironment.current.directory
+    val environment = LocalContentEnvironment.current
+    val directory = environment.directory
     return semantics {
         val mentions = if (isHidden) emptySequence() else MentionedUser.findAll(message.html)
         val mentioned = mentions.mapNotNull { it.groupValues[1].toIntOrNull() }
         val people = (sequenceOf(message.senderId) + mentioned).distinct().take(MAX_PERSON_ACTIONS)
+        val links = if (isHidden) emptyList() else environment.heldLinks(message.content).distinct().take(MAX_LINK_ACTIONS)
+        val linkMenus = links.map { link ->
+            CustomAccessibilityAction(resources.getString(R.string.link_options, link.text)) {
+                environment.onHoldLink(link)
+                true
+            }
+        }
         customActions = people.map { id ->
             val name = if (isHidden) muted else directory.users[id]?.name ?: if (id == message.senderId) message.senderName else unknown
             CustomAccessibilityAction(resources.getString(R.string.person_open, name)) {
                 onOpen(id)
                 true
             }
-        }.toList()
+        }.toList() + linkMenus
     }
 }
 
@@ -371,6 +386,7 @@ private val MentionedUser = Regex("data-user-id=\"(\\d+)\"")
 
 /** A message that mentions a whole team would make a long menu. */
 private const val MAX_PERSON_ACTIONS = 8
+private const val MAX_LINK_ACTIONS = 8
 
 /**
  * [message] without its link previews if you hid them. When that changes, here or on another

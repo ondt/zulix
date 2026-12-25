@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,6 +101,7 @@ import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.LocalFirstShown
+import dev.ondt.zulix.ui.components.holdArea
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.components.untilShown
 import dev.ondt.zulix.ui.isAtRest
@@ -649,6 +651,7 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
     val bar = quoteBarWidth()
     val padding = em * (5 * WEB_PX)
     val thumbnail = em * 7
+    var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Row(
         Modifier
             .quoteBar(colors.quoteBar, inset, bar)
@@ -673,10 +676,15 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
             if (preview.title.isNotEmpty()) {
                 Text(
                     AnnotatedString(preview.title).selectable(),
+                    // The link's text. The rest opens it too, but isn't text of its own.
+                    Modifier.holdArea { at ->
+                        titleLayout?.takeIf { it.hasTextAt(at) }?.let { { environment.onHoldLink(environment.held(preview)) } }
+                    },
                     color = colors.link,
                     style = title,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { titleLayout = it },
                 )
             }
             if (preview.description.isNotEmpty()) {
