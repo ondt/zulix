@@ -56,6 +56,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import java.io.EOFException
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -407,7 +408,7 @@ class FileUploads(
             if (size > limit) throw TooBigException(size)
             // Without a size, only a copy tells it.
             if (isKept && size >= 0) return size
-            copy(id, maxOf(size, saidSize), limit) { opened.createInputStream() }
+            copy(id, if (size >= 0) size else saidSize, limit) { opened.createInputStream() }
         }
         if (isKept) {
             synchronized(upload) { upload.info = upload.info.copy(uri = null) }
@@ -461,7 +462,10 @@ class FileUploads(
         return type.orEmpty().substringBefore('/').ifEmpty { "file" } + extension?.let { ".$it" }.orEmpty()
     }
 
-    /** Copies what [open] gives and returns its size. It stops at [limit], whatever [saidSize] was, which is -1 if unknown. */
+    /**
+     * Copies what [open] gives and returns its size. It stops at [limit], whatever [saidSize] was, which is -1 if unknown. With
+     * less than that it fails, as a pipe also ends when Android stops the app that writes to it.
+     */
     private suspend fun copy(id: String, saidSize: Long, limit: Long, open: () -> InputStream): Long {
         if (saidSize > limit) throw TooBigException(saidSize)
         val copy = kept.contentOf(id)
@@ -481,6 +485,7 @@ class FileUploads(
                     }
                 }
             }
+            if (size < saidSize) throw EOFException()
             return size
         } catch (e: Exception) {
             // What there is of it only takes up space.
