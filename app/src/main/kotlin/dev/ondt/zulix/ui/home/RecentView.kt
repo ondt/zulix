@@ -146,6 +146,7 @@ fun RecentList(
             launch { snackbar.showSnackbar(resources.errorMessage(error)) }
         }
     }
+    val reader = countReader()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ui = state ?: return
     val realm = rememberRealmOfRows(ui.realm)
@@ -179,7 +180,7 @@ fun RecentList(
                 focusManager.clearFocus()
                 onNavigate(row.conversation.toScreen())
             },
-            onMarkRead = { viewModel.markRead(row.conversation) },
+            onMarkRead = { reader.read(row.conversation) },
             onMenu = { menuFor = row.conversation },
         )
     }

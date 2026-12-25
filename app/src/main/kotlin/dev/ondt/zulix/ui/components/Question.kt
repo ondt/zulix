@@ -54,6 +54,12 @@ enum class Question(
      */
     val isOffAtFirst: Boolean,
 ) {
+    /** From the unread count of a topic or direct conversation, in any list. */
+    MARK_CONVERSATION_READ(isOffAtFirst = true),
+
+    /** From the unread count of a whole channel, in any list. */
+    MARK_CHANNEL_READ(isOffAtFirst = true),
+
     /** From the Inbox tab, also what's muted. */
     MARK_ALL_READ(isOffAtFirst = true),
     MARK_COMBINED_FEED_READ(isOffAtFirst = true),

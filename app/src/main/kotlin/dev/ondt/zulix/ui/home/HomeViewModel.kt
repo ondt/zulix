@@ -156,13 +156,6 @@ class HomeViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** As the web app's counts do: whole conversations, read. One is, with what this phone doesn't know of yet; several, by what was counted. */
-    fun markRead(rows: List<ConversationRow>) {
-        rows.singleOrNull()?.let { return session.markConversationRead(it.conversation) }
-        val unreads = session.state.value?.unreads ?: return
-        session.markRead(rows.flatMap { unreads.ids(it.conversation) })
-    }
-
     /** Whether marking everything read was asked for and waits for a yes. */
     var asksToMarkAllRead by mutableStateOf(false)
 

@@ -86,6 +86,7 @@ import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.home.ConversationRow
 import dev.ondt.zulix.ui.home.TopicSheet
+import dev.ondt.zulix.ui.home.countReader
 import dev.ondt.zulix.ui.home.key
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.orPlace
@@ -410,6 +411,7 @@ fun ChannelTopicsScreen(
             launch { snackbar.showSnackbar(resources.errorMessage(error)) }
         }
     }
+    val reader = countReader()
     val listState = rememberLazyListState()
     LaunchedEffect(viewModel, listState) {
         snapshotFlow {
@@ -434,7 +436,7 @@ fun ChannelTopicsScreen(
         channelId, page, state, listState, onNavigate,
         onRetry = { viewModel.load(asked = true) },
         onResetView = viewModel::resetView,
-        onMarkRead = viewModel::markRead,
+        onMarkRead = reader::read,
         onMenu = { menuFor = it },
         snackbar,
         status,

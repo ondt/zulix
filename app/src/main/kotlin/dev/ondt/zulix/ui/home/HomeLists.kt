@@ -45,8 +45,8 @@ data class InboxChannel(val channel: Channel, val unread: Int, val topics: List<
     /** Whether it's muted, and so is everything unread in it. */
     val countsOnlyMuted get() = channel.isMuted && topics.all { it.isMuted }
 
-    /** What its bar counts. Of a muted one that's its followed and unmuted topics, if any are unread, as in the left sidebar. */
-    val counted get() = if (!channel.isMuted || countsOnlyMuted) unread else topics.filterNot { it.isMuted }.sumOf { it.unread }
+    /** The topics its bar counts. Of a muted one those are its followed and unmuted topics, if any are unread, as in the left sidebar. */
+    val counted get() = if (!channel.isMuted || countsOnlyMuted) topics else topics.filterNot { it.isMuted }
 }
 
 data class InboxList(val direct: List<ConversationRow>, val sections: List<Pair<ChannelSection, List<InboxChannel>>>) {
@@ -103,6 +103,8 @@ private fun RealmState.inboxOf(visible: List<Conversation>): InboxList {
 data class ChannelRow(
     val channel: Channel,
     val unread: Int,
+    /** The topics that [unread] counts. */
+    val counted: List<Conversation.Topic>,
     /** Whether [unread] is only of what's muted. */
     val countsOnlyMuted: Boolean,
     val hasMention: Boolean,
@@ -119,11 +121,13 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
         // Muted topics don't count. Only a muted channel with nothing else unread counts them, but quietly.
         val notMuted = topics.filterNot(::isMuted)
         val countsOnlyMuted = channel.isMuted && notMuted.isEmpty()
+        val counted = if (countsOnlyMuted) topics else notMuted
         // Mentions count in muted topics too, as in the web app's left sidebar.
         val mentioned = topics.filter(unreads::hasMention)
         ChannelRow(
             channel,
-            (if (countsOnlyMuted) topics else notMuted).sumOf(unreads::count),
+            counted.sumOf(unreads::count),
+            counted,
             countsOnlyMuted,
             hasMention = mentioned.isNotEmpty(),
             mentionsOnlyMuted = mentioned.all(::isMuted),

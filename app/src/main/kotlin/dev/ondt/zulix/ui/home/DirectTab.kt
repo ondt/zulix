@@ -108,8 +108,6 @@ internal fun DirectTab(
     listPadding: PaddingValues,
     onNavigate: (Screen) -> Unit,
     viewModel: DirectViewModel = hiltViewModel(),
-    /** The same that the sheet has. */
-    sheets: ConversationSheetViewModel = hiltViewModel(),
 ) {
     val realm = state.realm
     val query = viewModel.finding.field.text.toString().trim()
@@ -136,6 +134,7 @@ internal fun DirectTab(
         onNavigate(conversation.toScreen())
     }
     var held by rememberHeld()
+    val reader = countReader()
     val hold = { conversation: Conversation -> held = HeldConversation(conversation, messageId = null) }
     LaunchedEffect(viewModel, listState) {
         // Other text finds other people, the best from the top.
@@ -170,7 +169,7 @@ internal fun DirectTab(
                 shapes,
                 presenceOf,
                 onHold = { hold(row.conversation) },
-                onMarkRead = { sheets.markRead(row.conversation) },
+                onMarkRead = { reader.read(row.conversation) },
             ) { open(row.conversation) }
         }
         if (people.isNotEmpty()) {
@@ -193,7 +192,7 @@ internal fun DirectTab(
             }
         }
     }
-    held?.let { ConversationSheet(it, realm, onNavigate, onDismiss = { held = null }, sheets) }
+    held?.let { ConversationSheet(it, realm, onNavigate, onDismiss = { held = null }) }
     if (viewModel.isViewOpen) DirectViewSheet(viewModel, onOpenFeed = { onNavigate(Screen.Feed(Narrow.AllDirect)) })
 }
 

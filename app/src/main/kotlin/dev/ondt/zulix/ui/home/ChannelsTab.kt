@@ -68,6 +68,7 @@ import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelPresses
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.rememberNotYet
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
@@ -128,6 +129,7 @@ internal fun ChannelsTab(
     val notYet = rememberNotYet()
     var menuFor by rememberSaveable { mutableStateOf<Int?>(null) }
     val onMenu = { channel: Channel -> menuFor = channel.id }
+    val reader = countReader()
     val focusManager = LocalFocusManager.current
     val open = { screen: Screen ->
         focusManager.clearFocus()
@@ -172,7 +174,7 @@ internal fun ChannelsTab(
                 }
                 if (!isFolded) {
                     channels(group, isExpanded = key in expanded, onExpand = { expanded = expanded + key }) { row, shapes ->
-                        SubscribedRow(row, tap, shapes, open, onMenu)
+                        SubscribedRow(row, tap, shapes, open, onMenu) { reader.read(row.channel, row.counted) }
                     }
                 }
             }
@@ -266,9 +268,11 @@ private fun tonalColors() =
 private fun ChannelLine(
     shapes: ListItemShapes,
     presses: ChannelPresses,
+    modifier: Modifier = Modifier,
     lead: @Composable () -> Unit,
     content: @Composable RowScope.() -> Unit,
 ) = GroupRow(
+    modifier,
     onClick = presses.onClick,
     onClickLabel = presses.label,
     onLongClick = presses.onLongClick,
@@ -297,11 +301,13 @@ private fun SubscribedRow(
     shapes: ListItemShapes,
     onNavigate: (Screen) -> Unit,
     onMenu: (Channel) -> Unit,
+    onMarkRead: () -> Unit,
 ) = MutedRow(row.channel.isMuted) {
     val channel = row.channel
     ChannelLine(
         shapes,
         channelPresses(channel, onNavigate, tap, { onMenu(channel) }),
+        Modifier.markReadAction(onMarkRead.takeIf { row.unread > 0 }),
         lead = { ChannelIcon(channel, size = 20.dp) },
     ) {
         Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -309,7 +315,7 @@ private fun SubscribedRow(
             if (channel.isMuted) Mark(R.drawable.ic_mute, R.string.muted, Modifier.padding(start = 6.dp))
         }
         if (row.hasMention) MentionMark(Modifier.padding(end = 8.dp), row.mentionsOnlyMuted)
-        UnreadCount(row.unread, isMuted = row.countsOnlyMuted)
+        UnreadCount(row.unread, isMuted = row.countsOnlyMuted, onMarkRead = onMarkRead)
     }
 }
 

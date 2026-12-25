@@ -134,6 +134,7 @@ internal fun InboxTab(
             ChannelTaps.views - lists.taps.inbox,
         )
     }
+    val reader = countReader()
     held?.let { ConversationSheet(it, state.realm, onNavigate, onDismiss = { held = null }) }
     if (viewModel.isInboxViewOpen) InboxViewSheet(state, lists, viewModel) { viewModel.isInboxViewOpen = false }
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
@@ -146,7 +147,7 @@ internal fun InboxTab(
             rememberRealmOfRows(state.realm),
             lists,
             isIndented,
-            viewModel::markRead,
+            reader,
             onHold = { row ->
                 val conversation = row.conversation
                 held = HeldConversation(conversation, state.realm.unreads.newest[conversation])
@@ -182,7 +183,7 @@ private class InboxRows(
     val realm: RealmState,
     val lists: ChannelListState,
     val isIndented: Boolean,
-    val onMarkRead: (List<ConversationRow>) -> Unit,
+    val reader: CountReader,
     val onHold: (ConversationRow) -> Unit,
     val onMenu: (InboxChannel) -> Unit,
     val onNavigate: (Screen) -> Unit,
@@ -206,7 +207,7 @@ private fun LazyListScope.inboxRows(
 ) {
     fun conversations(shown: List<ConversationRow>) = items(shown, key = { "c" + it.conversation.key() }, contentType = { "row" }) { next ->
         val row = rememberWhileSame(next) { it }
-        InboxRow(row, rows.realm, rows.isIndented, animatedRow(), { rows.onMarkRead(listOf(row)) }, { rows.onHold(row) }) {
+        InboxRow(row, rows.realm, rows.isIndented, animatedRow(), { rows.reader.read(row.conversation) }, { rows.onHold(row) }) {
             rows.onNavigate(row.conversation.toScreen())
         }
     }
@@ -239,7 +240,7 @@ private fun LazyListScope.inboxRows(
     for ((section, channels) in inbox.sections) {
         if (hasSections) {
             // Only what's muted doesn't count, as in the list of channels.
-            val unread = channels.filterNot { it.countsOnlyMuted }.sumOf { it.counted }
+            val unread = channels.filterNot { it.countsOnlyMuted }.sumOf { channel -> channel.counted.sumOf { it.unread } }
             heading(section.foldKey, channels.flatMap { it.topics }, unread) { sectionName(section) }
         }
         if (section.foldKey in folded) continue
@@ -253,7 +254,7 @@ private fun LazyListScope.inboxRows(
                     isFolded,
                     animatedRow(),
                     onFold = { rows.lists.onFold(setOf(key), !isFolded) },
-                    onMarkRead = { rows.onMarkRead(channel.topics) },
+                    onMarkRead = { rows.reader.read(channel.channel, channel.counted.map { it.conversation }) },
                     onMenu = { rows.onMenu(channel) },
                     rows.onNavigate,
                 )
@@ -407,7 +408,7 @@ private fun InboxChannelHeader(
         if (item.channel.isMuted) Mark(TopicVisibility.MUTED.symbol, TopicVisibility.MUTED.description)
         if (item.hasMention) MentionMark(onlyMuted = item.mentionsOnlyMuted)
         UnreadCount(
-            item.counted,
+            item.counted.sumOf { it.unread },
             background = MaterialTheme.colorScheme.surface,
             isMuted = item.countsOnlyMuted,
             onMarkRead = onMarkRead,

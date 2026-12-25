@@ -1,0 +1,78 @@
+package dev.ondt.zulix.ui.home
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
+import javax.inject.Inject
+
+/**
+ * What a tap on an unread count does, in every list: marks what it counts as read. It asks first, as the count is easy to hit
+ * by accident.
+ */
+@Composable
+internal fun countReader(reader: CountReader = hiltViewModel()): CountReader {
+    reader.counted?.let { counted ->
+        QuestionDialog(
+            if (counted.channel == null) Question.MARK_CONVERSATION_READ else Question.MARK_CHANNEL_READ,
+            stringResource(R.string.count_read_title, counted.channel?.name ?: countedName(counted.conversations.single(), counted.realm)),
+            stringResource(R.string.recent_mark_read),
+            onConfirm = reader::confirm,
+            onDismiss = reader::dismiss,
+        ) { Text(pluralStringResource(R.plurals.mark_read_count, counted.messages.size, counted.messages.size)) }
+    }
+    return reader
+}
+
+@Composable
+private fun countedName(conversation: Conversation, realm: RealmState): String {
+    val name = conversationNameText(conversation, realm).text
+    val channel = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) } ?: return name
+    return stringResource(R.string.search_channel_topic, channel.name, name)
+}
+
+@HiltViewModel
+internal class CountReader @Inject constructor(shown: ShownLogin) : ViewModel() {
+    private val session = shown.get().session
+
+    /** What was tapped, a whole [channel] or a single conversation. The [messages] are those counted then: what comes while it asks stays unread. */
+    class Counted(val channel: Channel?, val conversations: List<Conversation>, val realm: RealmState) {
+        val messages = conversations.flatMap(realm.unreads::ids)
+    }
+
+    /** What the open question is about. */
+    var counted by mutableStateOf<Counted?>(null)
+        private set
+
+    fun read(conversation: Conversation) = ask(null, listOf(conversation))
+
+    /** For the count of a [channel], which counts these [topics]. */
+    fun read(channel: Channel, topics: List<Conversation>) = ask(channel, topics)
+
+    private fun ask(channel: Channel?, conversations: List<Conversation>) {
+        val realm = session.state.value ?: return
+        counted = Counted(channel, conversations, realm).takeIf { it.messages.isNotEmpty() }
+    }
+
+    fun confirm() {
+        counted?.let { session.markRead(it.messages) }
+        dismiss()
+    }
+
+    fun dismiss() {
+        counted = null
+    }
+}
