@@ -45,5 +45,8 @@ val Conversation.Topic.isResolved get() = topic.startsWith(RESOLVED_TOPIC_PREFIX
 /** What a resolved topic starts with, which some old ones do more than once (resolved_topic.ts). */
 private val ResolvedPrefix = Regex("^✔ [ ✔]*")
 
+/** The topic once it's marked as resolved. The server shortens a name that gets too long. */
+fun Conversation.Topic.resolved() = Conversation.Topic(channelId, RESOLVED_TOPIC_PREFIX + topic)
+
 /** The topic before it was marked as resolved. */
 fun Conversation.Topic.unresolved() = Conversation.Topic(channelId, topic.replace(ResolvedPrefix, ""))

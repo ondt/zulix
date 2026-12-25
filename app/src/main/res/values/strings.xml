@@ -221,6 +221,7 @@
     <string name="copy_link_to_topic">Copy link to topic</string>
     <string name="topic_resolve">Mark as resolved</string>
     <string name="topic_unresolve">Mark as unresolved</string>
+    <string name="topic_resolve_explained">This adds a ✔ before the topic\'s name, to let everyone know that the conversation is done.</string>
     <string name="topic_view_links">View links</string>
     <string name="topic_unstar_all">Unstar all messages in topic</string>
     <string name="topic_move">Move topic</string>
@@ -1074,6 +1075,7 @@
     <string name="move_channel_choose">Select a channel</string>
     <string name="move_channel_filter">Find a channel</string>
     <string name="move_topic">New topic</string>
+    <string name="move_new_name">New name</string>
     <string name="move_topic_hint">Enter a topic (skip for <xliff:g id="general_chat">%s</xliff:g>)</string>
     <string name="move_topic_clear">Clear topic</string>
     <string name="move_topic_not_allowed">You are not allowed to start new topics in this channel. Choose an existing topic from the suggestions.</string>
@@ -1105,6 +1107,7 @@
     <string name="move_subscribe_failed">Failed to subscribe participants: <xliff:g id="reason">%s</xliff:g></string>
     <string name="move_deleted">This message was deleted.</string>
     <string name="move_moved_already">This message has been moved to <xliff:g id="place">%s</xliff:g> in the meantime.</string>
+    <string name="move_too_old">Some messages are too old for that. Ask a moderator.</string>
     <string name="move_partly_title">Move some messages?</string>
     <string name="move_partly_text">You do not have permission to move some of the messages in this topic. Contact a moderator to move all messages.</string>
     <plurals name="move_partly_allowed">
@@ -1699,7 +1702,8 @@
     <string name="unseen_remind">Couldn\'t set the reminder: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_schedule">Couldn\'t schedule the message: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_subscribe">Couldn\'t subscribe to the channel: <xliff:g id="reason">%s</xliff:g></string>
-    <string name="unseen_unresolve">Couldn\'t mark the topic as unresolved: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_resolve">Couldn\'t resolve the topic: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_unresolve">Couldn\'t unresolve the topic: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_snippet">Couldn\'t save the snippet: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_delete_snippet">Couldn\'t delete the snippet: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_delete_reminder">Couldn\'t delete the reminder: <xliff:g id="reason">%s</xliff:g></string>

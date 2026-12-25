@@ -418,7 +418,7 @@ fun FeedScreen(
             )
         }
     }
-    if (showsAbout) AboutSheet(viewModel, realm) { showsAbout = false }
+    if (showsAbout) AboutSheet(viewModel, realm, onNavigate) { showsAbout = false }
     DetachedFilesDialog(viewModel, realm)
     viewModel.scrollForm?.let { form -> ScrollToSheet(form, viewModel) { viewModel.scrollForm = null } }
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
@@ -439,7 +439,7 @@ fun FeedScreen(
 /** About the topic or the group conversation that the top bar names. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AboutSheet(viewModel: FeedViewModel, realm: RealmState, onDismiss: () -> Unit) {
+private fun AboutSheet(viewModel: FeedViewModel, realm: RealmState, onNavigate: (Screen) -> Unit, onDismiss: () -> Unit) {
     when (val conversation = viewModel.conversation) {
         is Conversation.Topic -> TopicSheet(
             conversation,
@@ -448,6 +448,7 @@ private fun AboutSheet(viewModel: FeedViewModel, realm: RealmState, onDismiss: (
             rememberModalBottomSheetState(),
             viewModel::setVisibility,
             viewModel::markAllRead,
+            onNavigate,
             onDismiss,
         )
 

@@ -1,11 +1,14 @@
 package dev.ondt.zulix.core.session
 
 import dev.ondt.zulix.core.api.Anchor
+import dev.ondt.zulix.core.api.EmptyTopicException
 import dev.ondt.zulix.core.api.PropagateMode
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.resolved
+import dev.ondt.zulix.core.model.unresolved
 import dev.ondt.zulix.core.store.LIVE
 import dev.ondt.zulix.core.store.ShownTopics
 import kotlinx.coroutines.Deferred
@@ -15,6 +18,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,12 +119,40 @@ class MessageMoves internal constructor(private val session: ZulipSession) {
     /** Whether [news] is yours to tell: only one feed gets it. */
     fun take(news: MessageMove): Boolean = _news.compareAndSet(news, null)
 
-    /** Moves messages, and then [news] tells the feeds. */
-    suspend fun move(move: MessageMove) {
+    /** Moves messages. If it [tells], [news] then has it for the feeds. */
+    suspend fun move(move: MessageMove, tells: Boolean = true) {
         notifyOldTopic = move.notifyOldTopic
         notifyNewTopic = move.notifyNewTopic
         with(move) { session.api.moveMessages(messageId, mode, topic, channelId, notifyOldTopic, notifyNewTopic) }
-        _news.value = move
+        if (tells) _news.value = move
+    }
+
+    /**
+     * The newest message of [topic], which the server has to be told to change the whole topic (message_edit.ts
+     * with_first_message_id). It's asked for, as a saved one may have been moved or deleted since.
+     */
+    suspend fun newestIn(topic: Conversation.Topic): Long? {
+        val self = session.state.value?.selfUserId ?: return null
+        return session.api.messages(Narrow.InConversation(topic), self, Anchor.Newest, before = 1, after = 0).messages.lastOrNull()?.id
+    }
+
+    /** Marks [topic] as resolved, or takes that back, with a notice there, as the web app (message_edit.ts do_toggle_resolve_topic). */
+    suspend fun setResolved(topic: Conversation.Topic, resolved: Boolean) {
+        val messageId = newestIn(topic) ?: throw EmptyTopicException()
+        val to = if (resolved) topic.resolved() else topic.unresolved()
+        session.api.moveMessages(messageId, PropagateMode.ALL, to.topic, notifyOldTopic = false, notifyNewTopic = true)
+    }
+
+    /** How many messages all of [topic] has: its [place] from the newest one. */
+    fun wholePlace(topic: Conversation.Topic): Flow<TopicPlace> = flow {
+        val newest = session.store.newest.value?.get(topic)?.id ?: try {
+            newestIn(topic)
+        } catch (_: IOException) {
+            null
+        } catch (_: ZulipException) {
+            null
+        }
+        if (newest != null) emitAll(place(newest, topic))
     }
 
     /**
@@ -177,15 +210,22 @@ class MessageMoves internal constructor(private val session: ZulipSession) {
         ).result
     }
 
-    /** The people, not bots, who sent the messages of a move, among the saved ones, and are still here. */
+    /** The people, not bots, who sent the messages of [topic], among the saved ones, and are still here. */
+    suspend fun senders(topic: Conversation.Topic): Set<Int> = people(session.store.sendersFrom(topic, 0))
+
+    /** The same for a move that starts from a message. */
     suspend fun senders(messageId: Long, senderId: Int, topic: Conversation.Topic, mode: PropagateMode): Set<Int> {
         val senders = when (mode) {
             PropagateMode.ONE -> emptySet()
             PropagateMode.LATER -> session.store.sendersFrom(topic, messageId)
             PropagateMode.ALL -> session.store.sendersFrom(topic, 0)
         }
+        return people(senders + senderId)
+    }
+
+    private fun people(ids: Set<Int>): Set<Int> {
         val users = session.state.value?.users ?: return emptySet()
-        return (senders + senderId).filterTo(LinkedHashSet()) { id -> users[id]?.let { !it.isBot && it.isActive } == true }
+        return ids.filterTo(LinkedHashSet()) { id -> users[id]?.let { !it.isBot && it.isActive } == true }
     }
 
     /** Whether the general chat of a channel has messages, as far as this phone knows. */

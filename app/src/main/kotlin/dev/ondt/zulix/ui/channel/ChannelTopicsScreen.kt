@@ -442,6 +442,7 @@ fun ChannelTopicsScreen(
             sheet,
             viewModel::setVisibility,
             onMarkRead = { viewModel.markRead(topic) },
+            onNavigate,
             onDismiss = { menuFor = null },
         )
     }

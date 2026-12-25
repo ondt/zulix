@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.move
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,7 +114,13 @@ fun MoveMessagesScreen(
     val check = viewModel.check(realm)
     val gone = viewModel.gone
     val isBusy = viewModel.moving.isRunning || viewModel.moving.isDone
+    val isWhole = screen.message == null
     MoveScaffold(
+        title = when {
+            screen.isRename -> R.string.topic_rename
+            isWhole -> R.string.topic_move
+            else -> R.string.move_title
+        },
         canConfirm = check.canMove && viewModel.mode != null && gone == null,
         isBusy = isBusy,
         error = when {
@@ -136,22 +143,22 @@ fun MoveMessagesScreen(
         if (choosesChannel) {
             ChannelPicker(viewModel.targets(realm), { viewModel.form.channelId = it.id }) { choosesChannel = false }
         }
+        val channelField = @Composable { shape: Shape ->
+            ChannelField(
+                stringResource(R.string.move_channel),
+                realm.channel(viewModel.form.channelId),
+                isEnabled = !check.isChannelFixed && !isBusy,
+                onOpen = { choosesChannel = true },
+                shape,
+                channelProblem,
+            )
+        }
         JoinedFields(
-            { shape ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChannelField(
-                        stringResource(R.string.move_channel),
-                        realm.channel(viewModel.form.channelId),
-                        isEnabled = !check.isChannelFixed && !isBusy,
-                        onOpen = { choosesChannel = true },
-                        shape,
-                        channelProblem,
-                    )
-                }
-            },
+            *(if (screen.isRename) emptyArray() else arrayOf(channelField)),
             { shape ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TopicField(
+                        stringResource(if (screen.isRename) R.string.move_new_name else R.string.move_topic),
                         viewModel.form.topic,
                         viewModel.from.topic,
                         check,
@@ -160,6 +167,7 @@ fun MoveMessagesScreen(
                         viewModel.restOfTopics,
                         realm,
                         shape,
+                        startsInUse = screen.isRename,
                     )
                     if (check.merges) Warning(stringResource(R.string.move_merges))
                 }
@@ -168,7 +176,7 @@ fun MoveMessagesScreen(
             isSplitAfter = { channelProblem != null },
         )
         Column {
-            WhichMessages(viewModel.mode, isEnabled = !isBusy, viewModel::choose)
+            if (!isWhole) WhichMessages(viewModel.mode, isEnabled = !isBusy, viewModel::choose)
             MessageCount(viewModel.mode, viewModel.place)
         }
         Column {
@@ -187,6 +195,7 @@ fun MoveMessagesScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MoveScaffold(
+    @StringRes title: Int,
     canConfirm: Boolean,
     isBusy: Boolean,
     error: AnnotatedString?,
@@ -195,7 +204,7 @@ private fun MoveScaffold(
     content: @Composable () -> Unit,
 ) = Scaffold(
     topBar = {
-        PageTopBar(stringResource(R.string.move_title), onClose, isForm = true) {
+        PageTopBar(stringResource(title), onClose, isForm = true) {
             // In the bar, so that the keyboard never covers it.
             RequestButton(stringResource(R.string.move_confirm), isBusy, onConfirm, enabled = canConfirm)
         }
@@ -233,6 +242,7 @@ private fun Origin(from: Conversation.Topic, realm: RealmState) = Column(
 /** The name of the topic to move to, with the channel's topics that fit it below. */
 @Composable
 private fun TopicField(
+    label: String,
     typed: TextFieldState,
     original: String,
     check: MoveCheck,
@@ -241,14 +251,20 @@ private fun TopicField(
     rest: RestOfTopics?,
     realm: RealmState,
     shape: Shape,
+    /** Whether the keyboard opens with the form, as there's nothing else to do in it. */
+    startsInUse: Boolean,
 ) {
-    val label = stringResource(R.string.move_topic)
     val canType = isEnabled && !check.isTopicFixed
     // While it can't be changed it shows what the messages get, and what you typed is back after that.
     val fixed = remember(check.to.topic) { TextFieldState(check.to.topic) }
     val state = if (check.isTopicFixed) fixed else typed
     val focus = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
+    var isOpening by rememberSaveable { mutableStateOf(startsInUse) }
+    LaunchedEffect(Unit) {
+        if (isOpening) focus.requestFocus()
+        isOpening = false
+    }
     // The text you didn't type but picked, or that was there already, asks for no suggestions.
     var settled by rememberSaveable { mutableStateOf(original) }
     val text = state.text.toString()

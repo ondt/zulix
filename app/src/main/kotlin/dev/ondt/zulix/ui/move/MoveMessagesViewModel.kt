@@ -14,6 +14,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.EmptyTopicException
 import dev.ondt.zulix.core.api.MovePartlyAllowedException
 import dev.ondt.zulix.core.api.PropagateMode
 import dev.ondt.zulix.core.api.ZulipException
@@ -47,7 +48,7 @@ import java.time.Instant
 
 /** The form for this message, opened from a feed of [narrow]. Null for a direct message, which can't be moved. */
 fun Message.moveMessages(narrow: Narrow): Screen.MoveMessages? = (conversation as? Conversation.Topic)?.let {
-    Screen.MoveMessages(it, id, senderId, sentAt.epochSecond, suggestsOne = narrow.isPartial)
+    Screen.MoveMessages(it, Screen.MovedMessage(id, senderId, sentAt.epochSecond, suggestsOne = narrow.isPartial))
 }
 
 /** What's filled in. */
@@ -86,12 +87,19 @@ class MoveMessagesViewModel @AssistedInject constructor(
 
     private val session = shown.get().session
     private val moves = session.moves
-    private val sentAt = Instant.ofEpochSecond(screen.sentAt)
+    private val message = screen.message
+
+    /** Null for a whole topic: whether its messages are too old, only the server knows. */
+    private val sentAt = message?.let { Instant.ofEpochSecond(it.sentAt) }
     val from: Conversation.Topic = screen.from
     val realm: StateFlow<RealmState?> = session.state
     val form = MoveForm(
         from,
-        PropagateMode.ONE.takeIf { screen.suggestsOne || moves.prefersOne(from) },
+        when {
+            message == null -> PropagateMode.ALL
+            message.suggestsOne || moves.prefersOne(from) -> PropagateMode.ONE
+            else -> null
+        },
         moves.notifyOldTopic,
         moves.notifyNewTopic,
     )
@@ -124,33 +132,35 @@ class MoveMessagesViewModel @AssistedInject constructor(
     val partly: MovePartlyAllowedException? get() = moving.error as? MovePartlyAllowedException
 
     init {
-        viewModelScope.launch { moves.place(screen.messageId, from).collect { place = it } }
+        val places = if (message == null) moves.wholePlace(from) else moves.place(message.id, from)
+        viewModelScope.launch { places.collect { place = it } }
         viewModelScope.launch { snapshotFlow { form.channelId }.collectLatest(::followTopics) }
-        viewModelScope.launch { followMessage() }
-        viewModelScope.launch {
-            session.state.filterNotNull().map { it.messageRules to it.users[it.selfUserId]?.role }.distinctUntilChanged().collectLatest {
-                while (true) {
-                    now = Instant.now()
-                    delay(session.state.value?.nextMoveLimit(sentAt, now) ?: break)
-                }
-            }
-        }
+        if (message != null) viewModelScope.launch { followMessage(message.id) }
+        if (sentAt != null) viewModelScope.launch { followLimits(sentAt) }
         viewModelScope.launch {
             snapshotFlow { Triple(form.channelId, mode, place?.count(PropagateMode.ALL)) }
                 .collectLatest { (channelId, mode) -> findUnsubscribed(channelId, mode) }
         }
     }
 
+    private suspend fun followLimits(sentAt: Instant) =
+        session.state.filterNotNull().map { it.messageRules to it.users[it.selfUserId]?.role }.distinctUntilChanged().collectLatest {
+            while (true) {
+                now = Instant.now()
+                delay(session.state.value?.nextMoveLimit(sentAt, now) ?: break)
+            }
+        }
+
     /** Those that are known do for suggestions, and the server has the last word. */
     private suspend fun followTopics(channelId: Int) = session.knownTopics(channelId).collect { topics = channelId to it }
 
-    private suspend fun followMessage() {
+    private suspend fun followMessage(messageId: Long) {
         fun movedTo(to: Conversation?) {
             if (to is Conversation.Topic) goneNow = if (to == from) null else Gone.Moved(to)
         }
-        session.store.changes.onSubscription { movedTo(session.store.message(screen.messageId)?.conversation) }.collect { change ->
-            if (screen.messageId in change.deleted) goneNow = Gone.Deleted
-            movedTo(change.moved[screen.messageId])
+        session.store.changes.onSubscription { movedTo(session.store.message(messageId)?.conversation) }.collect { change ->
+            if (messageId in change.deleted) goneNow = Gone.Deleted
+            movedTo(change.moved[messageId])
         }
     }
 
@@ -169,7 +179,8 @@ class MoveMessagesViewModel @AssistedInject constructor(
             // You may not see who's subscribed.
             return
         }
-        val missing = moves.senders(screen.messageId, screen.senderId, from, mode) - subscribed
+        val senders = if (message == null) moves.senders(from) else moves.senders(message.id, message.senderId, from, mode)
+        val missing = senders - subscribed
         unsubscribed = if (missing.isEmpty()) null else Unsubscribed(channelId, mode, missing)
     }
 
@@ -206,9 +217,10 @@ class MoveMessagesViewModel @AssistedInject constructor(
         val check = check(realm.value ?: return)
         val mode = mode ?: return
         if (!check.canMove || gone != null) return
-        start(
-            MessageMove(
-                screen.messageId,
+        // The fields stay as they are if it fails, and it may be tried again.
+        moving.start {
+            val move = MessageMove(
+                message?.id ?: moves.newestIn(from) ?: throw EmptyTopicException(),
                 from,
                 mode,
                 topic = check.to.topic.takeIf { it != from.topic },
@@ -216,21 +228,21 @@ class MoveMessagesViewModel @AssistedInject constructor(
                 form.notifyOldTopic,
                 form.notifyNewTopic,
                 isWhole = place?.isWhole(mode) == true,
-            ),
-        )
+            )
+            send(move)
+        }
     }
 
     /** Moves the messages the server said it would. */
     fun confirmPartly() {
         val allowed = partly ?: return
         val move = lastMove ?: return
-        start(move.copy(messageId = allowed.firstMovableId, mode = PropagateMode.LATER, isWhole = false))
+        moving.start { send(move.copy(messageId = allowed.firstMovableId, mode = PropagateMode.LATER, isWhole = false)) }
     }
 
-    private fun start(move: MessageMove) {
-        moving.start {
-            lastMove = move
-            moves.move(move)
-        }
+    private suspend fun send(move: MessageMove) {
+        lastMove = move
+        // Of a whole topic nothing is told, as in the web app: its feed goes along, and a list shows it.
+        moves.move(move, tells = message != null)
     }
 }

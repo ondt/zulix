@@ -206,6 +206,7 @@ fun RecentList(
             sheet,
             viewModel::setVisibility,
             onMarkRead = { viewModel.markRead(menuRow.conversation) },
+            onNavigate,
             onDismiss = { menuFor = null },
         )
     }

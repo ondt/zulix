@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.api.GifApi
 import dev.ondt.zulix.core.api.PropagateMode
 import dev.ondt.zulix.core.api.ZulipException
@@ -460,8 +459,7 @@ class FeedWriting(
     /** Takes back that [topic] is resolved. One without messages only gets another name here. */
     suspend fun unresolve(topic: Conversation.Topic) {
         val message = messages().lastOrNull { it.conversation == topic }?.id
-            ?: session.api.messages(Narrow.InConversation(topic), account.userId, Anchor.Newest, before = 1, after = 0)
-                .messages.lastOrNull()?.id
+            ?: session.moves.newestIn(topic)
         if (message != null) {
             session.api.moveMessages(message, PropagateMode.ALL, topic.unresolved().topic)
         } else if (to == topic) {

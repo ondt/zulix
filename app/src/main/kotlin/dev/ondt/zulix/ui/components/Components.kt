@@ -68,6 +68,7 @@ import coil3.decode.DataSource
 import coil3.request.ImageRequest
 import coil3.size.Precision
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.MovePartlyAllowedException
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
@@ -428,8 +429,14 @@ fun errorMessage(error: Throwable): String = LocalResources.current.errorMessage
 
 /** The same for a snackbar or a toast. */
 fun Resources.errorMessage(error: Throwable): String = when (error) {
+    // The web app asks about these. This is for where nothing can.
+    is MovePartlyAllowedException -> getString(R.string.move_too_old)
+
     is ZulipException -> error.message
+
     is LoginException -> error.message.orEmpty()
+
     is IOException -> getString(R.string.error_offline)
+
     else -> getString(R.string.error_unexpected, error.message ?: error.javaClass.simpleName)
 }

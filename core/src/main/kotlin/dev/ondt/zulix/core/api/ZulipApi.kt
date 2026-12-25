@@ -123,6 +123,9 @@ class MovePartlyAllowedException(message: String, httpStatus: Int, val firstMova
     }
 }
 
+/** The topic to change has no messages, or none anymore, as someone else moved or deleted them. */
+class EmptyTopicException : ZulipException("EMPTY_TOPIC", "There are no messages in this topic.", httpStatus = 400)
+
 /** Which messages of a topic move together with the one named. */
 enum class PropagateMode(val apiValue: String) {
     ONE("change_one"),

@@ -65,18 +65,18 @@ sealed interface Screen : NavKey {
     data class EditHistory(val messageId: Long, val conversation: Conversation, val isEdited: Boolean, val isMoved: Boolean) : Screen
 
     /**
-     * The form to move messages of the topic [from]: the message [messageId], and others with it if
-     * you choose so. [senderId] sent it at [sentAt], in seconds since 1970. [suggestsOne] when the
-     * feed it was opened from shows only some messages of a topic.
+     * The form to move messages of the topic [from]: [message], and others with it if you choose so, or without one the
+     * whole topic. [isRename] if it only changes the topic's name.
      */
     @Serializable
-    data class MoveMessages(
-        val from: Conversation.Topic,
-        val messageId: Long,
-        val senderId: Int,
-        val sentAt: Long,
-        val suggestsOne: Boolean,
-    ) : Screen
+    data class MoveMessages(val from: Conversation.Topic, val message: MovedMessage? = null, val isRename: Boolean = false) : Screen
+
+    /**
+     * The message that a move starts from. [senderId] sent it at [sentAt], in seconds since 1970. [suggestsOne] when the
+     * feed it was chosen in shows only some messages of a topic.
+     */
+    @Serializable
+    data class MovedMessage(val id: Long, val senderId: Int, val sentAt: Long, val suggestsOne: Boolean)
 
     /**
      * The login to another organization, at [address] if given. [again] is the id of an account whose login has ended, to
