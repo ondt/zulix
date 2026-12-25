@@ -993,11 +993,12 @@ private fun MessageList(
     }
     val isInPlace = hasShown && slices.isWhole
 
+    val arrivals = rememberArrivals(list, items, feed.hasNewest, isInPlace, onSentShown = { writing?.onRowShown(it) })
     if (isInPlace) HoldPlace(list, items, rowsBefore, viewport)
     MarkSeen(list, stuckBar, items, isPaused = pressed != null || found?.isReading == false, page, actions.onSeen)
     LoadAtEdges(list, isSubscribed = narrow.channelId?.let { it in state.realm.channels } == true, actions)
     if (isInPlace) {
-        FollowNewest(list, items, feed.hasNewest, viewport)
+        FollowNewest(list, items, feed.hasNewest, viewport, arrivals)
         ShowNote(list, noteRows)
     }
     if (writing != null) TellNearest(list, stuckBar, items, rowsBefore, writing::onNearest)
@@ -1063,64 +1064,66 @@ private fun MessageList(
                 }
             }
             items(items, key = { it.key }, contentType = { it.kind }) { item ->
-                when (item) {
-                    is FeedItem.Posted -> {
-                        val changes = feedChanges.of(item.message)
-                        val inFeed = remember(viewport, item.key) { viewport.message(item.key) }
-                        val toShow = remember(viewport, item.key, focus) {
-                            focus?.takeIf { it.messageId == item.message.id }?.spotKey
-                                ?.let { spotKey -> PictureToShow(spotKey) { viewport.bringIntoView(item.key, it) } }
-                        }
-                        if (toShow != null) {
-                            LaunchedEffect(toShow) {
-                                // Laid out by then, if it's there.
-                                repeat(2) { withFrameNanos {} }
-                                toShow.giveUp()
+                Arriving(remember(item.key) { Snapshot.withoutReadObservation { arrivals[item.key] } }) {
+                    when (item) {
+                        is FeedItem.Posted -> {
+                            val changes = feedChanges.of(item.message)
+                            val inFeed = remember(viewport, item.key) { viewport.message(item.key) }
+                            val toShow = remember(viewport, item.key, focus) {
+                                focus?.takeIf { it.messageId == item.message.id }?.spotKey
+                                    ?.let { spotKey -> PictureToShow(spotKey) { viewport.bringIntoView(item.key, it) } }
+                            }
+                            if (toShow != null) {
+                                LaunchedEffect(toShow) {
+                                    // Laid out by then, if it's there.
+                                    repeat(2) { withFrameNanos {} }
+                                    toShow.giveUp()
+                                }
+                            }
+                            CompositionLocalProvider(
+                                LocalMessageInFeed provides inFeed,
+                                LocalPictureToShow provides toShow,
+                                LocalMessageChanges provides changes,
+                            ) {
+                                MessageRow(
+                                    item,
+                                    realm.users[item.message.senderId],
+                                    changes.length,
+                                    { onLongPress(item.message) },
+                                    onReact = { actions.toggleReaction(item.message, it) },
+                                    canReact = (item.message.conversation as? Conversation.Topic)
+                                        ?.let { realm.channel(it.channelId) }?.isArchived != true,
+                                    onShowReactors = { actions.onShowReactors(item.message, it) },
+                                    onExpand = { actions.expand(item.message) },
+                                    modifier = if (pressed?.message?.id == item.message.id) {
+                                        Modifier.pressedRow(pressed) {
+                                            viewport.top + (stuckBar?.bottom ?: 0)
+                                        }
+                                    } else {
+                                        Modifier.fadedUnless(item.message.conversation)
+                                    },
+                                    statusEmoji = realm.statusEmojiOf(item.message.senderId),
+                                    history = editHistoryLink(item.message, realm, onNavigate),
+                                    onOpenReminder = actions.onOpenReminder,
+                                    onClick = found?.let { { openAt(item.message.conversation, item.message.id) } },
+                                )
                             }
                         }
-                        CompositionLocalProvider(
-                            LocalMessageInFeed provides inFeed,
-                            LocalPictureToShow provides toShow,
-                            LocalMessageChanges provides changes,
-                        ) {
-                            MessageRow(
-                                item,
-                                realm.users[item.message.senderId],
-                                changes.length,
-                                { onLongPress(item.message) },
-                                onReact = { actions.toggleReaction(item.message, it) },
-                                canReact = (item.message.conversation as? Conversation.Topic)
-                                    ?.let { realm.channel(it.channelId) }?.isArchived != true,
-                                onShowReactors = { actions.onShowReactors(item.message, it) },
-                                onExpand = { actions.expand(item.message) },
-                                modifier = if (pressed?.message?.id == item.message.id) {
-                                    Modifier.pressedRow(pressed) {
-                                        viewport.top + (stuckBar?.bottom ?: 0)
-                                    }
-                                } else {
-                                    Modifier.fadedUnless(item.message.conversation)
-                                },
-                                statusEmoji = realm.statusEmojiOf(item.message.senderId),
-                                history = editHistoryLink(item.message, realm, onNavigate),
-                                onOpenReminder = actions.onOpenReminder,
-                                onClick = found?.let { { openAt(item.message.conversation, item.message.id) } },
-                            )
-                        }
+
+                        is FeedItem.Outgoing -> OutgoingRow(
+                            item,
+                            realm.users[realm.selfUserId],
+                            onRetry = { actions.retrySend(item.message.localId) },
+                            onDiscard = { actions.discard(item.message.localId) },
+                            Modifier.fadedUnless(item.message.conversation),
+                            statusEmoji = realm.statusEmojiOf(realm.selfUserId),
+                        )
+
+                        is FeedItem.Date -> DateDivider(item, onClick = { actions.onDate(item.date) })
+
+                        is FeedItem.Recipient ->
+                            feedBar(item.conversation, item.date, { item.firstMessageId }, Modifier.padding(top = RecipientBarGap))
                     }
-
-                    is FeedItem.Outgoing -> OutgoingRow(
-                        item,
-                        realm.users[realm.selfUserId],
-                        onRetry = { actions.retrySend(item.message.localId) },
-                        onDiscard = { actions.discard(item.message.localId) },
-                        Modifier.fadedUnless(item.message.conversation),
-                        statusEmoji = realm.statusEmojiOf(realm.selfUserId),
-                    )
-
-                    is FeedItem.Date -> DateDivider(item, onClick = { actions.onDate(item.date) })
-
-                    is FeedItem.Recipient ->
-                        feedBar(item.conversation, item.date, { item.firstMessageId }, Modifier.padding(top = RecipientBarGap))
                 }
             }
             val error = feed.error
@@ -1382,7 +1385,7 @@ private fun MarkSeen(
                 layout.visibleItemsInfo.mapNotNull { row ->
                     // One that came below the newest you were reading peeks out by a few pixels.
                     val shown = minOf(row.offset + row.size, top) - maxOf(row.offset, layout.viewportStartOffset)
-                    byKey[row.key]?.takeIf { !it.isRead && shown >= minOf(row.size, enough) }?.id
+                    byKey[row.key]?.takeIf { !it.isRead && row.size > 0 && shown >= minOf(row.size, enough) }?.id
                 }
             }.distinctUntilChanged().filter { it.isNotEmpty() }.collect(onSeen)
         }
@@ -1416,9 +1419,11 @@ private const val MANY_AT_ONCE = 6
  * "Show more" brought you.
  */
 @Composable
-private fun FollowNewest(list: LazyListState, items: List<FeedItem>, hasNewest: Boolean, viewport: FeedViewport) {
+private fun FollowNewest(list: LazyListState, items: List<FeedItem>, hasNewest: Boolean, viewport: FeedViewport, arrivals: Arrivals) {
     val newest = items.firstOrNull()
     var previous by remember { mutableStateOf(newest) }
+    // Rows below where you are that it hasn't gone to yet, as the next came before they showed.
+    val behind = remember { intArrayOf(0) }
     LaunchedEffect(newest?.key) {
         val before = previous
         if (newest?.key == before?.key) return@LaunchedEffect
@@ -1426,9 +1431,15 @@ private fun FollowNewest(list: LazyListState, items: List<FeedItem>, hasNewest: 
         previous = newest
         // Once the server has the message you sent, that's another row in its place, maybe before the list got there.
         val isSent = newest is FeedItem.Outgoing || (before is FeedItem.Outgoing && arrived < 0)
+        val behindBefore = behind[0]
+        behind[0] = 0
         if (!isSent && (arrived > MANY_AT_ONCE || viewport.isAtBroughtUp)) return@LaunchedEffect
+        behind[0] = behindBefore + arrived.coerceAtLeast(0)
+        if (newest != null) arrivals.awaitShown(newest.key)
+        behind[0] = 0
+        val isNearEnd = list.firstVisibleItemIndex - behindBefore <= 3
         // The list holds its place by key, so an item that was at the bottom is now just above it.
-        if (hasNewest && (isSent || list.firstVisibleItemIndex <= 3)) list.animateScrollToItem(0)
+        if (hasNewest && (isSent || isNearEnd)) list.animateScrollToItem(0)
     }
 }
 

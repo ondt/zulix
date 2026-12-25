@@ -78,6 +78,9 @@ private class SavedWriting(
 /** Most quotes are there sooner, and saying so would only flicker. */
 private val QUOTING_SHOWN_AFTER = 500.milliseconds
 
+/** The feed shows what was sent long before. It's for when it can't. */
+private val EMPTY_AFTER = 150.milliseconds
+
 /**
  * A [message] to quote, or to forward to [forwardedTo], in what [text] is at the moment. With a [part], only that Markdown of
  * it.
@@ -104,6 +107,8 @@ class FeedWriting(
     private val messages: () -> List<Message>,
     /** Whether the feed's own conversation surely has no messages. */
     private val isKnownEmpty: () -> Boolean,
+    /** Whether the feed shows a message sent to a conversation. */
+    private val showsSent: (Conversation) -> Boolean,
     /** The edit that shows in place of the text, for which this has the box, too. */
     private val edit: () -> MessageEdit?,
     /** The text of that edit, once it's there. */
@@ -234,7 +239,7 @@ class FeedWriting(
     fun save(): String? {
         if (!isOpen) return null
         if (text.markdown != savedText) saveDraft(text.markdown)
-        val short = if (draftId == null) text.markdown else ""
+        val short = if (draftId == null && sending == null) text.markdown else ""
         return Json.encodeToString(SavedWriting(draftId, short, isElsewhere = elsewhere != null, to, elsewhere?.isPicked != false))
     }
 
@@ -298,6 +303,8 @@ class FeedWriting(
     }
 
     private fun saveDraft(text: String) {
+        // What's sent isn't a draft anymore. What was typed since is saved once it's alone in the box.
+        if (sending != null) return
         savedText = text
         if (isOpen && drafts.isOpen) draftId = drafts.save(draftId, to, text)
     }
@@ -432,8 +439,8 @@ class FeedWriting(
     }
 
     fun send(text: String) {
-        // What was just sent is in the box until that has closed.
-        if (!isOpen) return
+        // What was just sent is in the box until that has closed, or the message shows.
+        if (!isOpen || sending != null) return
         val conversation = to ?: return
         typing.stop()
         val localId = UUID.randomUUID().toString()
@@ -446,14 +453,42 @@ class FeedWriting(
             session.state.value?.noteOf(sent)?.let(login.sentNotes::add)
         }
         session.send(text, conversation, localId)
+        session.state.value?.let { guestsIn(conversation, it) }?.let { this.text.closed += it }
+        val sent = Sending(localId, this.text.turn, this.text.field.text.toString())
+        sending = sent
+        if (boxState.isExpanded || !showsSent(conversation)) {
+            empty(sent)
+        } else {
+            scope.launch {
+                delay(EMPTY_AFTER)
+                empty(sent)
+            }
+        }
+        tell(FeedEffect.Sent(conversation, localId))
+    }
+
+    /** A message sent as [localId] while its text is still in the box, where it was [written] in the text's [turn]. */
+    private class Sending(val localId: String, val turn: Int, val written: String)
+
+    private var sending: Sending? = null
+
+    /** A message you sent shows in the feed: the box is empty from the same frame on, so that it's never in neither. */
+    fun onRowShown(localId: String) {
+        sending?.takeIf { it.localId == localId }?.let(::empty)
+    }
+
+    private fun empty(sent: Sending) {
+        if (sending !== sent) return
+        sending = null
+        // Something else is in the box by now.
+        if (text.turn != sent.turn) return
+        val added = text.field.text.toString().takeIf { it.startsWith(sent.written) }?.substring(sent.written.length).orEmpty()
         if (elsewhere != null) {
             leave()
         } else {
             boxState.shrink()
-            this.text.show("")
+            text.show(added)
         }
-        session.state.value?.let { guestsIn(conversation, it) }?.let { this.text.closed += it }
-        tell(FeedEffect.Sent(conversation, localId))
     }
 
     private suspend fun schedule(conversation: Conversation, text: String, at: Instant) {

@@ -339,6 +339,7 @@ class FeedViewModel @AssistedInject constructor(
         home = { conversation },
         messages = { openFeed.value.feed.state.value.messages },
         isKnownEmpty = { windowNow.isKnownEmpty },
+        showsSent = { to -> windowNow.let { it.isLoaded && it.hasNewest } && session.state.value?.showsHere(to) == true },
         edit = { editHere(session.edits.all.value) },
         edited = { editHere(session.edits.all.value)?.takeIf { it.isWritable }?.let(::editText) },
         saved = saved.get<Bundle>(WRITING)?.getString(WRITING),
