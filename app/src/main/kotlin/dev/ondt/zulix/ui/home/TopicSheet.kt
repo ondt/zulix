@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -27,6 +29,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.isResolved
 import dev.ondt.zulix.core.recent.directNames
@@ -41,13 +44,13 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.PlainRow
-import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.topicNameText
+import dev.ondt.zulix.ui.components.withTopicCheck
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
@@ -130,6 +133,8 @@ internal fun TopicSheet(
 
 // TODO: build what only says it isn't available yet: a topic's links and unstarring all of its messages. The web
 //  app hides them where there's nothing to show or unstar.
+
+/** The most used first, as the sheet may open only half way and hide the last ones. */
 @Composable
 private fun TopicActions(
     topic: Conversation.Topic,
@@ -166,7 +171,27 @@ private fun TopicActions(
                 toggle()
             },
             leave,
-        ) { Text(stringResource(R.string.topic_resolve_explained)) }
+        ) {
+            val check = RESOLVED_TOPIC_PREFIX.trim()
+            val spoken = stringResource(R.string.topic_resolve_explained, stringResource(R.string.check_spoken))
+            Text(
+                stringResource(R.string.topic_resolve_explained, check).withTopicCheck(RESOLVED_TOPIC_PREFIX),
+                Modifier.semantics { contentDescription = spoken },
+            )
+        }
+    }
+    val isRename = when {
+        channel == null -> null
+        realm.canMoveOutOf(channel) -> false
+        realm.canMoveWithin(channel) && !channel.isGeneralChatOnly -> true
+        else -> null
+    }
+    if (isRename != null) {
+        PlainRow(
+            stringResource(if (isRename) R.string.topic_rename else R.string.topic_move),
+            { close { onNavigate(Screen.MoveMessages(topic, isRename = isRename)) } },
+            icon = if (isRename) R.drawable.ic_symbol_edit else R.drawable.ic_symbol_sync_alt,
+        )
     }
     if (link != null) {
         PlainRow(
@@ -177,18 +202,6 @@ private fun TopicActions(
     }
     PlainRow(stringResource(R.string.topic_view_links), notYet, icon = R.drawable.ic_symbol_dataset_linked)
     if (realm.starred.isNotEmpty()) PlainRow(stringResource(R.string.topic_unstar_all), notYet, icon = R.drawable.ic_symbol_star)
-    if (channel == null) return
-    val isRename = when {
-        realm.canMoveOutOf(channel) -> false
-        realm.canMoveWithin(channel) && !channel.isGeneralChatOnly -> true
-        else -> return
-    }
-    SheetDivider()
-    PlainRow(
-        stringResource(if (isRename) R.string.topic_rename else R.string.topic_move),
-        { close { onNavigate(Screen.MoveMessages(topic, isRename = isRename)) } },
-        icon = if (isRename) R.drawable.ic_symbol_edit else R.drawable.ic_symbol_sync_alt,
-    )
 }
 
 /** What the server calls the explanation of resolving, which shows before the first time (onboarding_steps.py). */

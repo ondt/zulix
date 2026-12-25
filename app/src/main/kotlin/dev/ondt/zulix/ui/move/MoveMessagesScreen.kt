@@ -67,6 +67,8 @@ import dev.ondt.zulix.core.session.MoveCheck
 import dev.ondt.zulix.core.session.MoveProblem
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.TopicPlace
+import dev.ondt.zulix.core.session.canMoveOutOf
+import dev.ondt.zulix.core.session.canMoveWithin
 import dev.ondt.zulix.core.session.canSubscribeOthers
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.RestOfTopics
@@ -131,7 +133,8 @@ fun MoveMessagesScreen(
             // A dialog asks about that one.
             viewModel.partly != null -> null
 
-            else -> viewModel.moving.error?.let { AnnotatedString(errorMessage(it)) }
+            else -> (viewModel.moving.error?.let { errorMessage(it) } ?: refusal(realm, viewModel.from, viewModel.form.channelId))
+                ?.let(::AnnotatedString)
         },
         onConfirm = viewModel::confirm,
         onClose = onClose,
@@ -190,6 +193,19 @@ fun MoveMessagesScreen(
         }
     }
     viewModel.partly?.let { PartlyDialog(it, viewModel::confirmPartly, onDismiss = viewModel.moving::reset) }
+}
+
+/** Why the messages can't go to [channelId], if that changed while the form was open. The fields say it of the time limits. */
+@Composable
+private fun refusal(realm: RealmState, from: Conversation.Topic, channelId: Int): String? {
+    val source = realm.channel(from.channelId)
+    val isAllowed = source != null &&
+        (realm.canMoveOutOf(source) || (channelId == from.channelId && realm.canMoveWithin(source)))
+    return when {
+        source?.isArchived == true -> stringResource(R.string.channel_archived)
+        !isAllowed -> stringResource(R.string.move_not_allowed)
+        else -> null
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
