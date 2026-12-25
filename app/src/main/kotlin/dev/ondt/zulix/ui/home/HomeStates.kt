@@ -124,7 +124,7 @@ class HomeStates @Inject constructor(private val inboxSettings: InboxSettings, p
                 session.store.newest,
                 session.store.senders,
                 session.store.from,
-                recentSettings.filters.filterNotNull(),
+                recentSettings.filters(login.account),
                 ::RecentInputs,
             )
             scope.launch {

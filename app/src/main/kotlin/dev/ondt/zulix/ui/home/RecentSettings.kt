@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.home
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -13,14 +14,17 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.recent.FolderFilter
 import dev.ondt.zulix.core.recent.RecentSort
 import dev.ondt.zulix.core.recent.RecentSortBy
+import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AppScope
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -43,61 +47,81 @@ data class SavedRecentFilters(
     val folder: Int = FolderFilter.Any.value,
 )
 
-/** Kept on this phone, whichever account you use, as the web app keeps them in the browser. */
+/** Kept on this phone for each account, as the web app keeps them in the browser for each organization. */
 @Singleton
 class RecentSettings @Inject constructor(@ApplicationContext context: Context, @AppScope scope: CoroutineScope) {
     private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("recent_view") }
 
-    private val _filters = MutableStateFlow<SavedRecentFilters?>(null)
-
-    /** Null for a moment at startup. Changes show at once and are saved in the background. */
-    val filters: StateFlow<SavedRecentFilters?> = _filters.asStateFlow()
+    /** By [AccountKey.name], those of accounts that changed any. Null for a moment at startup. */
+    private val all = MutableStateFlow<Map<String, SavedRecentFilters>?>(null)
 
     init {
         scope.launch {
-            _filters.value = read(store.data.first())
-            _filters.filterNotNull().drop(1).collect { filters ->
-                store.edit {
-                    it[INCLUDE_DMS] = filters.includeDms
-                    it[SHOWS_MUTED] = filters.showsMuted
-                    it[UNREAD] = filters.unread
-                    it[FOLLOWED] = filters.followed
-                    it[PARTICIPATED] = filters.participated
-                    it[FOLDER] = filters.folder
-                    it[SORT] = filters.sort.by.key
-                    it[DESCENDING] = filters.sort.descending.mapTo(HashSet(), RecentSortBy::key)
-                }
+            val saved = store.data.first()
+            all.value = saved.asMap().keys.map { it.name }.filter { it.startsWith("$SORT ") }.map { it.removePrefix("$SORT ") }
+                .associateWith { read(saved, Keys(it)) }
+            all.filterNotNull().drop(1).collect { all ->
+                store.edit { for ((account, filters) in all) write(it, Keys(account), filters) }
             }
         }
     }
 
-    fun change(change: (SavedRecentFilters) -> SavedRecentFilters) = _filters.update { it?.let(change) }
+    /** Starts once they're read. Changes show at once and are saved in the background. */
+    fun filters(account: Account): Flow<SavedRecentFilters> =
+        all.filterNotNull().map { it[account.key.name] ?: SavedRecentFilters() }.distinctUntilChanged()
+
+    fun change(account: Account, change: (SavedRecentFilters) -> SavedRecentFilters) = all.update {
+        it?.plus(account.key.name to change(it[account.key.name] ?: SavedRecentFilters()))
+    }
 
     /** Takes back what narrows the list down, not what the list is. */
-    fun resetFilters() = change { SavedRecentFilters(it.includeDms, it.showsMuted, it.sort) }
+    fun resetFilters(account: Account) = change(account) { SavedRecentFilters(it.includeDms, it.showsMuted, it.sort) }
 
-    private fun read(saved: Preferences) = SavedRecentFilters(
-        includeDms = saved[INCLUDE_DMS] ?: false,
-        showsMuted = saved[SHOWS_MUTED] ?: false,
-        unread = saved[UNREAD] ?: false,
-        followed = saved[FOLLOWED] ?: false,
-        participated = saved[PARTICIPATED] ?: false,
-        folder = saved[FOLDER] ?: FolderFilter.Any.value,
+    suspend fun delete(account: AccountKey) {
+        all.first { it != null } // or they would be read again from before
+        all.update { it?.minus(account.name) }
+        store.edit { saved -> Keys(account.name).all.forEach { saved -= it } }
+    }
+
+    private fun read(saved: Preferences, keys: Keys) = SavedRecentFilters(
+        includeDms = saved[keys.includeDms] ?: false,
+        showsMuted = saved[keys.showsMuted] ?: false,
+        unread = saved[keys.unread] ?: false,
+        followed = saved[keys.followed] ?: false,
+        participated = saved[keys.participated] ?: false,
+        folder = saved[keys.folder] ?: FolderFilter.Any.value,
         sort = RecentSort(
-            by = RecentSortBy.of(saved[SORT]),
-            descending =
-            saved[DESCENDING]?.let { keys -> RecentSortBy.entries.filterTo(HashSet()) { it.key in keys } } ?: RecentSort().descending,
+            by = RecentSortBy.of(saved[keys.sort]),
+            descending = saved[keys.descending]?.let { names -> RecentSortBy.entries.filterTo(HashSet()) { it.key in names } }
+                ?: RecentSort().descending,
         ),
     )
 
+    private fun write(saved: MutablePreferences, keys: Keys, filters: SavedRecentFilters) {
+        saved[keys.includeDms] = filters.includeDms
+        saved[keys.showsMuted] = filters.showsMuted
+        saved[keys.unread] = filters.unread
+        saved[keys.followed] = filters.followed
+        saved[keys.participated] = filters.participated
+        saved[keys.folder] = filters.folder
+        saved[keys.sort] = filters.sort.by.key
+        saved[keys.descending] = filters.sort.descending.mapTo(HashSet(), RecentSortBy::key)
+    }
+
+    private class Keys(account: String) {
+        val includeDms = booleanPreferencesKey("include_dms $account")
+        val showsMuted = booleanPreferencesKey("shows_muted $account")
+        val unread = booleanPreferencesKey("unread $account")
+        val followed = booleanPreferencesKey("followed $account")
+        val participated = booleanPreferencesKey("participated $account")
+        val folder = intPreferencesKey("folder $account")
+        val sort = stringPreferencesKey("$SORT $account")
+        val descending = stringSetPreferencesKey("descending $account")
+
+        val all = listOf(includeDms, showsMuted, unread, followed, participated, folder, sort, descending)
+    }
+
     private companion object {
-        val INCLUDE_DMS = booleanPreferencesKey("include_dms")
-        val SHOWS_MUTED = booleanPreferencesKey("shows_muted")
-        val UNREAD = booleanPreferencesKey("unread")
-        val FOLLOWED = booleanPreferencesKey("followed")
-        val PARTICIPATED = booleanPreferencesKey("participated")
-        val FOLDER = intPreferencesKey("folder")
-        val SORT = stringPreferencesKey("sort")
-        val DESCENDING = stringSetPreferencesKey("descending")
+        const val SORT = "sort"
     }
 }

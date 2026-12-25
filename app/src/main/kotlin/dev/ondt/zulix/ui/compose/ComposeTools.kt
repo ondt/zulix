@@ -15,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.Format
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AppScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -148,8 +150,18 @@ class ComposeSettings @Inject constructor(@ApplicationContext private val contex
         scope.launch { store.edit { it[ENTER_SENDS] = on } }
     }
 
-    /** The time a message was scheduled for last, for the next one. Only while the app runs. */
-    @Volatile var lastScheduled: Instant? = null
+    private val lastScheduled = ConcurrentHashMap<AccountKey, Instant>()
+
+    /** The time a message was scheduled for last, for the next one. For each account, and only while the app runs. */
+    fun lastScheduled(account: AccountKey): Instant? = lastScheduled[account]
+
+    fun setLastScheduled(account: AccountKey, at: Instant) {
+        lastScheduled[account] = at
+    }
+
+    fun delete(account: AccountKey) {
+        lastScheduled -= account
+    }
 
     fun keyboardHeight(orientation: Int): Int? = keyboardHeights[orientation]
 
@@ -173,6 +185,9 @@ fun Map<ToolTab, List<Tool>>.isReordered() = any { (tab, tools) -> tools != Tool
 @HiltViewModel
 class MessageBoxSettingsViewModel @Inject constructor(private val settings: ComposeSettings) : ViewModel() {
     val tools: StateFlow<Map<ToolTab, List<Tool>>> = settings.tools
+    val enterSends: StateFlow<Boolean> = settings.enterSends
+
+    fun setEnterSends(on: Boolean) = settings.setEnterSends(on)
 
     fun resetOrder() = settings.resetOrder()
 }

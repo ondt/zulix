@@ -9,6 +9,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.content.hasViewerImages
@@ -51,14 +52,15 @@ data class Gallery(val messages: List<Message>, val older: GalleryEnd, val newer
  * when you go back.
  */
 @HiltViewModel(assistedFactory = ImageViewerViewModel.Factory::class)
-class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.ImageViewer, openFeeds: OpenFeeds) : ViewModel() {
+class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.ImageViewer, shown: ShownLogin, openFeeds: OpenFeeds) :
+    ViewModel() {
     @AssistedFactory
     interface Factory {
         fun create(screen: Screen.ImageViewer): ImageViewerViewModel
     }
 
     /** Null when opened from elsewhere, or after the app was ended under the viewer. */
-    private val feed: FeedViewModel? = screen.feed?.let(openFeeds::get)
+    private val feed: FeedViewModel? = screen.feed?.let { openFeeds[shown.get().account.key, it] }
 
     /** The messages with images seen in the feed's windows, by ID, without those the feed hides. */
     private val known = TreeMap<Long, Message>()

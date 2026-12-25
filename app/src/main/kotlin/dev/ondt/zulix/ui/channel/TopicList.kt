@@ -15,6 +15,7 @@ import dev.ondt.zulix.core.recent.topicMatches
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.store.ListedTopic
 import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.home.ConversationRow
@@ -64,6 +65,10 @@ class TopicViewSettings @Inject constructor(@ApplicationContext context: Context
                 if (choices.isEmpty()) it -= key else it[key] = choices
             }
         }
+    }
+
+    suspend fun delete(account: AccountKey) {
+        store.edit { saved -> saved.asMap().keys.filter { it.name.startsWith("${account.name} ") }.forEach { saved.remove(it) } }
     }
 
     private fun read(saved: Set<String>) = TopicView(

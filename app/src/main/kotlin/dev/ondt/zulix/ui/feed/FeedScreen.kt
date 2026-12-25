@@ -557,7 +557,7 @@ fun FeedContent(
             SendToSheet(
                 form,
                 state.realm,
-                next = { if (form.goesOn) ScheduleStep(writing.box.state, writing.box.settings) },
+                next = { if (form.goesOn) ScheduleStep(writing.box) },
                 onDismiss = writing::closeSendTo,
             )
         }

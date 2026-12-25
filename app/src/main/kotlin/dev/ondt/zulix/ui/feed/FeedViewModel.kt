@@ -287,7 +287,7 @@ class FeedViewModel @AssistedInject constructor(
     val follows: StateFlow<Conversation?> = _follows.asStateFlow()
 
     init {
-        openFeeds.add(screen, this)
+        openFeeds.add(account.key, screen, this)
         viewModelScope.launch {
             val to = window.mapNotNull { it.movedTo }.first()
             wentTo = to
@@ -688,7 +688,7 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     override fun onCleared() {
-        openFeeds.remove(screen, this)
+        openFeeds.remove(account.key, screen, this)
         setOnScreen(false)
     }
 

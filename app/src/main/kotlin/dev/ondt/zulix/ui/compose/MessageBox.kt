@@ -114,6 +114,7 @@ import dev.ondt.zulix.core.compose.timeMarkdown
 import dev.ondt.zulix.core.compose.typedTime
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.ui.components.AppIcon
@@ -191,6 +192,7 @@ fun MessageBox(
     message: MessageText,
     use: MessageBoxUse,
     state: MessageBoxState,
+    account: AccountKey,
     settings: ComposeSettings,
     tools: Map<ToolTab, List<Tool>>,
     entersSend: Boolean,
@@ -782,7 +784,7 @@ fun MessageBox(
                 WithSendMenu(
                     use,
                     realm.scheduledMessages.size,
-                    settings.lastScheduled,
+                    settings.lastScheduled(account),
                     // Not ::use: references to a local function are equal whatever it captured, so an old one would stay in use.
                     { use(it) },
                     toolState = { toolState(it, text, use, realm, isSendable, entersSend) },

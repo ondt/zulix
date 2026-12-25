@@ -1041,6 +1041,7 @@
     </plurals>
     <string name="settings_questions_none">None. Zulix asks them all.</string>
     <string name="settings_questions_ask">Ask again</string>
+    <string name="settings_enter_sends_summary">Enter on the keyboard sends the message instead of starting a new line.</string>
     <string name="settings_tool_order">Order of the tools</string>
     <string name="settings_tool_order_summary">You moved some of them.</string>
     <string name="settings_tool_order_usual">They\'re in their usual order.</string>

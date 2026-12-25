@@ -203,6 +203,7 @@ fun AppSettingsScreen(
     val hasBouncyAnimations by bouncyAnimations.isOn.collectAsStateWithLifecycle()
     val hasShortNames by shortcutNames.areShort.collectAsStateWithLifecycle()
     val tools by messageBox.tools.collectAsStateWithLifecycle()
+    val entersSend by messageBox.enterSends.collectAsStateWithLifecycle()
     val searchStart by searchLooks.start.collectAsStateWithLifecycle()
     val searchResults by searchLooks.results.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
@@ -244,6 +245,8 @@ fun AppSettingsScreen(
         bouncyAnimations::set,
         questionsOff = questionsOff.orEmpty().size,
         onAskAgain = questions::askAllAgain,
+        entersSend = entersSend,
+        onSetEnterSends = messageBox::setEnterSends,
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
     )
 }
@@ -281,6 +284,8 @@ fun AppSettingsContent(
     /** How many questions "Don't ask again" turned off. */
     questionsOff: Int = 0,
     onAskAgain: () -> Unit = {},
+    entersSend: Boolean = false,
+    onSetEnterSends: (Boolean) -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
     onResetTools: (() -> Unit)? = null,
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
@@ -345,24 +350,18 @@ fun AppSettingsContent(
         )
     }
 
+    GroupHeading(stringResource(R.string.settings_message_box))
     Group {
-        GroupRow(
-            stringResource(R.string.settings_questions),
-            summary = if (questionsOff == 0) {
-                stringResource(R.string.settings_questions_none)
-            } else {
-                pluralStringResource(R.plurals.settings_questions_off, questionsOff, questionsOff)
-            },
-            buttons = { TextAction(stringResource(R.string.settings_questions_ask), onAskAgain, enabled = questionsOff > 0) },
+        GroupSwitch(
+            stringResource(R.string.tool_enter_sends),
+            entersSend,
+            onSetEnterSends,
+            summary = stringResource(R.string.settings_enter_sends_summary),
         )
-    }
-
-    // At the page's end, all of it would slide down if this went at a press of its own button. So it stays until the page is left.
-    var hadToolsMoved by rememberSaveable { mutableStateOf(false) }
-    if (onResetTools != null) hadToolsMoved = true
-    PartVisibility(hadToolsMoved) {
-        GroupHeading(stringResource(R.string.settings_message_box))
-        Group {
+        // At the page's end, all of it would slide down if this went at a press of its own button. So it stays until the page is left.
+        var hadToolsMoved by rememberSaveable { mutableStateOf(false) }
+        if (onResetTools != null) hadToolsMoved = true
+        if (hadToolsMoved) {
             GroupRow(
                 stringResource(R.string.settings_tool_order),
                 summary = stringResource(
@@ -377,6 +376,18 @@ fun AppSettingsContent(
                 },
             )
         }
+    }
+
+    Group {
+        GroupRow(
+            stringResource(R.string.settings_questions),
+            summary = if (questionsOff == 0) {
+                stringResource(R.string.settings_questions_none)
+            } else {
+                pluralStringResource(R.plurals.settings_questions_off, questionsOff, questionsOff)
+            },
+            buttons = { TextAction(stringResource(R.string.settings_questions_ask), onAskAgain, enabled = questionsOff > 0) },
+        )
     }
 }
 

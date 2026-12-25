@@ -158,6 +158,7 @@ class FeedWriting(
     /** The box it's written in. */
     val box: MessageBoxParts by lazy {
         MessageBoxParts(
+            account.key,
             boxState,
             settings,
             SuggestionData(session, { if (isEditing()) home() else to }, scope) {
@@ -276,7 +277,7 @@ class FeedWriting(
         show(chosen)
         if (isEditing() && conversation == home()) text.notice = BoxNotice.BehindEdit
         drafts.takeUnscheduled(chosen.id)?.let {
-            settings.lastScheduled = it
+            settings.setLastScheduled(account.key, it)
             text.notice = BoxNotice.Unscheduled(it)
         }
         return true
@@ -491,7 +492,7 @@ class FeedWriting(
         saveDraft(this.text.markdown)
         val draft = draftId
         session.api.scheduleMessage(conversation, text, at, account.userId)
-        settings.lastScheduled = at
+        settings.setLastScheduled(account.key, at)
         // What was written meanwhile stays.
         val isLeft = this.text.markdown.trim() == text
         draft?.takeIf { drafts.drafts.value.find(it)?.text?.trim() == text }?.let {

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AppScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -70,6 +71,15 @@ class InboxSettings @Inject constructor(@ApplicationContext context: Context, @A
         all?.let {
             val folded = it[foldedKey(account)].orEmpty()
             it + (foldedKey(account) to if (isFolded) folded + items else folded - items)
+        }
+    }
+
+    suspend fun delete(account: AccountKey) {
+        allFolded.first { it != null } // or it would be read again from before
+        allFolded.update { it?.minus("$FOLDED${account.name}") }
+        store.edit {
+            it -= stringSetPreferencesKey("$FOLDED${account.name}")
+            it -= stringPreferencesKey("filter ${account.name}")
         }
     }
 

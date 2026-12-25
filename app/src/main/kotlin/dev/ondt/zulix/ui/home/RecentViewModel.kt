@@ -118,18 +118,18 @@ class RecentViewModel @Inject constructor(shown: ShownLogin, private val setting
 
     fun resetFilters() {
         filter.field.clearText()
-        settings.resetFilters()
+        settings.resetFilters(login.account)
     }
 
-    fun setShowsMuted(on: Boolean) = settings.change { it.copy(showsMuted = on) }
-    fun setIncludeDms(on: Boolean) = settings.change { it.copy(includeDms = on) }
-    fun setSortBy(by: RecentSortBy) = settings.change { it.copy(sort = it.sort.copy(by = by)) }
-    fun setSortReversed(reversed: Boolean) = settings.change { it.copy(sort = it.sort.reversed(reversed)) }
+    fun setShowsMuted(on: Boolean) = settings.change(login.account) { it.copy(showsMuted = on) }
+    fun setIncludeDms(on: Boolean) = settings.change(login.account) { it.copy(includeDms = on) }
+    fun setSortBy(by: RecentSortBy) = settings.change(login.account) { it.copy(sort = it.sort.copy(by = by)) }
+    fun setSortReversed(reversed: Boolean) = settings.change(login.account) { it.copy(sort = it.sort.reversed(reversed)) }
 
-    fun setUnread(on: Boolean) = settings.change { it.copy(unread = on) }
-    fun setFollowed(on: Boolean) = settings.change { it.copy(followed = on) }
-    fun setParticipated(on: Boolean) = settings.change { it.copy(participated = on) }
-    fun setFolder(folder: FolderFilter) = settings.change { it.copy(folder = folder.value) }
+    fun setUnread(on: Boolean) = settings.change(login.account) { it.copy(unread = on) }
+    fun setFollowed(on: Boolean) = settings.change(login.account) { it.copy(followed = on) }
+    fun setParticipated(on: Boolean) = settings.change(login.account) { it.copy(participated = on) }
+    fun setFolder(folder: FolderFilter) = settings.change(login.account) { it.copy(folder = folder.value) }
 
     /** As the web app's count does: the whole conversation, read. */
     fun markRead(conversation: Conversation) = session.markConversationRead(conversation)

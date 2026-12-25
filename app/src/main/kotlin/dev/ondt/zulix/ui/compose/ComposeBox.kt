@@ -40,6 +40,7 @@ import dev.ondt.zulix.core.compose.FileLink
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.components.AppIcon
@@ -57,6 +58,8 @@ import java.time.Instant
 /** What a view model holds for its message box, besides the text. */
 @Stable
 class MessageBoxParts(
+    /** Who writes in it. */
+    val account: AccountKey,
     val state: MessageBoxState,
     val settings: ComposeSettings,
     val suggestions: SuggestionData,
@@ -140,6 +143,7 @@ internal fun MessageBoxOrPreview(
         text,
         use,
         state,
+        parts.account,
         parts.settings,
         tools,
         entersSend,
@@ -314,14 +318,15 @@ internal fun ComposeBox(
             if (isReadyTo(Purpose.SCHEDULE)) schedule(null) else onNotReady()
         }
     }
-    if (!isChoosing) ScheduleStep(state, parts.settings)
+    if (!isChoosing) ScheduleStep(parts)
 }
 
 /** The sheet that asks when to send the message, if it's open: on its own, or after the one that asks where it goes. */
 @Composable
-internal fun ScheduleStep(state: MessageBoxState, settings: ComposeSettings) {
+internal fun ScheduleStep(parts: MessageBoxParts) {
+    val state = parts.state
     val form = state.schedule?.takeIf { it.isOpen } ?: return
-    ScheduleSheet(form, settings.lastScheduled) {
+    ScheduleSheet(form, parts.settings.lastScheduled(parts.account)) {
         form.isOpen = false
         if (!form.isRunning) state.schedule = null
     }

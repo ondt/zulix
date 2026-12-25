@@ -83,6 +83,7 @@ class SessionManager @Inject constructor(
     private val pushRegistrar: Lazy<PushRegistrar>,
     private val draftStores: DraftStores,
     private val recentSearches: RecentSearches,
+    private val accountChoices: AccountChoices,
     private val emojiPreloader: EmojiPreloader,
     private val emojiPicks: EmojiPickStore,
     private val markReads: MarkReadStore,
@@ -164,6 +165,7 @@ class SessionManager @Inject constructor(
             if (loggedOut) {
                 draftStores.delete(account)
                 FileDownloads.deleteShared(context, onlyOld = false)
+                accountChoices.delete(account)
             }
         }
 
