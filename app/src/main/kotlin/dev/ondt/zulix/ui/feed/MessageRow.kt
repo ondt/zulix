@@ -84,6 +84,7 @@ import dev.ondt.zulix.ui.components.LocalTapAreas
 import dev.ondt.zulix.ui.components.TapAreas
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.holdAreas
+import dev.ondt.zulix.ui.components.holdable
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.quietTap
 import dev.ondt.zulix.ui.components.tapArea
@@ -103,6 +104,7 @@ import dev.ondt.zulix.ui.content.rowFocus
 import dev.ondt.zulix.ui.content.spokenName
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
+import dev.ondt.zulix.ui.home.menuLabel
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
@@ -708,14 +710,16 @@ fun RecipientHeader(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onDateClick: (() -> Unit)? = null,
+    onHold: (() -> Unit)? = null,
     /** Where in the topic's name a search found its words. */
     matches: List<IntRange> = emptyList(),
 ) {
+    val holdLabel = stringResource(conversation.menuLabel)
     ConversationLine(
         conversation,
         realm,
         modifier.fillMaxWidth().topicBar()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.holdable(holdLabel, onHold, onClick = onClick) else Modifier)
             .height(RecipientBarHeight).padding(start = Gutter),
         showsChannel = showChannel,
         matches = matches,
@@ -723,15 +727,15 @@ fun RecipientHeader(
         topicLines = 1,
     ) {
         // As high as the bar and up to its end, to be easy to hit.
-        Box(Modifier.dateClickable(onDateClick).fillMaxHeight().padding(end = Gutter), Alignment.Center) {
+        Box(Modifier.dateClickable(onDateClick, holdLabel, onHold).fillMaxHeight().padding(end = Gutter), Alignment.Center) {
             Text(dayName(date), style = MessageTypography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
-private fun Modifier.dateClickable(onClick: (() -> Unit)?): Modifier =
-    if (onClick == null) this else clickable(onClickLabel = stringResource(R.string.scroll_to), role = Role.Button, onClick = onClick)
+private fun Modifier.dateClickable(onClick: (() -> Unit)?, holdLabel: String? = null, onHold: (() -> Unit)? = null): Modifier =
+    if (onClick == null) this else holdable(holdLabel, onHold, stringResource(R.string.scroll_to), Role.Button, onClick)
 
 /**
  * As in the web app, a little larger than the messages: 1.0714em of the base on a 1.2 line

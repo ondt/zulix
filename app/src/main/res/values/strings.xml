@@ -214,6 +214,7 @@
     <string name="recent_group">Group message</string>
     <string name="recent_mark_read">Mark as read</string>
     <string name="recent_topic_menu">Topic actions menu</string>
+    <string name="direct_menu">Conversation actions menu</string>
     <string name="recent_muted_user">Muted user</string>
     <string name="recent_more_participants">+<xliff:g id="count">%d</xliff:g></string>
     <string name="recent_just_now">Just now</string>
@@ -230,6 +231,7 @@
     <string name="topic_visibility_unmute">Unmute</string>
     <string name="topic_visibility_follow">Follow</string>
     <string name="copy_link_to_topic">Copy link to topic</string>
+    <string name="copy_link_to_conversation">Copy link to conversation</string>
     <string name="topic_resolve">Mark as resolved</string>
     <string name="topic_unresolve">Mark as unresolved</string>
     <string name="topic_resolve_explained">This adds a <xliff:g id="check">%s</xliff:g> before the topic\'s name, to let everyone know that the conversation is done.</string>

@@ -46,11 +46,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -101,6 +98,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isInMutedRow
 import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
@@ -252,17 +250,21 @@ fun RecentList(
     }
     if (viewModel.isViewOpen) RecentViewSheet(ui, viewModel) { viewModel.isViewOpen = false }
     val menuRow = menuFor?.let { open -> ui.rows.find { it.conversation == open } ?: ui.leftOut.find { it.row.conversation == open }?.row }
-    if (menuRow != null) {
-        TopicSheet(
-            menuRow.conversation,
+    when (val conversation = menuRow?.conversation) {
+        is Conversation.Topic -> TopicSheet(
+            conversation,
             ui.realm,
             viewModel.link(menuRow),
             sheet,
             viewModel::setVisibility,
-            onMarkRead = { viewModel.markRead(menuRow.conversation) },
+            onMarkRead = { viewModel.markRead(conversation) },
             onNavigate,
             onDismiss = { menuFor = null },
         )
+
+        is Conversation.Direct -> DirectSheet(conversation, ui.realm, onDismiss = { menuFor = null })
+
+        null -> Unit
     }
 }
 
@@ -346,31 +348,16 @@ private fun RecentRow(
     val conversation = row.conversation
     val unread = row.unread > 0
     val haptics = LocalHapticFeedback.current
-    val openMenu: (() -> Unit)? = if (conversation is Conversation.Topic || unread) {
-        {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onMenu()
-        }
-    } else {
-        null
+    val openMenu = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        onMenu()
     }
     val container = rowContainer(unread)
-    val markRead = stringResource(R.string.recent_mark_read)
     GroupRow(
-        modifier.heightIn(min = 64.dp).semantics {
-            // The count is part of what the row says, so what a tap on it does is an action of the row.
-            if (unread) {
-                customActions = listOf(
-                    CustomAccessibilityAction(markRead) {
-                        onMarkRead()
-                        true
-                    },
-                )
-            }
-        },
+        modifier.heightIn(min = 64.dp).markReadAction(onMarkRead.takeIf { unread }),
         onClick = onClick,
         onLongClick = openMenu,
-        onLongClickLabel = stringResource(R.string.recent_topic_menu),
+        onLongClickLabel = stringResource(conversation.menuLabel),
         shapes = shapes,
         container = container,
         // Less than Material's 10 above and below, so that two lines are 64 dp.
@@ -561,12 +548,12 @@ private fun VisibilityMark(visibility: TopicVisibility, onMenu: () -> Unit) = Ma
  * person's card; the others and "+N" do what the row does.
  */
 @Composable
-private fun Participants(row: RecentConversation, realm: RealmState, max: Int, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+private fun Participants(row: RecentConversation, realm: RealmState, max: Int, onClick: () -> Unit, onLongClick: () -> Unit) {
     val (shown, more) = participants(row.senders, max)
     val openPerson = LocalContentEnvironment.current.onOpenPerson
     // One area for all of them, which Compose widens to 48dp: beside or between two, the nearest is meant.
     val touch = Modifier.pointerInput(row.conversation, shown, realm.mutedUserIds, openPerson, onClick, onLongClick) {
-        detectTapGestures(onLongPress = onLongClick?.let { { _ -> it() } }) { at ->
+        detectTapGestures(onLongPress = { onLongClick() }) { at ->
             val index = ((at.x + AvatarGap.toPx() / 2) / (AvatarSize + AvatarGap).toPx()).toInt()
             val person = if (index < shown.size || more == 0) shown.getOrNull(index.coerceAtMost(shown.lastIndex)) else null
             if (person == null || person in realm.mutedUserIds) onClick() else openPerson(person, row.conversation)

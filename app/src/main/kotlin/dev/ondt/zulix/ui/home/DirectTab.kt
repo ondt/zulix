@@ -27,8 +27,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -64,6 +66,7 @@ import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rowContainer
@@ -105,6 +108,8 @@ internal fun DirectTab(
     listPadding: PaddingValues,
     onNavigate: (Screen) -> Unit,
     viewModel: DirectViewModel = hiltViewModel(),
+    /** The same that the sheet has. */
+    sheets: ConversationSheetViewModel = hiltViewModel(),
 ) {
     val realm = state.realm
     val query = viewModel.finding.field.text.toString().trim()
@@ -130,6 +135,8 @@ internal fun DirectTab(
         focusManager.clearFocus()
         onNavigate(conversation.toScreen())
     }
+    var held by rememberHeld()
+    val hold = { conversation: Conversation -> held = HeldConversation(conversation, messageId = null) }
     LaunchedEffect(viewModel, listState) {
         // Other text finds other people, the best from the top.
         snapshotFlow { viewModel.finding.field.text.toString() }.drop(1).collect { listState.scrollToItem(0) }
@@ -156,7 +163,15 @@ internal fun DirectTab(
         ) { next, shapes ->
             val row = rememberWhileSame(next) { it }
             val time = row.lastMessageAt?.let { recentTime(it, now, use24Hour) }
-            DirectRow(row, realmOfRows, time, shapes, presenceOf) { open(row.conversation) }
+            DirectRow(
+                row,
+                realmOfRows,
+                time,
+                shapes,
+                presenceOf,
+                onHold = { hold(row.conversation) },
+                onMarkRead = { sheets.markRead(row.conversation) },
+            ) { open(row.conversation) }
         }
         if (people.isNotEmpty()) {
             item(key = "people", contentType = "heading") { GroupHeading(stringResource(R.string.direct_start), animatedRow()) }
@@ -165,7 +180,7 @@ internal fun DirectTab(
                     shapes,
                 ->
                 val conversation = Conversation.Direct.of(listOf(person.id), realm.selfUserId)
-                PersonRow(conversation, realmOfRows, shapes, presenceOf) { open(conversation) }
+                PersonRow(conversation, realmOfRows, shapes, presenceOf, onHold = { hold(conversation) }) { open(conversation) }
             }
         }
         if (rows.isEmpty() && people.isEmpty()) {
@@ -178,6 +193,7 @@ internal fun DirectTab(
             }
         }
     }
+    held?.let { ConversationSheet(it, realm, onNavigate, onDismiss = { held = null }, sheets) }
     if (viewModel.isViewOpen) DirectViewSheet(viewModel, onOpenFeed = { onNavigate(Screen.Feed(Narrow.AllDirect)) })
 }
 
@@ -212,13 +228,21 @@ private fun PictureRow(
     presenceOf: (User) -> PresenceStatus?,
     isMuted: Boolean = false,
     isUnread: Boolean = false,
+    modifier: Modifier = Modifier,
+    onHold: () -> Unit,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) = MutedRow(isMuted) {
+    val haptics = LocalHapticFeedback.current
     val container = rowContainer(isUnread)
     GroupRow(
-        Modifier.heightIn(min = 64.dp),
+        modifier.heightIn(min = 64.dp),
         onClick = onClick,
+        onLongClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onHold()
+        },
+        onLongClickLabel = stringResource(conversation.menuLabel),
         shapes = shapes,
         container = container,
         // More than Material's 10 above and below, for the height of its two-line rows with a picture this large.
@@ -237,12 +261,15 @@ private fun DirectRow(
     time: String?,
     shapes: ListItemShapes,
     presenceOf: (User) -> PresenceStatus?,
+    onHold: () -> Unit,
+    onMarkRead: () -> Unit,
     onClick: () -> Unit,
 ) {
     val conversation = row.conversation as Conversation.Direct
     val isUnread = row.unread > 0
     val isLarge = isLargeFont()
-    PictureRow(conversation, realm, shapes, presenceOf, row.isMuted, isUnread, onClick) {
+    val markRead = Modifier.markReadAction(onMarkRead.takeIf { isUnread })
+    PictureRow(conversation, realm, shapes, presenceOf, row.isMuted, isUnread, markRead, onHold, onClick) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Names(conversation, realm, isUnread, row.isMuted, Modifier.weight(1f), maxLines = if (isLarge) 2 else 1, isSteady = true)
@@ -261,7 +288,7 @@ private fun DirectRow(
                 )
                 if (row.hasMention) MentionMark(Modifier.padding(start = 8.dp))
                 // 18.5sp, inside the preview's 20sp line, so it doesn't make the row taller.
-                if (isUnread) UnreadCount(row.unread, Modifier.padding(start = 8.dp), rowContainer(isUnread))
+                if (isUnread) UnreadCount(row.unread, Modifier.padding(start = 8.dp), rowContainer(isUnread), onMarkRead = onMarkRead)
             }
         }
     }
@@ -333,7 +360,8 @@ private fun PersonRow(
     realm: RealmState,
     shapes: ListItemShapes,
     presenceOf: (User) -> PresenceStatus?,
+    onHold: () -> Unit,
     onClick: () -> Unit,
-) = PictureRow(conversation, realm, shapes, presenceOf, onClick = onClick) {
+) = PictureRow(conversation, realm, shapes, presenceOf, onHold = onHold, onClick = onClick) {
     Names(conversation, realm, isUnread = false, isMuted = false, Modifier.fillMaxWidth(), maxLines = 2)
 }

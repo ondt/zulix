@@ -217,7 +217,7 @@ private fun ChannelBar(
 }
 
 @HiltViewModel
-class ChannelBarViewModel @Inject constructor(motions: SwitchMotions, shown: ShownLogin, private val homeShortcut: ChannelHomeShortcut) :
+class ChannelBarViewModel @Inject constructor(motions: SwitchMotions, shown: ShownLogin, private val homeShortcuts: HomeShortcuts) :
     ViewModel() {
     private val login = shown.get()
     private val session = login.session
@@ -227,10 +227,10 @@ class ChannelBarViewModel @Inject constructor(motions: SwitchMotions, shown: Sho
 
     fun link(channelId: Int): String? = realm.value?.let { Narrow.InChannel(channelId).toLink(login.account.realmUrl, it) }
 
-    fun canPin() = homeShortcut.canAdd()
+    fun canPin() = homeShortcuts.canAdd()
 
     fun addToHomeScreen(channel: Channel) {
-        viewModelScope.launch { homeShortcut.add(channel) }
+        viewModelScope.launch { homeShortcuts.add(channel) }
     }
 }
 

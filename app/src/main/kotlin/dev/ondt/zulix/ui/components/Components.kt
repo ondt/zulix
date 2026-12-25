@@ -49,9 +49,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -256,6 +258,21 @@ fun UnreadCount(
     }
 }
 
+/** For a row with an [UnreadCount]: gives TalkBack what a tap on the count does as an action of the row. Null while nothing is unread. */
+@Composable
+fun Modifier.markReadAction(onMarkRead: (() -> Unit)?): Modifier {
+    val label = stringResource(R.string.recent_mark_read)
+    if (onMarkRead == null) return this
+    return semantics {
+        customActions = listOf(
+            CustomAccessibilityAction(label) {
+                onMarkRead()
+                true
+            },
+        )
+    }
+}
+
 private val UnreadCountStyle = TextStyle(
     fontFamily = Roboto,
     fontWeight = FontWeight.Normal,
@@ -307,6 +324,19 @@ fun Modifier.channelClickable(presses: ChannelPresses): Modifier = combinedClick
     onLongClickLabel = presses.longLabel,
     onLongClick = presses.onLongClick,
 )
+
+/** Clickable, also to be held if it has [onHold], for what isn't a Material row. */
+fun Modifier.holdable(
+    holdLabel: String?,
+    onHold: (() -> Unit)?,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    onClick: () -> Unit,
+): Modifier = if (onHold == null) {
+    clickable(onClickLabel = onClickLabel, role = role, onClick = onClick)
+} else {
+    combinedClickable(onClickLabel = onClickLabel, role = role, onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onClick)
+}
 
 @Composable
 private fun ChannelAction.label(isFolded: Boolean) = when (this) {

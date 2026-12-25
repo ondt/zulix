@@ -276,7 +276,7 @@ private fun UnsubscribeDialog(channel: Channel, realm: RealmState, onDismiss: ()
 internal class ChannelSheetViewModel @Inject constructor(
     shown: ShownLogin,
     private val unseenFailures: UnseenFailures,
-    private val homeShortcut: ChannelHomeShortcut,
+    private val homeShortcuts: HomeShortcuts,
 ) : ViewModel() {
     private val login = shown.get()
     private val session = login.session
@@ -304,10 +304,10 @@ internal class ChannelSheetViewModel @Inject constructor(
 
     fun unsubscribe(channel: Channel) = request(R.string.unseen_unsubscribe) { session.api.unsubscribe(channel.name) }
 
-    fun canAddToHomeScreen() = homeShortcut.canAdd()
+    fun canAddToHomeScreen() = homeShortcuts.canAdd()
 
     fun addToHomeScreen(channel: Channel) {
-        viewModelScope.launch { homeShortcut.add(channel) }
+        viewModelScope.launch { homeShortcuts.add(channel) }
     }
 
     /** Nothing on the screen tells how it goes, so a failure is told with [failure]. */

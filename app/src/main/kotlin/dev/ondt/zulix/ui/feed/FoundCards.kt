@@ -64,8 +64,10 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.holdable
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.content.InlineText
+import dev.ondt.zulix.ui.home.menuLabel
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.use24HourTime
 import java.time.Instant
@@ -218,7 +220,12 @@ internal fun FoundCards(
                 when (row) {
                     is CardRow.Header -> {
                         val match = row.card.shown.first()
-                        CardHeader(row.card.conversation, realm, feed.topicMatches[match.id].orEmpty()) {
+                        CardHeader(
+                            row.card.conversation,
+                            realm,
+                            feed.topicMatches[match.id].orEmpty(),
+                            onHold = { actions.onHoldBar(row.card.conversation, match.id) },
+                        ) {
                             onOpen(row.card.conversation, match.id)
                         }
                     }
@@ -349,16 +356,18 @@ private fun CardPart(isFirst: Boolean, isLast: Boolean, content: @Composable () 
 }
 
 @Composable
-private fun CardHeader(conversation: Conversation, realm: RealmState, matches: List<IntRange>, onClick: () -> Unit) = Box(
-    Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.search_open_result), role = Role.Button, onClick = onClick)
-        .semantics(mergeDescendants = true) { heading() }
-        .heightIn(min = 40.dp).padding(start = CardPadding, end = CardPadding, top = 10.dp, bottom = 5.dp),
-    Alignment.CenterStart,
-) {
-    CompositionLocalProvider(LocalContentColor provides ZulixTheme.colors.textStrong) {
-        ConversationLine(conversation, realm, matches = matches)
+private fun CardHeader(conversation: Conversation, realm: RealmState, matches: List<IntRange>, onHold: () -> Unit, onClick: () -> Unit) =
+    Box(
+        Modifier.fillMaxWidth()
+            .holdable(stringResource(conversation.menuLabel), onHold, stringResource(R.string.search_open_result), Role.Button, onClick)
+            .semantics(mergeDescendants = true) { heading() }
+            .heightIn(min = 40.dp).padding(start = CardPadding, end = CardPadding, top = 10.dp, bottom = 5.dp),
+        Alignment.CenterStart,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides ZulixTheme.colors.textStrong) {
+            ConversationLine(conversation, realm, matches = matches)
+        }
     }
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

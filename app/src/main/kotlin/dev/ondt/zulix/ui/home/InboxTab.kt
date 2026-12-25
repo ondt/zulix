@@ -71,6 +71,8 @@ import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.channelPresses
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
+import dev.ondt.zulix.ui.components.holdable
+import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.rowContainer
@@ -122,6 +124,7 @@ internal fun InboxTab(
     val inbox = found?.inbox ?: state.inbox
     val filter = viewModel.inboxFilter
     var menuFor by rememberSaveable { mutableStateOf<Int?>(null) }
+    var held by rememberHeld()
     menuFor?.let { id ->
         ChannelSheet(
             id,
@@ -131,6 +134,7 @@ internal fun InboxTab(
             ChannelTaps.views - lists.taps.inbox,
         )
     }
+    held?.let { ConversationSheet(it, state.realm, onNavigate, onDismiss = { held = null }) }
     if (viewModel.isInboxViewOpen) InboxViewSheet(state, lists, viewModel) { viewModel.isInboxViewOpen = false }
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
         InboxFilterStrip(state.inboxView, viewModel)
@@ -143,6 +147,10 @@ internal fun InboxTab(
             lists,
             isIndented,
             viewModel::markRead,
+            onHold = { row ->
+                val conversation = row.conversation
+                held = HeldConversation(conversation, state.realm.unreads.newest[conversation])
+            },
             onMenu = { menuFor = it.channel.id },
             onNavigate,
         )
@@ -175,6 +183,7 @@ private class InboxRows(
     val lists: ChannelListState,
     val isIndented: Boolean,
     val onMarkRead: (List<ConversationRow>) -> Unit,
+    val onHold: (ConversationRow) -> Unit,
     val onMenu: (InboxChannel) -> Unit,
     val onNavigate: (Screen) -> Unit,
 )
@@ -197,7 +206,7 @@ private fun LazyListScope.inboxRows(
 ) {
     fun conversations(shown: List<ConversationRow>) = items(shown, key = { "c" + it.conversation.key() }, contentType = { "row" }) { next ->
         val row = rememberWhileSame(next) { it }
-        InboxRow(row, rows.realm, rows.isIndented, animatedRow(), { rows.onMarkRead(listOf(row)) }) {
+        InboxRow(row, rows.realm, rows.isIndented, animatedRow(), { rows.onMarkRead(listOf(row)) }, { rows.onHold(row) }) {
             rows.onNavigate(row.conversation.toScreen())
         }
     }
@@ -387,7 +396,7 @@ private fun InboxChannelHeader(
     InboxHeader(
         item.channel.name,
         modifier.then(if (foldsByTap) Modifier.foldState(isFolded) else Modifier)
-            .channelClickable(channelPresses(item.channel, onNavigate, tap, onMenu, isFolded, onFold)),
+            .channelClickable(channelPresses(item.channel, onNavigate, tap, onMenu, isFolded, onFold)).markReadAction(onMarkRead),
         icon = { ChannelIcon(item.channel, size = 22.dp) },
         // The arrow folds whatever the tap does.
         arrow = { FoldArrow(isFolded, onFold.takeUnless { foldsByTap }, isSpoken = !foldsByTap) },
@@ -467,10 +476,12 @@ private fun InboxRow(
     isIndented: Boolean,
     modifier: Modifier,
     onMarkRead: () -> Unit,
+    onHold: () -> Unit,
     onClick: () -> Unit,
 ) = MutedRow(row.isMuted) {
     Row(
-        modifier.fillMaxWidth().background(rowContainer()).lineBelow(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)
+        modifier.fillMaxWidth().background(rowContainer()).lineBelow(MaterialTheme.colorScheme.surface)
+            .holdable(stringResource(row.conversation.menuLabel), onHold, onClick = onClick).markReadAction(onMarkRead)
             .heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {

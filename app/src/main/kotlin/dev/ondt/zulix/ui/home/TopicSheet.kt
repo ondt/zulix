@@ -58,13 +58,12 @@ import javax.inject.Inject
 
 /**
  * The web app's topic menu (left_sidebar_topic_actions_popover.hbs), from a long press on a topic in a
- * list: its visibility, then what else can be done with it. For a direct message, only marking it read.
- * [link] is the topic's address, if it has one.
+ * list: its visibility, then what else can be done with it. [link] is the topic's address, if it has one.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TopicSheet(
-    conversation: Conversation,
+    topic: Conversation.Topic,
     realm: RealmState,
     link: String?,
     sheet: SheetState,
@@ -84,19 +83,17 @@ internal fun TopicSheet(
             onDismiss()
         }
     }
-    val topic = conversation as? Conversation.Topic
-    val channel = topic?.let { realm.channel(it.channelId) }
+    val channel = realm.channel(topic.channelId)
     val isOpen = channel?.isArchived == false
     // As it opened. The rows below would move as you go to touch them.
-    val hasUnread = remember(conversation) { realm.unreads.count(conversation) > 0 }
+    val hasUnread = remember(topic) { realm.unreads.count(topic) > 0 }
     AppBottomSheet(onDismiss, sheet) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             SheetTitle { modifier ->
-                val style = MaterialTheme.typography.titleLarge
-                ConversationPath(conversation, realm, modifier, maxLines = 5, style, names = conversationName(conversation, realm))
+                ConversationPath(topic, realm, modifier, maxLines = 5, MaterialTheme.typography.titleLarge)
             }
             // The web app's switcher; Unmute only where it means something, as there. Since Zulip 7.0.
-            if (topic != null && isOpen && topic.channelId in realm.channels && realm.featureLevel >= 170) {
+            if (isOpen && topic.channelId in realm.channels && realm.featureLevel >= 170) {
                 val visibility = realm.visibility(topic)
                 val choices = listOfNotNull(
                     TopicVisibility.MUTED,
@@ -121,11 +118,9 @@ internal fun TopicSheet(
                         icon = R.drawable.ic_symbol_mark_chat_read,
                     )
                 }
-                if (topic != null) {
-                    TopicActions(topic, realm, link, viewModel, onNavigate, notYet) {
-                        copy(it)
-                        close()
-                    }
+                TopicActions(topic, realm, link, viewModel, onNavigate, notYet) {
+                    copy(it)
+                    close()
                 }
             }
         }

@@ -156,11 +156,14 @@ import dev.ondt.zulix.ui.content.LocalPictureToShow
 import dev.ondt.zulix.ui.content.PictureToShow
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.ConversationPath
+import dev.ondt.zulix.ui.home.ConversationSheet
+import dev.ondt.zulix.ui.home.HeldConversation
 import dev.ondt.zulix.ui.home.MarkAllReadDialog
 import dev.ondt.zulix.ui.home.StartContentShown
 import dev.ondt.zulix.ui.home.StartupTasks
 import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.conversationTitle
+import dev.ondt.zulix.ui.home.rememberHeld
 import dev.ondt.zulix.ui.home.symbol
 import dev.ondt.zulix.ui.move.TellMoves
 import dev.ondt.zulix.ui.orPlace
@@ -348,6 +351,7 @@ fun FeedScreen(
     }
 
     var showsAbout by rememberSaveable { mutableStateOf(false) }
+    var held by rememberHeld()
     val changes = rememberSaveable(saver = viewModel.changes.saver()) { viewModel.changes }
     // The image viewer opened from here follows this feed.
     val environment = LocalContentEnvironment.current
@@ -370,6 +374,7 @@ fun FeedScreen(
                     homeScreenRequest = viewModel::homeScreenRequest,
                     link = viewModel::link,
                     onTitle = { showsAbout = true },
+                    onHoldBar = { conversation, messageId -> held = HeldConversation(conversation, messageId) },
                 )
             },
             onBack = onBack, onNavigate = onNavigate, page = page,
@@ -435,6 +440,7 @@ fun FeedScreen(
         }
     }
     if (showsAbout) AboutSheet(viewModel, realm, onNavigate) { showsAbout = false }
+    held?.let { ConversationSheet(it, realm, onNavigate, onDismiss = { held = null }) }
     DetachedFilesDialog(viewModel, realm)
     viewModel.scrollForm?.let { form -> ScrollToSheet(form, viewModel) { viewModel.scrollForm = null } }
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
@@ -498,6 +504,8 @@ class FeedActions(
     val link: () -> String? = { null },
     /** The name of a topic or of a group conversation in the top bar was tapped. */
     val onTitle: () -> Unit = {},
+    /** The bar above a conversation's messages was held, with the ID of one of them. */
+    val onHoldBar: (Conversation, messageId: Long?) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -1035,6 +1043,7 @@ private fun MessageList(
             // Messages scroll under the one at the top, also while it's faded.
             modifier = modifier.background(background).fadedUnless(conversation),
             onDateClick = { actions.onDate(date) },
+            onHold = { actions.onHoldBar(conversation, messageBelow()) },
             matches = if (feed.topicMatches.isEmpty()) emptyList() else feed.topicMatches[messageBelow()].orEmpty(),
         )
     }
