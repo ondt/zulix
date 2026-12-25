@@ -41,6 +41,7 @@ fun BackspaceButton(message: MessageText, isEnabled: Boolean, onWritten: () -> U
         enabled = isEnabled && message.field.text.isNotEmpty(),
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         interactionSource = presses,
+        showsName = false,
     )
 }
 

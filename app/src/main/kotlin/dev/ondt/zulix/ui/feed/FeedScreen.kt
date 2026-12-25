@@ -133,6 +133,7 @@ import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
+import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.BoxBelow
@@ -1165,11 +1166,17 @@ private fun MessageList(
             .widthIn(min = if (isConversation) 0.dp else FloatingButtonSize).wrapContentWidth(),
     ) {
         // Quieter than the button to write with, which it may be above.
+        val label = stringResource(R.string.jump_to_newest)
+        val name = rememberHeldName()
         SmallFloatingActionButton(
             onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
+            name.hold(),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.primary,
-        ) { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = stringResource(R.string.jump_to_newest)) }
+        ) {
+            AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = label)
+            name.Tooltip(label, 40.dp)
+        }
     }
 }
 
@@ -1211,8 +1218,13 @@ private fun KeepInView(list: LazyListState, messageId: Long, room: Int) = SideEf
 
 /** Opens the text box of a feed of several conversations. */
 @Composable
-private fun WriteButton(onClick: () -> Unit) = FloatingActionButton(onClick) {
-    AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = stringResource(R.string.compose_write))
+private fun WriteButton(onClick: () -> Unit) {
+    val label = stringResource(R.string.compose_write)
+    val name = rememberHeldName()
+    FloatingActionButton(onClick, name.hold()) {
+        AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label)
+        name.Tooltip(label, FloatingButtonSize)
+    }
 }
 
 /** Around a button over the messages. */

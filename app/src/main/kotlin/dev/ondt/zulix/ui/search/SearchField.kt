@@ -93,6 +93,7 @@ import dev.ondt.zulix.ui.components.FadeWidth
 import dev.ondt.zulix.ui.components.PillIconInset
 import dev.ondt.zulix.ui.components.fadingEnds
 import dev.ondt.zulix.ui.components.pillFieldColor
+import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.topicNameText
 import kotlinx.coroutines.flow.drop
 import kotlinx.serialization.json.Json
@@ -403,16 +404,21 @@ private fun PillText(text: AnnotatedString, modifier: Modifier = Modifier) = Tex
 )
 
 @Composable
-private fun PillCross(what: String, onClick: () -> Unit) = Box(
-    Modifier.width(CrossWidth).fillMaxHeight()
-        .clickable(null, ripple(bounded = false, radius = CrossWidth / 2), role = Role.Button, onClick = onClick)
-        .padding(end = PillGap),
-    Alignment.Center,
-) {
-    AppIcon(
-        R.drawable.ic_symbol_close,
-        size = 16.dp,
-        contentDescription = stringResource(R.string.search_pill_remove, what),
-        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-    )
+private fun PillCross(what: String, onClick: () -> Unit) {
+    val label = stringResource(R.string.search_pill_remove, what)
+    val name = rememberHeldName()
+    Box(
+        Modifier.width(CrossWidth).fillMaxHeight().then(name.hold())
+            .clickable(null, ripple(bounded = false, radius = CrossWidth / 2), role = Role.Button, onClick = onClick)
+            .padding(end = PillGap),
+        Alignment.Center,
+    ) {
+        AppIcon(
+            R.drawable.ic_symbol_close,
+            size = 16.dp,
+            contentDescription = label,
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        name.Tooltip(label, 32.dp)
+    }
 }

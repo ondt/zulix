@@ -127,6 +127,7 @@ import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TooSoon
 import dev.ondt.zulix.ui.components.backBeforeKeyboard
 import dev.ondt.zulix.ui.components.pillFieldColor
+import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import dev.ondt.zulix.ui.feed.EmojiPickerAbove
 import dev.ondt.zulix.ui.feed.EmojiPickerSheet
@@ -737,13 +738,12 @@ fun MessageBox(
             }
         },
         start = {
-            ToggleButton(state.hasTray, !use.isReadOnly, { toggleTray() }) {
-                if (state.hasTray) {
-                    AppIcon(R.drawable.ic_symbol_keyboard, contentDescription = stringResource(R.string.compose_keyboard))
-                } else {
-                    AppIcon(R.drawable.ic_symbol_add, contentDescription = stringResource(R.string.compose_tools))
-                }
-            }
+            ToggleButton(
+                if (state.hasTray) R.drawable.ic_symbol_keyboard else R.drawable.ic_symbol_add,
+                stringResource(if (state.hasTray) R.string.compose_keyboard else R.string.compose_tools),
+                state.hasTray,
+                !use.isReadOnly,
+            ) { toggleTray() }
             if (isExpanded) {
                 AppIconButton(
                     R.drawable.ic_symbol_match_case,
@@ -759,12 +759,12 @@ fun MessageBox(
             }
         },
         end = {
-            ToggleButton(isFinding, !use.isReadOnly, { findEmoji() }) {
-                AppIcon(
-                    R.drawable.ic_symbol_sentiment_satisfied,
-                    contentDescription = stringResource(if (isFinding) R.string.compose_emoji_close else R.string.compose_emoji),
-                )
-            }
+            ToggleButton(
+                R.drawable.ic_symbol_sentiment_satisfied,
+                stringResource(if (isFinding) R.string.compose_emoji_close else R.string.compose_emoji),
+                isFinding,
+                !use.isReadOnly,
+            ) { findEmoji() }
             if (isExpanded && !isShort && canUpload) PictureButton(R.drawable.ic_symbol_image, R.string.tool_photos) { use(Tool.PHOTOS) }
         },
         arrows = {
@@ -787,7 +787,11 @@ fun MessageBox(
                     { use(it) },
                     toolState = { toolState(it, text, use, realm, isSendable, entersSend) },
                     entersSend,
-                ) { SendButton(::send, isSendable, use.sendIcon, waitsFor, it) }
+                ) { menu ->
+                    // Held, it has a menu only for a new message.
+                    val name = stringResource(R.string.save).takeIf { use.purpose == Purpose.SAVE }
+                    SendButton(::send, isSendable, use.sendIcon, waitsFor, name, menu)
+                }
             } else {
                 PictureButton(R.drawable.ic_symbol_photo_camera, R.string.tool_camera) { use(Tool.CAMERA) }
             }
@@ -971,17 +975,24 @@ private fun rememberHasSelection(text: TextFieldState): Boolean {
 
 /** Opens and closes the tray or the emoji. Its color and shape while they're open are the library's. */
 @Composable
-private fun ToggleButton(isOpen: Boolean, isEnabled: Boolean, onToggle: () -> Unit, icon: @Composable () -> Unit) = IconToggleButton(
-    isOpen,
-    { onToggle() },
-    IconButtonDefaults.toggleableShapes(),
-    enabled = isEnabled,
-    colors = IconButtonDefaults.iconToggleButtonColors(
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    ),
-) { icon() }
+private fun ToggleButton(@DrawableRes icon: Int, label: String, isOpen: Boolean, isEnabled: Boolean, onToggle: () -> Unit) {
+    val name = rememberHeldName()
+    IconToggleButton(
+        isOpen,
+        { onToggle() },
+        IconButtonDefaults.toggleableShapes(),
+        name.hold(),
+        enabled = isEnabled,
+        colors = IconButtonDefaults.iconToggleButtonColors(
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+    ) {
+        AppIcon(icon, contentDescription = label)
+        name.Tooltip(label)
+    }
+}
 
 @Composable
 private fun PictureButton(@DrawableRes icon: Int, label: Int, onClick: () -> Unit) =
@@ -995,19 +1006,29 @@ internal fun SendButton(
     icon: (@Composable () -> Unit)? = null,
     /** Why it doesn't send yet. It looks disabled then, but says so when it's pressed. */
     waitsFor: String? = null,
+    /** What it says when it's held, unless that opens a menu. */
+    label: String? = null,
     modifier: Modifier = Modifier,
-) = FilledIconButton(
-    onClick,
-    IconButtonDefaults.shapes(),
-    if (waitsFor == null) modifier else modifier.semantics { stateDescription = waitsFor },
-    enabled = isEnabled,
-    colors = IconButtonDefaults.filledIconButtonColors(
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ).let {
-        if (waitsFor == null) it else it.copy(containerColor = it.disabledContainerColor, contentColor = it.disabledContentColor)
-    },
-) { if (icon == null) AppIcon(R.drawable.ic_symbol_send_filled, contentDescription = stringResource(R.string.send)) else icon() }
+) {
+    val name = rememberHeldName()
+    FilledIconButton(
+        onClick,
+        IconButtonDefaults.shapes(),
+        (if (label == null) modifier else modifier.then(name.hold())).then(
+            if (waitsFor == null) Modifier else Modifier.semantics { stateDescription = waitsFor },
+        ),
+        enabled = isEnabled,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ).let {
+            if (waitsFor == null) it else it.copy(containerColor = it.disabledContainerColor, contentColor = it.disabledContentColor)
+        },
+    ) {
+        if (icon == null) AppIcon(R.drawable.ic_symbol_send_filled, contentDescription = stringResource(R.string.send)) else icon()
+        if (label != null) name.Tooltip(label)
+    }
+}
 
 /** How many characters fit yet, or how many are too many. TalkBack says it at a few numbers only. */
 @Composable

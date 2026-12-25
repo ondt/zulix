@@ -110,15 +110,21 @@ fun AppIconButton(
     enabled: Boolean = true,
     tint: Color = LocalContentColor.current,
     interactionSource: MutableInteractionSource? = null,
-) = IconButton(
-    onClick,
-    IconButtonDefaults.shapes(),
-    modifier,
-    enabled,
-    IconButtonDefaults.iconButtonColors(contentColor = tint),
-    interactionSource,
+    /** Unless holding it does something of its own. */
+    showsName: Boolean = true,
 ) {
-    AppIcon(id, contentDescription = contentDescription)
+    val name = if (showsName) rememberHeldName() else null
+    IconButton(
+        onClick,
+        IconButtonDefaults.shapes(),
+        if (name == null) modifier else modifier.then(name.hold()),
+        enabled,
+        IconButtonDefaults.iconButtonColors(contentColor = tint),
+        interactionSource,
+    ) {
+        AppIcon(id, contentDescription = contentDescription)
+        name?.Tooltip(contentDescription)
+    }
 }
 
 /**

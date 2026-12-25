@@ -4,10 +4,10 @@ import androidx.annotation.DrawableRes
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.SteadyMotion
+import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -28,5 +28,10 @@ fun ViewerTheme(content: @Composable () -> Unit) = MaterialTheme(
 )
 
 @Composable
-internal fun ViewerButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit) =
-    IconButton(onClick, Modifier) { AppIcon(icon, tint = Color.White, contentDescription = label) }
+internal fun ViewerButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+    val name = rememberHeldName()
+    IconButton(onClick, name.hold()) {
+        AppIcon(icon, tint = Color.White, contentDescription = label)
+        name.Tooltip(label)
+    }
+}

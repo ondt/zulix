@@ -70,6 +70,7 @@ import dev.ondt.zulix.data.Media3
 import dev.ondt.zulix.data.MediaClient
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.FadeVisibility
+import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.image.ViewerButton
 import dev.ondt.zulix.ui.playerLength
 import dev.ondt.zulix.ui.playerTime
@@ -166,19 +167,24 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                     )
                 }
                 if (model.isPrepared && !model.isBuffering && !model.failed) {
+                    val label = stringResource(if (model.isPlaying) R.string.audio_pause else R.string.audio_play)
+                    val name = rememberHeldName()
                     IconButton(
                         onClick = {
                             model.toggle()
                             touched++
                         },
-                        Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)),
+                        Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).then(
+                            name.hold(),
+                        ),
                     ) {
                         AppIcon(
                             if (model.isPlaying) R.drawable.ic_symbol_pause_filled else R.drawable.ic_symbol_play_arrow_filled,
                             size = 36.dp,
                             tint = Color.White,
-                            contentDescription = stringResource(if (model.isPlaying) R.string.audio_pause else R.string.audio_play),
+                            contentDescription = label,
                         )
+                        name.Tooltip(label, 64.dp)
                     }
                 }
                 Row(

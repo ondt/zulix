@@ -113,6 +113,7 @@ import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.fadingTop
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.compose.EmojiFinding
 import dev.ondt.zulix.ui.compose.EmojiRow
 import dev.ondt.zulix.ui.compose.find
@@ -417,14 +418,14 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
             CompositionLocalProvider(LocalRippleConfiguration provides null) {
                 categories.forEachIndexed { index, category ->
                     val title = stringResource(category.title)
+                    val name = rememberHeldName()
                     val interactions = remember { MutableInteractionSource() }
                     val isSelected = index == selected
                     Tab(
                         isSelected,
                         { onSelect(index) },
-                        (if (fits) Modifier.height(TABS_HEIGHT) else Modifier.size(SCROLLING_TAB_WIDTH, TABS_HEIGHT)).semantics {
-                            contentDescription = title
-                        },
+                        (if (fits) Modifier.height(TABS_HEIGHT) else Modifier.size(SCROLLING_TAB_WIDTH, TABS_HEIGHT)).then(name.hold())
+                            .semantics { contentDescription = title },
                         selectedContentColor = MaterialTheme.colorScheme.onSurface,
                         unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         interactionSource = interactions,
@@ -441,7 +442,10 @@ private fun EmojiTabs(categories: List<EmojiCategory>, selected: Int, onSelect: 
                                 .background(if (isDragging) pill else fading)
                                 .indication(interactions, ripple()),
                             contentAlignment = Alignment.Center,
-                        ) { AppIcon(category.icon) }
+                        ) {
+                            AppIcon(category.icon)
+                            name.Tooltip(title, PILL_HEIGHT)
+                        }
                     }
                 }
             }

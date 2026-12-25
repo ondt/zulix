@@ -127,6 +127,7 @@ import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetWindow
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.MessageChanges
@@ -802,17 +803,22 @@ private fun MoreEmojiButton(onTouch: () -> Unit, onClick: () -> Unit, modifier: 
             touch()
         }
     }
+    val label = stringResource(R.string.emoji_more)
+    val name = rememberHeldName()
     Box(modifier, Alignment.Center) {
         FilledTonalIconButton(
             onClick,
             IconButtonDefaults.shapes(),
-            touches,
+            touches.then(name.hold()),
             // The same as the tiles below it.
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 MaterialTheme.colorScheme.surfaceContainerHigh,
                 MaterialTheme.colorScheme.onSurfaceVariant,
             ),
-        ) { AppIcon(R.drawable.ic_symbol_sentiment_satisfied, contentDescription = stringResource(R.string.emoji_more)) }
+        ) {
+            AppIcon(R.drawable.ic_symbol_sentiment_satisfied, contentDescription = label)
+            name.Tooltip(label)
+        }
     }
 }
 

@@ -77,6 +77,7 @@ import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.chipIconSize
+import dev.ondt.zulix.ui.components.rememberHeldName
 import kotlin.math.roundToInt
 
 // The header of Recent and the Inbox: the title with a filter button and View. The filter button puts a field in the
@@ -182,8 +183,11 @@ private fun TitleBar(title: String, below: String?, count: Int, onBack: (() -> U
     if (count == 0) {
         AppIconButton(R.drawable.ic_symbol_filter_alt, stringResource(R.string.filter), onFilter, tint = quiet)
     } else {
-        FilledTonalIconButton(onFilter, IconButtonDefaults.shapes()) {
-            AppIcon(R.drawable.ic_symbol_filter_alt_filled, contentDescription = pluralStringResource(R.plurals.filter_on, count, count))
+        val label = pluralStringResource(R.plurals.filter_on, count, count)
+        val name = rememberHeldName()
+        FilledTonalIconButton(onFilter, IconButtonDefaults.shapes(), name.hold()) {
+            AppIcon(R.drawable.ic_symbol_filter_alt_filled, contentDescription = label)
+            name.Tooltip(label)
         }
     }
     AppIconButton(R.drawable.ic_symbol_tune, stringResource(R.string.recent_view), onView, tint = quiet)

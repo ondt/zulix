@@ -66,6 +66,7 @@ import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FirstShown
+import dev.ondt.zulix.ui.components.FloatingButtonSize
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
@@ -80,6 +81,7 @@ import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
+import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.home.ConversationRow
@@ -477,11 +479,14 @@ private fun ChannelTopicsContent(
             // The new topic grows out of it (a container transform).
             if (canPost) {
                 val spot = rememberMorphSpot("new topic $channelId", fabLook())
+                val label = stringResource(R.string.new_topic)
+                val name = rememberHeldName()
                 FloatingActionButton(
                     onClick = { spot.open { onNavigate(Screen.NewConversation(channelId)) } },
-                    Modifier.morphSpot(spot),
+                    Modifier.morphSpot(spot).then(name.hold()),
                 ) {
-                    AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = stringResource(R.string.new_topic))
+                    AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label)
+                    name.Tooltip(label, FloatingButtonSize)
                 }
             }
         },
