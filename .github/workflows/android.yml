@@ -15,7 +15,30 @@ concurrency:
 
 # Actions are pinned to commit SHAs, since a tag can be moved. To update one, take the SHA of its new release tag.
 jobs:
+  # Whether a v* tag gets a signed release: only with the prod key in the repository secrets. GitHub starts nothing at
+  # all for tags when more than three are pushed at once.
+  key:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.key.outputs.present }}
+    steps:
+      - name: Look for the prod key
+        id: key
+        env:
+          ZULIX_KEYSTORE: ${{ secrets.ZULIX_KEYSTORE }}
+        run: |
+          if [ -n "$ZULIX_KEYSTORE" ]; then
+            echo "present=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::No ZULIX_KEYSTORE secret, so no signed release for $GITHUB_REF_NAME."
+          fi
+
+  # A v* tag without a release builds nothing, since the push of main builds the code anyway. With a release the check
+  # runs here too, so that nothing unchecked is released. !cancelled() lets this run when the key job is skipped.
   build:
+    needs: key
+    if: ${{ !cancelled() && (!startsWith(github.ref, 'refs/tags/v') || needs.key.outputs.present == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,10 +59,10 @@ jobs:
 
   # On a v* tag: sign the sandbox-built APK with the prod key from the repository secrets ZULIX_KEYSTORE (the
   # key file as base64, from `base64 -w0 <key file>`) and ZULIX_KEYSTORE_PASSWORD, then attach it to a GitHub Release
-  # for the tag. Skips with a notice when the secrets aren't set.
+  # for the tag.
   release:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [key, build]
+    if: needs.key.outputs.present == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -47,25 +70,13 @@ jobs:
       ZULIX_KEYSTORE: ${{ secrets.ZULIX_KEYSTORE }}
       ZULIX_KEYSTORE_PASSWORD: ${{ secrets.ZULIX_KEYSTORE_PASSWORD }}
     steps:
-      - name: Look for the prod key
-        id: key
-        run: |
-          if [ -n "$ZULIX_KEYSTORE" ]; then
-            echo "present=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "::notice::No ZULIX_KEYSTORE secret, so no signed release for $GITHUB_REF_NAME."
-          fi
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.key.outputs.present == 'true'
         with:
           persist-credentials: false
 
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-        if: steps.key.outputs.present == 'true'
 
       - name: Check the tag against the version
-        if: steps.key.outputs.present == 'true'
         run: |
           version=$(nix eval --raw .#release.version)
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
@@ -74,11 +85,9 @@ jobs:
           fi
 
       - name: Sign the release APK
-        if: steps.key.outputs.present == 'true'
         run: nix run --print-build-logs .#release-prod
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.key.outputs.present == 'true'
         with:
           name: zulix-release
           path: |
@@ -86,7 +95,6 @@ jobs:
             out/zulix-*-mapping.txt
 
       - name: Attach the APK to the GitHub Release
-        if: steps.key.outputs.present == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
