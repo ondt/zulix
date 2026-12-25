@@ -41,6 +41,7 @@ import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.MarkReadStore
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.PushRegistrar
+import dev.ondt.zulix.push.PushVersion
 import dev.ondt.zulix.push.RegistrationProgress
 import dev.ondt.zulix.ui.BuiltInParts
 import dev.ondt.zulix.ui.Screen
@@ -126,6 +127,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: 
     val draftCount by viewModel.draftCount.collectAsStateWithLifecycle()
     val progress by viewModel.registrationProgress.collectAsStateWithLifecycle()
     val areAllowed = rememberNotificationsAllowed()
+    val obstacle = rememberPushObstacle()
     val context = LocalContext.current
     val organizations = LocalOrganizations.current
     account?.let {
@@ -136,7 +138,8 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: 
             onNavigate,
             onLogOut = { organizations?.logOut(it) },
             organization = organizations?.name,
-            pushProblem = pushProblem(it, areAllowed, progress),
+            pushProblem = pushProblem(it, areAllowed, progress, isBlockedByPhone = obstacle != null),
+            pushObstacle = obstacle,
             isRegistering = progress == RegistrationProgress.RUNNING,
             onRetryPush = viewModel::retryRegistration,
             onOpenAndroidSettings = {
@@ -158,6 +161,8 @@ fun SettingsContent(
     onNavigate: (Screen) -> Unit,
     onLogOut: () -> Unit,
     pushProblem: PushProblem? = null,
+    /** What this phone lacks for them, as a string resource, or null. */
+    pushObstacle: Int? = null,
     isRegistering: Boolean = false,
     onRetryPush: () -> Unit = {},
     onOpenAndroidSettings: () -> Unit = {},
@@ -169,7 +174,7 @@ fun SettingsContent(
     var isConfirming by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.settings), onBack) {
         PartVisibility(pushProblem?.let { it to account.push?.error }) { (problem, error) ->
-            PushProblemCard(problem, error, isRegistering, onRetryPush, onOpenAndroidSettings)
+            PushProblemCard(problem, error, pushObstacle, isRegistering, onRetryPush, onOpenAndroidSettings)
         }
         val logOut = @Composable {
             GroupRow(
@@ -277,9 +282,16 @@ private fun DebugRow(onNavigate: (Screen) -> Unit) = GroupRow(
 enum class PushProblem { BLOCKED, FAILED, MISSING }
 
 /** Null if they come, or may soon: a registration under way is no problem yet. */
-fun pushProblem(account: Account, areNotificationsAllowed: Boolean, progress: RegistrationProgress?) = when {
+fun pushProblem(
+    account: Account,
+    areNotificationsAllowed: Boolean,
+    progress: RegistrationProgress?,
+    /** Whether the phone lacks something they need, whatever was registered before. */
+    isBlockedByPhone: Boolean = false,
+) = when {
     !areNotificationsAllowed -> PushProblem.BLOCKED
     account.push?.error != null -> PushProblem.FAILED
+    isBlockedByPhone -> PushProblem.MISSING
     account.push?.confirmedTokenId == null && progress == RegistrationProgress.NONE -> PushProblem.MISSING
     else -> null
 }
@@ -289,6 +301,7 @@ fun pushProblem(account: Account, areNotificationsAllowed: Boolean, progress: Re
 private fun PushProblemCard(
     problem: PushProblem,
     error: String?,
+    obstacle: Int?,
     isRegistering: Boolean,
     onRetry: () -> Unit,
     onOpenAndroidSettings: () -> Unit,
@@ -302,8 +315,8 @@ private fun PushProblemCard(
                 Text(
                     when (problem) {
                         PushProblem.BLOCKED -> stringResource(R.string.settings_push_blocked)
-                        PushProblem.FAILED -> stringResource(R.string.settings_push_error, error.orEmpty())
-                        PushProblem.MISSING -> stringResource(R.string.settings_push_missing)
+                        PushProblem.FAILED if obstacle == null -> stringResource(R.string.settings_push_error, error.orEmpty())
+                        PushProblem.FAILED, PushProblem.MISSING -> stringResource(obstacle ?: R.string.settings_push_missing)
                     },
                 )
                 when (problem) {
@@ -326,6 +339,18 @@ internal fun rememberNotificationsAllowed(): Boolean {
         onPauseOrDispose {}
     }
     return areAllowed
+}
+
+/** What this phone lacks for notifications to come ([PushVersion.obstacle]), checked again each time the screen comes back. */
+@Composable
+private fun rememberPushObstacle(): Int? {
+    val context = LocalContext.current
+    var obstacle by remember { mutableStateOf(PushVersion.obstacle(context)) }
+    LifecycleResumeEffect(Unit) {
+        obstacle = PushVersion.obstacle(context)
+        onPauseOrDispose {}
+    }
+    return obstacle
 }
 
 /** A page of Settings: a top bar with a back arrow, and the rest scrolling. */

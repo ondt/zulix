@@ -15,7 +15,6 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.google.firebase.messaging.FirebaseMessaging
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -35,7 +34,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
@@ -51,22 +49,6 @@ import kotlin.time.Duration.Companion.seconds
 interface PushTokenSource {
     suspend fun token(): String
     suspend fun delete()
-}
-
-class FirebaseTokenSource @Inject constructor() : PushTokenSource {
-    // Zulip's bouncer still sends to registration tokens. Once it accepts Firebase
-    // installation IDs, move to register() and onRegistered().
-    @Suppress("DEPRECATION")
-    override suspend fun token(): String {
-        FirebaseMessaging.getInstance().isAutoInitEnabled = true
-        return FirebaseMessaging.getInstance().token.await()
-    }
-
-    @Suppress("DEPRECATION")
-    override suspend fun delete() {
-        FirebaseMessaging.getInstance().isAutoInitEnabled = false
-        FirebaseMessaging.getInstance().deleteToken().await()
-    }
 }
 
 /** Where the registration that was asked for last stands. */

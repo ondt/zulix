@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- What gets pushes from Google is in src/google and src/fdroid, one for each version of the app. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -34,11 +35,6 @@
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="33"
         android:theme="@style/Theme.App.Starting">
-
-        <!-- No push token is requested until you log in. -->
-        <meta-data
-            android:name="firebase_messaging_auto_init_enabled"
-            android:value="false" />
 
         <!-- The app itself, always enabled. Launchers list only its aliases below. -->
         <activity
@@ -131,14 +127,6 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
-
-        <service
-            android:name=".push.PushService"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
 
         <!-- Replies typed into a notification. Only Zulix's own notifications can reach it. -->
         <receiver

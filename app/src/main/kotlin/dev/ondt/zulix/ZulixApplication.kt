@@ -21,8 +21,6 @@ import coil3.request.transitionFactory
 import coil3.serviceLoaderEnabled
 import coil3.transition.CrossfadeTransition
 import coil3.transition.Transition
-import com.google.firebase.FirebaseApp
-import com.google.firebase.FirebaseOptions
 import dagger.hilt.android.HiltAndroidApp
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppLifecycle
@@ -40,7 +38,7 @@ import dev.ondt.zulix.data.VideoFrameFetcher
 import dev.ondt.zulix.data.VideoFrameKeyer
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.push.MessageNotifications
-import dev.ondt.zulix.push.PushConfig
+import dev.ondt.zulix.push.PushVersion
 import dev.ondt.zulix.ui.AnimationSpeed
 import dev.ondt.zulix.ui.components.UntilShown
 import kotlinx.coroutines.CoroutineScope
@@ -121,17 +119,7 @@ class ZulixApplication :
                 .collect { isOn -> if (!isOn) notifications.deleteTestChannel() }
         }
         // Here rather than in the activity, because a push can start the app without one.
-        if (FirebaseApp.getApps(this).isEmpty()) {
-            FirebaseApp.initializeApp(
-                this,
-                FirebaseOptions.Builder()
-                    .setApplicationId(PushConfig.FIREBASE_APP_ID)
-                    .setGcmSenderId(PushConfig.FIREBASE_PROJECT_NUMBER)
-                    .setProjectId(PushConfig.FIREBASE_PROJECT_ID)
-                    .setApiKey(PushConfig.FIREBASE_API_KEY)
-                    .build(),
-            )
-        }
+        PushVersion.start(this)
     }
 
     /**

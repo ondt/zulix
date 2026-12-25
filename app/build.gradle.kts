@@ -11,6 +11,12 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile)
 }
 
+// -Pzulix.fdroid=true builds the version for F-Droid, without Google's libraries: it asks Google Play services for its pushes
+// with Zulix's own code. A property and not product flavors, which would rename every task and take a flavor's name
+// into the paths of all outputs. What differs is in src/google and src/fdroid.
+val isForFdroid = providers.gradleProperty("zulix.fdroid").orNull == "true"
+val versionFolder = if (isForFdroid) "src/fdroid" else "src/google"
+
 android {
     namespace = "dev.ondt.zulix"
     compileSdk {
@@ -77,6 +83,8 @@ android {
 
 kotlin { jvmToolchain(21) }
 
+android.sourceSets.named("main") { kotlin.directories += "$versionFolder/kotlin" }
+
 // The profiles live in src/main/generated/baselineProfiles, made by :baselineprofile on an emulator and
 // committed, so the sandboxed build stays offline and reproducible.
 baselineProfile {
@@ -111,6 +119,11 @@ abstract class LicenseAssets : DefaultTask() {
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val documents: ConfigurableFileCollection
 
+    /** Files that take the place of those with the same name in [licenses]. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val replacements: ConfigurableFileCollection
+
     @get:OutputDirectory abstract val output: DirectoryProperty
 
     @TaskAction fun write() {
@@ -118,6 +131,7 @@ abstract class LicenseAssets : DefaultTask() {
         folder.deleteRecursively()
         folder.mkdirs()
         licenses.get().asFile.listFiles()!!.filter { it.isFile }.forEach { it.copyTo(folder.resolve(it.name)) }
+        replacements.forEach { it.copyTo(folder.resolve(it.name), overwrite = true) }
         notice.get().asFile.copyTo(folder.resolve("Zulix-NOTICE.txt"))
         documents.asFileTree.forEach { it.copyTo(folder.resolve(it.name)) }
 
@@ -137,10 +151,20 @@ abstract class LicenseAssets : DefaultTask() {
             }
         }
         val names = notices.entries.groupBy({ it.value }, { it.key })
+        if (names.isEmpty()) {
+            // Without those libraries the screen has no line for them.
+            val index = folder.resolve("index.txt")
+            index.writeText(index.readLines().filterNot { "| $PLAY_SERVICES_NOTICES |" in it }.joinToString("\n", postfix = "\n"))
+            return
+        }
         // Only the notices: licenses/index.txt says what they are.
-        folder.resolve("google-play-services-notices.txt").writeText(
+        folder.resolve(PLAY_SERVICES_NOTICES).writeText(
             names.entries.joinToString("\n\n") { (notice, of) -> "${of.joinToString(", ")}:\n\n$notice" } + "\n",
         )
+    }
+
+    private companion object {
+        const val PLAY_SERVICES_NOTICES = "google-play-services-notices.txt"
     }
 }
 
@@ -159,6 +183,10 @@ androidComponents {
             variant.sources.res?.addStaticSourceDirectory("src/testServer/res")
         }
     }
+    onVariants { variant ->
+        variant.sources.manifests.addStaticManifestFile("$versionFolder/AndroidManifest.xml")
+        if (isForFdroid) variant.sources.res?.addStaticSourceDirectory("$versionFolder/res")
+    }
     // Release unit tests would repeat the debug ones.
     beforeVariants(selector().withBuildType("release")) { variant ->
         variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
@@ -168,6 +196,7 @@ androidComponents {
             licenses.set(rootProject.layout.projectDirectory.dir("licenses"))
             notice.set(rootProject.layout.projectDirectory.file("NOTICE"))
             documents.from(rootProject.tasks.named("licenseDocuments"))
+            if (isForFdroid) replacements.from("$versionFolder/licenses/libraries.md")
             aars.from(
                 variant.runtimeConfiguration.incoming.artifactView {
                     lenient(true)
@@ -183,6 +212,10 @@ androidComponents {
 configurations.matching { it.name.startsWith("hiltAnnotationProcessor") }.configureEach {
     resolutionStrategy.force(libs.kotlin.metadata.jvm.get().toString())
 }
+
+// Google's push library and what comes with it, partly closed source: only in the version that isn't for F-Droid.
+val googleImplementation = configurations.dependencyScope("googleImplementation")
+if (!isForFdroid) configurations.implementation { extendsFrom(googleImplementation.get()) }
 
 dependencies {
     implementation(project(":core"))
@@ -217,7 +250,6 @@ dependencies {
     ksp(libs.androidx.hilt.compiler)
 
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.reorderable)
     implementation(libs.coil.compose)
@@ -230,7 +262,8 @@ dependencies {
     implementation(libs.media3.inspector)
     implementation(libs.media3.inspector.frame)
 
-    implementation(libs.firebase.messaging)
+    "googleImplementation"(libs.firebase.messaging)
+    "googleImplementation"(libs.kotlinx.coroutines.play.services)
     // Both need JNA's Android build. Left alone they'd also pull in its desktop one.
     implementation(libs.lazysodium.android) {
         artifact { type = "aar" }

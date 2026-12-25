@@ -26,6 +26,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.data.LauncherIcon
 import dev.ondt.zulix.data.LocalDebugOptions
+import dev.ondt.zulix.push.PushVersion
 import dev.ondt.zulix.push.ShortcutNamesViewModel
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ResolvedCheck
@@ -756,6 +757,9 @@ fun AboutContent(onBack: () -> Unit, onVersionClick: () -> Unit, onOpenLink: (St
                 summary = stringResource(R.string.licenses_summary),
                 onClick = onOpenLicenses,
             )
+        }
+        PushVersion.note?.let { note ->
+            Group { GroupRow(stringResource(R.string.push_log), icon = R.drawable.ic_symbol_notifications, summary = stringResource(note)) }
         }
     }
 }

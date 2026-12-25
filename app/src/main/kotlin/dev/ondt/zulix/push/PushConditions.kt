@@ -7,8 +7,6 @@ import android.net.ConnectivityManager
 import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationManagerCompat
-import com.google.android.gms.common.ConnectionResult
-import com.google.android.gms.common.GoogleApiAvailabilityLight
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AccountStore
@@ -52,11 +50,7 @@ class PushConditionsReader @Inject constructor(
             hasFailed = push?.error != null,
             confirmedAt = push?.confirmedAt,
             hasToken = hasToken,
-            playServices = when (GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context)) {
-                ConnectionResult.SUCCESS -> PushConditions.PlayServices.WORKING
-                ConnectionResult.SERVICE_MISSING -> PushConditions.PlayServices.MISSING
-                else -> PushConditions.PlayServices.NOT_WORKING
-            },
+            playServices = PushVersion.playServices(context),
             areAllowed = notifications.areNotificationsEnabled(),
             importances = NotificationReason.entries.mapNotNull { reason ->
                 notifications.getNotificationChannelCompat(AndroidNames(account).channel(reason))?.let { reason to it.importance }
