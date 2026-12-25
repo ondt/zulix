@@ -89,6 +89,8 @@ data class Change(
     val spans: Set<String>,
     /** Every op the store was asked for up to this one is in, as numbered by [MessageStore.onEvent] and [MessageStore.readAt]. */
     val upTo: Long,
+    /** What [DbChanges.left] says: moves that no event told of. */
+    val left: Map<String, Set<Conversation>> = emptyMap(),
 )
 
 /** The saved messages couldn't be read or written. Callers treat it as they do a server they can't reach. */
@@ -297,7 +299,9 @@ class MessageStore(
         _receivedFrom.value = receivedState
         publishTopics()
         if (changes == null || (changes.isEmpty() && changedSpans.isEmpty())) return
-        _changes.tryEmit(Change(++version, changes.inserted, changes.updated, changes.deleted, changes.moved, changedSpans.toSet(), upTo))
+        _changes.tryEmit(
+            Change(++version, changes.inserted, changes.updated, changes.deleted, changes.moved, changedSpans.toSet(), upTo, changes.left),
+        )
         changedSpans.clear()
     }
 

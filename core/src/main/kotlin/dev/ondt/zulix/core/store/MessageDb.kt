@@ -133,6 +133,8 @@ data class DbChanges(
     val moved: Map<Long, Conversation> = emptyMap(),
     /** Conversations, by [MessageCodec.key], that may have another [ListedConversation] now, or none. */
     val conversations: Set<String> = emptySet(),
+    /** Conversations, by [MessageCodec.key], that messages weren't in any more when they came again, with where they are now. */
+    val left: Map<String, Set<Conversation>> = emptyMap(),
 ) {
     fun isEmpty() = inserted.isEmpty() && updated.isEmpty() && deleted.isEmpty() && conversations.isEmpty()
 }
@@ -309,6 +311,7 @@ class ChangeCollector {
     private val inserted = HashMap<Long, InsertedRow>()
     private val moved = HashMap<Long, Conversation>()
     private val conversations = HashSet<String>()
+    private val left = HashMap<String, MutableSet<Conversation>>()
 
     private fun touch(id: Long, existed: Boolean) {
         existedBefore.putIfAbsent(id, existed)
@@ -329,6 +332,12 @@ class ChangeCollector {
         updated(id)
         moved[id] = to
         inserted[id]?.let { inserted[id] = it.copy(conversation = to) }
+    }
+
+    /** The same for a message that came again, which was in the conversation with the key [from]. */
+    fun foundMoved(id: Long, from: String, to: Conversation) {
+        moved(id, to)
+        left.getOrPut(from, ::HashSet) += to
     }
 
     fun deleted(id: Long) {
@@ -352,7 +361,7 @@ class ChangeCollector {
                 before && !now -> deleted += id
             }
         }
-        return DbChanges(insertedNow, updated, deleted, moved.filterKeys { it in updated }, conversations.toSet())
+        return DbChanges(insertedNow, updated, deleted, moved.filterKeys { it in updated }, conversations.toSet(), left.toMap())
             .also { clear() }
     }
 
@@ -362,5 +371,6 @@ class ChangeCollector {
         inserted.clear()
         moved.clear()
         conversations.clear()
+        left.clear()
     }
 }

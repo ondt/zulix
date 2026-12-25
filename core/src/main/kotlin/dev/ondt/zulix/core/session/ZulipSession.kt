@@ -81,6 +81,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.IOException
 import java.time.Instant
 import java.util.Locale
 import java.util.PriorityQueue
@@ -296,6 +297,7 @@ class ZulipSession(
     private suspend fun onChange(change: Change) {
         // Before anything else reads the moved messages, which then no longer show there.
         if (change.moved.isNotEmpty()) windows.toList().forEach { it.followMove(change.moved) }
+        if (change.left.isNotEmpty()) scope.launch(confined) { findMoved(change.left) }
         cache.committed(change.upTo)
         for (changed in changedWhileReading) change.updated.associateWithTo(changed) { change.upTo }
         cache.remove(change.deleted)
@@ -308,6 +310,26 @@ class ZulipSession(
         // Yours, that came with a fetch or from an earlier queue rather than as an event of this one.
         if (_outgoing.value.any { it.sentId in change.inserted }) {
             _outgoing.update { outgoing -> outgoing.filterNot { it.sentId in change.inserted } }
+        }
+    }
+
+    /**
+     * Messages came again and were no longer in the topics [left]: they moved while no queue heard of it. A topic that has
+     * no messages now went there as a whole, which [onTopicMoved] would have heard from the event.
+     */
+    private suspend fun findMoved(left: Map<String, Set<Conversation>>) {
+        val self = _state.value?.selfUserId ?: return
+        for ((key, places) in left) {
+            val from = MessageCodec.conversationOfKey(key, self) as? Conversation.Topic ?: continue
+            val to = places.singleOrNull() as? Conversation.Topic ?: continue
+            val isEmpty = try {
+                moves.newestIn(from) == null
+            } catch (_: IOException) {
+                false
+            } catch (_: ZulipException) {
+                false
+            }
+            if (isEmpty) onTopicMoved(TopicMove(from, to, isYours = false, isWhole = true))
         }
     }
 

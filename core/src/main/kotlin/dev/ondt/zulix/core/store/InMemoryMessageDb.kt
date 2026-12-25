@@ -52,7 +52,7 @@ class InMemoryMessageDb : MessageDb {
 
     // region Writing messages
 
-    private fun put(message: StoredMessage) {
+    private fun put(message: StoredMessage, cameAgain: Boolean = false) {
         val old = messages.put(message.id, message)
         val key = MessageCodec.key(message.conversation)
         if (old == null) {
@@ -63,7 +63,11 @@ class InMemoryMessageDb : MessageDb {
             if (oldKey != key) {
                 byConversation[oldKey]?.remove(message.id)
                 touched += oldKey
-                changes.moved(message.id, message.conversation)
+                if (cameAgain) {
+                    changes.foundMoved(message.id, oldKey, message.conversation)
+                } else {
+                    changes.moved(message.id, message.conversation)
+                }
             }
         }
         byConversation.getOrPut(key, ::TreeSet) += message.id
@@ -87,7 +91,9 @@ class InMemoryMessageDb : MessageDb {
         if (new != old) put(new)
     }
 
-    @Synchronized override fun upsert(messages: Collection<StoredMessage>) = transaction { messages.forEach(::put) }
+    @Synchronized override fun upsert(messages: Collection<StoredMessage>) = transaction {
+        messages.forEach { put(it, cameAgain = true) }
+    }
 
     @Synchronized override fun replace(range: LongRange, messages: Collection<StoredMessage>) = transaction {
         if (!range.isEmpty()) {
@@ -97,7 +103,7 @@ class InMemoryMessageDb : MessageDb {
                 .map { it.id }
                 .forEach(::remove)
         }
-        messages.forEach(::put)
+        messages.forEach { put(it, cameAgain = true) }
     }
 
     private val StoredMessage.isHistorical get() = flags and MessageFlags.HISTORICAL != 0

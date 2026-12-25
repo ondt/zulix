@@ -370,7 +370,7 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
                         update.executeUpdateDelete()
                         if (oldKey != key) {
                             touched += oldKey
-                            changes.moved(message.id, message.conversation)
+                            changes.foundMoved(message.id, oldKey, message.conversation)
                         } else {
                             changes.updated(message.id)
                         }
