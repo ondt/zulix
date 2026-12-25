@@ -204,7 +204,7 @@ private fun DirectViewSheet(viewModel: DirectViewModel, onOpenFeed: () -> Unit) 
     }
 }
 
-/** A row in the group: a picture, then the lines beside it. */
+/** A row in the group: a picture, then the lines beside it. One that [isUnread] has the background of unread topics. */
 @Composable
 private fun PictureRow(
     conversation: Conversation.Direct,
@@ -212,23 +212,30 @@ private fun PictureRow(
     shapes: ListItemShapes,
     presenceOf: (User) -> PresenceStatus?,
     isDimmed: Boolean = false,
+    isUnread: Boolean = false,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val container = rowColor(isUnread)
     val dimmed = if (isDimmed) Modifier.alpha(MUTED) else Modifier
     GroupRow(
         Modifier.heightIn(min = 64.dp),
         onClick = onClick,
         shapes = shapes,
+        container = container,
         // More than Material's 10 above and below, for the height of its two-line rows with a picture this large.
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = ListItemDefaults.verticalAlignment(),
         lead = {
-            Box(dimmed) { DirectAvatar(conversation, realm, 40, presenceOf, background = MaterialTheme.colorScheme.surfaceContainer) }
+            Box(dimmed) { DirectAvatar(conversation, realm, 40, presenceOf, container) }
         },
     ) { Box(dimmed) { content() } }
 }
 
+@Composable
+private fun rowColor(isUnread: Boolean) = if (isUnread) ZulixTheme.colors.unreadCard else MaterialTheme.colorScheme.surfaceContainer
+
+/** It's as tall once it's read. */
 @Composable
 private fun DirectRow(
     row: ConversationRow,
@@ -238,19 +245,19 @@ private fun DirectRow(
     presenceOf: (User) -> PresenceStatus?,
     onClick: () -> Unit,
 ) {
-    val colors = ZulixTheme.colors
     val conversation = row.conversation as Conversation.Direct
     val isUnread = row.unread > 0
     val isLarge = isLargeFont()
-    PictureRow(conversation, realm, shapes, presenceOf, isDimmed = row.isMuted, onClick) {
+    PictureRow(conversation, realm, shapes, presenceOf, row.isMuted, isUnread, onClick) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Names(conversation, realm, isUnread, row.isMuted, Modifier.weight(1f), maxLines = if (isLarge) 2 else 1)
+                Names(conversation, realm, isUnread, row.isMuted, Modifier.weight(1f), maxLines = if (isLarge) 2 else 1, isSteady = true)
                 if (time != null && !isLarge) TimeText(time, isUnread)
             }
             // Large text leaves no room for it beside the names.
             if (time != null && isLarge) TimeText(time, isUnread, Modifier)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // With small text the @ is taller than the line. Its room stays when it goes.
+            Row(Modifier.heightIn(min = markSize), verticalAlignment = Alignment.CenterVertically) {
                 InlineText(
                     row.lastMessage?.let { messagePreview(it, realm) }.orEmpty(),
                     Modifier.weight(1f),
@@ -262,7 +269,7 @@ private fun DirectRow(
                     MentionMark(Modifier.padding(start = 8.dp), onlyMuted = row.isMuted)
                 }
                 // 18.5sp, inside the preview's 20sp line, so it doesn't make the row taller.
-                if (isUnread) UnreadCount(row.unread, Modifier.padding(start = 8.dp))
+                if (isUnread) UnreadCount(row.unread, Modifier.padding(start = 8.dp), rowColor(isUnread))
             }
         }
     }
@@ -277,18 +284,26 @@ private fun Names(
     isMuted: Boolean,
     modifier: Modifier,
     maxLines: Int,
+    /** Whether it's as tall in bold and not. */
+    isSteady: Boolean = false,
 ) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-    val colors = ZulixTheme.colors
     val (name, statusEmoji) = directNameWithStatus(conversation, realm)
-    Text(
-        name,
-        Modifier.weight(1f, fill = false),
-        fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Normal,
-        inlineContent = statusEmoji,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.bodyLarge,
-    )
+    val text = @Composable { weight: FontWeight, textModifier: Modifier ->
+        Text(
+            name,
+            textModifier,
+            fontWeight = weight,
+            inlineContent = statusEmoji,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+    Box(Modifier.weight(1f, fill = false)) {
+        // Bold may take a line more, so its room is there also without it.
+        if (isSteady && !isUnread && maxLines > 1) text(FontWeight.Bold, Modifier.alpha(0f).clearAndSetSemantics {})
+        text(if (isUnread) FontWeight.Bold else FontWeight.Normal, Modifier)
+    }
     val others = conversation.otherUserIds
     if (others.size > 1) GroupSize(others.size + 1)
     if (others.size == 1 && realm.users[others.single()]?.isBot == true) {

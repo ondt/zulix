@@ -41,6 +41,8 @@ data class ZulixColors(
     val feedBackground: Color,
     /** A row with something new in it, among others without: lighter than them on dark, and the same on light. */
     val unreadCard: Color,
+    /** A shape on [unreadCard], as far from it as surfaceContainerHighest is from the other rows. */
+    val unreadCardHighest: Color,
     /** The emoji picker above a message box, and what's around the box then: one step from the messages. */
     val pickerPanel: Color,
     /** The message box on the [pickerPanel]. */
@@ -236,6 +238,7 @@ val LightColors = ZulixColors(
     topicBar = LightRoles.surface,
     feedBackground = LightRoles.surface,
     unreadCard = LightRoles.surfaceContainer,
+    unreadCardHighest = LightRoles.surfaceContainerHighest,
     pickerPanel = LightRoles.surfaceContainerHigh,
     boxOnPanel = LightRoles.surfaceDim, // 4.6:1 with a hint in it
     rowOnPanel = LightRoles.surfaceContainerLow,
@@ -293,6 +296,7 @@ val DarkColors = ZulixColors(
     topicBar = DarkRoles.surface,
     feedBackground = DarkRoles.surface,
     unreadCard = Color(0xFF292935), // 1.2:1 from the other rows
+    unreadCardHighest = Color(0xFF3B3B4A),
     pickerPanel = Color(0xFF25252B), // surfaceContainerHigh is too near the box on it
     boxOnPanel = DarkRoles.surfaceContainerHighest,
     rowOnPanel = DarkRoles.surfaceContainerHighest,

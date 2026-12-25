@@ -31,7 +31,6 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
@@ -723,8 +722,8 @@ internal fun directNameWithStatus(
     val person = conversation.recipientIds(realm.selfUserId).singleOrNull()?.takeIf { realm.users[it]?.isBot != true }
         ?: return conversationNameText(conversation, realm) to emptyMap()
     val you = if (conversation.otherUserIds.isEmpty()) stringResource(R.string.you_marker) else null
-    // .my_user_status (right_sidebar.css): the name's color at half opacity.
-    val noteStyle = SpanStyle(color = LocalContentColor.current.copy(alpha = 0.5f))
+    // Not the name's color at half opacity as there, which is under 4.5:1 on every row.
+    val noteStyle = SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)
     return namesWithStatus(listOf(NameWithStatus(realm.userName(person), realm.statusEmojiOf(person), you)), noteStyle)
 }
 
@@ -734,11 +733,13 @@ internal fun DirectAvatar(
     realm: RealmState,
     size: Int,
     presenceOf: ((User) -> PresenceStatus?)? = null,
-    /** What the picture is on, drawn around the presence dot. */
+    /** What the picture is on, drawn around the presence dot. A group's square is a step from it. */
     background: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
     if (conversation.otherUserIds.size > 1) {
-        GroupSquare(size.dp)
+        val colors = ZulixTheme.colors
+        val square = if (background == colors.unreadCard) colors.unreadCardHighest else MaterialTheme.colorScheme.surfaceContainerHighest
+        GroupSquare(size.dp, color = square)
     } else {
         val user = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
         val picture = @Composable { Avatar(user?.avatarUrl?.let { absoluteUrl(it) }, size.dp) }
