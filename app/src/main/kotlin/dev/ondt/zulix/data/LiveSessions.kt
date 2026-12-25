@@ -2,6 +2,7 @@ package dev.ondt.zulix.data
 
 import android.util.Log
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.model.Conversation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -161,6 +162,27 @@ class LiveSessions(
         }
     }
 
+    init {
+        scope.launch {
+            var before: AccountKey? = null
+            accounts.open.map { it?.key }.distinctUntilChanged().collect { key ->
+                before?.let { keepNews(it) }
+                before = key
+            }
+        }
+    }
+
+    /** What's unread as another account opens is news from then on. The session goes only once the other one has its own. */
+    private suspend fun keepNews(key: AccountKey) {
+        val login = now(key) as? SessionState.LoggedIn ?: return
+        val unreads = login.session.state.value?.unreads ?: return
+        val direct = unreads.byConversation.filterKeys { it is Conversation.Direct }.values.flatten()
+        val unread = (unreads.mentions + direct).sortedDescending().take(MOST_NEWS)
+        val newest = login.session.store.newest.value?.values?.maxOfOrNull { it.id } ?: 0
+        // Pushes can be ahead of a session that wasn't connected.
+        accounts.updateNews(login.account) { pushed -> pushed.filterTo(HashSet()) { it > newest } + unread }
+    }
+
     private suspend fun delete(key: AccountKey) = slot(key).turn.withLock {
         // You may have logged in again meanwhile.
         val account = accounts.all().find { it.key == key }
@@ -279,5 +301,8 @@ class LiveSessions(
         val MOMENT = 1.seconds
         const val TAG = "LiveSessions"
         val LINGER = 20.seconds
+
+        /** They only tell whether there's anything. */
+        const val MOST_NEWS = 500
     }
 }

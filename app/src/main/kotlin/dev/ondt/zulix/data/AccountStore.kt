@@ -65,8 +65,9 @@ data class Account(
     /** The server ended the login. What you wrote is still here, for when you log in again. */
     val hasEnded: Boolean = false,
     /**
-     * The IDs of mentions and direct messages that came as pushes while another account was open, and haven't been read
-     * since. It's all that's known of an account that isn't open, as only the open one is connected.
+     * The IDs of mentions and direct messages that aren't read. It's all that's known of an account that isn't open, as only
+     * the open one is connected: what was unread when another one opened, and the pushes since. For the open one, it's only
+     * the pushes, as its session may not have heard of those yet when another one opens.
      */
     val news: Set<Long> = emptySet(),
 ) {
@@ -144,7 +145,7 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
     }
 
     private fun StoredState.opening(key: AccountKey?) = copy(
-        accounts = accounts.map { if (it.key == key) it.copy(openedAt = System.currentTimeMillis(), news = emptySet()) else it },
+        accounts = accounts.map { if (it.key == key) it.copy(openedAt = System.currentTimeMillis()) else it },
         openKey = key,
     )
 
@@ -176,12 +177,10 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
     /** Does nothing if you logged out or in again in the meantime. */
     suspend fun updatePush(of: Account, change: (PushRegistration?) -> PushRegistration?) = change(of) { it.copy(push = change(it.push)) }
 
-    /** Remembers a mention or direct message, unless the account is open, which shows it. */
-    suspend fun addNews(account: Account, messageId: Long) {
-        store.updateData { state ->
-            if (state.openKey == account.key) state else state.changing(account) { it.copy(news = it.news + messageId) }
-        }
-    }
+    /** Remembers a mention or direct message. */
+    suspend fun addNews(account: Account, messageId: Long) = updateNews(account) { it + messageId }
+
+    suspend fun updateNews(account: Account, update: (Set<Long>) -> Set<Long>) = change(account) { it.copy(news = update(it.news)) }
 
     /** Once those messages were read somewhere. */
     suspend fun dropNews(account: Account, messageIds: Collection<Long>) {
