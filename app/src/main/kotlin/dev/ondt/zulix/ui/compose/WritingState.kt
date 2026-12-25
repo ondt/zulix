@@ -113,11 +113,29 @@ private val WHOLE_CHANNEL = Regex("""#\*\*[^*>\n]+\*\*$""")
  * pasted over selected words, which makes them a link, the colon that ends an emoji's name, and backspace after one of
  * [message]'s files. Enter that [takesEnter] wants for a suggestion writes nothing. It looks at the text rather than at keys, as the phone's own keyboard has none.
  */
-class WritingHelp(private val message: MessageText, private val takesEnter: () -> Boolean = { false }) : InputTransformation {
+class WritingHelp(
+    private val message: MessageText,
+    /** The text is about to change, to a blank one or not. */
+    private val onWritten: (isBlank: Boolean) -> Unit = {},
+    private val takesEnter: () -> Boolean = { false },
+) : InputTransformation {
     /** Text about to be pasted, and what to write for it: this way undoing takes it back in one step. */
     internal var pasting: Pair<String, String>? = null
 
     override fun TextFieldBuffer.transformInput() {
+        help()
+        // Moving the cursor comes here too.
+        if (hasChanged()) onWritten(asCharSequence().isBlank())
+    }
+
+    /** Not for a word that the keyboard writes again as it was. Looks only at what was replaced, as going over a long text takes a while. */
+    private fun TextFieldBuffer.hasChanged() = (0 until changes.changeCount).any { change ->
+        val old = changes.getOriginalRange(change)
+        val new = changes.getRange(change)
+        old.length != new.length || (0 until new.length).any { charAt(new.min + it) != originalText[old.min + it] }
+    }
+
+    private fun TextFieldBuffer.help() {
         if (marksFile(message) || dropsEnter(message) || (pasting == null && leavesEnter(takesEnter))) return
         message.marked = null
         pasting?.let { (pasted, written) ->

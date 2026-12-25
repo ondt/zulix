@@ -116,6 +116,8 @@ data class InitialSnapshot(
     @SerialName("realm_presence_disabled") val isPresenceOff: Boolean = false,
     @SerialName("server_presence_ping_interval_seconds") val presenceIntervalSeconds: Int = 60,
     @SerialName("server_presence_offline_threshold_seconds") val presenceOfflineAfterSeconds: Int = 200,
+    @SerialName("server_typing_started_wait_period_milliseconds") val typingRepeatMilliseconds: Long = 30_000,
+    @SerialName("server_typing_stopped_wait_period_milliseconds") val typingStopMilliseconds: Long = 12_000,
     /** Whether names of guests get "(guest)" after them. The server's default is on. */
     @SerialName("realm_enable_guest_user_indicator") val guestIndicator: Boolean = true,
     /** Your alert words, as you wrote them. */

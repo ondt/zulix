@@ -18,10 +18,11 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /** The keyboard's backspace, for what's in the keyboard's place. Held, it goes on deleting from [message]. */
 @Composable
-fun BackspaceButton(message: MessageText, isEnabled: Boolean) {
+fun BackspaceButton(message: MessageText, isEnabled: Boolean, onWritten: () -> Unit) {
     val presses = remember { MutableInteractionSource() }
     val isPressed by presses.collectIsPressedAsState()
     var isHeld by remember { mutableStateOf(false) }
+    fun backspace() = message.backspace().also { onWritten() }
     val untilHeld = LocalViewConfiguration.current.longPressTimeoutMillis
     LaunchedEffect(isPressed) {
         // By now, letting go has been a click already.
@@ -30,13 +31,13 @@ fun BackspaceButton(message: MessageText, isEnabled: Boolean) {
         delay(untilHeld)
         isHeld = true
         var count = 0
-        while (message.backspace()) delay(if (++count < SLOW_ONES) SLOW else FAST)
+        while (backspace()) delay(if (++count < SLOW_ONES) SLOW else FAST)
     }
     AppIconButton(
         R.drawable.ic_symbol_backspace,
         stringResource(R.string.compose_backspace),
         // Letting go after holding it is a click, too.
-        { if (!isHeld) message.backspace() },
+        { if (!isHeld) backspace() },
         enabled = isEnabled && message.field.text.isNotEmpty(),
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         interactionSource = presses,

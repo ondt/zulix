@@ -71,6 +71,8 @@ class MessageBoxParts(
     val forms: UnfinishedForms.OfAccount,
     /** Its failure is told as the text it's given says, if the screen is gone by then. */
     val newRequest: (Int) -> ServerRequest,
+    /** You, rather than the app, changed the text, which is or is about to be blank or not. */
+    val onWritten: (MessageText, isBlank: Boolean) -> Unit,
     /** Files left the text. It can take them back for a while. */
     val onFilesRemoved: (MessageText, RemovedFiles) -> Unit,
     /** For what goes on without the screen. */
@@ -151,6 +153,7 @@ internal fun MessageBoxOrPreview(
         },
         newForm = { WidgetForm(it, parts.forms, to) },
         onCall = { isVoice -> addCall(text, isVoice, to, realm, parts, resources) },
+        onWritten = { parts.onWritten(text, it) },
         header = headers,
     )
     if (goesOn) {

@@ -339,7 +339,7 @@ class FeedViewModel @AssistedInject constructor(
         home = { conversation },
         messages = { openFeed.value.feed.state.value.messages },
         isKnownEmpty = { windowNow.isKnownEmpty },
-        isEditing = { editHere(session.edits.all.value) != null },
+        edit = { editHere(session.edits.all.value) },
         edited = { editHere(session.edits.all.value)?.takeIf { it.isWritable }?.let(::editText) },
         saved = saved.get<Bundle>(WRITING)?.getString(WRITING),
         ::dialogRequest,
@@ -360,7 +360,10 @@ class FeedViewModel @AssistedInject constructor(
         viewModelScope.launch { session.edits.all.collect(drafts::keepEdits) }
         // An edit and what's being written share the box. What was open in it belongs to the text that leaves.
         viewModelScope.launch {
-            edit.map { it?.id to it?.turn }.distinctUntilChanged().drop(1).collect { writing.box.state.collapse() }
+            edit.map { it?.id to it?.turn }.distinctUntilChanged().drop(1).collect {
+                writing.stopTyping()
+                writing.box.state.collapse()
+            }
         }
     }
 
@@ -377,7 +380,11 @@ class FeedViewModel @AssistedInject constructor(
 
     fun editText(edit: MessageEdit): MessageText = drafts.editText(edit) { session.emojiNames() }
     fun takeEditFocus(edit: MessageEdit): Boolean = drafts.takeEditFocus(edit)
-    fun saveEdit(edit: MessageEdit, text: String) = session.edits.save(edit.id, text)
+    fun saveEdit(edit: MessageEdit, text: String) {
+        writing.stopTyping()
+        session.edits.save(edit.id, text)
+    }
+
     fun cancelEdit(edit: MessageEdit) = session.edits.cancel(edit.id)
     fun retryEdit(edit: MessageEdit) = session.edits.retry(edit.id)
 

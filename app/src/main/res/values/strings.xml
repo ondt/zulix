@@ -1331,6 +1331,10 @@
     <string name="settings_navigation">Navigation</string>
     <string name="settings_goes_to_sent">Automatically go to conversation where you sent a message</string>
     <string name="settings_goes_to_sent_error">Couldn\'t change where sending a message leads: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_typing_direct">Let recipients see when I\'m typing direct messages</string>
+    <string name="settings_typing_channels">Let recipients see when I\'m typing messages in channels</string>
+    <string name="settings_typing_error">Couldn\'t change who sees you typing: <xliff:g id="reason">%s</xliff:g></string>
     <string name="settings_pushes_while_online">Send mobile notifications even if I\'m online</string>
     <string name="settings_pushes_while_online_off">While this is off, notifications may be delayed by a few minutes after you leave Zulix.</string>
     <string name="settings_pushes_while_online_error">Couldn\'t change this setting: <xliff:g id="reason">%s</xliff:g></string>

@@ -181,6 +181,10 @@ data class UserSettings(
     val animateImagePreviews: String = "on_hover",
     /** Whether a message sent from elsewhere opens its conversation (web_navigate_to_sent_message). */
     val goesToSentMessage: Boolean = true,
+    /** Whether others see that you're typing a direct message (send_private_typing_notifications). */
+    val sendsTypingInDirect: Boolean = true,
+    /** Whether others see that you're typing a message to a channel (send_stream_typing_notifications). */
+    val sendsTypingInChannels: Boolean = true,
     /** The language the account has Zulip in, such as "en" or "pt-br". */
     val language: String = "en",
 )

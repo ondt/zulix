@@ -104,6 +104,7 @@ internal class SavedRealm(
     private val gifs: GifSettings,
     private val calls: CallSettings,
     private val realmName: String,
+    private val typingTimes: TypingTimes,
 ) {
     @Serializable
     class SavedVisibility(val channelId: Int, val topic: String, val visibility: TopicVisibility)
@@ -169,6 +170,7 @@ internal class SavedRealm(
             gifs = gifs,
             calls = calls,
             realmName = realmName,
+            typingTimes = typingTimes,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
 
@@ -269,6 +271,7 @@ internal class SavedRealm(
                 gifs = gifs,
                 calls = calls,
                 realmName = realmName,
+                typingTimes = typingTimes,
             )
         }
     }

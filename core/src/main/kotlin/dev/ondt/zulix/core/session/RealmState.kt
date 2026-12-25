@@ -49,6 +49,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -140,6 +141,8 @@ data class RealmState(
     val calls: CallSettings = CallSettings(),
     /** What the organization is called. */
     val realmName: String = "",
+    /** As of register. */
+    val typingTimes: TypingTimes = TypingTimes(),
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -308,6 +311,7 @@ data class RealmState(
                 onboardingSteps = onboardingSteps.mapTo(LinkedHashSet()) { it.name },
                 gifs = gifSettings(),
                 calls = CallSettings(callProvider, jitsiUrl, serverJitsiUrl),
+                typingTimes = TypingTimes(typingRepeatMilliseconds.milliseconds, typingStopMilliseconds.milliseconds),
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -743,6 +747,10 @@ private fun UserSettings.with(name: String, value: JsonElement): UserSettings = 
     "web_animate_image_previews" -> copy(animateImagePreviews = value.string ?: animateImagePreviews)
 
     "web_navigate_to_sent_message" -> copy(goesToSentMessage = value.boolean ?: goesToSentMessage)
+
+    "send_private_typing_notifications" -> copy(sendsTypingInDirect = value.boolean ?: sendsTypingInDirect)
+
+    "send_stream_typing_notifications" -> copy(sendsTypingInChannels = value.boolean ?: sendsTypingInChannels)
 
     "default_language" -> copy(language = value.string ?: language)
 

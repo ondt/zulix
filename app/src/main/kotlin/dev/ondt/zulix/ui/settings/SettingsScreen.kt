@@ -111,6 +111,13 @@ class SettingsViewModel @Inject constructor(
     /** Why the last change to where sending leads failed, if it did. */
     val goesToSentError = MutableStateFlow<Throwable?>(null)
 
+    /** Why the last change to who sees you typing failed, if it did. */
+    val typingError = MutableStateFlow<Throwable?>(null)
+
+    fun setSendsTypingInDirect(enabled: Boolean) = set(typingError) { setSendsTypingInDirect(enabled) }
+
+    fun setSendsTypingInChannels(enabled: Boolean) = set(typingError) { setSendsTypingInChannels(enabled) }
+
     fun setPushesWhileOnline(enabled: Boolean) = set(pushesWhileOnlineError) { setPushesWhileOnline(enabled) }
 
     fun setGoesToSentMessage(enabled: Boolean) = set(goesToSentError) { setGoesToSentMessage(enabled) }

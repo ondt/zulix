@@ -75,6 +75,7 @@ fun AccountSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
     val emojisetError by viewModel.emojisetError.collectAsStateWithLifecycle()
     val pushesWhileOnlineError by viewModel.pushesWhileOnlineError.collectAsStateWithLifecycle()
     val goesToSentError by viewModel.goesToSentError.collectAsStateWithLifecycle()
+    val typingError by viewModel.typingError.collectAsStateWithLifecycle()
     AccountSettingsContent(
         realm,
         onBack,
@@ -84,6 +85,9 @@ fun AccountSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
         onSetPushesWhileOnline = viewModel::setPushesWhileOnline,
         goesToSentError = goesToSentError,
         onSetGoesToSent = viewModel::setGoesToSentMessage,
+        typingError = typingError,
+        onSetTypingInDirect = viewModel::setSendsTypingInDirect,
+        onSetTypingInChannels = viewModel::setSendsTypingInChannels,
     )
 }
 
@@ -97,6 +101,9 @@ fun AccountSettingsContent(
     onSetPushesWhileOnline: (Boolean) -> Unit = {},
     goesToSentError: Throwable? = null,
     onSetGoesToSent: (Boolean) -> Unit = {},
+    typingError: Throwable? = null,
+    onSetTypingInDirect: (Boolean) -> Unit = {},
+    onSetTypingInChannels: (Boolean) -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_account), onBack) {
     GroupNote(stringResource(R.string.settings_account_note))
     if (realm == null) {
@@ -117,6 +124,13 @@ fun AccountSettingsContent(
     GroupHeading(stringResource(R.string.settings_navigation))
     Group { GroupSwitch(stringResource(R.string.settings_goes_to_sent), realm.settings.goesToSentMessage, onSetGoesToSent) }
     ErrorNote(goesToSentError, R.string.settings_goes_to_sent_error)
+
+    GroupHeading(stringResource(R.string.settings_privacy))
+    Group {
+        GroupSwitch(stringResource(R.string.settings_typing_direct), realm.settings.sendsTypingInDirect, onSetTypingInDirect)
+        GroupSwitch(stringResource(R.string.settings_typing_channels), realm.settings.sendsTypingInChannels, onSetTypingInChannels)
+    }
+    ErrorNote(typingError, R.string.settings_typing_error)
 
     GroupNote(stringResource(R.string.settings_account_follows))
 }

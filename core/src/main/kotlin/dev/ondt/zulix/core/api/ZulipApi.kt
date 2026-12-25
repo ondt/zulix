@@ -615,6 +615,25 @@ class ZulipApi(
         }
     }
 
+    /** Tells the others in a conversation that you started writing there, or stopped. */
+    suspend fun reportTyping(to: Conversation, selfUserId: Int, isStart: Boolean) {
+        call<JsonObject>(HttpMethod.Post, "typing") {
+            when (to) {
+                is Conversation.Topic ->
+                    form("type" to "stream", "op" to typingOp(isStart), "stream_id" to "${to.channelId}", "topic" to to.topic)
+
+                is Conversation.Direct -> form("op" to typingOp(isStart), *recipient(to, selfUserId))
+            }
+        }
+    }
+
+    /** The same for a message of yours that you're editing (feature level 361). */
+    suspend fun reportTypingInEdit(messageId: Long, isStart: Boolean) {
+        call<JsonObject>(HttpMethod.Post, "messages/$messageId/typing") { form("op" to typingOp(isStart)) }
+    }
+
+    private fun typingOp(isStart: Boolean) = if (isStart) "start" else "stop"
+
     /** Marks up to 1000 messages after [anchor] as read. Returns where to continue, or null when done. */
     suspend fun markNarrowRead(narrow: Narrow, selfUserId: Int, anchor: Long?): Long? {
         val result = call<NarrowFlagsResult>(HttpMethod.Post, "messages/flags/narrow") {

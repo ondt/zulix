@@ -412,6 +412,13 @@ class ZulipSession(
     /** When [run] last ended, or when the trouble it had then began, by [now]. */
     private var leftAt: Long? = null
 
+    /** Whether the phone has a network the app may use, as far as [run] last heard. */
+    private val online = MutableStateFlow(true)
+
+    /** Whether a request is likely to reach the server now. */
+    internal val isReachable: Boolean
+        get() = online.value && _status.value != ConnectionStatus.RECONNECTING && _status.value != ConnectionStatus.WAITING_FOR_NETWORK
+
     /** Sent by [reconnectNow], for [run]. */
     private val cameBack = Channel<Unit>(Channel.CONFLATED)
 
@@ -435,7 +442,6 @@ class ZulipSession(
     suspend fun run(): Nothing = withContext(confined) {
         openSaved()
         coroutineScope {
-            val online = MutableStateFlow(true)
             launch {
                 connectivity.isOnline.distinctUntilChanged().collect {
                     debugLog("Connection: the phone is ${if (it) "online" else "offline"}")
@@ -1904,6 +1910,25 @@ class ZulipSession(
     // endregion
 
     // region Typing
+
+    private val typingSender = TypingSender(this)
+
+    /** Tells others that you're typing in one text box, if your settings let them know. */
+    fun typingReporter(): TypingReporter = typingSender.reporter()
+
+    /** Whether others are just being told so, which the session is still needed for. */
+    val isTellingTyping: Flow<Boolean> get() = typingSender.isSending
+
+    /**
+     * The web app's "Let recipients see when I'm typing direct messages", on every device of yours, as [changeSetting]
+     * does.
+     */
+    suspend fun setSendsTypingInDirect(enabled: Boolean) =
+        changeSetting("send_private_typing_notifications", JsonPrimitive(enabled)) { JsonPrimitive(it.sendsTypingInDirect) }
+
+    /** The same for messages to channels. */
+    suspend fun setSendsTypingInChannels(enabled: Boolean) =
+        changeSetting("send_stream_typing_notifications", JsonPrimitive(enabled)) { JsonPrimitive(it.sendsTypingInChannels) }
 
     private val typingExpiry = HashMap<Pair<Conversation, Int>, Job>()
 

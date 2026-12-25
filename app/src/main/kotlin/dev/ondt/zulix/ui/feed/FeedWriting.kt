@@ -16,7 +16,9 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.unresolved
+import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.TopicMove
+import dev.ondt.zulix.core.session.TypedIn
 import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.data.Draft
 import dev.ondt.zulix.data.DraftStore
@@ -102,8 +104,8 @@ class FeedWriting(
     private val messages: () -> List<Message>,
     /** Whether the feed's own conversation surely has no messages. */
     private val isKnownEmpty: () -> Boolean,
-    /** An edit shows in place of the text, for which this has the box, too. */
-    private val isEditing: () -> Boolean,
+    /** The edit that shows in place of the text, for which this has the box, too. */
+    private val edit: () -> MessageEdit?,
     /** The text of that edit, once it's there. */
     private val edited: () -> MessageText?,
     /** What [save] gave before Android stopped the app, or null. */
@@ -117,6 +119,10 @@ class FeedWriting(
 
     /** Saved in the draft [draftId] as you type. */
     val text = MessageText(drafts.uploads) { session.emojiNames() }
+
+    private fun isEditing() = edit() != null
+
+    private val typing = session.typingReporter()
 
     /** With no [conversation], one has yet to be chosen. */
     private class Recipient(val conversation: Conversation?, val isPicked: Boolean = true)
@@ -165,10 +171,23 @@ class FeedWriting(
             gifs,
             forms,
             newRequest,
+            ::onWritten,
             onFilesRemoved = { text, removed -> tell(FeedEffect.FilesRemoved(text, removed)) },
             scope,
         )
     }
+
+    private fun onWritten(text: MessageText, isBlank: Boolean) {
+        val typedIn = if (text === this.text) {
+            to?.let(TypedIn::NewMessage)
+        } else {
+            edit()?.message?.let { TypedIn.Edit(it.id, it.conversation) }
+        }
+        if (isBlank || typedIn == null) typing.stop() else typing.typed(typedIn)
+    }
+
+    /** The text is sent, or another one takes its place. */
+    fun stopTyping() = typing.stop()
 
     /** As the server formats it. The web app does most of it itself; Zulix has no Markdown of its own. */
     private fun preview(text: String) = ServerContent(scope, session.status, drafts.rendered[text]) {
@@ -199,10 +218,14 @@ class FeedWriting(
         }
         scope.launch(Dispatchers.Main) {
             snapshotFlow { text.markdown }.collect { text ->
+                if (text.isBlank()) typing.stopUnless { it is TypedIn.Edit }
                 // Finding out a file's name mustn't bring back a draft that was deleted meanwhile.
                 val isGone = draftId?.let { drafts.drafts.value.find(it) == null } == true
                 if (writings != null || !isGone) saveDraft(text) else savedText = text
             }
+        }
+        scope.launch(Dispatchers.Main) {
+            snapshotFlow { to.takeIf { isOpen } }.collect { to -> typing.stopUnless { it is TypedIn.Edit || it.conversation == to } }
         }
         scope.launch(Dispatchers.Main) { drafts.topicMoves.collect(::follow) }
     }
@@ -402,6 +425,7 @@ class FeedWriting(
                 home()?.let { here -> drafts.writingsIn(here).collect { tell(FeedEffect.Write(it)) } }
             }
         } else {
+            typing.stop()
             leftAt = Instant.now()
             drafts.saveNow()
         }
@@ -411,6 +435,7 @@ class FeedWriting(
         // What was just sent is in the box until that has closed.
         if (!isOpen) return
         val conversation = to ?: return
+        typing.stop()
         val localId = UUID.randomUUID().toString()
         // Until the server has the message, so that the text survives if it can't be sent.
         drafts.send(draftId, conversation, text, localId)

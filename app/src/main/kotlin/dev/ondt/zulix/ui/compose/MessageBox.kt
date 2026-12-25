@@ -202,6 +202,8 @@ fun MessageBox(
     onFindGif: () -> Unit,
     newForm: (Widget) -> WidgetForm,
     onCall: (isVoice: Boolean) -> Unit,
+    /** You, rather than the app, changed the text, which is or is about to be blank or not. */
+    onWritten: (isBlank: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     /** Above the pill. */
     header: @Composable () -> Unit = {},
@@ -235,6 +237,9 @@ fun MessageBox(
         snapshotFlow { ':' in text.text }.first { it }
         suggestions.loadEmoji()
     }
+
+    /** With something else than the keyboard, which [WritingHelp] hears. */
+    fun written() = onWritten(text.text.isBlank())
 
     fun openKeyboard() {
         staysClosed = false
@@ -277,6 +282,7 @@ fun MessageBox(
     fun pickEmoji(it: Emoji) {
         val selection = state.finding?.selection ?: return
         message.insertEmoji(it, selection.min, selection.max)
+        written()
         stopFinding()
     }
 
@@ -324,6 +330,7 @@ fun MessageBox(
             openForm(widget)
         } else {
             if (it is Suggestion.AnEmoji) message.insertEmoji(it.emoji, query.start, query.end) else text.complete(query, it)
+            written()
             checks.onPicked(message, it)
             state.asksToGoOn = it is Suggestion.InChannel
         }
@@ -366,6 +373,7 @@ fun MessageBox(
             val before = text.writing
             val after = before.format(tool.format)
             text.write(after)
+            written()
             val isNew = after.text.length > before.text.length + INLINE_CODE
             // For its language.
             val asksForLanguage = tool.format == Format.CODE && after.start == after.end && isNew
@@ -601,7 +609,8 @@ fun MessageBox(
                 // The text can't change again while it's being changed.
                 hasUseForEnter().also { if (it) scope.launch { useEnter() } }
             }
-            val help = remember(message) { WritingHelp(message) { takesEnter() } }
+            val onTyped by rememberUpdatedState(onWritten)
+            val help = remember(message) { WritingHelp(message, { onTyped(it) }) { takesEnter() } }
             val realmNow by rememberUpdatedState(realm)
             val addFiles by rememberUpdatedState(onAddFiles)
             val receiver = remember(message, help) { PasteReceiver(message, help, { realmNow }, scope) { addFiles(it) } }
@@ -803,7 +812,7 @@ fun MessageBox(
                     onUse = { use(it) },
                     toolState = { toolState(it, text, use, realm, isSendable, entersSend) },
                     Modifier.padding(bottom = navigationBar),
-                ) { BackspaceButton(message, isEnabled = !use.isReadOnly) }
+                ) { BackspaceButton(message, isEnabled = !use.isReadOnly) { written() } }
             }
         },
         picker = {
@@ -854,7 +863,10 @@ fun MessageBox(
         stringResource(R.string.link_add),
     ) { text.insertTime(timeMarkdown(it), state.timeQuery) }
     if (showsEmojiSheet) {
-        EmojiPickerSheet(realm, emptySet(), emoji, { message.insertEmoji(it) }) { showsEmojiSheet = false }
+        EmojiPickerSheet(realm, emptySet(), emoji, {
+            message.insertEmoji(it)
+            written()
+        }) { showsEmojiSheet = false }
     }
 }
 

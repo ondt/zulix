@@ -135,10 +135,15 @@ class LiveSessions(
             }
         }.stateIn(scope, SharingStarted.WhileSubscribed(MOMENT.inWholeMilliseconds, replayExpirationMillis = 0), SessionState.Loading)
 
-        private suspend fun stayWhileBusy(login: SessionState.LoggedIn) =
-            combine(login.session.outgoing, login.drafts.uploads.underWay, login.session.edits.all) { messages, files, edits ->
-                files > 0 || messages.any { it.sentId == null && it.error == null } || edits.any { it.isSaving && !it.isSaved }
-            }.distinctUntilChanged().collectLatest { isBusy -> if (isBusy) state.collect {} }
+        private suspend fun stayWhileBusy(login: SessionState.LoggedIn) = combine(
+            login.session.outgoing,
+            login.drafts.uploads.underWay,
+            login.session.edits.all,
+            login.session.isTellingTyping,
+        ) { messages, files, edits, isTellingTyping ->
+            isTellingTyping || files > 0 || messages.any { it.sentId == null && it.error == null } ||
+                edits.any { it.isSaving && !it.isSaved }
+        }.distinctUntilChanged().collectLatest { isBusy -> if (isBusy) state.collect {} }
 
         private suspend fun connect(login: SessionState.LoggedIn) = isOnScreen.collectLatest { isOnScreen ->
             if (!isOnScreen) return@collectLatest
