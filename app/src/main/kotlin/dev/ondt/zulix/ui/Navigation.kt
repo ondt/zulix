@@ -38,6 +38,9 @@ sealed interface Screen : NavKey {
     /** The messages the server sends later. */
     @Serializable data object Scheduled : Screen
 
+    /** The reminders of messages that weren't sent yet. */
+    @Serializable data object Reminders : Screen
+
     @Serializable data class ChannelTopics(val channelId: Int) : Screen
 
     @Serializable data class NewConversation(val channelId: Int? = null) : Screen
@@ -165,6 +168,7 @@ fun HomeView.toScreen(): Screen = when {
     narrow != null -> Screen.Feed(narrow)
     this == HomeView.DRAFTS -> Screen.Drafts()
     this == HomeView.SCHEDULED -> Screen.Scheduled
+    this == HomeView.REMINDERS -> Screen.Reminders
     this == HomeView.SEARCH -> Screen.Search()
     else -> Screen.HomeList(this)
 }

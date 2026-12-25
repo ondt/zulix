@@ -124,6 +124,7 @@ import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.OrganizationsUi
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberTabSwitch
+import dev.ondt.zulix.ui.reminders.RemindersScreen
 import dev.ondt.zulix.ui.scheduled.ScheduledScreen
 import dev.ondt.zulix.ui.search.SearchTab
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -155,6 +156,7 @@ fun HomeScreen(
         draftCount = draftCount,
         drafts = { DraftsScreen(from = null, onBack = null, onNavigate, onOpen = { onNavigate(it.toScreen()) }) },
         scheduled = { ScheduledScreen(onBack = null, onOpen = { onNavigate(it.toScreen()) }) },
+        reminders = { RemindersScreen(onBack = null, onNavigate) },
     ) { narrow ->
         FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate)
     }
@@ -196,6 +198,7 @@ fun HomeContent(
     draftCount: Int = 0,
     drafts: @Composable () -> Unit = {},
     scheduled: @Composable () -> Unit = {},
+    reminders: @Composable () -> Unit = {},
     feed: @Composable (Narrow) -> Unit,
 ) {
     val tabs = layout.tabs
@@ -254,6 +257,8 @@ fun HomeContent(
                             drafts()
                         } else if (tab == HomeView.SCHEDULED) {
                             scheduled()
+                        } else if (tab == HomeView.REMINDERS) {
+                            reminders()
                         } else if (tab == HomeView.SEARCH) {
                             Box(Modifier.padding(sides).consumeWindowInsets(sides)) { SearchTab(onNavigate) }
                         } else {
@@ -302,7 +307,7 @@ fun HomeContent(
 }
 
 /** The tabs that aren't a list of conversations, nor a feed. */
-private val WithoutList = setOf(HomeView.SEARCH, HomeView.DRAFTS, HomeView.SCHEDULED, HomeView.MORE)
+private val WithoutList = setOf(HomeView.SEARCH, HomeView.DRAFTS, HomeView.SCHEDULED, HomeView.REMINDERS, HomeView.MORE)
 
 /** A list from the home screen that isn't a tab, as its own screen, opened from More. */
 @Composable
@@ -584,6 +589,9 @@ private fun MoreTab(
 
                         HomeView.SCHEDULED ->
                             UnreadCount(state?.realm?.scheduledMessages?.size ?: 0, description = R.plurals.scheduled_count)
+
+                        HomeView.REMINDERS ->
+                            UnreadCount(state?.realm?.reminders?.size ?: 0, description = R.plurals.reminders_count)
 
                         else -> UnreadCount(state.unreadIn(view))
                     }

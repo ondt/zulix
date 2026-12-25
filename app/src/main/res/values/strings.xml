@@ -670,6 +670,18 @@
     <string name="reminder_from">Notification Bot to you</string>
     <string name="reminder_failed">This message could not be sent at the scheduled time.</string>
     <string name="reminder_delete">Delete reminder</string>
+    <!-- The list of all reminders -->
+    <string name="reminders">Reminders</string>
+    <plurals name="reminders_count">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> reminder</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> reminders</item>
+    </plurals>
+    <string name="reminders_empty">No reminders</string>
+    <string name="reminders_empty_hint">To be reminded of a message, hold it and choose \u201cRemind me about this\u201d.</string>
+    <string name="reminder_open_message">Go to the message</string>
+    <string name="reminder_deleted">Reminder deleted</string>
+    <string name="reminder_too_late">The reminder\u2019s time has passed, so it can\u2019t be set again.</string>
+    <string name="reminder_message_gone">This message was deleted, or you can\u2019t see it anymore.</string>
     <string name="action_hide_previews">Hide link previews</string>
     <string name="action_hide_previews_short">Hide previews</string>
     <string name="action_show_previews">Show link previews</string>

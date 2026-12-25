@@ -326,6 +326,13 @@ class ZulipApi(
             parameter("allow_empty_topic_name", true)
         }.messages
 
+    /** One message, wherever you may read it. If it's gone or you may not, the server refuses. */
+    suspend fun message(messageId: Long): ApiMessage {
+        @Serializable
+        class Result(val message: ApiMessage)
+        return call<Result>(HttpMethod.Get, "messages/$messageId") { parameter("allow_empty_topic_name", true) }.message
+    }
+
     /** The Markdown a message was written in, for quoting and editing. */
     suspend fun messageSource(messageId: Long): String = call<SourceResult>(HttpMethod.Get, "messages/$messageId") {
         parameter("apply_markdown", false)

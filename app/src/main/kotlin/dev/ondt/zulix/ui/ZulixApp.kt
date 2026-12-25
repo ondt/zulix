@@ -91,6 +91,7 @@ import dev.ondt.zulix.ui.person.OpenCard
 import dev.ondt.zulix.ui.person.PersonCardSheet
 import dev.ondt.zulix.ui.person.PersonCardViewModel
 import dev.ondt.zulix.ui.person.PersonCards
+import dev.ondt.zulix.ui.reminders.RemindersScreen
 import dev.ondt.zulix.ui.scheduled.ScheduledScreen
 import dev.ondt.zulix.ui.search.SearchScreen
 import dev.ondt.zulix.ui.settings.AboutScreen
@@ -627,6 +628,7 @@ private fun LoggedInApp(
                                 DraftsScreen(screen.from, ::back, ::navigate, ::goOnWriting)
                             }
                             entry<Screen.Scheduled> { ScheduledScreen(::back, ::goOnWriting) }
+                            entry<Screen.Reminders> { RemindersScreen(::back, ::navigate) }
                             entry<Screen.ChannelTopics> {
                                 WithWayBack(wayBack.takeIf { _ -> backStack.getOrNull(askedAt) == it }) {
                                     val feed = Screen.Feed(Narrow.InChannel(it.channelId))

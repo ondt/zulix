@@ -233,8 +233,8 @@ Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_*_filled.xm
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. Filled: add_reaction, calendar_month, group, inbox, pause, play_arrow, schedule, send,
-  star.
+Comment: Paths unchanged. Filled: add_reaction, alarm, calendar_month, group, inbox, pause, play_arrow, schedule,
+  send, star.
   Weight 600: alternate_email, edit_note, format_align_left, menu, search, tag.
 ```
 

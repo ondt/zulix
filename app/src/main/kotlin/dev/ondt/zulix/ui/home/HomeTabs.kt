@@ -69,6 +69,7 @@ enum class HomeView(
         R.drawable.ic_symbol_calendar_month,
         R.drawable.ic_symbol_calendar_month_selected,
     ),
+    REMINDERS(R.string.reminders, R.string.reminders, R.drawable.ic_symbol_alarm, R.drawable.ic_symbol_alarm_selected),
     DIRECT(R.string.section_direct, R.string.tab_direct, R.drawable.ic_symbol_group, R.drawable.ic_symbol_group_selected),
     CHANNELS(R.string.tab_channels, R.string.tab_channels, R.drawable.ic_symbol_tag, R.drawable.ic_symbol_tag_selected),
 

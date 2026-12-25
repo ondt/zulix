@@ -44,17 +44,18 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.compose.composeTarget
+import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.feed.ConversationLine
 import dev.ondt.zulix.ui.theme.messageTextStyle
 
 /**
- * A message you wrote that isn't sent yet, as a group of two: where it goes, with a [stamp], and the [content] as it
- * will look, with [buttons]. A longer one is cut, fading out. A tap anywhere is [onClick]: links and pictures in it
+ * A message you wrote that isn't sent yet, or a reminder of one, as a group of two: its conversation, with a [stamp], and
+ * the [content] as it will look, with [buttons]. A longer one is cut, fading out. A tap anywhere is [onClick]: links and pictures in it
  * don't open here.
  */
 @Composable
 internal fun WrittenCard(
-    /** Null if it was still to be chosen. */
+    /** Null if it was still to be chosen, or isn't known. */
     conversation: Conversation?,
     realm: RealmState,
     stamp: String,
@@ -70,12 +71,16 @@ internal fun WrittenCard(
     onLongClick: (() -> Unit)? = null,
     /** What went wrong with it. */
     error: String? = null,
+    /** In place of the [conversation], if there's none. */
+    noConversation: String = stringResource(R.string.draft_no_conversation),
+    /** Above the [content], and never cut. */
+    note: (@Composable () -> Unit)? = null,
     buttons: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val background = if (isSelected == true) colors.secondaryContainer else colors.surfaceContainer
-    val name = if (conversation == null) stringResource(R.string.draft_no_conversation) else composeTarget(conversation, realm)
+    val name = if (conversation == null) noConversation else composeTarget(conversation, realm)
     val touches = remember { MutableInteractionSource() }
     val part = Modifier.fillMaxWidth().clip(groupShapes().shape).background(background)
     Group(
@@ -115,8 +120,13 @@ internal fun WrittenCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).clearAndSetSemantics {}) {
-                Box(Modifier.padding(vertical = 12.dp).fadingOut(background)) {
-                    CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.onSurface)) { content() }
+                Box(Modifier.padding(vertical = 12.dp)) {
+                    CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = colors.onSurface)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(InterelementSpace)) {
+                            note?.invoke()
+                            Box(Modifier.fadingOut(background)) { content() }
+                        }
+                    }
                     // Over it, with the card's own ripple.
                     Box(
                         Modifier.matchParentSize().combinedClickable(
