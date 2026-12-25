@@ -53,8 +53,8 @@ private val TextMargin = GroupMargin + 16.dp
  * the group rounds the outer ones, so a row needn't know where in the group it is.
  */
 @Composable
-fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().padding(start = GroupMargin, end = GroupMargin, bottom = GroupMargin).clip(MaterialTheme.shapes.large)
+fun Group(modifier: Modifier = Modifier, sideMargin: Dp = GroupMargin, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(start = sideMargin, end = sideMargin, bottom = GroupMargin).clip(MaterialTheme.shapes.large)
         .then(modifier),
     Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     content = content,
@@ -305,11 +305,13 @@ fun GroupChoice(
     summary: String? = null,
     below: (@Composable () -> Unit)? = summary?.let { { Text(it) } },
     end: (@Composable () -> Unit)? = null,
+    isEnabled: Boolean = true,
 ) = SegmentedListItem(
     isSelected,
     onSelect,
     groupShapes(),
-    leadingContent = { RadioButton(isSelected, onClick = null) },
+    enabled = isEnabled,
+    leadingContent = { RadioButton(isSelected, onClick = null, enabled = isEnabled) },
     trailingContent = end,
     supportingContent = below,
     verticalAlignment = RowAlignment,

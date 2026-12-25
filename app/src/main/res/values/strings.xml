@@ -1133,32 +1133,34 @@
     <!-- Moving messages -->
     <string name="move_title">Move messages</string>
     <string name="move_from">From</string>
-    <string name="move_confirm">Confirm</string>
-    <string name="move_channel">New channel</string>
+    <string name="move_to">To</string>
+    <string name="move_channel">Channel</string>
     <string name="move_channel_choose">Select a channel</string>
     <string name="move_channel_filter">Find a channel</string>
-    <string name="move_topic">New topic</string>
+    <string name="move_topic">Topic</string>
     <string name="move_new_name">New name</string>
     <string name="move_topic_hint">Enter a topic (skip for <xliff:g id="general_chat">%s</xliff:g>)</string>
     <string name="move_topic_clear">Clear topic</string>
-    <string name="move_topic_not_allowed">You are not allowed to start new topics in this channel. Choose an existing topic from the suggestions.</string>
     <string name="move_topic_time_up">The time limit for editing this message\'s topic has passed.</string>
     <string name="move_channel_time_up">The time limit for editing this message\'s channel has passed.</string>
-    <string name="move_merges">You are moving messages to a topic that already exists. Messages from these topics will be combined.</string>
-    <string name="move_which">Which messages should be moved?</string>
-    <string name="move_one">Move only this message</string>
-    <string name="move_later">Move this and all following messages in this topic</string>
-    <string name="move_all">Move all messages in this topic</string>
+    <string name="move_merges">This topic exists. Messages will be added to it.</string>
+    <!-- In the room of move_merges, so not longer than that. -->
+    <string name="move_no_new_topic">You may not start new topics here.</string>
+    <string name="move_announce">Announce the move in</string>
+    <string name="move_announce_rename">Announce the new name in</string>
+    <string name="move_old_topic">Old topic</string>
+    <string name="move_new_topic">New topic</string>
+    <string name="move_one">Only this message</string>
+    <string name="move_later">This and all later ones</string>
+    <string name="move_all">The whole topic</string>
     <plurals name="move_count">
-        <item quantity="one"><xliff:g id="count">%d</xliff:g> message will be moved.</item>
-        <item quantity="other"><xliff:g id="count">%d</xliff:g> messages will be moved.</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> message</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> messages</item>
     </plurals>
     <plurals name="move_count_at_least">
-        <item quantity="one">At least <xliff:g id="count">%d</xliff:g> message will be moved.</item>
-        <item quantity="other">At least <xliff:g id="count">%d</xliff:g> messages will be moved.</item>
+        <item quantity="one">At least <xliff:g id="count">%d</xliff:g> message</item>
+        <item quantity="other">At least <xliff:g id="count">%d</xliff:g> messages</item>
     </plurals>
-    <string name="move_notify_new">Send automated notice to new topic</string>
-    <string name="move_notify_old">Send automated notice to old topic</string>
     <string name="move_sender_not_subscribed">Message sender (<xliff:g id="name">%1$s</xliff:g>) is not subscribed to #<xliff:g id="channel">%2$s</xliff:g>.</string>
     <string name="move_participants_not_subscribed">Some topic participants (<xliff:g id="names">%1$s</xliff:g>) are not subscribed to #<xliff:g id="channel">%2$s</xliff:g>.</string>
     <plurals name="move_many_not_subscribed">

@@ -4,10 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +35,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
@@ -118,11 +122,7 @@ fun <T> ChoiceGroup(
                 checked = isChosen,
                 onCheckedChange = { if (!isChosen) onChoose(choice) },
                 modifier = Modifier.weight(widths[index].value).semantics { role = Role.RadioButton },
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
+                shapes = connectedShapes(index, choices.size),
                 colors = connectedButtonColors(),
                 // The width is worked out above, to the pixel or so.
                 contentPadding = PaddingValues(horizontal = ButtonPadding - 1.dp),
@@ -137,6 +137,43 @@ fun <T> ChoiceGroup(
             }
         }
     }
+}
+
+/**
+ * Any of a few, each on or off by itself: the same buttons as a [ChoiceGroup], which TalkBack reads as checkboxes. They're
+ * equally wide and stay so, with a check on those that are on.
+ */
+@Composable
+fun CheckGroup(
+    choices: List<Pair<String, Boolean>>,
+    onChange: (index: Int, isOn: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    isEnabled: Boolean = true,
+) = // As high as the highest, if a label needs two lines.
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        choices.forEachIndexed { index, (label, isOn) ->
+            ToggleButton(
+                isOn,
+                { onChange(index, it) },
+                Modifier.weight(1f).fillMaxHeight(),
+                enabled = isEnabled,
+                shapes = connectedShapes(index, choices.size),
+                colors = connectedButtonColors(),
+            ) {
+                if (isOn) {
+                    AppIcon(R.drawable.ic_symbol_check, size = ToggleButtonDefaults.IconSize)
+                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+                }
+                Text(label, textAlign = TextAlign.Center)
+            }
+        }
+    }
+
+@Composable
+private fun connectedShapes(index: Int, count: Int) = when (index) {
+    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+    count - 1 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
 }
 
 /** Less than Material's 16, so that four labels fit beside each other on a phone. */

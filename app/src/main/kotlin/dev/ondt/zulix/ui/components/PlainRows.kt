@@ -4,9 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -101,21 +98,6 @@ fun PlainSwitch(
     contentPadding = contentPadding,
 ) { Text(title) }
 
-/** One of the things to choose in a form, which nothing happens with until it's sent. What takes effect at once is a [PlainSwitch]. */
-@Composable
-fun PlainCheck(title: String, isChecked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, isEnabled: Boolean = true) =
-    ListItem(
-        isChecked,
-        onChange,
-        modifier,
-        isEnabled,
-        // As wide as a radio button, so that titles below each other are in line.
-        leadingContent = { Checkbox(isChecked, onCheckedChange = null, Modifier.size(24.dp).wrapContentSize(), isEnabled) },
-        verticalAlignment = RowAlignment,
-        shapes = plainShapes(),
-        colors = plainColors(),
-    ) { Text(title) }
-
 /** One of several to choose from. What holds them needs [androidx.compose.foundation.selection.selectableGroup]. */
 @Composable
 fun PlainChoice(
@@ -124,17 +106,15 @@ fun PlainChoice(
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
     summary: String? = null,
-    isEnabled: Boolean = true,
     @DrawableRes icon: Int? = null,
     contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
 ) = ListItem(
     isSelected,
     onSelect,
     modifier,
-    isEnabled,
     leadingContent = {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(isSelected, onClick = null, enabled = isEnabled)
+            RadioButton(isSelected, onClick = null)
             if (icon != null) AppIcon(icon)
         }
     },

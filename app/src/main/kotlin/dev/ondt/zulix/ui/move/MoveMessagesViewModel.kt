@@ -36,8 +36,10 @@ import dev.ondt.zulix.ui.channel.KnownTopics
 import dev.ondt.zulix.ui.channel.RestOfTopics
 import dev.ondt.zulix.ui.channel.knownTopics
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -123,9 +125,10 @@ class MoveMessagesViewModel @AssistedInject constructor(
     private var goneNow by mutableStateOf<Gone?>(null)
 
     /** Not what your own move does. */
-    val gone: Gone? get() = goneNow.takeUnless { moving.isRunning || moving.isDone }
+    val gone: Gone? get() = goneNow.takeUnless { isMoving }
 
     val moving = unseenFailures.request(viewModelScope, session, R.string.unseen_move)
+    private val isMoving get() = moving.isRunning || moving.isDone
     private var lastMove: MessageMove? = null
 
     /** The server would move only some of the messages, and asks whether to. */
@@ -133,7 +136,7 @@ class MoveMessagesViewModel @AssistedInject constructor(
 
     init {
         val places = if (message == null) moves.wholePlace(from) else moves.place(message.id, from)
-        viewModelScope.launch { places.collect { place = it } }
+        viewModelScope.launch { places.collectUnlessMoving { place = it } }
         viewModelScope.launch { snapshotFlow { form.channelId }.collectLatest(::followTopics) }
         if (message != null) viewModelScope.launch { followMessage(message.id) }
         if (sentAt != null) viewModelScope.launch { followLimits(sentAt) }
@@ -152,7 +155,11 @@ class MoveMessagesViewModel @AssistedInject constructor(
         }
 
     /** Those that are known do for suggestions, and the server has the last word. */
-    private suspend fun followTopics(channelId: Int) = session.knownTopics(channelId).collect { topics = channelId to it }
+    private suspend fun followTopics(channelId: Int) = session.knownTopics(channelId).collectUnlessMoving { topics = channelId to it }
+
+    /** Your own move changes the numbers and topics before the form closes, which goes on showing what it moves. */
+    private suspend fun <T> Flow<T>.collectUnlessMoving(onEach: (T) -> Unit) =
+        combine(snapshotFlow { isMoving }) { latest, _ -> latest }.collect { if (!isMoving) onEach(it) }
 
     private suspend fun followMessage(messageId: Long) {
         fun movedTo(to: Conversation?) {

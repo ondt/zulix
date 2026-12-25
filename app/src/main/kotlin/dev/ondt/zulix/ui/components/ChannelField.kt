@@ -6,32 +6,33 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.ui.compose.folded
@@ -39,7 +40,6 @@ import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.PickerRow
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
-import kotlinx.coroutines.launch
 
 /** A form's field for a [channel], for [onOpen] to show the [ChannelPicker]. */
 @Composable
@@ -53,22 +53,34 @@ fun ChannelField(
 ) {
     val name = channel?.name ?: stringResource(R.string.move_channel_choose)
     Box {
-        // The look only: it's one button, which lies over it.
-        FormField(
-            remember(name) { TextFieldState(name) },
-            label,
-            Modifier.fillMaxWidth().focusProperties { canFocus = false }.clearAndSetSemantics {},
-            enabled = isEnabled,
-            readOnly = true,
-            leadingIcon = channel?.let { { ChannelIcon(it, size = 20.dp) } },
-            trailingIcon = { AppIcon(R.drawable.ic_symbol_arrow_drop_down) },
-            supportingText = problem?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
-            shape = shape,
-        )
+        // A text field that started without a prefix doesn't show one given later, so it starts over.
+        key(channel == null) {
+            // The look only: it's one button, which lies over it.
+            FormField(
+                remember(name) { TextFieldState(name) },
+                label,
+                Modifier.fillMaxWidth().focusProperties { canFocus = false }.clearAndSetSemantics {},
+                enabled = isEnabled,
+                readOnly = true,
+                prefix = channel?.let { { NameIcon(it) } },
+                trailingIcon = { AppIcon(R.drawable.ic_symbol_arrow_drop_down) },
+                supportingText = problem?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
+                shape = shape,
+            )
+        }
         Box(
             Modifier.matchParentSize().clip(shape).clickable(isEnabled, role = Role.DropdownList, onClick = onOpen)
                 .semantics { contentDescription = listOfNotNull(label, name, problem).joinToString() },
         )
+    }
+}
+
+/** Right in front of the name, as big and as far from it as in a [PathText]. */
+@Composable
+private fun NameIcon(channel: Channel) = with(LocalDensity.current) {
+    // The field puts 2 dp behind it, as the text there has, and the rest is a space's width.
+    Box(Modifier.height(LocalTextStyle.current.lineHeight.toDp()).padding(end = 4.sp.toDp()), Alignment.Center) {
+        ChannelIcon(channel, size = 18.sp.toDp())
     }
 }
 

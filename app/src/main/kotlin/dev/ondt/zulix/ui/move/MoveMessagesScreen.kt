@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,13 +18,17 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.then
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Scaffold
@@ -39,20 +42,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -77,15 +86,17 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelField
 import dev.ondt.zulix.ui.components.ChannelPicker
+import dev.ondt.zulix.ui.components.CheckGroup
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.EnterIcon
 import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FormField
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupChoice
+import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MenuGroup
 import dev.ondt.zulix.ui.components.PageTopBar
-import dev.ondt.zulix.ui.components.PlainCheck
-import dev.ondt.zulix.ui.components.PlainChoice
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.RequestErrorBanner
@@ -124,6 +135,7 @@ fun MoveMessagesScreen(
             isWhole -> R.string.topic_move
             else -> R.string.move_title
         },
+        action = if (screen.isRename) R.string.file_rename else R.string.action_move_short,
         canConfirm = check.canMove && viewModel.mode != null && gone == null,
         isBusy = isBusy,
         error = when {
@@ -140,7 +152,10 @@ fun MoveMessagesScreen(
         onConfirm = viewModel::confirm,
         onClose = onClose,
     ) {
-        Origin(viewModel.from, realm)
+        Origin(viewModel.from, realm, isRename = screen.isRename) {
+            // The other numbers are in the rows of the choice.
+            if (isWhole) MessageCount(PropagateMode.ALL, viewModel.place, MaterialTheme.typography.bodyMedium)
+        }
         val channelProblem = if (check.problem == MoveProblem.CHANNEL_TIME_UP) stringResource(R.string.move_channel_time_up) else null
         val unsubscribed = viewModel.unsubscribed?.takeIf { it.channelId == viewModel.form.channelId }
         var choosesChannel by rememberSaveable { mutableStateOf(false) }
@@ -157,10 +172,11 @@ fun MoveMessagesScreen(
                 channelProblem,
             )
         }
-        JoinedFields(
-            *(if (screen.isRename) emptyArray() else arrayOf(channelField)),
-            { shape ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(FormMargin, Arrangement.spacedBy(4.dp)) {
+            if (!screen.isRename) Label(R.string.move_to)
+            JoinedFields(
+                *(if (screen.isRename) emptyArray() else arrayOf(channelField)),
+                { shape ->
                     TopicField(
                         stringResource(if (screen.isRename) R.string.move_new_name else R.string.move_topic),
                         viewModel.form.topic,
@@ -173,24 +189,29 @@ fun MoveMessagesScreen(
                         shape,
                         startsInUse = screen.isRename,
                     )
-                    if (check.merges) Warning(stringResource(R.string.move_merges))
-                }
-            },
-            modifier = FormMargin,
-            isSplitAfter = { channelProblem != null },
-        )
-        Column {
-            if (!isWhole) WhichMessages(viewModel.mode, isEnabled = !isBusy, viewModel::choose)
-            MessageCount(viewModel.mode, viewModel.place)
+                },
+                isSplitAfter = { channelProblem != null },
+            )
         }
         Column {
+            if (!isWhole) WhichMessages(viewModel.mode, viewModel.place, isEnabled = !isBusy, viewModel::choose)
+            Heading(if (screen.isRename) R.string.move_announce_rename else R.string.move_announce)
             val form = viewModel.form
-            PlainCheck(stringResource(R.string.move_notify_new), form.notifyNewTopic, { form.notifyNewTopic = it }, isEnabled = !isBusy)
-            PlainCheck(stringResource(R.string.move_notify_old), form.notifyOldTopic, { form.notifyOldTopic = it }, isEnabled = !isBusy)
+            CheckGroup(
+                listOf(
+                    stringResource(R.string.move_old_topic) to form.notifyOldTopic,
+                    stringResource(R.string.move_new_topic) to form.notifyNewTopic,
+                ),
+                { index, isOn -> if (index == 0) form.notifyOldTopic = isOn else form.notifyNewTopic = isOn },
+                FormMargin,
+                isEnabled = !isBusy,
+            )
         }
         // The server is asked for them, so they come late. Last, they move nothing.
         unsubscribed?.let { people ->
-            Box(FormMargin) { UnsubscribedWarning(people, realm, viewModel.subscribing) { viewModel.subscribe(people) } }
+            Box(FormMargin.padding(top = 4.dp)) {
+                UnsubscribedWarning(people, realm, viewModel.subscribing) { viewModel.subscribe(people) }
+            }
         }
     }
     viewModel.partly?.let { PartlyDialog(it, viewModel::confirmPartly, onDismiss = viewModel.moving::reset) }
@@ -213,6 +234,7 @@ private fun refusal(realm: RealmState, from: Conversation.Topic, channelId: Int)
 @Composable
 private fun MoveScaffold(
     @StringRes title: Int,
+    @StringRes action: Int,
     canConfirm: Boolean,
     isBusy: Boolean,
     error: AnnotatedString?,
@@ -223,7 +245,7 @@ private fun MoveScaffold(
     topBar = {
         PageTopBar(stringResource(title), onClose, isForm = true) {
             // In the bar, so that the keyboard never covers it.
-            RequestButton(stringResource(R.string.move_confirm), isBusy, onConfirm, enabled = canConfirm)
+            RequestButton(stringResource(action), isBusy, onConfirm, enabled = canConfirm)
         }
     },
 ) { padding ->
@@ -233,27 +255,40 @@ private fun MoveScaffold(
     ) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth().padding(vertical = 12.dp),
-            Arrangement.spacedBy(16.dp),
+            Arrangement.spacedBy(12.dp),
         ) { content() }
         if (error != null) RequestErrorBanner(error)
     }
 }
 
-/** The rows bring margins of their own. */
 private val FormMargin = Modifier.padding(horizontal = 16.dp)
 
-/** Where the messages are now. */
+/** What's below it, in small letters as a field's own label. */
 @Composable
-private fun Origin(from: Conversation.Topic, realm: RealmState) = Column(
+private fun Label(@StringRes text: Int) = Text(
+    stringResource(text),
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    style = MaterialTheme.typography.bodySmall,
+)
+
+/** As a [GroupHeading], but in line with the fields. */
+@Composable
+private fun Heading(@StringRes text: Int) = Text(
+    stringResource(text),
+    FormMargin.padding(vertical = 8.dp).semantics { heading() },
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    style = MaterialTheme.typography.titleSmall,
+)
+
+/** Where the messages are now. A new name moves them nowhere, so then it's just the topic. */
+@Composable
+private fun Origin(from: Conversation.Topic, realm: RealmState, isRename: Boolean, count: @Composable () -> Unit) = Column(
     FormMargin.semantics(mergeDescendants = true) {},
     Arrangement.spacedBy(4.dp),
 ) {
-    Text(
-        stringResource(R.string.move_from),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-    )
+    Label(if (isRename) R.string.move_topic else R.string.move_from)
     ConversationPath(from, realm, maxLines = Int.MAX_VALUE)
+    count()
 }
 
 /** The name of the topic to move to, with the channel's topics that fit it below. */
@@ -289,7 +324,7 @@ private fun TopicField(
     val text = state.text.toString()
     val mustExist = check.problem == MoveProblem.NEW_TOPIC
     val problem = when (check.problem) {
-        MoveProblem.NEW_TOPIC -> stringResource(R.string.move_topic_not_allowed)
+        MoveProblem.NEW_TOPIC -> stringResource(R.string.move_no_new_topic)
         MoveProblem.TOPIC_TIME_UP -> stringResource(R.string.move_topic_time_up)
         MoveProblem.CHANNEL_TIME_UP, null -> null
     }
@@ -297,9 +332,13 @@ private fun TopicField(
     val suggestions = remember(topics, text, isChoosing, realm.emptyTopicName) {
         if (isChoosing) realm.suggestTopics(topics, text) else emptyList()
     }
+    val focusManager = LocalFocusManager.current
+    // Without the keyboard and the suggestions, all that's left to choose shows.
+    val finish = { focusManager.clearFocus() }
     val pick = { topic: String ->
         settled = topic
         typed.setTextAndPlaceCursorAtEnd(topic)
+        finish()
     }
     // What's typed is the name, also if another only starts with it. The arrow keys can still mark one.
     val mark = remember(text, mustExist) { EnterMark(if (mustExist) 0 else EnterMark.NONE) }
@@ -311,7 +350,21 @@ private fun TopicField(
             state,
             label,
             Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { isFocused = it.isFocused }
-                .onPreviewKeyEvent { it.key != Key.Tab && mark.takeKey(it, suggestions.size) { mark.pickFrom(suggestions, pick) } },
+                .onPreviewKeyEvent {
+                    when {
+                        it.key == Key.Tab -> false
+
+                        mark.takeKey(it, suggestions.size) { mark.pickFrom(suggestions, pick) } -> true
+
+                        // In a field of several lines, it would be a line break.
+                        it.key == Key.Enter || it.key == Key.NumPadEnter -> {
+                            if (it.type == KeyEventType.KeyDown) finish()
+                            true
+                        }
+
+                        else -> false
+                    }
+                },
             enabled = canType,
             // An empty topic has a name too.
             keepsLabelSmall = true,
@@ -332,12 +385,13 @@ private fun TopicField(
             } else {
                 null
             },
-            supportingText = problem?.let { { RequestError(it) } },
+            supportingText = { TopicNote(check.merges, problem) },
             isError = problem != null,
-            inputTransformation = rememberTopicLimit(realm),
+            inputTransformation = OneParagraph.then(rememberTopicLimit(realm)),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            onKeyboardAction = { closeKeyboard -> if (!mark.pickFrom(suggestions, pick)) closeKeyboard() },
+            onKeyboardAction = { if (!mark.pickFrom(suggestions, pick)) finish() },
             outputTransformation = TopicCheckOutput,
+            lineLimits = TextFieldLineLimits.MultiLine(),
             shape = shape,
         )
         if (suggestions.isNotEmpty()) {
@@ -365,90 +419,96 @@ private fun TopicField(
     }
 }
 
+/** What's to know about the name, below its field. The line keeps its room, so that nothing moves while you type. */
 @Composable
-private fun WhichMessages(selected: PropagateMode?, isEnabled: Boolean, onChoose: (PropagateMode) -> Unit) = Column {
-    Text(
-        stringResource(R.string.move_which),
-        FormMargin.padding(bottom = 4.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleMedium,
-    )
-    Column(Modifier.selectableGroup()) {
+private fun TopicNote(exists: Boolean, problem: String?) = Box {
+    val merges = stringResource(R.string.move_merges)
+    Text(merges, Modifier.alpha(0f).clearAndSetSemantics {})
+    when {
+        problem != null -> RequestError(problem)
+        exists -> Text(merges, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+
+/** A name wraps in its field, but has no line breaks: a typed one is dropped, and pasted ones become spaces. */
+private val OneParagraph = InputTransformation {
+    val breaks = asCharSequence().indices.filter { charAt(it) == '\n' }
+    if (breaks.isEmpty()) return@InputTransformation
+    if (changes.changeCount == 1 && changes.getRange(0).length == 1) return@InputTransformation revertAllChanges()
+    for (at in breaks) replace(at, at + 1, " ")
+}
+
+@Composable
+private fun WhichMessages(selected: PropagateMode?, place: TopicPlace?, isEnabled: Boolean, onChoose: (PropagateMode) -> Unit) = Column {
+    Heading(R.string.action_move_short)
+    Group(Modifier.selectableGroup(), sideMargin = 16.dp) {
         for (mode in PropagateMode.entries) {
             val label = when (mode) {
                 PropagateMode.ONE -> R.string.move_one
                 PropagateMode.LATER -> R.string.move_later
                 PropagateMode.ALL -> R.string.move_all
             }
-            PlainChoice(stringResource(label), mode == selected, { onChoose(mode) }, isEnabled = isEnabled)
+            GroupChoice(
+                stringResource(label),
+                mode == selected,
+                { onChoose(mode) },
+                below = if (mode == PropagateMode.ONE) null else ({ MessageCount(mode, place) }),
+                isEnabled = isEnabled,
+            )
         }
     }
 }
 
+/** How many messages that would move. Until they're counted, only the line's room. */
 @Composable
-private fun MessageCount(mode: PropagateMode?, place: TopicPlace?) {
-    val text = when {
-        mode == null -> stringResource(R.string.loading)
+private fun MessageCount(mode: PropagateMode, place: TopicPlace?, style: TextStyle = LocalTextStyle.current) = Text(
+    place?.count(mode)?.let {
+        pluralStringResource(if (place.isExact(mode)) R.plurals.move_count else R.plurals.move_count_at_least, it, it)
+    }.orEmpty(),
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    style = style,
+)
 
-        mode == PropagateMode.ONE -> pluralStringResource(R.plurals.move_count, 1, 1)
-
-        place == null -> ""
-
-        else -> place.count(mode).let {
-            pluralStringResource(if (place.isExact(mode)) R.plurals.move_count else R.plurals.move_count_at_least, it, it)
-        }
-    }
-    Text(
-        text,
-        FormMargin.semantics { liveRegion = LiveRegionMode.Polite },
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
-    )
-}
-
+/** Offers to subscribe the [people]. */
 @Composable
 private fun UnsubscribedWarning(people: Unsubscribed, realm: RealmState, request: ServerRequest, onSubscribe: () -> Unit) {
     val channel = realm.channel(people.channelId) ?: return
     val isFew = people.userIds.size <= FEW
     val names = people.userIds.map(realm::userName).sortedWith(String.CASE_INSENSITIVE_ORDER).joinToString()
     val canSubscribe = realm.canSubscribeOthers(channel)
-    Warning(
-        when {
-            people.mode == PropagateMode.ONE -> stringResource(R.string.move_sender_not_subscribed, names, channel.name)
-            isFew -> stringResource(R.string.move_participants_not_subscribed, names, channel.name)
-            else -> people.userIds.size.let { pluralStringResource(R.plurals.move_many_not_subscribed, it, it, channel.name) }
-        },
-        endsInButton = canSubscribe,
-    ) {
-        request.error?.let { Problem(stringResource(R.string.move_subscribe_failed, errorMessage(it))) }
-        if (canSubscribe) {
-            RequestButton(
-                stringResource(if (isFew) R.string.move_subscribe_few else R.string.move_subscribe_all),
-                request.isRunning,
-                onSubscribe,
-                Modifier.align(Alignment.End),
-            )
-        }
-    }
-}
-
-/** Something to know before confirming. */
-@Composable
-private fun Warning(text: String, endsInButton: Boolean = false, content: @Composable ColumnScope.() -> Unit = {}) =
     Card(Modifier.fillMaxWidth()) {
         // A text button has empty space of its own around its label.
-        val bottom = if (endsInButton) 4.dp else 16.dp
+        val bottom = if (canSubscribe) 4.dp else 16.dp
         Row(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottom), Arrangement.spacedBy(12.dp)) {
             AppIcon(R.drawable.ic_symbol_error, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
-                content()
+                Text(
+                    when {
+                        people.mode == PropagateMode.ONE -> stringResource(R.string.move_sender_not_subscribed, names, channel.name)
+                        isFew -> stringResource(R.string.move_participants_not_subscribed, names, channel.name)
+                        else -> people.userIds.size.let { pluralStringResource(R.plurals.move_many_not_subscribed, it, it, channel.name) }
+                    },
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                request.error?.let {
+                    RequestError(
+                        stringResource(R.string.move_subscribe_failed, errorMessage(it)),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (canSubscribe) {
+                    RequestButton(
+                        stringResource(if (isFew) R.string.move_subscribe_few else R.string.move_subscribe_all),
+                        request.isRunning,
+                        onSubscribe,
+                        Modifier.align(Alignment.End),
+                    )
+                }
             }
         }
     }
-
-/** What went wrong in a [Warning]. */
-@Composable
-private fun Problem(text: String) = RequestError(text, style = MaterialTheme.typography.bodySmall)
+}
 
 /** Asks whether to move the messages that aren't too old, as the web app's handle_message_move_failure_due_to_time_limit. */
 @Composable
@@ -456,7 +516,7 @@ private fun PartlyDialog(partly: MovePartlyAllowedException, onConfirm: () -> Un
     val left = partly.total - partly.allowed
     ConfirmDialog(
         stringResource(R.string.move_partly_title),
-        stringResource(R.string.move_confirm),
+        stringResource(R.string.action_move_short),
         onConfirm,
         onDismiss,
     ) {
