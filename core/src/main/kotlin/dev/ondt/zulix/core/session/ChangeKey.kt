@@ -3,6 +3,7 @@ package dev.ondt.zulix.core.session
 import dev.ondt.zulix.core.api.ApiMutedUser
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.MessageFlag
@@ -32,6 +33,18 @@ internal sealed interface ChangeKey {
     @SerialName("topic")
     data class Topic(val topic: Conversation.Topic) : ChangeKey
 
+    /** Something you set for yourself about a channel you're subscribed to, one of [PROPERTIES] by the API's name for it. */
+    @Serializable
+    @SerialName("channel")
+    data class Channel(val channelId: Int, val property: String) : ChangeKey {
+        companion object {
+            const val MUTED = "is_muted"
+            const val PINNED = "pin_to_top"
+            const val COLOR = "color"
+            val PROPERTIES = setOf(MUTED, PINNED, COLOR)
+        }
+    }
+
     /** Whether you muted someone, true or false. */
     @Serializable
     @SerialName("user")
@@ -48,8 +61,16 @@ internal val ChangeKey.messageId: Long?
     get() = when (this) {
         is ChangeKey.Flag -> messageId
         is ChangeKey.Reaction -> messageId
-        is ChangeKey.Topic, is ChangeKey.User, is ChangeKey.Setting -> null
+        is ChangeKey.Topic, is ChangeKey.Channel, is ChangeKey.User, is ChangeKey.Setting -> null
     }
+
+/** What it has for one of [ChangeKey.Channel.PROPERTIES]. */
+internal fun Channel.valueOf(property: String): JsonPrimitive? = when (property) {
+    ChangeKey.Channel.MUTED -> onOrOff(isMuted)
+    ChangeKey.Channel.PINNED -> onOrOff(isPinned)
+    ChangeKey.Channel.COLOR -> JsonPrimitive(color)
+    else -> null
+}
 
 /** The events that say each of these has that value, as the server would send them: flags together, the rest one by one. */
 internal fun eventsOf(
@@ -70,6 +91,8 @@ internal fun eventsOf(
             }
 
             is ChangeKey.Topic -> events += Event.UserTopic(key.topic.channelId, key.topic.topic, value.int)
+
+            is ChangeKey.Channel -> events += Event.ChannelChanged(key.channelId, key.property, value)
 
             is ChangeKey.User -> events += Event.UserMuted(key.userId, value.isOn)
 
@@ -92,6 +115,9 @@ internal fun Event.saidValues(selfUserId: Int, waiting: Set<ChangeKey>): Map<Cha
         if (userId == selfUserId) mapOf(ChangeKey.Reaction(messageId, Emoji(type, code, name)) to onOrOff(op == "add")) else emptyMap()
 
     is Event.UserTopic -> mapOf(ChangeKey.Topic(Conversation.Topic(channelId, topic)) to JsonPrimitive(visibilityPolicy))
+
+    is Event.ChannelChanged ->
+        if (property in ChangeKey.Channel.PROPERTIES) mapOf(ChangeKey.Channel(channelId, property) to value) else emptyMap()
 
     // It has everyone you muted, so it also says who isn't.
     is Event.MutedUsers ->
@@ -136,6 +162,7 @@ enum class ChangeKind {
     LINK_PREVIEWS,
     REACTION,
     TOPIC_VISIBILITY,
+    CHANNEL,
     USER_MUTED,
     SETTING,
     OTHER,
@@ -154,6 +181,8 @@ internal val ChangeKey.kind: ChangeKind
         is ChangeKey.Reaction -> ChangeKind.REACTION
 
         is ChangeKey.Topic -> ChangeKind.TOPIC_VISIBILITY
+
+        is ChangeKey.Channel -> ChangeKind.CHANNEL
 
         is ChangeKey.User -> ChangeKind.USER_MUTED
 

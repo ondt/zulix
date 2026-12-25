@@ -48,6 +48,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -467,6 +468,25 @@ class ZulipApi(
         }
     }
 
+    /** Unsubscribes you from a channel, which the server only takes by its name. */
+    suspend fun unsubscribe(channelName: String) {
+        call<JsonObject>(HttpMethod.Delete, "users/me/subscriptions") {
+            form("subscriptions" to JsonArray(listOf(JsonPrimitive(channelName))).toString())
+        }
+    }
+
+    /** Sets something for yourself about a channel you're subscribed to: its color, or whether it's muted or pinned. */
+    suspend fun setChannelProperty(channelId: Int, property: String, value: JsonElement) {
+        val change = buildJsonObject {
+            put("stream_id", channelId)
+            put("property", property)
+            put("value", value)
+        }
+        call<JsonObject>(HttpMethod.Post, "users/me/subscriptions/properties") {
+            form("subscription_data" to JsonArray(listOf(change)).toString())
+        }
+    }
+
     /** Subscribes people to a channel, which the server only takes by its name. Notification Bot tells them. */
     suspend fun subscribe(channelName: String, userIds: Collection<Int>) {
         call<JsonObject>(HttpMethod.Post, "users/me/subscriptions") {
@@ -634,8 +654,8 @@ class ZulipApi(
 
     private fun typingOp(isStart: Boolean) = if (isStart) "start" else "stop"
 
-    /** Marks up to 1000 messages after [anchor] as read. Returns where to continue, or null when done. */
-    suspend fun markNarrowRead(narrow: Narrow, selfUserId: Int, anchor: Long?): Long? {
+    /** Marks up to 1000 messages after [anchor] as read, or as unread. Returns where to continue, or null when done. */
+    suspend fun markNarrow(narrow: Narrow, selfUserId: Int, anchor: Long?, isRead: Boolean): Long? {
         val result = call<NarrowFlagsResult>(HttpMethod.Post, "messages/flags/narrow") {
             form(
                 "narrow" to narrow.toApi(selfUserId).toString(),
@@ -643,7 +663,7 @@ class ZulipApi(
                 "include_anchor" to "false",
                 "num_before" to "0",
                 "num_after" to "1000",
-                "op" to "add",
+                "op" to if (isRead) "add" else "remove",
                 "flag" to "read",
             )
         }

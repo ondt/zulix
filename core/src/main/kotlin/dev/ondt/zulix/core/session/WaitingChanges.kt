@@ -432,6 +432,8 @@ internal class WaitingChanges(
 
             is ChangeKey.Topic -> api.setTopicVisibility(key.topic.channelId, key.topic.topic, value.int)
 
+            is ChangeKey.Channel -> api.setChannelProperty(key.channelId, key.property, value)
+
             is ChangeKey.User -> api.setUserMuted(key.userId, value.isOn)
 
             is ChangeKey.Setting -> api.updateSettings(key.name to value.jsonPrimitive.content)
@@ -606,7 +608,7 @@ internal class WaitingChanges(
         get() = when (this) {
             is ChangeKey.Flag -> flag == MessageFlag.STARRED || flag == MessageFlag.READ
             is ChangeKey.Reaction -> false
-            is ChangeKey.Topic, is ChangeKey.User, is ChangeKey.Setting -> true
+            is ChangeKey.Topic, is ChangeKey.Channel, is ChangeKey.User, is ChangeKey.Setting -> true
         }
 
     /**
@@ -659,7 +661,7 @@ internal class WaitingChanges(
                             )
                         }
 
-                        is ChangeKey.Topic, is ChangeKey.User, is ChangeKey.Setting -> row
+                        is ChangeKey.Topic, is ChangeKey.Channel, is ChangeKey.User, is ChangeKey.Setting -> row
                     }
                 }
             }

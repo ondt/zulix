@@ -206,6 +206,19 @@ fun RealmState.canRead(channel: Channel): Boolean = channel.isWebPublic || chann
 private fun RealmState.canJoinPrivate(channel: Channel): Boolean =
     allows(channel.rules.canAddSubscribers, guests = false) || allows(channel.rules.canSubscribe, guests = false)
 
+/**
+ * Whether you could subscribe to [channel] again after leaving it (stream_settings_components.ts sub_or_unsub, which asks
+ * first where you couldn't).
+ */
+fun RealmState.canRejoin(channel: Channel): Boolean = users[selfUserId]?.isGuest != true && (!channel.isPrivate || canJoinPrivate(channel))
+
+/** Whether nobody could read [channel] or subscribe to it anymore once you left it (unsubscribe_from_private_stream there). */
+fun RealmState.isLostWithoutYou(channel: Channel): Boolean = channel.isPrivate && channel.subscriberCount == 1 &&
+    isNobody(channel.rules.canSubscribe) && isNobody(channel.rules.canAddSubscribers)
+
+private fun RealmState.isNobody(setting: GroupSetting): Boolean =
+    setting.userIds.isEmpty() && setting.groupIds.all { userGroups[it]?.name == "role:nobody" }
+
 /** Whether you may subscribe others to [channel] (stream_data.ts can_subscribe_others). */
 fun RealmState.canSubscribeOthers(channel: Channel): Boolean = canRead(channel) &&
     (

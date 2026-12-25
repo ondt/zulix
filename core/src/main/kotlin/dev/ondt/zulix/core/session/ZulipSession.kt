@@ -773,6 +773,8 @@ class ZulipSession(
 
                 is ChangeKey.Topic -> JsonPrimitive(told.visibility(key.topic).apiValue)
 
+                is ChangeKey.Channel -> told.channels[key.channelId]?.valueOf(key.property)
+
                 is ChangeKey.User -> onOrOff(key.userId in told.mutedUserIds)
 
                 is ChangeKey.Setting -> snapshot.userSettings[key.name]
@@ -2106,7 +2108,7 @@ class ZulipSession(
             waiting.sendTogether(marked) {
                 var anchor: Long? = null
                 do {
-                    anchor = api.markNarrowRead(narrow, self, anchor)
+                    anchor = api.markNarrow(narrow, self, anchor, isRead = true)
                 } while (anchor != null)
             }
         } catch (e: CancellationException) {
@@ -2114,6 +2116,18 @@ class ZulipSession(
         } catch (e: Exception) {
             if (marked.isEmpty()) throw e
         }
+    }
+
+    /**
+     * Marks everything in [narrow] unread, as the web app does. It isn't one of the [WaitingChanges], as only the server
+     * knows which messages those are: they show as unread once it says so. Finishes even if the caller goes away.
+     */
+    suspend fun markAllUnread(narrow: Narrow) = withContext(confined + NonCancellable) {
+        val self = _state.value?.selfUserId ?: return@withContext
+        var anchor: Long? = null
+        do {
+            anchor = api.markNarrow(narrow, self, anchor, isRead = false)
+        } while (anchor != null)
     }
 
     /** The messages of [narrow] known to be unread. */
@@ -2279,6 +2293,27 @@ class ZulipSession(
         waiting.set(listOf(ChangeKey.Topic(topic)), JsonPrimitive(visibility.apiValue)) {
             // Nothing to change while there's no state.
             JsonPrimitive((_state.value?.visibility(topic) ?: visibility).apiValue)
+        }
+    }
+
+    /**
+     * Mutes or unmutes a channel you're subscribed to, on every device of yours, as one of the [WaitingChanges]. It
+     * doesn't wait for the server: [refusals] tells if it refuses.
+     */
+    suspend fun setChannelMuted(channelId: Int, isMuted: Boolean) = setForChannel(channelId, ChangeKey.Channel.MUTED, onOrOff(isMuted))
+
+    /** Pins a channel to the top of the list of channels, or takes it back, as [setChannelMuted] does. */
+    suspend fun setChannelPinned(channelId: Int, isPinned: Boolean) = setForChannel(channelId, ChangeKey.Channel.PINNED, onOrOff(isPinned))
+
+    /** Gives a channel another color, such as "#76ce90", as [setChannelMuted] does. */
+    suspend fun setChannelColor(channelId: Int, color: String) = setForChannel(channelId, ChangeKey.Channel.COLOR, JsonPrimitive(color))
+
+    private suspend fun setForChannel(channelId: Int, property: String, value: JsonPrimitive) {
+        withContext(confined + NonCancellable) {
+            waiting.set(listOf(ChangeKey.Channel(channelId, property)), value) {
+                // Nothing to change without a state, or once you've left the channel.
+                _state.value?.channels?.get(channelId)?.valueOf(property) ?: value
+            }
         }
     }
 
