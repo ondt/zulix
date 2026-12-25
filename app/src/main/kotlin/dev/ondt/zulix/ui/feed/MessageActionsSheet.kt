@@ -482,7 +482,7 @@ fun MessageActionsSheet(
 
 /** Keeps what's in a sheet as tall as the window below the status bar, as Material's modal sheet does. */
 @OptIn(ExperimentalMaterial3Api::class)
-private class TopInset(private val insets: WindowInsets, private val sheet: MenuSteps) : WindowInsets {
+internal class TopInset(private val insets: WindowInsets, private val sheet: MenuSteps) : WindowInsets {
     override fun getTop(density: Density) = if (sheet.height == 0) 0 else (insets.getTop(density) - sheet.edge.toInt()).coerceAtLeast(0)
     override fun getBottom(density: Density) = 0
     override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0

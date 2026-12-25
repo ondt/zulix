@@ -504,10 +504,15 @@
     <string name="channel_info">Channel info</string>
     <!-- Its menu, from a long press in a list -->
     <string name="channel_menu">Channel actions menu</string>
-    <string name="channel_mute">Mute channel</string>
-    <string name="channel_unmute">Unmute channel</string>
+    <string name="channel_mute">Mute</string>
+    <string name="channel_muted">Muted</string>
     <string name="channel_pin">Pin to top</string>
-    <string name="channel_unpin">Unpin from top</string>
+    <string name="channel_pinned">Pinned</string>
+    <!-- Opens the whole description, which is cut short here -->
+    <string name="channel_more">More</string>
+    <string name="channel_more_action">show the whole description</string>
+    <!-- Under the Inbox, once a muted channel is gone from it -->
+    <string name="channel_muted_note">Muted <xliff:g id="channel">%s</xliff:g></string>
     <string name="copy_link_to_channel">Copy link to channel</string>
     <string name="channel_unsubscribe">Unsubscribe</string>
     <string name="channel_unsubscribe_title">Unsubscribe from <xliff:g id="channel">%s</xliff:g>?</string>
@@ -541,16 +546,15 @@
         <item>Purple</item>
         <item>Violet</item>
     </string-array>
-    <string name="channel_no_description">No description.</string>
     <string name="channel_public">Public</string>
-    <string name="channel_public_text">Everyone except guests can view and join</string>
+    <string name="channel_public_text">Everyone except guests can view and join.</string>
     <string name="channel_web_public">Web-public</string>
-    <string name="channel_web_public_text">Anyone on the internet can view</string>
+    <string name="channel_web_public_text">Anyone on the internet can view.</string>
     <string name="channel_private">Private</string>
-    <string name="channel_private_text">Requires permission to view and join</string>
-    <string name="channel_history_shared">Subscribers can view messages sent before they joined</string>
-    <string name="channel_history_protected">Subscribers can\'t view messages sent before they joined</string>
-    <string name="channel_who_can_post">Who can post to this channel</string>
+    <string name="channel_private_text">Requires permission to view and join.</string>
+    <string name="channel_history_shared">Subscribers can view messages sent before they joined.</string>
+    <string name="channel_history_protected">Subscribers can\'t view messages sent before they joined.</string>
+    <string name="channel_who_can_post">Who can post</string>
     <plurals name="channel_subscribers">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> subscriber</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> subscribers</item>
@@ -597,8 +601,8 @@
     <string name="feed_empty">Nothing here yet</string>
     <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
     <string name="channel_archived">This channel has been archived.</string>
-    <!-- After an archived channel's name, as in "garden · archived > planting plan" -->
-    <string name="archived_mark">· archived</string>
+    <!-- After an archived channel's name, as in "garden (archived) > planting plan" -->
+    <string name="archived_mark">(archived)</string>
     <string name="cannot_post">You do not have permission to post in this channel.</string>
     <string name="direct_disabled">Direct messages are disabled in this organization.</string>
     <string name="direct_nobody_may">This conversation does not include any users who can authorize it.</string>

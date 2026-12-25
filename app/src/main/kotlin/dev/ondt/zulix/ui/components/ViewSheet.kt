@@ -111,7 +111,6 @@ fun <T> ChoiceGroup(
         isOnlyIcons -> choices.map { ToggleButtonDefaults.IconSize }
         else -> bare
     }
-    val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         choices.forEachIndexed { index, (choice, label) ->
             val isChosen = choice == chosen
@@ -124,12 +123,7 @@ fun <T> ChoiceGroup(
                     choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = colors.surfaceContainerHighest,
-                    contentColor = colors.onSurface,
-                    checkedContainerColor = colors.primaryContainer,
-                    checkedContentColor = colors.onPrimaryContainer,
-                ),
+                colors = connectedButtonColors(),
                 // The width is worked out above, to the pixel or so.
                 contentPadding = PaddingValues(horizontal = ButtonPadding - 1.dp),
             ) {
@@ -146,4 +140,14 @@ fun <T> ChoiceGroup(
 }
 
 /** Less than Material's 16, so that four labels fit beside each other on a phone. */
-private val ButtonPadding = 13.dp
+internal val ButtonPadding = 13.dp
+
+@Composable
+internal fun connectedButtonColors() = with(MaterialTheme.colorScheme) {
+    ToggleButtonDefaults.colors(
+        containerColor = surfaceContainerHighest,
+        contentColor = onSurface,
+        checkedContainerColor = primaryContainer,
+        checkedContentColor = onPrimaryContainer,
+    )
+}

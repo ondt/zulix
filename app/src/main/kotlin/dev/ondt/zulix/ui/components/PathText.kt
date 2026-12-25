@@ -355,8 +355,7 @@ private class Path(
             withStyle(styles.name) { append(name) }
             if (archived != null) {
                 withStyle(archivedStyle) {
-                    // Its dot ends a line rather than starting one.
-                    append(NO_BREAK)
+                    append(' ')
                     append(archived)
                 }
             }

@@ -211,7 +211,7 @@ internal fun ChannelsTab(
             }
         }
     }
-    menuFor?.let { ChannelSheet(it, realm, open, { menuFor = null }, tapOpens = tap) }
+    menuFor?.let { ChannelSheet(it, realm, open, { menuFor = null }, ChannelTaps.views - tap) }
 }
 
 /** The rows of a section, the inactive ones behind a row that brings them. */

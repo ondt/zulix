@@ -19,7 +19,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Lucide, through Zulip | 9 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 147 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 152 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -220,7 +220,7 @@ Comment: Paths unchanged. The file is named after the symbol: add, add_circle, a
  edit_note, edit_square, error, filter_alt, flag, folder, format_align_left, format_bold,
  format_indent_decrease, format_indent_increase, format_italic, format_list_bulleted,
  format_list_numbered, format_quote, forward, function, gif_box, group, group_off, history,
- history_toggle_off, image, inbox, info, keep, keep_off, keyboard, keyboard_arrow_down, keyboard_return,
+ history_toggle_off, image, inbox, info, keep, keyboard, keyboard_arrow_down, keyboard_return,
  lightbulb, link, lock, logout, manage_accounts, manage_search, mark_chat_read, mark_chat_unread, match_case,
  memory, menu, more_horiz, more_vert, movie, music_note, notifications, notifications_off,
  open_in_full, open_in_new, person, person_edit, person_off, photo_camera, public, question_mark, refresh, remove_done,
@@ -233,8 +233,8 @@ Files: app/src/main/res/drawable/ic_symbol_*_selected.xml, ic_symbol_*_filled.xm
 Source: Material Symbols Rounded (https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/fill1/24px.svg, or wght600 in place of fill1)
 Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
-Comment: Paths unchanged. Filled: add_reaction, alarm, calendar_month, filter_alt, group, inbox, pause, play_arrow,
-  schedule, send, star.
+Comment: Paths unchanged. Filled: add_reaction, alarm, calendar_month, filter_alt, group, inbox, keep, pause,
+  play_arrow, schedule, send, star.
   Weight 600: alternate_email, edit_note, format_align_left, menu, search, tag.
 ```
 

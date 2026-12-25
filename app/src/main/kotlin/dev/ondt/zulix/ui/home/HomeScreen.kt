@@ -445,7 +445,7 @@ private fun HomeList(
         // The lists are only being worked out from what's saved: a moment.
         state == null -> Unit
 
-        inboxList != null -> InboxTab(state, lists, inboxList, listPadding, onNavigate, onOpenView)
+        inboxList != null -> InboxTab(state, lists, inboxList, listPadding, snackbar, onNavigate, onOpenView)
 
         view == HomeView.RECENT -> RecentList(listPadding, snackbar, onNavigate)
 

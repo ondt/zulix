@@ -34,6 +34,8 @@ enum class ChannelAction {
 @Immutable
 data class ChannelTaps(val channels: ChannelAction = ChannelAction.TOPICS, val inbox: ChannelAction = ChannelAction.FEED) {
     companion object {
+        /** What a channel's sheet can open. */
+        val views = setOf(ChannelAction.TOPICS, ChannelAction.FEED)
         val inChannels = listOf(ChannelAction.TOPICS, ChannelAction.FEED)
         val inInbox = listOf(ChannelAction.TOPICS, ChannelAction.FEED, ChannelAction.FOLD)
     }

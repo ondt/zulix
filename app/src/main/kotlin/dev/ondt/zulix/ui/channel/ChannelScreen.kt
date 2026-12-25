@@ -177,7 +177,7 @@ private fun ChannelBar(
     // From halfway through a swipe, it's the other one.
     val page = pages[switching.pager.currentPage]
     var showsInfo by rememberSaveable { mutableStateOf(false) }
-    realm?.let { if (showsInfo && channel != null) ChannelInfoSheet(channel, it) { showsInfo = false } }
+    realm?.let { if (showsInfo && channel != null) ChannelSheet(channelId, it, onNavigate, { showsInfo = false }, views = emptySet()) }
     TopAppBar(
         modifier = modifier,
         title = {

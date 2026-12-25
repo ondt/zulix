@@ -2,13 +2,26 @@ package dev.ondt.zulix.ui.channel
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,8 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -36,32 +51,35 @@ import dev.ondt.zulix.core.session.isLostWithoutYou
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
-import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.ArchivedMark
+import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.ButtonPadding
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ConfirmDialog
+import dev.ondt.zulix.ui.components.HalfOpenSheet
 import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.SheetDivider
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.channelName
+import dev.ondt.zulix.ui.components.connectedButtonColors
 import dev.ondt.zulix.ui.components.rememberCopy
-import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.home.ChannelAction
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * The web app's channel menu (left_sidebar_stream_actions_popover.hbs), from a long press on a channel in a list. A
- * channel you aren't subscribed to or that's archived has only what makes sense for it. [tapOpens] is the view that a
- * tap on the channel opens already, so it's left out here, as there.
+ * A channel's info and what can be done with it (the web app's left_sidebar_stream_actions_popover.hbs), from a long press on
+ * it in a list and from its name in a top bar. A channel you aren't subscribed to or that's archived has only what makes sense
+ * for it. [views] are those it offers to open: not the one a tap in the list opens already, nor any beside the switch between them.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChannelSheet(
     channelId: Int,
     realm: RealmState,
     onNavigate: (Screen) -> Unit,
     onDismiss: () -> Unit,
-    tapOpens: ChannelAction? = null,
+    views: Set<ChannelAction>,
     viewModel: ChannelSheetViewModel = hiltViewModel(),
 ) {
     val channel = realm.channel(channelId)
@@ -70,30 +88,22 @@ internal fun ChannelSheet(
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    AppBottomSheet(onDismiss, rememberFullSheetState()) {
-        SheetTitle(
-            AnnotatedString(channel.name),
-            start = { ChannelIcon(channel, size = 24.dp) },
-            end = if (channel.isArchived) ({ ArchivedMark(MaterialTheme.typography.titleLarge) }) else null,
-        )
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-            ChannelActions(channel, realm, tapOpens, viewModel, onNavigate)
+    HalfOpenSheet(onDismiss) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            SheetTitle(channelName(channel), start = { ChannelIcon(channel, size = 24.dp) })
+            ChannelSummary(channel)
+            ChannelActions(channel, realm, views, viewModel, onNavigate)
+            SheetDivider()
+            ChannelFacts(channel, realm)
         }
     }
 }
 
-/** What can be done with a channel. The most used first, as with large text the last ones may be out of sight. */
+/** What can be done with a channel, besides the buttons above. The most used first, as the last ones are out of sight at first. */
 internal enum class ChannelDeed(@StringRes val label: Int, @DrawableRes val icon: Int) {
-    /** What the channels you aren't in are listed for. */
-    SUBSCRIBE(R.string.channels_subscribe, R.drawable.ic_symbol_add_circle),
     MARK_READ(R.string.mark_all_read, R.drawable.ic_symbol_mark_chat_read),
     FEED(R.string.channel_feed, R.drawable.ic_symbol_format_align_left),
     TOPICS(R.string.channel_topic_list, R.drawable.ic_symbol_topic),
-    MUTE(R.string.channel_mute, R.drawable.ic_mute),
-    UNMUTE(R.string.channel_unmute, R.drawable.ic_unmute),
-    PIN(R.string.channel_pin, R.drawable.ic_symbol_keep),
-    UNPIN(R.string.channel_unpin, R.drawable.ic_symbol_keep_off),
-    INFO(R.string.channel_info, R.drawable.ic_symbol_info),
     COPY_LINK(R.string.copy_link_to_channel, R.drawable.ic_symbol_link),
     COLOR(R.string.channel_change_color, R.drawable.ic_symbol_colorize),
     ADD_TO_HOME_SCREEN(R.string.add_to_home_screen, R.drawable.ic_symbol_add_to_home_screen),
@@ -103,38 +113,27 @@ internal enum class ChannelDeed(@StringRes val label: Int, @DrawableRes val icon
     UNSUBSCRIBE(R.string.channel_unsubscribe, R.drawable.ic_symbol_cancel),
 }
 
-/** Those that make sense for [channel] and that you may do. */
-private fun RealmState.deedsWith(
-    channel: Channel,
-    hasUnread: Boolean,
-    canAddToHomeScreen: Boolean,
-    tapOpens: ChannelAction?,
-): Set<ChannelDeed> {
+/** What a channel's sheet has: [isYours] for mute and pin, [canSubscribe] for that, and the rows below. */
+private class Offer(val isYours: Boolean, val canSubscribe: Boolean, val deeds: List<ChannelDeed>)
+
+/** What makes sense for [channel] and what you may do. */
+private fun RealmState.offer(channel: Channel, canAddToHomeScreen: Boolean, views: Set<ChannelAction>): Offer {
     val isSubscribed = channel.id in channels
     val isYours = isSubscribed && !channel.isArchived
     val canRead = canRead(channel)
+    val hasUnread = unreads.byConversation.keys.any { (it as? Conversation.Topic)?.channelId == channel.id }
     // One with only the general chat has neither, as in the web app.
     val hasViews = canRead && !channel.isGeneralChatOnly
-    return ChannelDeed.entries.filterTo(LinkedHashSet()) {
+    val deeds = ChannelDeed.entries.filter {
         when (it) {
-            ChannelDeed.SUBSCRIBE -> !isSubscribed && !channel.isArchived && canRead
-
             // The server keeps no unread messages in channels you aren't subscribed to.
             ChannelDeed.MARK_READ -> isSubscribed && hasUnread
 
-            ChannelDeed.FEED -> hasViews && tapOpens != ChannelAction.FEED
+            ChannelDeed.FEED -> hasViews && ChannelAction.FEED in views
 
-            ChannelDeed.TOPICS -> hasViews && tapOpens != ChannelAction.TOPICS
+            ChannelDeed.TOPICS -> hasViews && ChannelAction.TOPICS in views
 
-            ChannelDeed.MUTE -> isYours && !channel.isMuted
-
-            ChannelDeed.UNMUTE -> isYours && channel.isMuted
-
-            ChannelDeed.PIN -> isYours && !channel.isPinned
-
-            ChannelDeed.UNPIN -> isYours && channel.isPinned
-
-            ChannelDeed.INFO, ChannelDeed.COPY_LINK -> true
+            ChannelDeed.COPY_LINK -> true
 
             ChannelDeed.COLOR, ChannelDeed.UNSUBSCRIBE -> isYours
 
@@ -143,14 +142,15 @@ private fun RealmState.deedsWith(
             ChannelDeed.MARK_UNREAD -> isYours && !hasUnread
         }
     }
+    return Offer(isYours, canSubscribe = !isSubscribed && !channel.isArchived && canRead, deeds)
 }
 
-/** A row for each thing to do, and the steps and the question they lead to. */
+/** The buttons, a row for each other thing to do, and the steps and the question they lead to. */
 @Composable
 private fun ChannelActions(
     channel: Channel,
     realm: RealmState,
-    tapOpens: ChannelAction?,
+    views: Set<ChannelAction>,
     viewModel: ChannelSheetViewModel,
     onNavigate: (Screen) -> Unit,
 ) {
@@ -158,16 +158,12 @@ private fun ChannelActions(
     val close = rememberSheetCloser()
     val copy = rememberCopy(R.string.link_copied)
     val id = channel.id
-    // As it opened. The rows below would move as you go to touch them.
-    val hasUnread = remember(id) { realm.unreads.byConversation.keys.any { (it as? Conversation.Topic)?.channelId == id } }
-    val canAddToHomeScreen = remember { viewModel.canAddToHomeScreen() }
-    var showsInfo by rememberSaveable { mutableStateOf(false) }
+    // As it opened. The rows would move as you go to touch them.
+    val offer = remember(id) { realm.offer(channel, viewModel.canAddToHomeScreen(), views) }
     var showsColors by rememberSaveable { mutableStateOf(false) }
     var isAsking by rememberSaveable { mutableStateOf(false) }
 
     fun act(deed: ChannelDeed) = when (deed) {
-        ChannelDeed.SUBSCRIBE -> close { viewModel.subscribe(channel) }
-
         ChannelDeed.MARK_READ -> close { viewModel.markRead(id) }
 
         ChannelDeed.MARK_UNREAD -> close { viewModel.markUnread(id) }
@@ -175,12 +171,6 @@ private fun ChannelActions(
         ChannelDeed.FEED -> close { onNavigate(Screen.Feed(Narrow.InChannel(id))) }
 
         ChannelDeed.TOPICS -> close { onNavigate(Screen.ChannelTopics(id)) }
-
-        ChannelDeed.MUTE, ChannelDeed.UNMUTE -> close { viewModel.setMuted(id, deed == ChannelDeed.MUTE) }
-
-        ChannelDeed.PIN, ChannelDeed.UNPIN -> close { viewModel.setPinned(id, deed == ChannelDeed.PIN) }
-
-        ChannelDeed.INFO -> showsInfo = true
 
         ChannelDeed.COPY_LINK -> {
             viewModel.link(id)?.let(copy)
@@ -195,12 +185,20 @@ private fun ChannelActions(
         ChannelDeed.UNSUBSCRIBE -> if (realm.canRejoin(channel)) close { viewModel.unsubscribe(channel) } else isAsking = true
     }
 
-    val deeds = remember(realm, channel, hasUnread, canAddToHomeScreen, tapOpens) {
-        realm.deedsWith(channel, hasUnread, canAddToHomeScreen, tapOpens)
+    val beside = Modifier.fillMaxWidth().padding(horizontal = SheetMargin)
+    if (offer.isYours) {
+        MuteAndPin(channel, { viewModel.setMuted(id, it) }, { viewModel.setPinned(id, it) }, beside)
+    } else if (offer.canSubscribe) {
+        Button({ close { viewModel.subscribe(channel) } }, ButtonDefaults.shapes(), beside) {
+            AppIcon(R.drawable.ic_symbol_add_circle, size = ButtonDefaults.IconSize)
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            Text(stringResource(R.string.channels_subscribe))
+        }
     }
-    deeds.forEach { PlainRow(stringResource(it.label), { act(it) }, icon = it.icon) }
+    Column(Modifier.padding(vertical = 8.dp)) {
+        offer.deeds.forEach { PlainRow(stringResource(it.label), { act(it) }, icon = it.icon) }
+    }
 
-    if (showsInfo) ChannelInfoSheet(channel, realm) { showsInfo = false }
     if (showsColors) ChannelColorSheet(channel, { viewModel.setColor(id, it) }) { showsColors = false }
     if (isAsking) {
         UnsubscribeDialog(channel, realm, { isAsking = false }) {
@@ -209,6 +207,53 @@ private fun ChannelActions(
         }
     }
 }
+
+/** Two connected buttons, each half as wide whatever it says, so that nothing moves as you press them. */
+@Composable
+private fun MuteAndPin(channel: Channel, onMute: (Boolean) -> Unit, onPin: (Boolean) -> Unit, modifier: Modifier) =
+    BoxWithConstraints(modifier) {
+        val labels = listOf(R.string.channel_mute, R.string.channel_muted, R.string.channel_pin, R.string.channel_pinned)
+            .map { stringResource(it) }
+        val gap = ButtonGroupDefaults.ConnectedSpaceBetween
+        val measurer = rememberTextMeasurer()
+        val style = MaterialTheme.typography.labelLarge
+        val widest = with(LocalDensity.current) { labels.maxOf { measurer.measure(it, style, maxLines = 1).size.width }.toDp() }
+        // With very large text on a narrow screen, the icons go.
+        val hasIcons = widest + ButtonPadding * 2 + ToggleButtonDefaults.IconSize + ToggleButtonDefaults.IconSpacing <= (maxWidth - gap) / 2
+
+        @Composable
+        fun RowScope.Toggle(isOn: Boolean, onChange: (Boolean) -> Unit, label: String, icon: Int, shapes: ToggleButtonShapes) =
+            ToggleButton(
+                isOn,
+                onChange,
+                Modifier.weight(1f),
+                shapes = shapes,
+                colors = connectedButtonColors(),
+                contentPadding = PaddingValues(horizontal = ButtonPadding - 1.dp),
+            ) {
+                if (hasIcons) {
+                    AppIcon(icon, size = ToggleButtonDefaults.IconSize)
+                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+                }
+                Text(label, textAlign = TextAlign.Center)
+            }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) {
+            Toggle(
+                channel.isMuted,
+                onMute,
+                labels[if (channel.isMuted) 1 else 0],
+                R.drawable.ic_mute,
+                ButtonGroupDefaults.connectedLeadingButtonShapes(),
+            )
+            Toggle(
+                channel.isPinned,
+                onPin,
+                labels[if (channel.isPinned) 3 else 2],
+                if (channel.isPinned) R.drawable.ic_symbol_keep_filled else R.drawable.ic_symbol_keep,
+                ButtonGroupDefaults.connectedTrailingButtonShapes(),
+            )
+        }
+    }
 
 @Composable
 private fun UnsubscribeDialog(channel: Channel, realm: RealmState, onDismiss: () -> Unit, onConfirm: () -> Unit) = ConfirmDialog(
@@ -222,7 +267,7 @@ private fun UnsubscribeDialog(channel: Channel, realm: RealmState, onDismiss: ()
     if (realm.isLostWithoutYou(channel)) Text(stringResource(R.string.channel_unsubscribe_last_text))
 }
 
-/** What the sheet does to a channel, wherever it opens. It's closed by the time the server answers. */
+/** What the sheet does to a channel, wherever it opens. It may be closed by the time the server answers. */
 @HiltViewModel
 internal class ChannelSheetViewModel @Inject constructor(
     shown: ShownLogin,

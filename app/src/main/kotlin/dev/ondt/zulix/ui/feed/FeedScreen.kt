@@ -102,8 +102,8 @@ import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.channel.ChannelInfoSheet
 import dev.ondt.zulix.ui.channel.ChannelPage
+import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.channel.channelInfoAction
 import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.channel.shownChannel
@@ -597,7 +597,9 @@ private fun FeedScaffold(
     )
     val measured = Modifier.onSizeChanged { snackbarHeight = it.height }
     var showsInfo by rememberSaveable { mutableStateOf(false) }
-    if (showsInfo && channel != null && state != null) ChannelInfoSheet(channel, state.realm) { showsInfo = false }
+    if (showsInfo && channel != null && state != null) {
+        ChannelSheet(channel.id, state.realm, onNavigate, { showsInfo = false }, views = emptySet())
+    }
     Scaffold(
         topBar = topBar@{
             if (found != null || page != null) return@topBar

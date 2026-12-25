@@ -25,7 +25,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The steps of a message's menu, whose sheet opens half way, and where it is, for the message above it.
+ * The steps of a sheet that opens half way, such as a message's menu, and where it is, for the message above that.
  *
  * Its other steps open in full, so they have a state of their own. The menu's keeps its place meanwhile, half open or in full.
  */

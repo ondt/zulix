@@ -92,6 +92,7 @@ fun InlineText(
     overflow: TextOverflow = TextOverflow.Clip,
     /** What copying puts before it, after another text (see [selectable]). */
     copySeparator: String? = null,
+    onLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val colors = ZulixTheme.colors
     val environment = LocalContentEnvironment.current
@@ -156,7 +157,10 @@ fun InlineText(
             style = math.lineStyle(lineStyle),
             maxLines = maxLines,
             overflow = overflow,
-            onTextLayout = { layout = it },
+            onTextLayout = {
+                layout = it
+                onLayout(it)
+            },
         )
     }
 }

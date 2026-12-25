@@ -1,0 +1,206 @@
+package dev.ondt.zulix.ui.channel
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.content.Block
+import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.content.parseMessageContent
+import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.ContainerTransform
+import dev.ondt.zulix.ui.LocalContainerTransform
+import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.LocalTapAreas
+import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.TapAreas
+import dev.ondt.zulix.ui.components.channelName
+import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.tapArea
+import dev.ondt.zulix.ui.content.InlineText
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.MessageContentView
+import dev.ondt.zulix.ui.theme.MessageFont
+import java.text.Collator
+import java.time.Instant
+
+/** Opens [ChannelSheet] from a channel's menu. */
+@Composable
+fun channelInfoAction(onClick: () -> Unit) = MenuAction(stringResource(R.string.channel_info), R.drawable.ic_symbol_info, onClick = onClick)
+
+/**
+ * What a channel is for, in at most two lines, then what kind it is and how many are in it. If that leaves something out, a
+ * tap opens the whole description.
+ */
+@Composable
+internal fun ChannelSummary(channel: Channel) {
+    var isWhole by rememberSaveable { mutableStateOf(false) }
+    val html = channel.renderedDescription?.takeIf { it.isNotBlank() }
+    val content = remember(html) { html?.let(::parseMessageContent) }
+    val start = remember(content, channel.description) { content?.start() ?: listOf(Inline.Text(channel.description)) }
+    // What two lines can't show, such as a list or a picture.
+    val leavesOut = remember(content) {
+        content != null && content.blocks.any { it !is Block.Paragraph || it.inlines.any { inline -> inline is Inline.Picture } }
+    }
+    var isCut by remember(channel.description, content) { mutableStateOf(false) }
+    val hasMore = channel.description.isNotBlank() && (leavesOut || isCut)
+    val open = { isWhole = true }
+    val label = stringResource(R.string.channel_more_action)
+    Column(
+        (if (hasMore) Modifier.clickable(onClickLabel = label, onClick = open) else Modifier)
+            .fillMaxWidth().padding(start = SheetMargin, end = SheetMargin, bottom = 12.dp),
+        Arrangement.spacedBy(4.dp),
+    ) {
+        val areas = remember { TapAreas() }
+        CompositionLocalProvider(LocalTapAreas provides areas) {
+            if (channel.description.isNotBlank() && start.isNotEmpty()) {
+                InlineText(
+                    start,
+                    style = MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    onLayout = { isCut = it.hasVisualOverflow },
+                )
+            }
+            // Beside each other, or More below where that doesn't fit, as with large text. A tap on it isn't for a link close by.
+            FlowRow(
+                Modifier.fillMaxWidth().tapArea(open.takeIf { hasMore }),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                val subscribers = channel.subscriberCount?.let { pluralStringResource(R.plurals.channel_subscribers, it, it) }
+                Note(listOfNotNull(stringResource(channel.kind), subscribers).joinToString(" · "))
+                if (hasMore) {
+                    Text(
+                        stringResource(R.string.channel_more),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+    if (isWhole) DescriptionSheet(channel, content) { isWhole = false }
+}
+
+/** The paragraphs it starts with, on the same lines. */
+private fun MessageContent.start(): List<Inline> = blocks.takeWhile { it is Block.Paragraph }.flatMapIndexed { index, block ->
+    listOfNotNull(Inline.Text(" ").takeIf { index > 0 }) + (block as Block.Paragraph).inlines.filter { it !is Inline.Picture }
+}
+
+/** All of the description. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DescriptionSheet(channel: Channel, content: MessageContent?, onDismiss: () -> Unit) =
+    AppBottomSheet(onDismiss, rememberFullSheetState(), channel.name) {
+        SheetTitle(channelName(channel), start = { ChannelIcon(channel, size = 24.dp) })
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
+                .padding(horizontal = SheetMargin).padding(bottom = 12.dp),
+        ) {
+            val style = MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface)
+            if (content == null) {
+                Text(channel.description, style = style)
+            } else {
+                CompositionLocalProvider(
+                    LocalTextStyle provides style,
+                    // Its pictures have no place on the screen below.
+                    LocalContainerTransform provides remember { ContainerTransform() },
+                ) { MessageContentView(content) }
+            }
+        }
+    }
+
+private val Channel.kind get() = when {
+    isWebPublic -> R.string.channel_web_public
+    isPrivate -> R.string.channel_private
+    else -> R.string.channel_public
+}
+
+/**
+ * Who a channel is for and who made it, from what's known without asking the server, as the web app says it in its channel
+ * settings (channel_type.hbs, channel_permissions.hbs, creator_details.hbs).
+ */
+@Composable
+internal fun ChannelFacts(channel: Channel, realm: RealmState) = Column(
+    Modifier.fillMaxWidth().padding(start = SheetMargin, end = SheetMargin, top = 8.dp, bottom = 12.dp),
+    Arrangement.spacedBy(12.dp),
+) {
+    val access = when {
+        channel.isWebPublic -> R.string.channel_web_public_text
+        channel.isPrivate -> R.string.channel_private_text
+        else -> R.string.channel_public_text
+    }
+    // Everyone who can see the others' messages sees the old ones too.
+    val history = when {
+        !channel.historyPublicToSubscribers -> stringResource(R.string.channel_history_protected)
+        channel.isPrivate -> stringResource(R.string.channel_history_shared)
+        else -> null
+    }
+    Fact(stringResource(channel.kind), listOfNotNull(stringResource(access), history).joinToString(" "))
+    val posters = posters(channel, realm)
+    if (posters != null) Fact(stringResource(R.string.channel_who_can_post), posters)
+    channel.createdAt?.let {
+        val date = Times.recentDate(Times.day(Instant.ofEpochSecond(it)), withYear = true)
+        val creator = channel.creatorId?.let(realm.users::get)?.name
+        Note(
+            if (creator == null) {
+                stringResource(R.string.channel_created, date)
+            } else {
+                stringResource(R.string.channel_created_by, creator, date)
+            },
+        )
+    }
+}
+
+/** Who may post, groups first, or null if everyone may, or an older server doesn't say. */
+@Composable
+private fun posters(channel: Channel, realm: RealmState): String? {
+    // The setting is new in Zulip 10.0.
+    if (realm.featureLevel < 333) return null
+    val allowed = channel.rules.canSend
+    val groups = allowed.groupIds.mapNotNull(realm.userGroups::get)
+    if (groups.any { it.name == "role:everyone" || it.name == "role:internet" }) return null
+    val directory = LocalContentEnvironment.current.directory
+    val order = Collator.getInstance()
+    val names = groups.map(directory::groupName).sortedWith(order) + allowed.userIds.map(realm::userName).sortedWith(order)
+    return names.joinToString(", ").ifEmpty { stringResource(R.string.group_role_nobody) }
+}
+
+@Composable
+private fun Fact(label: String, text: String) = Column(Modifier.semantics(mergeDescendants = true) {}) {
+    Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    Text(text, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun Note(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

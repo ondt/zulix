@@ -1,0 +1,92 @@
+package dev.ondt.zulix.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.BottomSheet
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.feed.TopInset
+import dev.ondt.zulix.ui.feed.placing
+import dev.ondt.zulix.ui.feed.rememberMenuSteps
+import kotlin.math.roundToInt
+
+/**
+ * As [AppBottomSheet], for one that opens half way and leads to other steps, which open in full. Coming back from one, it's as
+ * high as it was. Material's modal sheet can't have both, so this one is put together from Material's plain sheet and a scrim,
+ * as the menu of a message is.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HalfOpenSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val steps = rememberMenuSteps()
+    SheetWindow({ steps.close {} }, shrinksOnBack = { steps.top === steps.first }) {
+        LaunchedEffect(steps) {
+            // After the screen turned, it's open already.
+            if (!steps.menuState.isVisible) steps.menuState.show()
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
+            val height = constraints.maxHeight
+            SideEffect { steps.windowHeight = height }
+            val scrim = BottomSheetDefaults.ScrimColor
+            val closeLabel = stringResource(R.string.dismiss)
+            Box(
+                Modifier.fillMaxSize()
+                    .drawBehind { drawRect(scrim, alpha = steps.lift) }
+                    // Going to a lower step, the spot of a double tap is outside by the second one.
+                    .clickable(interactionSource = null, indication = null) { if (!steps.isMoving) steps.close {} }
+                    .semantics {
+                        contentDescription = closeLabel
+                        traversalIndex = 1f
+                    },
+            )
+            val statusBar = WindowInsets.safeDrawing
+            val topInset = remember(steps, statusBar) { TopInset(statusBar, steps) }
+            val motion = MaterialTheme.motionScheme
+            MotionTheme(SteadyMotion) {
+                BottomSheet(
+                    Modifier.align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .placing(steps),
+                    steps.state,
+                    onDismissRequest = steps::dismiss,
+                    contentWindowInsets = { topInset },
+                ) {
+                    MotionTheme(motion) {
+                        SheetContent(
+                            steps,
+                            onDismissRequest,
+                            Modifier.onPlaced { steps.handleHeight = it.positionInParent().y.roundToInt() },
+                        ) {
+                            Column(Modifier.windowInsetsPadding(BottomSheetDefaults.standardWindowInsets), content = content)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
