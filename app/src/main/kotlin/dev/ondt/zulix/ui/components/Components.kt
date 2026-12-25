@@ -263,6 +263,8 @@ fun UnreadCount(
     isMuted: Boolean = isInMutedRow,
     /** Marks what it counts as read, on a tap. Compose widens its touch target to 48dp. */
     onMarkRead: (() -> Unit)? = null,
+    /** What holding the row does. The count takes the row's touches, so it has to do the same. */
+    onHold: () -> Unit = {},
 ) {
     if (count == 0) return
     val spoken = pluralStringResource(description, count, count)
@@ -273,7 +275,8 @@ fun UnreadCount(
     val touch = if (onMarkRead == null) {
         Modifier
     } else {
-        Modifier.clickable(onClickLabel = stringResource(R.string.recent_mark_read), role = Role.Button, onClick = onMarkRead)
+        Modifier.onHold(onHold = onHold)
+            .clickable(onClickLabel = stringResource(R.string.recent_mark_read), role = Role.Button, onClick = onMarkRead)
     }
     Box(
         modifier

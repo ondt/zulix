@@ -315,7 +315,7 @@ private fun SubscribedRow(
             if (channel.isMuted) Mark(R.drawable.ic_mute, R.string.muted, Modifier.padding(start = 6.dp))
         }
         if (row.hasMention) MentionMark(Modifier.padding(end = 8.dp), row.mentionsOnlyMuted)
-        UnreadCount(row.unread, isMuted = row.countsOnlyMuted, onMarkRead = onMarkRead)
+        UnreadCount(row.unread, isMuted = row.countsOnlyMuted, onMarkRead = onMarkRead) { onMenu(channel) }
     }
 }
 

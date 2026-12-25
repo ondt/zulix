@@ -392,7 +392,7 @@ private fun RecentRow(
                     }
                     if (leftOut != null && !isLarge) Quiet(stringResource(leftOut.label), Modifier.padding(start = 8.dp))
                     TimeText(time, unread)
-                    Counts(row, container, onMarkRead)
+                    Counts(row, container, onMarkRead, onMenu)
                 }
             }
         }
@@ -496,10 +496,16 @@ internal fun TimeText(time: String, unread: Boolean, modifier: Modifier = Modifi
 
 /** The @ and the unread count, which marks the conversation as read when tapped. Compose widens its touch target to 48dp. */
 @Composable
-private fun Counts(row: RecentConversation, background: Color, onMarkRead: () -> Unit) {
+private fun Counts(row: RecentConversation, background: Color, onMarkRead: () -> Unit, onHold: () -> Unit) {
     if (row.hasMention) MentionMark(Modifier.padding(start = 8.dp))
     if (row.unread > 0) {
-        UnreadCount(row.unread, Modifier.padding(start = if (row.hasMention) 4.dp else 8.dp), background, onMarkRead = onMarkRead)
+        UnreadCount(
+            row.unread,
+            Modifier.padding(start = if (row.hasMention) 4.dp else 8.dp),
+            background,
+            onMarkRead = onMarkRead,
+            onHold = onHold,
+        )
     }
 }
 

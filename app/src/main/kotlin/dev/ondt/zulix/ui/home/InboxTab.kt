@@ -415,6 +415,7 @@ private fun InboxChannelHeader(
             background = MaterialTheme.colorScheme.surface,
             isMuted = item.countsOnlyMuted,
             onMarkRead = onMarkRead,
+            onHold = onMenu,
         )
     }
 }
@@ -516,7 +517,7 @@ private fun InboxRow(
             val visibility = if (row.isMuted) TopicVisibility.MUTED else row.visibility
             if (visibility != TopicVisibility.INHERIT) Mark(visibility.symbol, visibility.description)
             if (row.hasMention) MentionMark()
-            UnreadCount(row.unread, onMarkRead = onMarkRead)
+            UnreadCount(row.unread, onMarkRead = onMarkRead, onHold = onHold)
         }
     }
 }

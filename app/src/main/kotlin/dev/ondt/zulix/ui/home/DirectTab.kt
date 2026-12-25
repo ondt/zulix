@@ -287,7 +287,15 @@ private fun DirectRow(
                 )
                 if (row.hasMention) MentionMark(Modifier.padding(start = 8.dp))
                 // 18.5sp, inside the preview's 20sp line, so it doesn't make the row taller.
-                if (isUnread) UnreadCount(row.unread, Modifier.padding(start = 8.dp), rowContainer(isUnread), onMarkRead = onMarkRead)
+                if (isUnread) {
+                    UnreadCount(
+                        row.unread,
+                        Modifier.padding(start = 8.dp),
+                        rowContainer(isUnread),
+                        onMarkRead = onMarkRead,
+                        onHold = onHold,
+                    )
+                }
             }
         }
     }
