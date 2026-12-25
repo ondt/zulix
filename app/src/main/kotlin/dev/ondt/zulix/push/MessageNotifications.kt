@@ -1026,7 +1026,8 @@ class MessageNotifications @Inject constructor(
         val long = longLabel(account, title, topic != null || shortcut.longLabel != null)
         val look = channel.look()
         val isNamed = shortcut.shortLabel.toString() == title.short && shortcut.longLabel?.toString() == long
-        if (isNamed && shortcut.extras?.getString(EXTRA_CHANNEL_LOOK) == look.toString()) return null
+        val isDrawn = shortcut.extras?.getInt(EXTRA_LOOK) == LOOK && shortcut.extras?.getString(EXTRA_CHANNEL_LOOK) == look.toString()
+        if (isNamed && isDrawn) return null
         return ShortcutInfo.Builder(context, shortcut.id)
             .setShortLabel(title.short)
             .apply { if (long != null) setLongLabel(long) }
@@ -1035,18 +1036,31 @@ class MessageNotifications @Inject constructor(
             .build()
     }
 
-    /**
-     * A symbol on a tinted background, in the colors of the system's light or dark theme as it is when posted.
-     * It takes up [share] of the circle, and [raised], a part of its own size, moves it up from the middle, for
-     * one that's heavier at the bottom.
-     */
-    private class Symbol(
-        @param:DrawableRes val id: Int,
-        val color: ComposeColor,
-        val fill: ComposeColor,
-        val share: Float = 0.6f,
-        val raised: Float = 0f,
-    )
+    /** A symbol on a tinted background, in the colors of the system's light or dark theme as it is when posted. */
+    private class Symbol(@param:DrawableRes val id: Int, val color: ComposeColor, val fill: ComposeColor) {
+        /**
+         * How much of the icon the drawable takes up. All symbols look equally big, also beside the app's own icon: the hash
+         * and the globe, which fill their drawables, take up half. The others are as big as it takes for the area within
+         * their outline (the convex hull) to be the same, as it is for the keyline shapes of Material's icons.
+         */
+        val share = when (id) {
+            R.drawable.ic_lock -> 0.55f
+            R.drawable.ic_symbol_group -> 0.635f
+            R.drawable.ic_symbol_person -> 0.785f
+            else -> 0.5f
+        }
+
+        /**
+         * How far that's moved up, as a part of its own size, to look centered. The middle of the outline's area alone puts
+         * a symbol that's narrow on top too high, and equal room above and below puts it too low, so it's halfway.
+         */
+        val raised = when (id) {
+            R.drawable.ic_lock -> 0.03f // the shackle is narrower and lighter than the body
+            R.drawable.ic_symbol_group -> 0.019f // the heads are narrower than the shoulders, but there are two
+            R.drawable.ic_symbol_person -> 0.029f // the head is half as wide as the shoulders
+            else -> 0f // the same on all sides
+        }
+    }
 
     /**
      * A channel's symbol in its color, as in the channel list, and a group's two people, as in the
@@ -1057,15 +1071,8 @@ class MessageNotifications @Inject constructor(
         return when {
             conversation is Conversation.Topic -> symbol(channelLooks.of(account, conversation.channelId))
 
-            // The people's shoulders are wide and their heads narrow, which puts the
-            // middle of what's drawn about 4.5% of its size below the middle of the picture.
             conversation.isGroup ->
-                Symbol(
-                    R.drawable.ic_symbol_group,
-                    colors.dmPartnersIcon,
-                    colors.iconShade(colors.dmPartnersIcon),
-                    raised = 0.045f,
-                )
+                Symbol(R.drawable.ic_symbol_group, colors.dmPartnersIcon, colors.iconShade(colors.dmPartnersIcon))
 
             else -> null
         }
@@ -1130,8 +1137,8 @@ class MessageNotifications @Inject constructor(
     }
 
     private fun Canvas.draw(symbol: Symbol, side: Int) {
-        val size = (side * symbol.share).roundToInt()
-        val start = (side - size) / 2
+        val start = (side * (1 - symbol.share) / 2).roundToInt()
+        val size = side - 2 * start // the same whole pixels on both sides
         val top = start - (size * symbol.raised).roundToInt()
         context.getDrawable(symbol.id)!!.mutate().apply {
             setTint(symbol.color.toArgb())
@@ -1278,7 +1285,7 @@ class MessageNotifications @Inject constructor(
         /** Which way of drawing a shortcut's icon is from, [LOOK] being this version's. */
         private const val EXTRA_LOOK = "look"
         private const val EXTRA_NAME = "name"
-        private const val LOOK = 1
+        private const val LOOK = 2
 
         /** The [ChannelLooks.Look] a topic's or channel's icon was drawn with. */
         private const val EXTRA_CHANNEL_LOOK = "channel_look"
