@@ -668,7 +668,10 @@
         <item quantity="one">At least <xliff:g id="count">%d</xliff:g> message will be marked as read.</item>
         <item quantity="other">At least <xliff:g id="count">%d</xliff:g> messages will be marked as read.</item>
     </plurals>
-    <string name="mark_read_muted_too">Muted ones are marked too.</string>
+    <plurals name="mark_read_hidden">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> of them isn\'t in the Inbox, such as a muted one.</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> of them aren\'t in the Inbox, such as muted ones.</item>
+    </plurals>
     <string name="mark_read_muted_stay">Muted ones stay unread.</string>
     <string name="mark_all_read">Mark all messages as read</string>
     <string name="mark_all_unread">Mark all messages as unread</string>
