@@ -39,7 +39,8 @@ topics and messages to try the app against; it prints the URL, users and passwor
 
 Both builds are signed with the dev key, committed to this repository in `keystore/`, so a new build
 installs over the old one and keeps your login. Because that key is public, don't hand out APKs
-signed with it. `nix run .#release-prod` re-signs the release build with your prod key instead.
+signed with it. `nix run .#release-prod -- <key file>` signs the release build with your own key
+instead; `--help` says more.
 
 ## License
 

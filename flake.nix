@@ -161,10 +161,10 @@
                 exec ${lib.getExe installAndRun} "$apk"
               '';
 
-          # Re-signs the sandbox-built APK with the prod key from the environment. The key never enters the store.
+          # Re-signs the sandbox-built APK with the prod key, which never enters the store.
           releaseProd = pkgs.writeShellApplication {
             name = "zulix-release-prod";
-            meta.description = "Release build re-signed with your prod key from ZULIX_SIGNING_* variables, into out/zulix-<version>.apk; installs nothing";
+            meta.description = "Release build signed with your own key: release-prod -- <key file> (or ZULIX_KEYSTORE and ZULIX_KEYSTORE_PASSWORD), into out/zulix-<version>.apk; installs nothing";
             runtimeInputs = [
               jdk
               pkgs.coreutils
@@ -326,7 +326,8 @@
               ''
                 treefmt --ci
                 bash ${./nix}/install-and-run-test.sh
-                bash ${./nix}/sign-release-test.sh "$root/keystore/dev.keystore"
+                # script (util-linux) gives the signing test its pseudo-terminal.
+                PATH="$PATH:${pkgs.util-linux}/bin" bash ${./nix}/sign-release-test.sh "$root/keystore/dev.keystore"
                 cd "$root"
                 gradle -q --console=plain :core:test :app:testDebugUnitTest :app:lint :app:assembleDebug \
                   :app:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin

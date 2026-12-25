@@ -34,8 +34,9 @@ jobs:
       - name: Build release APK
         run: nix build --print-build-logs
 
-  # On a v* tag: sign the sandbox-built APK with the prod key from the repository secrets, then attach it to a
-  # GitHub Release for the tag. Skips with a notice when the secrets aren't set.
+  # On a v* tag: sign the sandbox-built APK with the prod key from the repository secrets ZULIX_KEYSTORE (the
+  # key file as base64, from `base64 -w0 <key file>`) and ZULIX_KEYSTORE_PASSWORD, then attach it to a GitHub Release
+  # for the tag. Skips with a notice when the secrets aren't set.
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
@@ -43,18 +44,16 @@ jobs:
     permissions:
       contents: write
     env:
-      ZULIX_SIGNING_STORE_BASE64: ${{ secrets.ZULIX_SIGNING_STORE_BASE64 }}
-      ZULIX_SIGNING_STORE_PASSWORD: ${{ secrets.ZULIX_SIGNING_STORE_PASSWORD }}
-      ZULIX_SIGNING_KEY_ALIAS: ${{ secrets.ZULIX_SIGNING_KEY_ALIAS }}
-      ZULIX_SIGNING_KEY_PASSWORD: ${{ secrets.ZULIX_SIGNING_KEY_PASSWORD }}
+      ZULIX_KEYSTORE: ${{ secrets.ZULIX_KEYSTORE }}
+      ZULIX_KEYSTORE_PASSWORD: ${{ secrets.ZULIX_KEYSTORE_PASSWORD }}
     steps:
       - name: Look for the prod key
         id: key
         run: |
-          if [ -n "$ZULIX_SIGNING_STORE_BASE64" ]; then
+          if [ -n "$ZULIX_KEYSTORE" ]; then
             echo "present=true" >>"$GITHUB_OUTPUT"
           else
-            echo "::notice::No ZULIX_SIGNING_STORE_BASE64 secret, so no signed release for $GITHUB_REF_NAME."
+            echo "::notice::No ZULIX_KEYSTORE secret, so no signed release for $GITHUB_REF_NAME."
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

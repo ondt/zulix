@@ -41,16 +41,6 @@ android {
             keyAlias = "zulix-dev"
             keyPassword = "zulix-dev"
         }
-        // The prod key, named by Gradle properties (zulix.signing.*) or environment variables (ZULIX_SIGNING_*).
-        val prodStore = signingSetting("storeFile")
-        if (prodStore != null) {
-            create("prod") {
-                storeFile = file(prodStore)
-                storePassword = signingSetting("storePassword")
-                keyAlias = signingSetting("keyAlias")
-                keyPassword = signingSetting("keyPassword")
-            }
-        }
     }
 
     buildTypes {
@@ -66,10 +56,11 @@ android {
             optimization { enable = true }
             // 64-bit ARM phones only. -Pzulix.abi=x86_64 builds one for the emulator, for checks on this machine.
             ndk { abiFilters += providers.gradleProperty("zulix.abi").orNull?.split(",") ?: listOf("arm64-v8a") }
-            // -Pzulix.unsigned=true leaves the APK unsigned, for signing in a separate step.
+            // -Pzulix.unsigned=true leaves the APK unsigned, for signing in a separate step. The prod key
+            // never gets here: `nix run .#release-prod` signs the finished APK with it.
             signingConfig = when {
                 providers.gradleProperty("zulix.unsigned").orNull == "true" -> null
-                else -> signingConfigs.findByName("prod") ?: signingConfigs.getByName("dev")
+                else -> signingConfigs.getByName("dev")
             }
         }
     }
@@ -263,7 +254,3 @@ dependencies {
     androidTestImplementation(libs.ktor.client.mock)
     androidTestImplementation(libs.mockwebserver)
 }
-
-fun signingSetting(name: String): String? = providers.gradleProperty("zulix.signing.$name")
-    .orElse(providers.environmentVariable("ZULIX_SIGNING_" + name.replace(Regex("([A-Z])"), "_$1").uppercase()))
-    .orNull
