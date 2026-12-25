@@ -1,8 +1,5 @@
 package dev.ondt.zulix.ui.home
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +9,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,12 +31,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,12 +66,9 @@ import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelPresses
-import dev.ondt.zulix.ui.components.foldLabel
-import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.rememberNotYet
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import javax.inject.Inject
@@ -168,9 +158,16 @@ internal fun ChannelsTab(
                 val isFolded = hasHeading && query.isEmpty() && key in folded
                 if (hasHeading) {
                     item(key = key, contentType = "section") {
-                        SectionHeading(group, isFolded, canFold = query.isEmpty(), animatedRow()) {
-                            viewModel.setFolded(group.section, !isFolded)
-                        }
+                        val rows = group.active + group.inactive
+                        SectionHeading(
+                            sectionName(group.section),
+                            isFolded,
+                            canFold = query.isEmpty(),
+                            unread = rows.filterNot { it.countsOnlyMuted }.sumOf { it.unread },
+                            hasMention = rows.any { it.hasMention },
+                            mentionsOnlyMuted = rows.none { it.hasMention && !it.mentionsOnlyMuted },
+                            animatedRow().padding(horizontal = GroupMargin).clip(MaterialTheme.shapes.small),
+                        ) { viewModel.setFolded(group.section, !isFolded) }
                     }
                 }
                 if (!isFolded) {
@@ -263,53 +260,6 @@ private fun KindMenu(kind: ChannelKind, onChoose: (ChannelKind) -> Unit) = Box {
 @Composable
 private fun tonalColors() =
     ButtonDefaults.filledTonalButtonColors(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
-
-/**
- * A section's name, and a chevron right after it: the whole line folds the section. As in the web app,
- * what's unread in it shows only while it's folded.
- */
-@Composable
-private fun SectionHeading(group: ChannelGroup, isFolded: Boolean, canFold: Boolean, modifier: Modifier, onFold: () -> Unit) {
-    val colors = ZulixTheme.colors
-    val touch = if (canFold) {
-        Modifier.foldState(isFolded).clickable(onClickLabel = foldLabel(isFolded), role = Role.Button, onClick = onFold)
-    } else {
-        Modifier
-    }
-    Row(
-        modifier.padding(horizontal = GroupMargin).fillMaxWidth().clip(MaterialTheme.shapes.small).then(touch)
-            .heightIn(min = 48.dp).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                sectionName(group.section),
-                Modifier.weight(1f, fill = false).padding(vertical = 8.dp).semantics { heading() },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            if (canFold) {
-                val turn by animateFloatAsState(if (isFolded) 0f else 180f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "fold")
-                AppIcon(
-                    R.drawable.ic_symbol_keyboard_arrow_down,
-                    Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = turn },
-                    18.dp,
-                    MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (isFolded) {
-            val rows = group.active + group.inactive
-            if (rows.any { it.hasMention }) {
-                MentionMark(
-                    Modifier.padding(end = 8.dp),
-                    onlyMuted = rows.none { it.hasMention && !it.mentionsOnlyMuted },
-                )
-            }
-            UnreadCount(rows.filterNot { it.countsOnlyMuted }.sumOf { it.unread }, background = MaterialTheme.colorScheme.surface)
-        }
-    }
-}
 
 /** A row in a group: its icon, always as wide, then the rest. */
 @Composable

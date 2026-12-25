@@ -186,7 +186,7 @@ internal fun InboxTab(
         ) {
             if (inbox.isEmpty) item(key = "empty", contentType = "empty") { NothingFiltered(nothingText(view, found?.query)) }
             // What's found by its name shows wherever it is.
-            inboxRows(inbox, rows, if (found == null) lists.folded else emptySet())
+            inboxRows(inbox, rows, if (found == null) lists.folded else emptySet(), canFold = found == null)
             found?.let {
                 leftOut(R.string.left_out_by_filters, it.byFilters, rows)
                 leftOut(R.string.left_out_by_view, it.byView, rows)
@@ -214,7 +214,7 @@ private class InboxRows(
 private fun LazyListScope.leftOut(heading: Int, inbox: InboxList, rows: InboxRows) {
     if (inbox.isEmpty) return
     item(key = "left out $heading", contentType = "section") { SectionTitle(stringResource(heading, inbox.size), animatedRow()) }
-    inboxRows(inbox, rows, folded = emptySet(), part = "$heading ", hasSections = false)
+    inboxRows(inbox, rows, folded = emptySet(), canFold = false, part = "$heading ", hasSections = false)
 }
 
 /** [part] sets the headings of a channel that's in several parts of the list apart. */
@@ -222,8 +222,9 @@ private fun LazyListScope.inboxRows(
     inbox: InboxList,
     rows: InboxRows,
     folded: Set<String>,
+    canFold: Boolean,
     part: String = "",
-    hasSections: Boolean = inbox.direct.isNotEmpty() || inbox.sections.size > 1,
+    hasSections: Boolean = true,
 ) {
     fun conversations(shown: List<ConversationRow>) = items(shown, key = { "c" + it.conversation.key() }, contentType = { "row" }) { next ->
         val row = rememberWhileSame(next) { it }
@@ -231,16 +232,39 @@ private fun LazyListScope.inboxRows(
             rows.onNavigate(row.conversation.toScreen())
         }
     }
+
+    fun heading(key: String, shown: List<ConversationRow>, unread: Int, name: @Composable () -> String) =
+        item(key = key, contentType = "section") {
+            val isFolded = key in folded
+            SectionHeading(
+                name(),
+                isFolded,
+                canFold,
+                unread,
+                hasMention = shown.any { it.hasMention },
+                mentionsOnlyMuted = shown.none { it.hasMention && !it.isMuted },
+                animatedRow(),
+            ) { rows.lists.onFold(setOf(key), !isFolded) }
+        }
     if (inbox.direct.isNotEmpty()) {
         if (hasSections) {
-            item(key = "direct", contentType = "section") {
-                SectionTitle(stringResource(R.string.section_direct), animatedRow())
-            }
+            heading(
+                DIRECT_KEY,
+                inbox.direct,
+                inbox.direct.filterNot {
+                    it.isMuted
+                }.sumOf { it.unread },
+            ) { stringResource(R.string.section_direct) }
         }
-        conversations(inbox.direct)
+        if (DIRECT_KEY !in folded) conversations(inbox.direct)
     }
     for ((section, channels) in inbox.sections) {
-        if (hasSections) item(key = "section$section", contentType = "section") { SectionTitle(sectionName(section), animatedRow()) }
+        if (hasSections) {
+            // Only what's muted doesn't count, as in the list of channels.
+            val unread = channels.filterNot { it.countsOnlyMuted }.sumOf { it.counted }
+            heading(section.foldKey, channels.flatMap { it.topics }, unread) { sectionName(section) }
+        }
+        if (section.foldKey in folded) continue
         for (channel in channels) {
             val key = channel.foldKey
             val isFolded = key in folded
@@ -314,13 +338,17 @@ private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewMode
         )
         // TODO: Change web_inbox_show_channel_folders, the Inbox's own setting, once the lists follow it.
         PlainSwitch(stringResource(R.string.inbox_group_by_folder), state.realm.settings.showChannelFolders, { notYet() })
-        val channels = state.inbox.channels.map { it.foldKey }.toSet()
-        if (channels.isNotEmpty()) {
-            val isFolded = lists.folded.containsAll(channels)
+        val sections = state.inbox.sections
+        if (sections.isNotEmpty()) {
+            val channels = state.inbox.channels.map { it.foldKey }.toSet()
+            val isFolded = sections.all { (section, channels) ->
+                section.foldKey in lists.folded || channels.all { it.foldKey in lists.folded }
+            }
             PlainRow(
                 stringResource(if (isFolded) R.string.inbox_expand_all else R.string.inbox_collapse_all),
                 {
-                    lists.onFold(channels, !isFolded)
+                    val all = channels + sections.map { (section, _) -> section.foldKey } + DIRECT_KEY
+                    lists.onFold(if (isFolded) all else channels, !isFolded)
                     onDismiss()
                 },
                 icon = if (isFolded) R.drawable.ic_symbol_unfold_more else R.drawable.ic_symbol_unfold_less,
@@ -364,6 +392,16 @@ private fun InboxEmpty(onOpenView: (HomeView) -> Unit) = EmptyState(
 
 /** What a channel is called among what's folded, and in the list. */
 private val InboxChannel.foldKey get() = "channel${channel.id}"
+
+private const val DIRECT_KEY = "section direct"
+
+/** The same for a section, apart from those of the list of channels, which are kept in the same place. */
+private val ChannelSection.foldKey
+    get() = when (this) {
+        ChannelSection.Pinned -> "section pinned"
+        is ChannelSection.Folder -> "section folder$id"
+        is ChannelSection.Rest -> "section other"
+    }
 
 @Composable
 private fun InboxChannelHeader(
