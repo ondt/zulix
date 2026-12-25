@@ -19,17 +19,17 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Whether the theme has Material's expressive motion instead of the standard one, kept on this phone. */
+/** Whether the theme has Material's expressive motion, as it does until it's turned off, or the standard one. Kept on this phone. */
 @Singleton
 class BouncyAnimations @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
     private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("bouncy_animations") }
 
-    private val _isOn = MutableStateFlow(false)
+    private val _isOn = MutableStateFlow(true)
     val isOn: StateFlow<Boolean> = _isOn.asStateFlow()
 
     val loading = scope.launch {
         try {
-            _isOn.value = store.data.first()[IS_ON] == true
+            _isOn.value = store.data.first()[IS_ON] ?: return@launch
         } catch (_: IOException) {
             // the default
         }

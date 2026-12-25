@@ -265,7 +265,7 @@ fun AppSettingsContent(
     onChooseLauncherIcon: (LauncherIcon) -> Unit = {},
     hasShortNames: Boolean = true,
     onSetShortNames: (Boolean) -> Unit = {},
-    hasBouncyAnimations: Boolean = false,
+    hasBouncyAnimations: Boolean = true,
     onSetBouncyAnimations: (Boolean) -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
     onResetTools: (() -> Unit)? = null,

@@ -34,7 +34,7 @@ import androidx.compose.ui.Modifier
  * them: a lazy list takes no spec for it. Between screens and tabs it's [dev.ondt.zulix.ui.ScreenMotion]. What's
  * drawn inside a message has the web app's durations.
  *
- * With [dev.ondt.zulix.ui.theme.BouncyAnimations], the theme's scheme goes past where it ends, by 1.5 % with
+ * Unless [dev.ondt.zulix.ui.theme.BouncyAnimations] is off, the theme's scheme goes past where it ends, by 1.5 % with
  * defaultSpatialSpec and by 9.5 % with fastSpatialSpec, and comes back. So it's only for what has room around it.
  * [SteadyMotion] is for the rest: what's joined to something else or fills the screen, where a gap would open at the edge.
  */
