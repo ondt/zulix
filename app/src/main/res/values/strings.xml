@@ -1422,6 +1422,15 @@
     <string name="settings_mark_read_desktop_unknown">Follows your Zulip account</string>
     <string name="settings_mark_read_note">A conversation view is one topic or one direct message conversation. Channel feeds, the Combined feed, Mentions, Reactions and Starred messages are not.</string>
     <string name="settings_look">Look</string>
+    <string name="settings_reset">Reset all settings</string>
+    <string name="settings_reset_summary">As in a new Zulix. You stay logged in.</string>
+    <string name="settings_reset_title">Reset all settings?</string>
+    <string name="settings_reset_goes">Everything in This app goes back to how a new Zulix starts, with the tabs, the message menu and the message box. So do the filters, sorting and collapsed parts of your lists.</string>
+    <string name="settings_reset_goes_all">Everything in This app goes back to how a new Zulix starts, with the tabs, the message menu and the message box. So do the filters, sorting and collapsed parts of your lists, in all organizations.</string>
+    <string name="settings_reset_icon">The app icon changes back too, and may leave your home screen. If it does, add it again from the list of apps.</string>
+    <string name="settings_reset_stays">You stay logged in. Drafts, saved messages, recent searches and shortcuts stay, and your Zulip account\'s settings don\'t change.</string>
+    <string name="settings_reset_stays_debug">You stay logged in. Drafts, saved messages, recent searches, shortcuts and debug options stay, and your Zulip account\'s settings don\'t change.</string>
+    <string name="settings_reset_done">All settings are reset</string>
     <string name="settings_app_icon">App icon</string>
     <string name="settings_app_icon_octopus_peach">Octopus, peach</string>
     <string name="settings_app_icon_octopus_dark">Octopus, dark</string>

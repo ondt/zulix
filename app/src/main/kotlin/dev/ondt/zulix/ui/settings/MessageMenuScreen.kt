@@ -64,7 +64,7 @@ class MessageMenuViewModel @Inject constructor(private val menu: MessageMenu, sh
     private val organizations = session.state.filterNotNull().map { it.customEmoji }.distinctUntilChanged()
 
     /** The emoji of [QuickReactions.CUSTOM], empty until they're read. */
-    val custom: StateFlow<List<CustomReaction>> = combine(login.reactions.custom.filterNotNull(), organizations) { chosen, _ ->
+    val custom: StateFlow<List<CustomReaction>> = combine(login.reactions.custom, organizations) { chosen, _ ->
         login.reactions.customReactions(chosen)
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 

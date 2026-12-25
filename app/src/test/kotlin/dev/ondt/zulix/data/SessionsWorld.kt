@@ -51,7 +51,7 @@ class SessionsWorld internal constructor(
         override fun getFilesDir(): File = folder
         override fun getApplicationContext(): Context = this
     }
-    private val menu = oldMenu ?: MessageMenu(context, test.backgroundScope)
+    private val menu = oldMenu ?: MessageMenu(ChoiceStores(context, test.backgroundScope))
     val drafts = DraftStores(savedDrafts, context, test.backgroundScope, isAppVisible, dispatcher)
 
     val files = object : LiveSessions.Files {
@@ -65,7 +65,7 @@ class SessionsWorld internal constructor(
             val store = drafts.open(account.key, api)
             store.resumeEdits(session)
             scope.launch { store.keep(session) }
-            return SessionState.LoggedIn(account, session, store, ReactionRow(menu, session, account.key, scope), scope, generation).also { opened += it }
+            return SessionState.LoggedIn(account, session, store, ReactionRow(menu, session, account.key), scope, generation).also { opened += it }
         }
 
         override suspend fun close(login: SessionState.LoggedIn) {

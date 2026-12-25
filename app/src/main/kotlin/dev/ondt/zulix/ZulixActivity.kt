@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.ondt.zulix.data.AccountStore
+import dev.ondt.zulix.data.ChoiceStores
 import dev.ondt.zulix.data.LauncherIcons
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.data.SessionManager
@@ -37,7 +38,6 @@ import dev.ondt.zulix.ui.ZulixApp
 import dev.ondt.zulix.ui.components.showNavigationButtonsPlainly
 import dev.ondt.zulix.ui.organizations.SwitchNote
 import dev.ondt.zulix.ui.organizations.SwitchNotes
-import dev.ondt.zulix.ui.theme.SavedLooks
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -57,7 +57,7 @@ class ZulixActivity : ComponentActivity() {
 
     @Inject lateinit var launcherIcons: LauncherIcons
 
-    @Inject lateinit var savedLooks: SavedLooks
+    @Inject lateinit var choices: ChoiceStores
 
     private var request by mutableStateOf<LaunchRequest?>(null)
 
@@ -73,7 +73,7 @@ class ZulixActivity : ComponentActivity() {
         window.showNavigationButtonsPlainly()
         var hasShown = false
         // Until a frame has them. The state alone would let one with the old ones through.
-        var hasLooks = savedLooks.areRead
+        var hasLooks = choices.areRead
         splash.setKeepOnScreenCondition { !hasLooks || sessions.state.value == SessionState.Loading || !hasShown }
         // After a restart the saved screens already include whatever this intent asked for, if it came that far.
         if (savedInstanceState?.getBoolean(IS_REQUEST_OPEN) != false) read(intent)?.let(::handle)
@@ -81,7 +81,7 @@ class ZulixActivity : ComponentActivity() {
             val state by sessions.state.collectAsStateWithLifecycle()
             (state as? SessionState.LoggedIn)?.let(shown::add)
             LaunchedEffect(Unit) {
-                savedLooks.awaitRead()
+                choices.awaitRead()
                 withFrameNanos {}
                 hasLooks = true
             }

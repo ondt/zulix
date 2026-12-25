@@ -1,21 +1,11 @@
 package dev.ondt.zulix.ui.channel
 
-import android.content.Context
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.ondt.zulix.data.AppScope
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,28 +25,13 @@ enum class ResolvedCheck {
  * the other one's branch in TopicRow.kt.
  */
 @Singleton
-class ResolvedChecks @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("resolved_check") }
+class ResolvedChecks @Inject constructor(stores: ChoiceStores) {
+    private val store = stores[ChoiceFile.RESOLVED_CHECK]
 
-    private val _place = MutableStateFlow(ResolvedCheck.AT_END)
-    val place: StateFlow<ResolvedCheck> = _place.asStateFlow()
+    val place: StateFlow<ResolvedCheck> =
+        store.state { saved -> ResolvedCheck.entries.find { it.name == saved[PLACE] } ?: ResolvedCheck.AT_END }
 
-    val loading = scope.launch {
-        try {
-            store.data.first()[PLACE]?.let { name -> ResolvedCheck.entries.find { it.name == name } }?.let { _place.value = it }
-        } catch (_: IOException) {
-            // the default
-        }
-    }
-
-    /** Shows at once and is saved in the background. */
-    fun set(place: ResolvedCheck) {
-        scope.launch {
-            loading.join() // or it could put the saved one back
-            _place.value = place
-            store.edit { it[PLACE] = place.name }
-        }
-    }
+    fun set(place: ResolvedCheck) = store.change { it[PLACE] = place.name }
 
     private companion object {
         val PLACE = stringPreferencesKey("place")

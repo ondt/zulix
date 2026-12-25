@@ -27,12 +27,14 @@ import dagger.hilt.android.HiltAndroidApp
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppLifecycle
 import dev.ondt.zulix.data.AppScope
+import dev.ondt.zulix.data.ChoiceStores
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.CrashStore
 import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DebugOptions
 import dev.ondt.zulix.data.DownloadProgress
 import dev.ondt.zulix.data.OriginalEmoji
+import dev.ondt.zulix.data.SettingsReset
 import dev.ondt.zulix.data.UploadAuthInterceptor
 import dev.ondt.zulix.data.VideoFrameFetcher
 import dev.ondt.zulix.data.VideoFrameKeyer
@@ -41,7 +43,6 @@ import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushConfig
 import dev.ondt.zulix.ui.AnimationSpeed
 import dev.ondt.zulix.ui.components.UntilShown
-import dev.ondt.zulix.ui.theme.SavedLooks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -79,7 +80,9 @@ class ZulixApplication :
     @Inject lateinit var accounts: AccountStore
 
     /** Likewise, so that the first screen has the right look. */
-    @Inject lateinit var savedLooks: SavedLooks
+    @Inject lateinit var choices: ChoiceStores
+
+    @Inject lateinit var settingsReset: SettingsReset
 
     @Inject @field:AppScope
     lateinit var appScope: CoroutineScope
@@ -102,6 +105,7 @@ class ZulixApplication :
         keepLinksToTheirText()
         super.onCreate()
         appScope.launch { crashes.checkAtStart() }
+        appScope.launch { settingsReset.resume() }
         // Here, because a push can start the app without a session.
         appScope.launch { accounts.all.collect(CrashRecorder::keepOut) }
         appScope.launch(Dispatchers.IO) {

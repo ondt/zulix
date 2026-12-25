@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.theme
 
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.text.TextStyle
@@ -9,21 +8,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.ondt.zulix.data.AppScope
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -113,28 +103,12 @@ val TextStyle.webEm get() = messageFont.webEm
 
 /** The chosen [MessageFont], kept on this phone. */
 @Singleton
-class MessageFonts @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("message_font") }
+class MessageFonts @Inject constructor(stores: ChoiceStores) {
+    private val store = stores[ChoiceFile.MESSAGE_FONT]
 
-    private val _chosen = MutableStateFlow(MessageFont.ROBOTO)
-    val chosen: StateFlow<MessageFont> = _chosen.asStateFlow()
+    val chosen: StateFlow<MessageFont> = store.state { if (it[IS_SOURCE_SANS] == true) MessageFont.SOURCE_SANS else MessageFont.ROBOTO }
 
-    val loading = scope.launch {
-        try {
-            if (store.data.first()[IS_SOURCE_SANS] == true) _chosen.value = MessageFont.SOURCE_SANS
-        } catch (_: IOException) {
-            // the default
-        }
-    }
-
-    /** Shows at once and is saved in the background. */
-    fun setSourceSans(isOn: Boolean) {
-        scope.launch {
-            loading.join() // or it could put the saved one back
-            _chosen.value = if (isOn) MessageFont.SOURCE_SANS else MessageFont.ROBOTO
-            store.edit { it[IS_SOURCE_SANS] = isOn }
-        }
-    }
+    fun setSourceSans(isOn: Boolean) = store.change { it[IS_SOURCE_SANS] = isOn }
 
     private companion object {
         val IS_SOURCE_SANS = booleanPreferencesKey("is_source_sans")

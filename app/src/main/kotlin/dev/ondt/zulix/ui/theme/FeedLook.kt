@@ -1,22 +1,12 @@
 package dev.ondt.zulix.ui.theme
 
-import android.content.Context
 import androidx.compose.ui.graphics.Color
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.ondt.zulix.data.AppScope
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -65,29 +55,12 @@ enum class FeedLook(private val dark: Backgrounds, private val light: Background
 
 /** The chosen [FeedLook], kept on this phone. */
 @Singleton
-class FeedLooks @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("feed_look") }
+class FeedLooks @Inject constructor(stores: ChoiceStores) {
+    private val store = stores[ChoiceFile.FEED_LOOK]
 
-    private val _chosen = MutableStateFlow(FeedLook.MESSAGES)
-    val chosen: StateFlow<FeedLook> = _chosen.asStateFlow()
+    val chosen: StateFlow<FeedLook> = store.state { saved -> FeedLook.entries.find { it.name == saved[LOOK] } ?: FeedLook.MESSAGES }
 
-    val loading = scope.launch {
-        try {
-            val saved = store.data.first()[LOOK]
-            FeedLook.entries.find { it.name == saved }?.let { _chosen.value = it }
-        } catch (_: IOException) {
-            // the default
-        }
-    }
-
-    /** Shows at once and is saved in the background. */
-    fun choose(look: FeedLook) {
-        scope.launch {
-            loading.join() // or it could put the saved one back
-            _chosen.value = look
-            store.edit { it[LOOK] = look.name }
-        }
-    }
+    fun choose(look: FeedLook) = store.change { it[LOOK] = look.name }
 
     private companion object {
         val LOOK = stringPreferencesKey("look")

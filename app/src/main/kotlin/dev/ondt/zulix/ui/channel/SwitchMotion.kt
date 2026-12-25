@@ -1,21 +1,11 @@
 package dev.ondt.zulix.ui.channel
 
-import android.content.Context
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.ondt.zulix.data.AppScope
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -50,28 +40,13 @@ enum class SwitchMotion {
  * ViewSwitching.kt what fades if SMALL goes, or what slides if it stays, and AnimationSpeed.atLeast without a least scale.
  */
 @Singleton
-class SwitchMotions @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("topics_feed_motion") }
+class SwitchMotions @Inject constructor(stores: ChoiceStores) {
+    private val store = stores[ChoiceFile.SWITCH_MOTION]
 
-    private val _chosen = MutableStateFlow(SwitchMotion.SLIDE)
-    val chosen: StateFlow<SwitchMotion> = _chosen.asStateFlow()
+    val chosen: StateFlow<SwitchMotion> =
+        store.state { saved -> SwitchMotion.entries.find { it.name == saved[MOTION] } ?: SwitchMotion.SLIDE }
 
-    private val loading = scope.launch {
-        try {
-            store.data.first()[MOTION]?.let { name -> SwitchMotion.entries.find { it.name == name } }?.let { _chosen.value = it }
-        } catch (_: IOException) {
-            // the default
-        }
-    }
-
-    /** Applies at once and is saved in the background. */
-    fun choose(motion: SwitchMotion) {
-        scope.launch {
-            loading.join() // or it could put the saved one back
-            _chosen.value = motion
-            store.edit { it[MOTION] = motion.name }
-        }
-    }
+    fun choose(motion: SwitchMotion) = store.change { it[MOTION] = motion.name }
 
     private companion object {
         val MOTION = stringPreferencesKey("motion")

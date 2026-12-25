@@ -345,6 +345,12 @@
                 # script (util-linux) gives the signing test its pseudo-terminal.
                 PATH="$PATH:${pkgs.util-linux}/bin" bash ${./nix}/sign-release-test.sh "$root/keystore/dev.keystore"
                 cd "$root"
+                # "Reset all settings" resets what ChoiceStores opens. These others keep nothing that is a choice, or have a reset of their own.
+                if git grep -nE '[pP]referencesDataStore|getSharedPreferences' -- 'app/src/main/*.kt' \
+                  ':!*/ChoiceStores.kt' ':!*/DebugOptions.kt' ':!*/EmojiPickStore.kt' ':!*/RecentSearches.kt' ':!*/AppStorage.kt'; then
+                  echo 'Open it through ChoiceStores, or "Reset all settings" would miss it.' >&2
+                  exit 1
+                fi
                 gradle -q --console=plain :core:test :app:testDebugUnitTest :app:lint :app:assembleDebug \
                   :app:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin
               '';

@@ -1,34 +1,29 @@
 package dev.ondt.zulix.ui.feed
 
-import android.content.Context
 import androidx.annotation.StringRes
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.AccountKey
-import dev.ondt.zulix.data.AppScope
-import kotlinx.coroutines.CoroutineScope
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.minutes
@@ -64,49 +59,19 @@ data class CustomReaction(val chosen: Emoji, val shown: Emoji)
 
 /** What the menu of a message shows first. Kept on this phone. */
 @Singleton
-class MessageMenu @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("message_menu") }
+class MessageMenu @Inject constructor(stores: ChoiceStores) {
+    internal val store = stores[ChoiceFile.MESSAGE_MENU]
 
-    private val _reactions = MutableStateFlow(QuickReactions.DEFAULT)
-    val reactions: StateFlow<QuickReactions> = _reactions.asStateFlow()
-
-    private val _tiles = MutableStateFlow(MessageAction.defaultTiles)
+    val reactions: StateFlow<QuickReactions> =
+        store.state { saved -> QuickReactions.entries.find { it.id == saved[REACTIONS] } ?: QuickReactions.DEFAULT }
 
     /** The actions shown as tiles, in order. It may be empty. */
-    val tiles: StateFlow<List<MessageAction>> = _tiles.asStateFlow()
+    val tiles: StateFlow<List<MessageAction>> = store.state { it[TILES]?.let(::parseTiles) ?: MessageAction.defaultTiles }
 
-    val loading = scope.launch {
-        val saved = try {
-            store.data.first()
-        } catch (_: IOException) {
-            return@launch // the defaults
-        }
-        QuickReactions.entries.find { it.id == saved[REACTIONS] }?.let { _reactions.value = it }
-        saved[TILES]?.let { _tiles.value = parseTiles(it) }
-    }
+    fun choose(reactions: QuickReactions) = store.change { it[REACTIONS] = reactions.id }
 
-    fun choose(reactions: QuickReactions) {
-        _reactions.value = reactions
-        scope.launch { store.edit { it[REACTIONS] = _reactions.value.id } }
-    }
-
-    fun chooseTiles(tiles: List<MessageAction>) {
-        _tiles.value = tiles.distinct().take(MessageAction.MAX_TILES)
-        scope.launch { store.edit { it[TILES] = _tiles.value.joinToString(",") { tile -> tile.id } } }
-    }
-
-    internal suspend fun saved(key: Preferences.Key<String>): String? = try {
-        store.data.first()[key]
-    } catch (_: IOException) {
-        null
-    }
-
-    internal suspend fun save(key: Preferences.Key<String>, value: String) {
-        try {
-            store.edit { it[key] = value }
-        } catch (_: IOException) {
-            // Until the app ends, it's as chosen.
-        }
+    fun chooseTiles(tiles: List<MessageAction>) = store.change {
+        it[TILES] = tiles.distinct().take(MessageAction.MAX_TILES).joinToString(",") { tile -> tile.id }
     }
 
     internal companion object {
@@ -120,20 +85,15 @@ class MessageMenu @Inject constructor(@ApplicationContext context: Context, @App
 }
 
 /** The message menu's row of reactions in one account. */
-class ReactionRow(
-    private val menu: MessageMenu,
-    private val session: ZulipSession,
-    account: AccountKey,
-    /** For saving, which goes on after the login ends. */
-    private val scope: CoroutineScope,
-) {
+class ReactionRow(private val menu: MessageMenu, private val session: ZulipSession, account: AccountKey) {
     private val customKey = stringPreferencesKey("custom_reactions ${account.name}")
     private val countedKey = stringPreferencesKey("counted_reactions ${account.name}")
 
-    private val _custom = MutableStateFlow<List<Emoji>?>(null)
+    /** The emoji chosen for [QuickReactions.CUSTOM] in this account, always [QuickReactions.COUNT]. */
+    val custom: Flow<List<Emoji>> = menu.store.flow(::customIn)
 
-    /** The emoji chosen for [QuickReactions.CUSTOM] in this account, always [QuickReactions.COUNT], or null until they're read. */
-    val custom: StateFlow<List<Emoji>?> = _custom.asStateFlow()
+    private fun customIn(saved: Preferences?) =
+        filledUp(read(saved?.get(customKey)) { Json.decodeFromString<List<SavedEmoji>>(it) }.orEmpty().map { it.emoji })
 
     private val _now = MutableStateFlow(Emoji.popular)
 
@@ -144,9 +104,13 @@ class ReactionRow(
     private val refreshes = MutableStateFlow(0)
 
     /** Chooses the emoji of [QuickReactions.CUSTOM] in this account. Placeholders fill them up if there are too few. */
-    fun chooseCustom(emoji: List<Emoji>) {
-        _custom.value = filledUp(emoji)
-        scope.launch { menu.save(customKey, Json.encodeToString(_custom.value.orEmpty().map(::SavedEmoji))) }
+    fun chooseCustom(emoji: List<Emoji>) = menu.store.change { it[customKey] = Json.encodeToString(filledUp(emoji).map(::SavedEmoji)) }
+
+    /** Those from a version that kept them differently start over. */
+    private fun <T> read(json: String?, read: (String) -> T): T? = try {
+        json?.let(read)
+    } catch (_: SerializationException) {
+        null
     }
 
     /** What the row shows for [reactions]. The default set fills up the most used ones, placeholders the ones you chose. */
@@ -154,7 +118,7 @@ class ReactionRow(
         QuickReactions.DEFAULT -> Emoji.popular
         QuickReactions.YOURS -> row(session.mostUsedEmoji(everyone = false))
         QuickReactions.EVERYONES -> row(session.mostUsedEmoji(everyone = true))
-        QuickReactions.CUSTOM -> customReactions(_custom.value ?: QuickReactions.placeholders).map { it.shown }
+        QuickReactions.CUSTOM -> customReactions(customIn(menu.store.all.value)).map { it.shown }
     }
 
     /**
@@ -182,17 +146,9 @@ class ReactionRow(
      * at most once in [COUNT_AGAIN], a moment after what asked for it. Runs until cancelled.
      */
     suspend fun follow() {
-        // Those from a version that kept them differently start over.
-        fun <T> read(json: String?, read: (String) -> T): T? = try {
-            json?.let(read)
-        } catch (_: SerializationException) {
-            null
-        }
-        val custom = read(menu.saved(customKey)) { Json.decodeFromString<List<SavedEmoji>>(it) }?.map { it.emoji }
-        _custom.value = filledUp(custom.orEmpty())
-        var counted = read(menu.saved(countedKey)) { Json.decodeFromString<Counted>(it) }
+        var counted = read(menu.store.all.filterNotNull().first()[countedKey]) { Json.decodeFromString<Counted>(it) }
         val organizations = session.state.map { it?.customEmoji }.distinctUntilChanged()
-        combine(menu.reactions, _custom, organizations, refreshes) { reactions, _, _, _ -> reactions }.collectLatest { reactions ->
+        combine(menu.reactions, custom, organizations, refreshes) { reactions, _, _, _ -> reactions }.collectLatest { reactions ->
             if (reactions != QuickReactions.YOURS && reactions != QuickReactions.EVERYONES) {
                 _now.value = emoji(reactions)
                 return@collectLatest
@@ -205,7 +161,7 @@ class ReactionRow(
             val emoji = emoji(reactions)
             _now.value = emoji
             val now = Counted(reactions.id, System.currentTimeMillis(), emoji.map(::SavedEmoji)).also { counted = it }
-            menu.save(countedKey, Json.encodeToString(now))
+            menu.store.change { it[countedKey] = Json.encodeToString(now) }
         }
     }
 

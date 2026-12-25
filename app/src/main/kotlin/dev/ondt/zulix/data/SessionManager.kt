@@ -224,7 +224,7 @@ class SessionManager @Inject constructor(
                 StartTimes.on(it)
             },
         )
-        val reactions = ReactionRow(messageMenu, session, account.key, appScope)
+        val reactions = ReactionRow(messageMenu, session, account.key)
         coroutineScope {
             launch { markReads.restore(session, account) }
             // Under the splash screen, so that the first frame shows it. A phone that takes

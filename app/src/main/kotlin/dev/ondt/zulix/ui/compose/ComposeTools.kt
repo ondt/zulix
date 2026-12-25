@@ -1,30 +1,19 @@
 package dev.ondt.zulix.ui.compose
 
-import android.content.Context
-import android.content.res.Configuration
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.Format
 import dev.ondt.zulix.data.AccountKey
-import dev.ondt.zulix.data.AppScope
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -108,47 +97,21 @@ enum class Tool(
 
 /** How the message box works on this phone, where that's kept. */
 @Singleton
-class ComposeSettings @Inject constructor(@ApplicationContext private val context: Context, @AppScope private val scope: CoroutineScope) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("message_box") }
-
-    private val _tools = MutableStateFlow(ToolTab.entries.associateWith { Tool.ordered(it, null) })
+class ComposeSettings @Inject constructor(stores: ChoiceStores) {
+    private val store = stores[ChoiceFile.MESSAGE_BOX]
 
     /** What each tab of the tray has, in its order. */
-    val tools: StateFlow<Map<ToolTab, List<Tool>>> = _tools.asStateFlow()
-
-    private val _enterSends = MutableStateFlow(false)
+    val tools: StateFlow<Map<ToolTab, List<Tool>>> =
+        store.state { saved -> ToolTab.entries.associateWith { Tool.ordered(it, saved[orderKey(it)]) } }
 
     /** Whether the keyboard's Enter sends the message instead of starting a new line. */
-    val enterSends: StateFlow<Boolean> = _enterSends.asStateFlow()
+    val enterSends: StateFlow<Boolean> = store.state { it[ENTER_SENDS] ?: false }
 
-    /** The height the keyboard last had, in dp, by the phone's orientation. */
-    private val keyboardHeights = HashMap<Int, Int>()
+    fun setOrder(tab: ToolTab, tools: List<Tool>) = store.change { it[orderKey(tab)] = tools.joinToString(",") { tool -> tool.id } }
 
-    val loading = scope.launch {
-        val saved = try {
-            store.data.first()
-        } catch (_: IOException) {
-            return@launch // the defaults
-        }
-        _tools.value = ToolTab.entries.associateWith { Tool.ordered(it, saved[orderKey(it)]) }
-        _enterSends.value = saved[ENTER_SENDS] ?: false
-        for (orientation in ORIENTATIONS) saved[heightKey(orientation)]?.let { keyboardHeights.putIfAbsent(orientation, it) }
-    }
+    fun resetOrder() = store.change { saved -> ToolTab.entries.forEach { saved -= orderKey(it) } }
 
-    fun setOrder(tab: ToolTab, tools: List<Tool>) {
-        _tools.update { it + (tab to tools) }
-        scope.launch { store.edit { it[orderKey(tab)] = _tools.value.getValue(tab).joinToString(",") { tool -> tool.id } } }
-    }
-
-    fun resetOrder() {
-        _tools.value = ToolTab.entries.associateWith { Tool.ordered(it, null) }
-        scope.launch { store.edit { saved -> ToolTab.entries.forEach { saved -= orderKey(it) } } }
-    }
-
-    fun setEnterSends(on: Boolean) {
-        _enterSends.value = on
-        scope.launch { store.edit { it[ENTER_SENDS] = on } }
-    }
+    fun setEnterSends(on: Boolean) = store.change { it[ENTER_SENDS] = on }
 
     private val lastScheduled = ConcurrentHashMap<AccountKey, Instant>()
 
@@ -163,16 +126,15 @@ class ComposeSettings @Inject constructor(@ApplicationContext private val contex
         lastScheduled -= account
     }
 
-    fun keyboardHeight(orientation: Int): Int? = keyboardHeights[orientation]
+    /** The height the keyboard last had, in dp, by the phone's orientation. */
+    fun keyboardHeight(orientation: Int): Int? = store.all.value?.get(heightKey(orientation))
 
     fun setKeyboardHeight(orientation: Int, height: Int) {
-        if (keyboardHeights.put(orientation, height) == height) return
-        scope.launch { store.edit { it[heightKey(orientation)] = height } }
+        if (keyboardHeight(orientation) != height) store.change { it[heightKey(orientation)] = height }
     }
 
     private companion object {
         val ENTER_SENDS = booleanPreferencesKey("enter_sends")
-        val ORIENTATIONS = listOf(Configuration.ORIENTATION_PORTRAIT, Configuration.ORIENTATION_LANDSCAPE)
 
         fun orderKey(tab: ToolTab) = stringPreferencesKey("tools_" + tab.name.lowercase())
         fun heightKey(orientation: Int) = intPreferencesKey("keyboard_height_$orientation")

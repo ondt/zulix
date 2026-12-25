@@ -70,6 +70,7 @@ import dev.ondt.zulix.core.session.shortNames
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AvatarStore
+import dev.ondt.zulix.data.ChoiceStores
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.ui.components.channelSymbol
 import dev.ondt.zulix.ui.theme.DarkColors
@@ -138,7 +139,7 @@ class MessageNotifications @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val channelLooks: ChannelLooks = ChannelLooks(context),
     private val names: PeopleNames = PeopleNames(context),
-    private val shortcutNames: ShortcutNames = ShortcutNames(context),
+    private val shortcutNames: ShortcutNames = ShortcutNames(ChoiceStores.get(context)),
 ) : RepliedTo {
     private val manager = NotificationManagerCompat.from(context)
 

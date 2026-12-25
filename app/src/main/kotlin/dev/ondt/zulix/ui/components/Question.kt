@@ -22,27 +22,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.ondt.zulix.R
-import dev.ondt.zulix.data.AppScope
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -89,36 +80,18 @@ enum class Question(
 
 /** The questions that were turned off. Kept on this phone, whichever account you use. */
 @Singleton
-class QuestionsOff @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("questions") }
-
-    private val _all = MutableStateFlow<Set<Question>?>(null)
+class QuestionsOff @Inject constructor(stores: ChoiceStores) {
+    private val store = stores[ChoiceFile.QUESTIONS_OFF]
 
     /** Null for a moment at startup. */
-    val all: StateFlow<Set<Question>?> = _all.asStateFlow()
-
-    private val loading = scope.launch {
-        _all.value = try {
-            val names = store.data.first()[OFF].orEmpty()
-            Question.entries.filterTo(mutableSetOf()) { it.name in names }
-        } catch (_: IOException) {
-            emptySet()
-        }
+    val all: StateFlow<Set<Question>?> = store.stateOnceRead { saved ->
+        val names = saved[OFF].orEmpty()
+        Question.entries.filterTo(mutableSetOf()) { it.name in names }
     }
 
-    fun turnOff(question: Question) = change { it + question }
+    fun turnOff(question: Question) = store.change { it[OFF] = it[OFF].orEmpty() + question.name }
 
-    fun askAllAgain() = change { emptySet() }
-
-    /** Counts at once and is saved in the background. */
-    private fun change(change: (Set<Question>) -> Set<Question>) {
-        scope.launch {
-            loading.join()
-            val off = change(_all.value.orEmpty())
-            _all.value = off
-            store.edit { saved -> saved[OFF] = off.mapTo(mutableSetOf()) { it.name } }
-        }
-    }
+    fun askAllAgain() = store.change { it.remove(OFF) }
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)

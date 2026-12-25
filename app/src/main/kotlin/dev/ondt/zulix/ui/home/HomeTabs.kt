@@ -1,27 +1,17 @@
 package dev.ondt.zulix.ui.home
 
-import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.data.AppScope
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -99,38 +89,23 @@ enum class HomeView(
 
 /** The tabs you chose, without [HomeView.MORE]. Kept on this phone, whichever account you use. */
 @Singleton
-class HomeTabs @Inject constructor(@ApplicationContext context: Context, @AppScope scope: CoroutineScope) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
+class HomeTabs @Inject constructor(stores: ChoiceStores) {
+    private val store = stores[ChoiceFile.TABS]
 
-    private val _chosen = MutableStateFlow<HomeLayout<HomeView>?>(null)
-
-    /** Null for a moment at startup. Changes show at once and are saved in the background. */
-    val chosen: StateFlow<HomeLayout<HomeView>?> = _chosen.asStateFlow()
-
-    init {
-        scope.launch {
-            val saved = store.data.first()
-            _chosen.value = parse(saved[TABS])
-            if (OLD_TOP_BAR in saved) store.edit { it.remove(OLD_TOP_BAR) }
-            _chosen.filterNotNull().drop(1).collect { layout ->
-                store.edit { it[TABS] = layout.tabs.joinToString(",") { tab -> tab.name } }
-            }
-        }
-    }
+    /** Null for a moment at startup. */
+    val chosen: StateFlow<HomeLayout<HomeView>?> = store.stateOnceRead { parse(it[TABS]) }
 
     /** Goes through [HomeLayout]'s changes, which keep its limits. */
-    fun choose(layout: HomeLayout<HomeView>) {
-        _chosen.value = parse(layout.tabs.joinToString(",") { it.name })
-    }
+    fun choose(layout: HomeLayout<HomeView>) = store.change { it[TABS] = layout.tabs.joinToString(",") { tab -> tab.name } }
 
     @VisibleForTesting
-    internal suspend fun saved(): String = store.data.mapNotNull { it[TABS] }.first()
+    internal suspend fun saved(): String {
+        store.save()
+        return store.all.mapNotNull { it?.get(TABS) }.first()
+    }
 
     internal companion object {
         private val TABS = stringPreferencesKey("home_tabs")
-
-        /** The top bar buttons of versions 0.9.0 to 0.10.4, no longer read and deleted at startup. */
-        private val OLD_TOP_BAR = stringPreferencesKey("home_top_bar")
 
         fun parse(tabs: String?): HomeLayout<HomeView> =
             HomeLayout.parse(tabs, { name -> HomeView.choosable.find { it.name == name } }, HomeView.defaultTabs)

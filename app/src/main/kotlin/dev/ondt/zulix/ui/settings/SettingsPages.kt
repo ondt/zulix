@@ -32,6 +32,7 @@ import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.emojiText
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.LauncherIcon
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.push.ShortcutNamesViewModel
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
@@ -205,6 +206,7 @@ fun AppSettingsScreen(
     bouncyAnimations: BouncyAnimationsViewModel = hiltViewModel(),
     questions: QuestionsViewModel = hiltViewModel(),
     openings: OpeningViewModel = hiltViewModel(),
+    reset: SettingsResetViewModel = hiltViewModel(),
 ) {
     val questionsOff by questions.off.collectAsStateWithLifecycle()
     val opening by openings.choices.collectAsStateWithLifecycle()
@@ -259,6 +261,7 @@ fun AppSettingsScreen(
         entersSend = entersSend,
         onSetEnterSends = messageBox::setEnterSends,
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
+        onResetAll = reset::reset,
     )
 }
 
@@ -303,6 +306,7 @@ fun AppSettingsContent(
     onSetEnterSends: (Boolean) -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
     onResetTools: (() -> Unit)? = null,
+    onResetAll: () -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     GroupNote(stringResource(R.string.settings_app_note))
 
@@ -407,6 +411,13 @@ fun AppSettingsContent(
             buttons = { TextAction(stringResource(R.string.settings_questions_ask), onAskAgain, enabled = questionsOff > 0) },
         )
     }
+
+    ResetSettingsRow(
+        onResetAll,
+        hasOtherIcon = launcherIcon != null && launcherIcon != LauncherIcon.entries.first(),
+        hasSeveralOrganizations = onSetAfterSwitch != null,
+        showsDebug = LocalDebugOptions.current.isOn,
+    )
 }
 
 /**

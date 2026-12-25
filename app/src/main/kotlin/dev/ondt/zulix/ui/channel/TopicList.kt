@@ -1,11 +1,6 @@
 package dev.ondt.zulix.ui.channel
 
-import android.content.Context
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
@@ -16,14 +11,12 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.store.ListedTopic
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountKey
-import dev.ondt.zulix.data.AppScope
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.home.ConversationRow
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import java.text.Collator
 import java.time.LocalDate
 import javax.inject.Inject
@@ -51,24 +44,20 @@ data class TopicView(
  * each channel in the browser (inbox_ui.ts ls_per_channel_filters_key).
  */
 @Singleton
-class TopicViewSettings @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("topic_views") }
+class TopicViewSettings @Inject constructor(stores: ChoiceStores) {
+    private val store = stores[ChoiceFile.TOPIC_LISTS]
 
-    fun view(account: Account, channelId: Int): Flow<TopicView> =
-        store.data.map { read(it[key(account, channelId)].orEmpty()) }.distinctUntilChanged()
+    fun view(account: Account, channelId: Int): Flow<TopicView> = store.flow { read(it[key(account, channelId)].orEmpty()) }
 
-    fun change(account: Account, channelId: Int, change: (TopicView) -> TopicView) {
-        scope.launch {
-            store.edit {
-                val key = key(account, channelId)
-                val choices = write(change(read(it[key].orEmpty())))
-                if (choices.isEmpty()) it -= key else it[key] = choices
-            }
-        }
+    fun change(account: Account, channelId: Int, change: (TopicView) -> TopicView) = store.change {
+        val key = key(account, channelId)
+        val choices = write(change(read(it[key].orEmpty())))
+        if (choices.isEmpty()) it -= key else it[key] = choices
     }
 
     suspend fun delete(account: AccountKey) {
-        store.edit { saved -> saved.asMap().keys.filter { it.name.startsWith("${account.name} ") }.forEach { saved.remove(it) } }
+        store.change { saved -> saved.asMap().keys.filter { it.name.startsWith("${account.name} ") }.forEach { saved.remove(it) } }
+        store.save()
     }
 
     private fun read(saved: Set<String>) = TopicView(

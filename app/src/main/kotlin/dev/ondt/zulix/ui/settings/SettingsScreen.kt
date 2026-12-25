@@ -39,10 +39,8 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
-import dev.ondt.zulix.data.AppScope
-import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.LocalDebugOptions
-import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.MarkReadStore
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.PushRegistrar
 import dev.ondt.zulix.push.RegistrationProgress
@@ -62,7 +60,6 @@ import dev.ondt.zulix.ui.home.ChannelTapSettings
 import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.LogOutDialog
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -79,6 +76,7 @@ class SettingsViewModel @Inject constructor(
     private val pushRegistrar: PushRegistrar,
     accounts: AccountStore,
     private val channelTapSettings: ChannelTapSettings,
+    private val markReads: MarkReadStore,
 ) : ViewModel() {
     private val login = shown.get()
 
@@ -136,8 +134,8 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Kept on this phone by [dev.ondt.zulix.data.MarkReadStore]; the server never hears of it. */
-    fun setMarkReadOnScroll(policy: MarkReadOnScroll) = login.session.setMarkReadOnScroll(policy)
+    /** Kept on this phone by [MarkReadStore]; the server never hears of it. */
+    fun setMarkReadOnScroll(policy: MarkReadOnScroll) = markReads.choose(login.account, policy)
 
     /** Null for a moment at startup. */
     val channelTaps: StateFlow<ChannelTaps?> = channelTapSettings.taps

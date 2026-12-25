@@ -1,21 +1,11 @@
 package dev.ondt.zulix.ui.search
 
-import android.content.Context
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.ondt.zulix.data.AppScope
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -51,42 +41,17 @@ enum class SearchResults {
 
 /** The chosen [SearchStart] and [SearchResults], kept on this phone. */
 @Singleton
-class SearchLooks @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("search_look") }
+class SearchLooks @Inject constructor(stores: ChoiceStores) {
+    private val store = stores[ChoiceFile.SEARCH_LOOK]
 
-    private val _start = MutableStateFlow(SearchStart.CHIPS)
-    val start: StateFlow<SearchStart> = _start.asStateFlow()
+    val start: StateFlow<SearchStart> = store.state { saved -> SearchStart.entries.find { it.name == saved[START] } ?: SearchStart.CHIPS }
 
-    private val _results = MutableStateFlow(SearchResults.CARDS)
-    val results: StateFlow<SearchResults> = _results.asStateFlow()
+    val results: StateFlow<SearchResults> =
+        store.state { saved -> SearchResults.entries.find { it.name == saved[RESULTS] } ?: SearchResults.CARDS }
 
-    val loading = scope.launch {
-        try {
-            val saved = store.data.first()
-            SearchStart.entries.find { it.name == saved[START] }?.let { _start.value = it }
-            SearchResults.entries.find { it.name == saved[RESULTS] }?.let { _results.value = it }
-        } catch (_: IOException) {
-            // the defaults
-        }
-    }
+    fun choose(start: SearchStart) = store.change { it[START] = start.name }
 
-    /** Shows at once and is saved in the background. */
-    fun choose(start: SearchStart) {
-        scope.launch {
-            loading.join() // or it could put the saved one back
-            _start.value = start
-            store.edit { it[START] = start.name }
-        }
-    }
-
-    /** The same. */
-    fun choose(results: SearchResults) {
-        scope.launch {
-            loading.join()
-            _results.value = results
-            store.edit { it[RESULTS] = results.name }
-        }
-    }
+    fun choose(results: SearchResults) = store.change { it[RESULTS] = results.name }
 
     private companion object {
         val START = stringPreferencesKey("start")
