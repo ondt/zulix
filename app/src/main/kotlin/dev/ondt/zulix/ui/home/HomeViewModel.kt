@@ -1,6 +1,6 @@
 package dev.ondt.zulix.ui.home
 
-import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -45,6 +45,10 @@ data class HomeUiState(
     val inbox: InboxList,
     /** What [inbox] lists. */
     val inboxView: InboxView,
+    /** How much is unread in [inbox] without its filters. */
+    val inboxTotal: Int,
+    /** Whether something unread is muted, and so not shown. */
+    val inboxHidesMuted: Boolean,
     /** The Inbox tab's badge: unread in the standard view whatever [inboxView] is, as the web app's left sidebar counts. */
     val inboxUnread: Int,
     /** The Direct messages tab's badge, whatever the Inbox shows too. */
@@ -53,9 +57,6 @@ data class HomeUiState(
     val direct: List<ConversationRow>,
     val mentions: Int,
 )
-
-/** What of the Inbox has [query] in its name. */
-data class FoundInbox(val query: String, val inbox: InboxList)
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -137,19 +138,20 @@ class HomeViewModel @Inject constructor(
     /** Whether the Inbox's View sheet is open. */
     var isInboxViewOpen by mutableStateOf(false)
 
-    /** The text in "Find in the inbox", which isn't kept, as in the web app. */
-    val inboxField = TextFieldState()
+    val inboxFilter = ListFilter()
 
-    /** From View > Find in the inbox until it's left: the field is then in place of the title. */
-    var isFindingInInbox by mutableStateOf(false)
+    fun resetInboxFilters() {
+        inboxFilter.field.clearText()
+        changeInboxView { it.copy(mentions = false, followed = false) }
+    }
 
     /** What the Inbox shows with the text in its field, or null without any. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val foundInbox: StateFlow<FoundInbox?> = snapshotFlow { inboxField.text.toString().trim() }.flatMapLatest { query ->
+    val foundInbox: StateFlow<FoundInbox?> = snapshotFlow { inboxFilter.text }.flatMapLatest { query ->
         if (query.isEmpty()) {
             flowOf(null)
         } else {
-            uiState.filterNotNull().map { FoundInbox(query, it.realm.inbox(it.inboxView, query)) }.conflate().flowOn(Dispatchers.Default)
+            uiState.filterNotNull().map { it.realm.foundInbox(it.inboxView, query) }.conflate().flowOn(Dispatchers.Default)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

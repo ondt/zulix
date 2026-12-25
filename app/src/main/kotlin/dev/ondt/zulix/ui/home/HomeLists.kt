@@ -59,12 +59,28 @@ private fun RealmState.row(conversation: Conversation, lastMessage: Message? = n
     lastMessage = lastMessage?.let(::withSender),
 )
 
+/** Unread conversations that [view] lets through. */
+fun RealmState.inbox(view: InboxView = InboxView()): InboxList = inboxOf(inboxConversations(view))
+
 /**
- * Unread conversations that [view] lets through and, with a [query], have it in their name. A channel's count is only of the topics
- * listed under it, and a channel without any isn't listed, as in the web app.
+ * What of the Inbox has [query] in its name: what [view] lets through, then what only its filters leave out, then what's muted and
+ * isn't shown.
  */
-fun RealmState.inbox(view: InboxView = InboxView(), query: String = ""): InboxList {
-    val visible = inboxConversations(view).filter { matches(it, query) }
+data class FoundInbox(val query: String, val view: InboxView, val inbox: InboxList, val byFilters: InboxList, val byView: InboxList)
+
+fun RealmState.foundInbox(view: InboxView, query: String): FoundInbox {
+    fun found(view: InboxView) = inboxConversations(view).filter { matches(it, query) }
+    val shown = found(view)
+    val unfiltered = found(view.copy(mentions = false, followed = false))
+    val all = found(InboxView(showsMuted = true))
+    return FoundInbox(query, view, inboxOf(shown), inboxOf(unfiltered - shown.toSet()), inboxOf(all - unfiltered.toSet()))
+}
+
+/**
+ * The Inbox with these conversations. A channel's count is only of the topics listed under it, and a channel without any isn't
+ * listed, as in the web app.
+ */
+private fun RealmState.inboxOf(visible: List<Conversation>): InboxList {
     val topics = visible.filterIsInstance<Conversation.Topic>()
         .groupBy({ it.channelId }, { row(it) })
     val inboxChannels = topics.map { (id, rows) ->

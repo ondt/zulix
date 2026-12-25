@@ -234,6 +234,7 @@ fun HomeContent(
     val start = HomeView.start(tabs, openedOn)
     // A tab you've just removed in Customize tabs leaves you on the first one.
     val view = chosen?.takeIf { it in tabs || it == HomeView.MORE } ?: start
+    val selected by rememberUpdatedState(view)
     val viewStates = rememberSaveableStateHolder()
     val open = { other: HomeView -> onNavigate(other.toScreen()) }
     val reselected = remember { MutableSharedFlow<HomeView>(extraBufferCapacity = 1) }
@@ -268,8 +269,13 @@ fun HomeContent(
         TabCrossfade(tabSwitch, MaterialTheme.colorScheme.surface, between, keep = tabs + HomeView.MORE, places) { tab ->
             {
                 val tabReselected = remember(tab) { reselected.filter { it == tab }.map { } }
+                val isLeft = remember(tab) { { selected != tab } }
                 Box(Modifier.fillMaxSize()) {
-                    CompositionLocalProvider(LocalTabReselected provides tabReselected, LocalBarsAround provides bars) {
+                    CompositionLocalProvider(
+                        LocalTabReselected provides tabReselected,
+                        LocalIsTabLeft provides isLeft,
+                        LocalBarsAround provides bars,
+                    ) {
                         viewStates.SaveableStateProvider(tab) {
                             if (tab.narrow != null) {
                                 feed(tab.narrow)

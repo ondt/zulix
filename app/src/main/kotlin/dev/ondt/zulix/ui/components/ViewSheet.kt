@@ -39,19 +39,17 @@ import dev.ondt.zulix.R
 // A list's View sheet: what the list shows and in which order, all in one place. Each choice counts at
 // once, on the list behind it. It opens at half the screen, so what changes often comes first.
 
-/** [onReset] puts everything back, or is null while nothing is changed. [summary]: beside the title, how much shows. */
+/** [onReset] puts everything back, or is null while nothing is changed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ViewSheet(
     onDismiss: () -> Unit,
     onReset: (() -> Unit)?,
     sheet: SheetState = rememberModalBottomSheetState(),
-    summary: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = AppBottomSheet(onDismiss, sheet) {
     SheetTitle(
         AnnotatedString(stringResource(R.string.recent_view)),
-        aside = summary.orEmpty(),
         end = onReset?.let { { TextAction(stringResource(R.string.recent_reset), it) } },
     )
     Column(

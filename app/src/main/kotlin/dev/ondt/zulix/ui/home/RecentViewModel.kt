@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.home
 
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,21 +16,17 @@ import dev.ondt.zulix.core.recent.FolderFilter
 import dev.ondt.zulix.core.recent.LeftOut
 import dev.ondt.zulix.core.recent.LeftOutConversation
 import dev.ondt.zulix.core.recent.RecentConversation
-import dev.ondt.zulix.core.recent.RecentFilters
-import dev.ondt.zulix.core.recent.RecentSort
 import dev.ondt.zulix.core.recent.RecentSortBy
-import dev.ondt.zulix.core.recent.RecentView
-import dev.ondt.zulix.core.recent.Widening
-import dev.ondt.zulix.core.recent.widest
 import dev.ondt.zulix.core.session.Presence
-import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -37,31 +34,37 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
 
 data class RecentUiState(
-    val realm: RealmState,
-    /** What the filters, the text in the field and the sort leave, in order. */
+    private val base: RecentBase,
+    /** What's typed in the field. */
+    val query: String,
+    /** What the filters, the typed text and the sort leave, in order. */
     val rows: List<RecentConversation>,
-    /** While there's text in the field: the conversations it finds that the filters leave out, newest first. */
+    /** While something is typed: the conversations it finds that aren't in [rows], newest first. */
     val leftOut: List<LeftOutConversation>,
-    val filters: RecentFilters,
-    val sort: RecentSort,
-    /** How many conversations there are with nothing narrowed down ([widest]). */
-    val total: Int,
-    /** How many of the conversations the other filters show are unread. */
-    val unread: Int,
-    /** When the filters leave nothing: what would bring something back. */
-    val outside: List<Widening>,
+    /** What the list is set not to show, if there is any of it. */
+    val hiddenByView: Set<LeftOut>,
+) {
+    val realm get() = base.realm
+    val filters get() = base.filters
+    val sort get() = base.sort
+
     /** Whether the saved history has any conversation at all, to tell "nothing yet" from "nothing matches". */
-    val hasAny: Boolean,
+    val hasAny get() = base.conversations.isNotEmpty()
+
     /** Whether the server has older messages, which none of this counts. */
-    val hasOlder: Boolean,
+    val hasOlder get() = base.hasOlder
+
     /** Whether nothing is saved yet, so that it isn't known whether there is any conversation. */
-    val isLoading: Boolean,
-)
+    val isLoading get() = base.isLoading
+
+    fun found(query: String, staying: Set<Conversation>) = base.found(query, staying)
+}
 
 /** The recent conversations view, as a tab or a screen of its own. */
 @HiltViewModel
@@ -70,17 +73,26 @@ class RecentViewModel @Inject constructor(shown: ShownLogin, private val setting
     private val login = shown.get()
     private val session = login.session
 
-    /** "Find a conversation". */
-    val finding = Finding()
-    val field get() = finding.field
+    val filter = ListFilter()
 
-    /** Whether the sheet with the filters and the sorting is open. */
+    /** Whether the sheet with what the list shows and its sorting is open. */
     var isViewOpen by mutableStateOf(false)
-
-    private val query = snapshotFlow { field.text.toString() }
 
     /** Asks the server for as long as it's collected, so only while direct messages are shown. */
     val presence: Flow<Presence?> = session.presence
+
+    /** Goes up whenever the list is opened anew. */
+    private val visit = MutableStateFlow(0)
+
+    /**
+     * With the unread filter, the conversations it has shown, which stay once they're read: taking them away would move the
+     * others under the finger. For as long as the filters and the visit are [stayingFor].
+     */
+    @Volatile
+    private var staying = emptySet<Conversation>()
+
+    @Volatile
+    private var stayingFor: Any? = null
 
     /**
      * Null until there's a state to show, saved or the server's. As it opens, the list is [HomeStates.recent], worked out
@@ -88,36 +100,36 @@ class RecentViewModel @Inject constructor(shown: ShownLogin, private val setting
      * worked out from the same conversations.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val state: StateFlow<RecentUiState?> = query.flatMapLatest { query ->
-        if (query.isEmpty()) {
-            states.recent(login)
-        } else {
-            states.recentBase(login).filterNotNull().map { it.found(query) }.conflate().flowOn(Dispatchers.Default)
-        }
+    val state: StateFlow<RecentUiState?> = combine(snapshotFlow { filter.text }, visit, ::Pair).flatMapLatest { (query, visit) ->
+        states.recent(login).filterNotNull().map { it.narrowed(query, visit) }.conflate().flowOn(Dispatchers.Default)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), states.recent(login).value)
+
+    private fun RecentUiState.narrowed(query: String, visit: Int): RecentUiState {
+        val now = Triple(filters, query, visit)
+        if (now != stayingFor) staying = emptySet()
+        stayingFor = now
+        val shown = if (query.isEmpty() && staying.isEmpty()) this else found(query, staying)
+        if (filters.unread) staying = staying + shown.rows.map { it.conversation }
+        return shown
     }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), states.recent(login).value)
 
-    /** All filters and the sort back to their defaults. */
-    fun resetView() = settings.reset()
+    /** The list was left for another tab, rather than for something opened from it. */
+    fun onLeft() = visit.update { it + 1 }
 
-    fun setView(view: RecentView) = settings.change { it.copy(view = view) }
+    fun resetFilters() {
+        filter.field.clearText()
+        settings.resetFilters()
+    }
+
+    fun setShowsMuted(on: Boolean) = settings.change { it.copy(showsMuted = on) }
     fun setIncludeDms(on: Boolean) = settings.change { it.copy(includeDms = on) }
-    fun setUnread(on: Boolean) = settings.change { it.copy(unread = on) }
-    fun setParticipated(on: Boolean) = settings.change { it.copy(participated = on) }
-    fun setFolder(folder: FolderFilter) = settings.change { it.copy(folder = folder.value) }
     fun setSortBy(by: RecentSortBy) = settings.change { it.copy(sort = it.sort.copy(by = by)) }
     fun setSortReversed(reversed: Boolean) = settings.change { it.copy(sort = it.sort.reversed(reversed)) }
-    fun resetSort() = settings.change { it.copy(sort = RecentSort()) }
 
-    /** Widens the filters by what [reason] leaves out. */
-    fun include(reason: LeftOut) = when (reason) {
-        LeftOut.NOT_IN_FOLDER -> setFolder(FolderFilter.Any)
-        LeftOut.DIRECT -> setIncludeDms(true)
-        LeftOut.MUTED -> setView(RecentView.ALL_TOPICS)
-        LeftOut.NOT_FOLLOWED -> setView(RecentView.STANDARD)
-        LeftOut.NOT_PARTICIPATED -> setParticipated(false)
-        LeftOut.READ -> setUnread(false)
-    }
+    fun setUnread(on: Boolean) = settings.change { it.copy(unread = on) }
+    fun setFollowed(on: Boolean) = settings.change { it.copy(followed = on) }
+    fun setParticipated(on: Boolean) = settings.change { it.copy(participated = on) }
+    fun setFolder(folder: FolderFilter) = settings.change { it.copy(folder = folder.value) }
 
     /** As the web app's count does: the whole conversation, read. */
     fun markRead(conversation: Conversation) = session.markConversationRead(conversation)

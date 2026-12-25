@@ -13,23 +13,6 @@ import java.text.Normalizer
 // The web app's recent conversations view (web/src/recent_view_ui.ts, recent_view_data.ts,
 // recent_senders.ts), worked out from the saved history and the live state.
 
-/** The view menu, in the web app's order (views_util.filters_dropdown_options). */
-enum class RecentView(val key: String) {
-    /** Only topics you follow. Direct messages still show when they're included. */
-    FOLLOWED_TOPICS("followed_topics"),
-
-    /** All unmuted topics: the default. */
-    STANDARD("unmuted_topics"),
-
-    /** Includes muted channels and topics. */
-    ALL_TOPICS("all_topics"),
-    ;
-
-    companion object {
-        fun of(key: String?) = entries.find { it.key == key } ?: STANDARD
-    }
-}
-
 /** The folder filter, with the web app's values for its two special choices (folder_dropdown_widget.ts). */
 sealed interface FolderFilter {
     val value: Int
@@ -54,10 +37,16 @@ sealed interface FolderFilter {
     }
 }
 
-/** The filters the web app keeps in local storage, here kept on the phone. Off by default, as there. */
+/**
+ * What the web app keeps in local storage, here kept on the phone. Off by default, as there. The web app's view menu
+ * (views_util.filters_dropdown_options) is two switches here, as in the Inbox.
+ */
 data class RecentFilters(
-    val view: RecentView = RecentView.STANDARD,
+    /** Shows muted channels and topics too: "All topics" in the web app. */
+    val showsMuted: Boolean = false,
     val includeDms: Boolean = false,
+    /** Only topics you follow. Direct messages still show when they're included. */
+    val followed: Boolean = false,
     val unread: Boolean = false,
     val participated: Boolean = false,
     val folder: FolderFilter = FolderFilter.Any,
@@ -137,8 +126,19 @@ fun RealmState.recentConversations(
     )
 }
 
-/** Why the filters leave a conversation out. */
-enum class LeftOut { NOT_IN_FOLDER, DIRECT, MUTED, NOT_FOLLOWED, NOT_PARTICIPATED, READ }
+/** Why a conversation is left out. */
+enum class LeftOut {
+    NOT_IN_FOLDER,
+    DIRECT,
+    MUTED,
+    NOT_FOLLOWED,
+    NOT_PARTICIPATED,
+    READ,
+    ;
+
+    /** Whether it's by what the list is set to show, rather than by a filter. */
+    val isByView get() = this == DIRECT || this == MUTED
+}
 
 /**
  * Every reason for which [filters] leave [row] out, the most telling first, and none for one they
@@ -163,10 +163,9 @@ fun RealmState.leftOut(row: RecentConversation, filters: RecentFilters): List<Le
         TopicVisibility.INHERIT -> channel.isMuted
     }
     val topicReason = when {
-        channel == null || filters.view == RecentView.ALL_TOPICS -> null
-        filters.view == RecentView.FOLLOWED_TOPICS && row.visibility == TopicVisibility.FOLLOWED -> null
-        isMuted -> LeftOut.MUTED
-        filters.view == RecentView.FOLLOWED_TOPICS -> LeftOut.NOT_FOLLOWED
+        channel == null -> null
+        isMuted && !filters.showsMuted -> LeftOut.MUTED
+        filters.followed && row.visibility != TopicVisibility.FOLLOWED -> LeftOut.NOT_FOLLOWED
         else -> null
     }
     // Nearly every row has none, and this runs for each of thousands: no list is made for those.
@@ -196,14 +195,17 @@ fun RealmState.matches(conversation: Conversation, query: String): Boolean = que
         }
     }
 
-/** The rows to show, in order. */
+/** The rows to show, in order. Those in [staying] show even if [RecentFilters.unread] would leave them out. */
 fun RealmState.recentRows(
     all: List<RecentConversation>,
     filters: RecentFilters,
     query: String,
     sort: RecentSort,
-): List<RecentConversation> =
-    all.filter { leftOut(it, filters)?.isEmpty() == true && matches(it, query) }.sortedWith(recentComparator(sort))
+    staying: Set<Conversation> = emptySet(),
+): List<RecentConversation> = all.filter { row ->
+    val reasons = leftOut(row, filters)
+    reasons != null && (reasons.isEmpty() || (row.conversation in staying && reasons.all { it == LeftOut.READ })) && matches(row, query)
+}.sortedWith(recentComparator(sort))
 
 /** A conversation the filters leave out, and the first reason why. */
 data class LeftOutConversation(val row: RecentConversation, val reason: LeftOut)
@@ -214,28 +216,16 @@ fun RealmState.leftOutRows(all: List<RecentConversation>, filters: RecentFilters
         leftOut(row, filters)?.firstOrNull()?.takeIf { matches(row, query) }?.let { LeftOutConversation(row, it) }
     }
 
-/** How many of [all] the filters show. */
-fun RealmState.countShown(all: List<RecentConversation>, filters: RecentFilters): Int =
-    all.count { leftOut(it, filters)?.isEmpty() == true }
-
-/** What to count the shown conversations against: with the same muted topics and direct messages, but nothing narrowed down. */
-val RecentFilters.widest: RecentFilters
-    get() = RecentFilters(
-        view = if (view == RecentView.ALL_TOPICS) RecentView.ALL_TOPICS else RecentView.STANDARD,
-        includeDms = includeDms && folder == FolderFilter.Any,
-    )
-
-/** Taking [reason] out of the filters would show [count] conversations more, for a list that has none. */
-data class Widening(val reason: LeftOut, val count: Int)
-
-/** Each single change that would show something, other than showing what's read. */
-fun RealmState.widenings(all: List<RecentConversation>, filters: RecentFilters): List<Widening> = buildList {
-    if (filters.view == RecentView.FOLLOWED_TOPICS) add(LeftOut.NOT_FOLLOWED to filters.copy(view = RecentView.STANDARD))
-    if (filters.view == RecentView.STANDARD) add(LeftOut.MUTED to filters.copy(view = RecentView.ALL_TOPICS))
-    if (!filters.includeDms && filters.folder == FolderFilter.Any) add(LeftOut.DIRECT to filters.copy(includeDms = true))
-    if (filters.folder != FolderFilter.Any) add(LeftOut.NOT_IN_FOLDER to filters.copy(folder = FolderFilter.Any))
-    if (filters.participated) add(LeftOut.NOT_PARTICIPATED to filters.copy(participated = false))
-}.map { (reason, wider) -> Widening(reason, countShown(all, wider)) }.filter { it.count > 0 }
+/** Which kinds of conversations among [all] the list is set not to show. A folder has no direct messages to begin with. */
+fun RealmState.hiddenByView(all: List<RecentConversation>, filters: RecentFilters): Set<LeftOut> {
+    val kinds = LeftOut.entries.count { it.isByView }
+    val hidden = HashSet<LeftOut>()
+    for (row in all) {
+        leftOut(row, filters)?.filterTo(hidden) { it == LeftOut.MUTED || (it == LeftOut.DIRECT && filters.folder == FolderFilter.Any) }
+        if (hidden.size == kinds) break
+    }
+    return hidden
+}
 
 // region Sorting
 

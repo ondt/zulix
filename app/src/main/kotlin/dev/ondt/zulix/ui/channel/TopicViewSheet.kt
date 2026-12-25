@@ -30,7 +30,7 @@ internal fun TopicViewSheet(view: TopicView, viewModel: ChannelTopicsViewModel, 
     ViewSheet(onDismiss, onReset = if (isDefault) null else viewModel::resetView, sheet) {
         FilterField(
             viewModel.field,
-            stringResource(R.string.topics_find),
+            stringResource(R.string.topics_filter),
             // Half open, the keyboard would cover the field.
             Modifier.padding(horizontal = SheetMargin).onFocusChanged { if (it.isFocused) scope.launch { sheet.expand() } },
             // To what it found, which the sheet covers.

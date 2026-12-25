@@ -8,17 +8,17 @@ import dagger.hilt.components.SingletonComponent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.recent.FolderFilter
+import dev.ondt.zulix.core.recent.LeftOut
 import dev.ondt.zulix.core.recent.RecentConversation
 import dev.ondt.zulix.core.recent.RecentFilters
 import dev.ondt.zulix.core.recent.RecentSort
-import dev.ondt.zulix.core.recent.countShown
+import dev.ondt.zulix.core.recent.hiddenByView
 import dev.ondt.zulix.core.recent.leftOutRows
 import dev.ondt.zulix.core.recent.recentConversations
 import dev.ondt.zulix.core.recent.recentRows
-import dev.ondt.zulix.core.recent.widenings
-import dev.ondt.zulix.core.recent.widest
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.hasMutedUnread
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.newconversation.PickerChoices
 import dev.ondt.zulix.ui.newconversation.pickerChoices
@@ -217,10 +217,17 @@ class HomeStates @Inject constructor(private val inboxSettings: InboxSettings, p
         fun build(): HomeUiState {
             val inbox = realm.inbox(view)
             val standard = if (view == InboxView()) inbox else realm.inbox()
+            val everything = view.copy(mentions = false, followed = false)
             return HomeUiState(
                 realm = realm,
                 inbox = inbox,
                 inboxView = view,
+                inboxTotal = when (everything) {
+                    view -> inbox.unread
+                    InboxView() -> standard.unread
+                    else -> realm.inbox(everything).unread
+                },
+                inboxHidesMuted = !view.showsMuted && realm.hasMutedUnread,
                 inboxUnread = standard.unread,
                 directUnread = standard.direct.sumOf { it.unread },
                 channels = realm.channelGroups(),
@@ -240,7 +247,14 @@ class HomeStates @Inject constructor(private val inboxSettings: InboxSettings, p
         fun build() = RecentBase(
             realm,
             realm.recentConversations(newest.orEmpty().values, senders, from ?: 0),
-            RecentFilters(saved.view, saved.includeDms, saved.unread, saved.participated, FolderFilter.of(saved.folder, realm.folders)),
+            RecentFilters(
+                saved.showsMuted,
+                saved.includeDms,
+                saved.followed,
+                saved.unread,
+                saved.participated,
+                FolderFilter.of(saved.folder, realm.folders),
+            ),
             saved.sort,
             hasOlder = from != null && from > 0,
             isLoading = from == null,
@@ -262,20 +276,15 @@ class HomeStates @Inject constructor(private val inboxSettings: InboxSettings, p
     }
 }
 
-/** What Recent shows with [query] in its field. */
-fun RecentBase.found(query: String): RecentUiState {
-    val rows = realm.recentRows(conversations, filters, query, sort)
-    return RecentUiState(
-        realm = realm,
-        rows = rows,
-        leftOut = if (query.isEmpty()) emptyList() else realm.leftOutRows(conversations, filters, query),
-        filters = filters,
-        sort = sort,
-        total = realm.countShown(conversations, filters.widest),
-        unread = realm.countShown(conversations, filters.copy(unread = true)),
-        outside = if (rows.isEmpty() && query.isEmpty()) realm.widenings(conversations, filters) else emptyList(),
-        hasAny = conversations.isNotEmpty(),
-        hasOlder = hasOlder,
-        isLoading = isLoading,
-    )
-}
+/** What Recent shows with [query] in its field. With the unread filter, those in [staying] stay once they're read. */
+fun RecentBase.found(query: String, staying: Set<Conversation> = emptySet()) = RecentUiState(
+    base = this,
+    query = query,
+    rows = realm.recentRows(conversations, filters, query, sort, staying),
+    leftOut = if (query.isEmpty()) {
+        emptyList()
+    } else {
+        realm.leftOutRows(conversations, filters, query).filterNot { it.reason == LeftOut.READ && it.row.conversation in staying }
+    },
+    hiddenByView = realm.hiddenByView(conversations, filters),
+)

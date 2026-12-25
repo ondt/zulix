@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,17 +27,18 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -68,6 +68,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
+import dev.ondt.zulix.core.recent.FolderFilter
 import dev.ondt.zulix.core.recent.LeftOut
 import dev.ondt.zulix.core.recent.MAX_AVATARS
 import dev.ondt.zulix.core.recent.RecentConversation
@@ -84,7 +85,6 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyMessage
-import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
@@ -93,7 +93,6 @@ import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PresenceDot
-import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
@@ -116,7 +115,7 @@ import java.time.Instant
 
 // The web app's recent conversations view (recent_view_ui.ts and its templates), on a phone, in
 // Material: the same data, filters and sorts, each row on two lines instead of the table's one. The
-// field above the list and what's under it are in RecentBar.kt, the sheet with the choices in
+// bar above the list and the filters are in RecentBar.kt, the sheet with the choices in
 // RecentViewSheet.kt.
 
 // region List
@@ -156,10 +155,10 @@ fun RecentList(
     val use24Hour = use24HourTime(ui.realm.settings)
     val focusManager = LocalFocusManager.current
     val listState = rememberTabListState()
-    LaunchedEffect(viewModel, listState) {
-        // Other text finds other conversations, the best from the top.
-        snapshotFlow { viewModel.field.text.toString() }.drop(1).collect { listState.scrollToItem(0) }
-    }
+    val filter = viewModel.filter
+    val isTabLeft = LocalIsTabLeft.current
+    val isShown = place?.isShown != false
+    DisposableEffect(viewModel, isShown) { onDispose { if (isTabLeft()) viewModel.onLeft() } }
 
     @Composable
     fun LazyItemScope.Found(next: RecentConversation, index: Int, count: Int, leftOut: LeftOut? = null) {
@@ -188,30 +187,61 @@ fun RecentList(
     }
     StartContentShown()
 
-    // Above the keyboard, so that every match can be scrolled into view.
-    SteadyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {
-        item(key = "chips", contentType = "chips") { RecentChips(ui, viewModel) }
-        if (ui.rows.isEmpty() && ui.leftOut.isEmpty()) {
-            item(key = "empty", contentType = "empty") { NothingLeft(ui, viewModel) }
-        }
-        itemsIndexed(ui.rows, key = { _, row -> "c" + row.conversation.key() }, contentType = { _, _ -> "row" }) { index, row ->
-            Found(row, index, ui.rows.size)
-        }
-        if (ui.leftOut.isNotEmpty()) {
-            item(key = "left out", contentType = "left out") { LeftOutHeading(ui.leftOut.size, animatedRow()) }
-            itemsIndexed(ui.leftOut, key = { _, it -> "c" + it.row.conversation.key() }, contentType = { _, _ -> "row" }) { index, it ->
-                Found(it.row, index, ui.leftOut.size, it.reason)
+    Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
+        RecentFilterStrip(ui, viewModel)
+        // Above the keyboard, so that every match can be scrolled into view.
+        FilteredColumn(
+            Triple(ui.query, ui.filters, ui.sort),
+            filter,
+            Modifier.weight(1f).fillMaxWidth().imePadding(),
+            listState,
+            PaddingValues(top = 4.dp, bottom = listPadding.calculateBottomPadding()),
+        ) {
+            if (ui.rows.isEmpty()) {
+                item(key = "empty", contentType = "empty") {
+                    if (ui.hasAny) {
+                        NothingFiltered(nothingText(ui))
+                    } else {
+                        EmptyMessage(
+                            R.drawable.ic_symbol_schedule,
+                            stringResource(R.string.recent_empty),
+                        )
+                    }
+                }
             }
-        }
-        if (ui.hasOlder && ui.hasAny) {
-            item(key = "saved only", contentType = "saved only") {
-                Text(
-                    stringResource(R.string.recent_saved_only),
-                    animatedRow().fillMaxWidth().padding(16.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center,
-                )
+            itemsIndexed(ui.rows, key = { _, row -> "c" + row.conversation.key() }, contentType = { _, _ -> "row" }) { index, row ->
+                Found(row, index, ui.rows.size)
+            }
+            for ((isByView, leftOut) in ui.leftOut.groupBy { it.reason.isByView }.toSortedMap()) {
+                item(key = "left out $isByView", contentType = "left out") {
+                    val heading = if (isByView) R.string.left_out_by_view else R.string.left_out_by_filters
+                    GroupHeading(stringResource(heading, leftOut.size), animatedRow())
+                }
+                itemsIndexed(leftOut, key = { _, it -> "c" + it.row.conversation.key() }, contentType = { _, _ -> "row" }) { index, it ->
+                    Found(it.row, index, leftOut.size, it.reason)
+                }
+            }
+            // While something is typed, what it finds of this is listed above.
+            if (ui.query.isEmpty() && ui.hiddenByView.isNotEmpty()) {
+                item(key = "hidden", contentType = "hidden") {
+                    val hidden = when {
+                        LeftOut.MUTED !in ui.hiddenByView -> R.string.recent_hides_direct
+                        LeftOut.DIRECT !in ui.hiddenByView -> R.string.hides_muted
+                        else -> R.string.recent_hides_both
+                    }
+                    HiddenByView(stringResource(hidden), { viewModel.isViewOpen = true }, animatedRow())
+                }
+            }
+            if (ui.hasOlder && ui.hasAny) {
+                item(key = "saved only", contentType = "saved only") {
+                    Text(
+                        stringResource(R.string.recent_saved_only),
+                        animatedRow().fillMaxWidth().padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }
@@ -231,71 +261,24 @@ fun RecentList(
     }
 }
 
-/** Between what the view shows of the text in the field and what else has it in its name. */
+/** Says that there are no rows, with the filter that's on, or that there are several. */
 @Composable
-private fun LeftOutHeading(count: Int, modifier: Modifier) =
-    GroupHeading(stringResource(R.string.recent_left_out, count), modifier, R.drawable.ic_symbol_visibility_off)
-
-/** In place of the rows: what the view leaves out, and a button to include each. */
-@Composable
-private fun NothingLeft(ui: RecentUiState, viewModel: RecentViewModel) = Column(
-    Modifier.fillMaxWidth(),
-    horizontalAlignment = Alignment.CenterHorizontally,
-) {
-    val unread = ui.filters.unread
-    val isFinding = viewModel.field.text.isNotEmpty()
-    val outside = if (isFinding) emptyList() else ui.outside
-    EmptyMessage(
-        when {
-            isFinding -> R.drawable.ic_symbol_filter_alt
-            unread -> R.drawable.ic_symbol_done_all
-            else -> R.drawable.ic_symbol_schedule
-        },
-        stringResource(
-            when {
-                !ui.hasAny -> R.string.recent_empty
-                isFinding -> R.string.recent_none_found
-                unread -> R.string.recent_nothing_unread
-                else -> R.string.recent_nothing
-            },
-        ),
-        text = if (outside.isEmpty()) null else stringResource(if (unread) R.string.recent_unread_outside else R.string.recent_outside),
-    )
-    if (outside.isEmpty()) return@Column
-    // Any wider, the buttons would be far from what they include.
-    Group(Modifier.widthIn(max = 480.dp)) {
-        for ((reason, count) in outside) {
-            val (icon, name) = reason.outside
-            GroupRow(
-                lead = { AppIcon(icon) },
-                buttons = {
-                    val include = stringResource(R.string.recent_include_what, stringResource(name))
-                    TextAction(
-                        stringResource(R.string.recent_include),
-                        { viewModel.include(reason) },
-                        Modifier.semantics { contentDescription = include },
-                    )
-                },
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(name), Modifier.weight(1f, fill = false))
-                    UnreadCount(count, description = R.plurals.recent_count)
-                }
-            }
-        }
+private fun nothingText(ui: RecentUiState): String {
+    val on = with(ui.filters) {
+        listOfNotNull(
+            (R.string.recent_no_unread to R.string.recent_no_unread_named).takeIf { unread },
+            (R.string.recent_no_followed to R.string.recent_no_followed_named).takeIf { followed },
+            (R.string.recent_no_part to R.string.recent_no_part_named).takeIf { participated },
+            (R.string.recent_no_in_folder to R.string.recent_no_in_folder_named).takeIf { folder != FolderFilter.Any },
+        )
     }
+    val (plain, named) = when (on.size) {
+        0 -> R.string.recent_nothing to R.string.recent_nothing_named
+        1 -> on.single()
+        else -> R.string.filters_nothing to R.string.filters_nothing_named
+    }
+    return if (ui.query.isEmpty()) stringResource(plain) else stringResource(named, ui.query)
 }
-
-/** What [LeftOut] left out, as a group of conversations. */
-private val LeftOut.outside: Pair<Int, Int>
-    get() = when (this) {
-        LeftOut.NOT_FOLLOWED -> R.drawable.ic_follow to R.string.recent_topics_not_followed
-        LeftOut.MUTED -> R.drawable.ic_mute to R.string.recent_topics_muted
-        LeftOut.DIRECT -> R.drawable.ic_symbol_group to R.string.section_direct
-        LeftOut.NOT_IN_FOLDER -> R.drawable.ic_symbol_folder to R.string.recent_other_folders
-        LeftOut.NOT_PARTICIPATED -> R.drawable.ic_symbol_person to R.string.recent_took_no_part
-        LeftOut.READ -> R.drawable.ic_symbol_done_all to R.string.recent_read
-    }
 
 /** Why a row is left out, short enough to stand after a channel's name. */
 private val LeftOut.label
@@ -339,7 +322,7 @@ private val SymbolGap = 8.dp
 /**
  * The web app's row on two lines: "# channel > topic" or "DM > names" as one text that wraps, then who wrote in it, when it
  * was, the @ and the unread count. One with unread messages has the background of unread topics, a bold name and a violet time.
- * It's as tall once it's read. [leftOut] is why it doesn't show without text in the field.
+ * It's as tall once it's read. [leftOut] is why it only shows because of its name.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

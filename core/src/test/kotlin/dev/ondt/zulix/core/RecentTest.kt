@@ -15,7 +15,6 @@ import dev.ondt.zulix.core.recent.RecentConversation
 import dev.ondt.zulix.core.recent.RecentFilters
 import dev.ondt.zulix.core.recent.RecentSort
 import dev.ondt.zulix.core.recent.RecentSortBy
-import dev.ondt.zulix.core.recent.RecentView
 import dev.ondt.zulix.core.recent.RelativeTime
 import dev.ondt.zulix.core.recent.directMatches
 import dev.ondt.zulix.core.recent.directNames
@@ -124,15 +123,15 @@ class RecentTest {
 
     @Test fun allTopicsShowsMutedOnesTooButNeverUnsubscribedChannels() {
         val realm = realm(mapOf(ignored to TopicVisibility.MUTED))
-        assertEquals(listOf(lunch, party, release, ignored), realm.rows(RecentFilters(view = RecentView.ALL_TOPICS)))
+        assertEquals(listOf(lunch, party, release, ignored), realm.rows(RecentFilters(showsMuted = true)))
     }
 
     @Test fun followedTopicsKeepsDirectMessagesWhenIncluded() {
         val realm = realm(mapOf(release to TopicVisibility.FOLLOWED))
-        assertEquals(listOf(release), realm.rows(RecentFilters(view = RecentView.FOLLOWED_TOPICS)))
+        assertEquals(listOf(release), realm.rows(RecentFilters(followed = true)))
         assertEquals(
             listOf(alma, release, group, self),
-            realm.rows(RecentFilters(view = RecentView.FOLLOWED_TOPICS, includeDms = true)),
+            realm.rows(RecentFilters(followed = true, includeDms = true)),
         )
     }
 
@@ -161,7 +160,7 @@ class RecentTest {
             realm.rows(
                 RecentFilters(
                     includeDms = true,
-                    view = RecentView.ALL_TOPICS,
+                    showsMuted = true,
                     folder = FolderFilter.Uncategorized,
                 ),
             ),

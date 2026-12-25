@@ -33,7 +33,7 @@ data class InboxView(val mentions: Boolean = false, val followed: Boolean = fals
             else -> InboxFilter.STANDARD
         }
 
-    /** Whether a chip narrows it down. */
+    /** Whether a filter narrows it down. [showsMuted] says what the list is. */
     val isNarrowed get() = mentions || followed
 
     /** As it's saved: what's on, topics under the web app's names. */
@@ -89,3 +89,7 @@ fun RealmState.inboxConversations(filter: InboxFilter): List<Conversation> =
 /** The same under [view], which may leave only the conversations with a mention of you. */
 fun RealmState.inboxConversations(view: InboxView): List<Conversation> =
     inboxConversations(view.filter).let { all -> if (view.mentions) all.filter(unreads::hasMention) else all }
+
+/** Whether muted topics have anything unread that [InboxFilter.STANDARD] leaves out. */
+val RealmState.hasMutedUnread: Boolean
+    get() = unreads.newest.keys.any { it is Conversation.Topic && inboxShows(it, InboxFilter.ALL) && !inboxShows(it, InboxFilter.STANDARD) }

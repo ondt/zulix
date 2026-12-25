@@ -96,7 +96,7 @@ enum class ChannelKind(val label: Int) {
 class ChannelsViewModel @Inject constructor(shown: ShownLogin, private val settings: InboxSettings) : ViewModel() {
     private val account = shown.get().account
 
-    /** "Find a channel". */
+    /** "Filter channels". */
     val finding = Finding()
 
     var kind by mutableStateOf(ChannelKind.SUBSCRIBED)
@@ -117,7 +117,7 @@ private val ChannelSection.key
 
 @Composable
 internal fun ChannelsTopBar(onBack: (() -> Unit)?, viewModel: ChannelsViewModel = hiltViewModel()) =
-    FindTopBar(viewModel.finding, stringResource(R.string.channels_find), onBack)
+    FindTopBar(viewModel.finding, stringResource(R.string.channels_filter), onBack)
 
 @Composable
 internal fun ChannelsTab(

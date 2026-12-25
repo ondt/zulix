@@ -127,7 +127,7 @@ class BaselineProfileGenerator {
         tab("Recent")
         scrollList()
         device.find(By.desc("View")).click()
-        device.find(By.text("Only unread"))
+        device.find(By.text("Sort by"))
         device.waitForIdle()
         backTo(By.text("Direct"))
         device.waitForIdle()

@@ -26,6 +26,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -281,7 +282,7 @@ class AppTest {
         start()
         waitFor("flaky CI")
         tap("Recent")
-        waitFor(hasText("Find a conversation")) // Recent's top bar
+        waitFor(hasText("Recent") and isHeading()) // Recent's top bar
         waitFor("flaky CI")
         shoot("recent")
         tap("Channels")
@@ -393,7 +394,7 @@ class AppTest {
     private fun startInRecent() {
         start()
         tap("Recent")
-        waitFor(hasText("Find a conversation")) // Recent's top bar
+        waitFor(hasText("Recent") and isHeading()) // Recent's top bar
     }
 
     /** Where the conversation's back arrow is, a little while into going back. */
@@ -726,7 +727,7 @@ class AppTest {
         waitFor("flaky CI")
         fun tab(label: String) = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(label)
         compose.onNode(tab("Recent")).performClick()
-        waitFor(hasText("Find a conversation")) // Recent's top bar
+        waitFor(hasText("Recent") and isHeading()) // Recent's top bar
         hold(hasText("flaky CI", substring = true))
         waitFor(isDialog())
         compose.waitForIdle()

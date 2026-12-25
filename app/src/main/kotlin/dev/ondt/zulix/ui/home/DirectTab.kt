@@ -82,7 +82,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class DirectViewModel @Inject constructor() : ViewModel() {
-    /** "Find someone". */
+    /** "Filter direct messages". */
     val finding = Finding()
 
     /** Leaves only what's unread, until Zulix is closed. Finding looks among all of them. */
@@ -93,7 +93,7 @@ class DirectViewModel @Inject constructor() : ViewModel() {
 
 @Composable
 internal fun DirectTopBar(onBack: (() -> Unit)?, viewModel: DirectViewModel = hiltViewModel()) =
-    FindTopBar(viewModel.finding, stringResource(R.string.direct_find), onBack, onView = { viewModel.isViewOpen = true })
+    FindTopBar(viewModel.finding, stringResource(R.string.direct_filter), onBack, onView = { viewModel.isViewOpen = true })
 
 /** Presence is only kept up to date while this list is showing. */
 @Composable

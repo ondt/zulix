@@ -1,13 +1,11 @@
 package dev.ondt.zulix.ui.home
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -19,31 +17,23 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,23 +50,17 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyState
-import dev.ondt.zulix.ui.components.FieldTopBar
-import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
-import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
-import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.animatedRow
@@ -91,77 +75,27 @@ import dev.ondt.zulix.ui.toScreen
 
 // Everything unread, by channel. Its rows are flat and as wide as the screen, unlike the groups of the other lists.
 
-/**
- * The Inbox's top bar: how much is unread under what's chosen, and View ([InboxViewSheet]). While
- * finding something by its name, the field for that is in its place; its arrow, or back, leaves it.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The Inbox's top bar: how much is unread, and with filters, how much of it shows. */
 @Composable
 internal fun InboxTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: HomeViewModel = hiltViewModel()) {
-    if (viewModel.isFindingInInbox) return InboxFindBar(viewModel)
-    Row(
-        // Material's bar, but it grows with large text, which has two lines here.
-        Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)
-            .heightIn(min = TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
-        Column(Modifier.weight(1f).padding(start = if (onBack == null) 12.dp else 4.dp)) {
-            Text(
-                stringResource(HomeView.INBOX.title),
-                Modifier.semantics { heading() },
-                maxLines = 1,
-                style = MaterialTheme.typography.titleLarge,
-            )
-            val inbox = state?.inbox
-            Text(
-                when {
-                    inbox == null -> "" // keeps its line, so that the title stays in place
-                    inbox.isEmpty -> stringResource(R.string.inbox_nothing_unread)
-                    else -> pluralStringResource(R.plurals.inbox_summary, inbox.size, inbox.unread, inbox.size)
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
-        if (state != null) {
-            AppIconButton(
-                R.drawable.ic_symbol_tune,
-                stringResource(R.string.recent_view),
-                { viewModel.isInboxViewOpen = true },
-                tint = MaterialTheme.colorScheme.onSurfaceVariant, // as the actions in Material's bars
-            )
-        }
-    }
-}
-
-@Composable
-private fun InboxFindBar(viewModel: HomeViewModel) {
-    val focusManager = LocalFocusManager.current
-    val focus = remember { FocusRequester() }
-    val leave = {
-        viewModel.inboxField.clearText()
-        focusManager.clearFocus()
-        viewModel.isFindingInInbox = false
-    }
-    BackHandler(onBack = leave)
-    // Not when coming back to it with something found already.
-    val place = LocalPlace.current
-    LaunchedEffect(focus, place?.returns) {
-        place?.untilShown()
-        if (viewModel.inboxField.text.isEmpty()) focus.requestFocus()
-    }
-    FieldTopBar {
-        PillField(
-            viewModel.inboxField,
-            stringResource(R.string.inbox_find),
-            stringResource(R.string.recent_clear_filter),
-            isActive = true,
-            Modifier.weight(1f).focusRequester(focus),
-        ) { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.recent_stop_finding), leave) }
-    }
+    val found by viewModel.foundInbox.collectAsStateWithLifecycle()
+    val inbox = found?.inbox ?: state?.inbox
+    val view = state?.inboxView ?: InboxView()
+    val count = listOf(viewModel.inboxFilter.text.isNotEmpty(), view.mentions, view.followed).count { it }
+    FilterTopBar(
+        viewModel.inboxFilter,
+        stringResource(HomeView.INBOX.title),
+        stringResource(R.string.inbox_filter),
+        count,
+        onBack,
+        onView = { viewModel.isInboxViewOpen = true },
+        below = when {
+            inbox == null || state == null -> "" // keeps its line, so that the title stays in place
+            state.inboxTotal == 0 -> stringResource(R.string.inbox_nothing_unread)
+            count > 0 -> stringResource(R.string.inbox_showing, inbox.unread, state.inboxTotal)
+            else -> pluralStringResource(R.plurals.inbox_summary, inbox.size, inbox.unread, inbox.size)
+        },
+    )
 }
 
 @Composable
@@ -177,109 +111,152 @@ internal fun InboxTab(
 ) {
     val isIndented by indent.isOn.collectAsStateWithLifecycle()
     val found by viewModel.foundInbox.collectAsStateWithLifecycle()
+    val view = found?.view ?: state.inboxView
     val inbox = found?.inbox ?: state.inbox
-    // Each text's from the top, and the whole list where it was left.
-    val foundState = rememberSaveable(found?.query, saver = LazyListState.Saver) { LazyListState() }
-    // What's found shows wherever it is.
-    val folded = if (found == null) lists.folded else emptySet()
+    val filter = viewModel.inboxFilter
     if (viewModel.isInboxViewOpen) InboxViewSheet(state, lists, viewModel) { viewModel.isInboxViewOpen = false }
-    if (inbox.isEmpty) {
-        Column(Modifier.fillMaxSize().imePadding()) {
-            if (state.inboxView.isNarrowed || found != null) InboxChips(state.inboxView, viewModel)
-            InboxEmpty(state.inboxView, isFinding = found != null, onShowAll = {
-                viewModel.changeInboxView { it.copy(mentions = false, followed = false) }
-            }, onOpenView)
+    Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
+        InboxFilterStrip(state.inboxView, viewModel)
+        if (inbox.isEmpty && found == null && !view.isNarrowed) {
+            InboxEmpty(onOpenView)
+            return@Column
         }
-        return
+        val rows = InboxRows(rememberRealmOfRows(state.realm), lists, isIndented, viewModel::markRead, onNavigate)
+        FilteredColumn(
+            view to found?.query,
+            filter,
+            Modifier.weight(1f).fillMaxWidth().imePadding(),
+            listState,
+            listPadding,
+        ) {
+            if (inbox.isEmpty) item(key = "empty", contentType = "empty") { NothingFiltered(nothingText(view, found?.query)) }
+            // What's found by its name shows wherever it is.
+            inboxRows(inbox, rows, if (found == null) lists.folded else emptySet())
+            found?.let {
+                leftOut(R.string.left_out_by_filters, it.byFilters, rows)
+                leftOut(R.string.left_out_by_view, it.byView, rows)
+            }
+            if (found == null && state.inboxHidesMuted) {
+                item(key = "hidden", contentType = "hidden") {
+                    HiddenByView(stringResource(R.string.hides_muted), { viewModel.isInboxViewOpen = true }, animatedRow())
+                }
+            }
+        }
     }
-    val realm = rememberRealmOfRows(state.realm)
-    SteadyColumn(Modifier.fillMaxSize().imePadding(), if (found == null) listState else foundState, listPadding) {
-        item(key = "chips", contentType = "chips") { InboxChips(state.inboxView, viewModel) }
-        if (inbox.direct.isNotEmpty()) {
-            val isFolded = DIRECT_KEY in folded
-            item(key = DIRECT_KEY, contentType = "channel") {
-                InboxDirectHeader(
-                    inbox.direct,
+}
+
+/** What all rows of the Inbox need. */
+private class InboxRows(
+    val realm: RealmState,
+    val lists: ChannelListState,
+    val isIndented: Boolean,
+    val onMarkRead: (List<ConversationRow>) -> Unit,
+    val onNavigate: (Screen) -> Unit,
+)
+
+/** What's typed finds these too, but they aren't shown otherwise. */
+private fun LazyListScope.leftOut(heading: Int, inbox: InboxList, rows: InboxRows) {
+    if (inbox.isEmpty) return
+    item(key = "left out $heading", contentType = "section") { SectionTitle(stringResource(heading, inbox.size), animatedRow()) }
+    inboxRows(inbox, rows, folded = emptySet(), part = "$heading ", hasSections = false)
+}
+
+/** [part] sets the headings of a channel that's in several parts of the list apart. */
+private fun LazyListScope.inboxRows(
+    inbox: InboxList,
+    rows: InboxRows,
+    folded: Set<String>,
+    part: String = "",
+    hasSections: Boolean = inbox.direct.isNotEmpty() || inbox.sections.size > 1,
+) {
+    fun conversations(shown: List<ConversationRow>) = items(shown, key = { "c" + it.conversation.key() }, contentType = { "row" }) { next ->
+        val row = rememberWhileSame(next) { it }
+        InboxRow(row, rows.realm, rows.isIndented, animatedRow(), { rows.onMarkRead(listOf(row)) }) {
+            rows.onNavigate(row.conversation.toScreen())
+        }
+    }
+    if (inbox.direct.isNotEmpty()) {
+        val isFolded = DIRECT_KEY in folded
+        item(key = part + DIRECT_KEY, contentType = "channel") {
+            InboxDirectHeader(
+                inbox.direct,
+                isFolded,
+                animatedRow(),
+                onFold = { rows.lists.onFold(setOf(DIRECT_KEY), !isFolded) },
+                onMarkRead = { rows.onMarkRead(inbox.direct) },
+            )
+        }
+        conversations(if (isFolded) emptyList() else inbox.direct)
+    }
+    for ((section, channels) in inbox.sections) {
+        if (hasSections) item(key = "section$section", contentType = "section") { SectionTitle(sectionName(section), animatedRow()) }
+        for (channel in channels) {
+            val key = channel.foldKey
+            val isFolded = key in folded
+            item(key = part + key, contentType = "channel") {
+                InboxChannelHeader(
+                    channel,
+                    rows.lists.touches.inbox,
                     isFolded,
                     animatedRow(),
-                    onFold = { lists.onFold(setOf(DIRECT_KEY), !isFolded) },
-                    onMarkRead = { viewModel.markRead(inbox.direct) },
+                    onFold = { rows.lists.onFold(setOf(key), !isFolded) },
+                    onMarkRead = { rows.onMarkRead(channel.topics) },
+                    rows.onNavigate,
                 )
             }
-            items(if (isFolded) emptyList() else inbox.direct, key = { "c" + it.conversation.key() }, contentType = { "row" }) { next ->
-                val row = rememberWhileSame(next) { it }
-                InboxRow(row, realm, isIndented, animatedRow(), { viewModel.markRead(listOf(row)) }) {
-                    onNavigate(row.conversation.toScreen())
-                }
-            }
-        }
-        for ((section, channels) in inbox.sections) {
-            if (inbox.direct.isNotEmpty() || inbox.sections.size > 1) {
-                item(key = "section$section", contentType = "section") { SectionTitle(sectionName(section), animatedRow()) }
-            }
-            for (channel in channels) {
-                val key = channel.foldKey
-                val isFolded = key in folded
-                val topics = if (isFolded) emptyList() else channel.topics
-                item(key = key, contentType = "channel") {
-                    InboxChannelHeader(
-                        channel,
-                        lists.touches.inbox,
-                        isFolded,
-                        animatedRow(),
-                        onFold = { lists.onFold(setOf(key), !isFolded) },
-                        onMarkRead = { viewModel.markRead(channel.topics) },
-                        onNavigate,
-                    )
-                }
-                items(topics, key = { "c" + it.conversation.key() }, contentType = { "row" }) { next ->
-                    val row = rememberWhileSame(next) { it }
-                    InboxRow(row, realm, isIndented, animatedRow(), { viewModel.markRead(listOf(row)) }) {
-                        onNavigate(row.conversation.toScreen())
-                    }
-                }
-            }
+            conversations(if (isFolded) emptyList() else channel.topics)
         }
     }
 }
 
-/** Under the title, scrolling with the list. Both on, only topics you follow with a mention of you are left. */
+/** Both on, only topics you follow with a mention of you are left. */
 @Composable
-private fun InboxChips(view: InboxView, viewModel: HomeViewModel) = FlowRow(
-    Modifier.fillMaxWidth().padding(horizontal = GroupMargin),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-) {
-    AppFilterChip(
-        stringResource(R.string.mentions),
-        view.mentions,
-        { viewModel.changeInboxView { it.copy(mentions = !it.mentions) } },
-        icon = R.drawable.ic_symbol_alternate_email,
+private fun InboxFilterStrip(view: InboxView, viewModel: HomeViewModel) {
+    val filter = viewModel.inboxFilter
+    val done = filter.rememberDone()
+    val mentions = stringResource(R.string.mentions)
+    val followed = stringResource(R.string.recent_followed)
+    val set = listOfNotNull(
+        filter.typed(),
+        SetFilter(R.drawable.ic_symbol_alternate_email, mentions) { viewModel.changeInboxView { it.copy(mentions = false) } }
+            .takeIf { view.mentions },
+        SetFilter(R.drawable.ic_follow, followed) { viewModel.changeInboxView { it.copy(followed = false) } }.takeIf { view.followed },
     )
-    AppFilterChip(
-        stringResource(R.string.recent_followed),
-        view.followed,
-        { viewModel.changeInboxView { it.copy(followed = !it.followed) } },
-        icon = R.drawable.ic_follow,
-    )
+    val choices = buildList<@Composable () -> Unit> {
+        add {
+            AppFilterChip(
+                mentions,
+                view.mentions,
+                {
+                    viewModel.changeInboxView { it.copy(mentions = !it.mentions) }
+                    done()
+                },
+                icon = R.drawable.ic_symbol_alternate_email,
+            )
+        }
+        add {
+            AppFilterChip(
+                followed,
+                view.followed,
+                {
+                    viewModel.changeInboxView { it.copy(followed = !it.followed) }
+                    done()
+                },
+                icon = R.drawable.ic_follow,
+            )
+        }
+    }
+    FilterStrip(filter, set, viewModel::resetInboxFilters, choices)
 }
 
-/** What the Inbox shows besides its chips. Finding and folding close the sheet, so that you see what they did. */
+/** What the Inbox's list is. Folding closes the sheet, so that you see what it did. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewModel: HomeViewModel, onDismiss: () -> Unit) {
     val notYet = rememberNotYet()
     ViewSheet(onDismiss, onReset = null) {
-        PlainRow(
-            stringResource(R.string.inbox_find),
-            {
-                onDismiss()
-                viewModel.isFindingInInbox = true
-            },
-            icon = R.drawable.ic_symbol_filter_alt,
-            end = { AppIcon(R.drawable.ic_symbol_chevron_right) },
-        )
         PlainSwitch(
-            stringResource(R.string.inbox_show_muted),
+            stringResource(R.string.muted_topics),
             state.inboxView.showsMuted,
             { on -> viewModel.changeInboxView { it.copy(showsMuted = on) } },
         )
@@ -300,28 +277,37 @@ private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewMode
     }
 }
 
-/**
- * Nothing unread, or nothing that the chips or the text in the field leave. The web app's empty Inbox
- * (inbox_no_unreads.hbs) has the same ways out as links.
- */
+/** Says that the filters leave nothing. */
 @Composable
-private fun InboxEmpty(view: InboxView, isFinding: Boolean, onShowAll: () -> Unit, onOpenView: (HomeView) -> Unit) = EmptyState(
-    if (isFinding) R.drawable.ic_symbol_filter_alt else R.drawable.ic_symbol_inbox,
+private fun nothingText(view: InboxView, query: String?): String = if (query == null) {
     stringResource(
         when {
-            isFinding -> R.string.inbox_none_found
             view.mentions && view.followed -> R.string.inbox_empty_both
             view.mentions -> R.string.inbox_empty_mentions
-            view.followed -> R.string.inbox_empty_followed
-            else -> R.string.inbox_empty_title
+            else -> R.string.inbox_empty_followed
         },
-    ),
-    text = if (view.isNarrowed || isFinding) null else stringResource(R.string.inbox_empty_text),
-    action = if (view.isNarrowed) stringResource(R.string.inbox_show_all) else null,
-    onAction = onShowAll,
-    secondAction = if (isFinding) null else stringResource(R.string.inbox_view_recent),
+    )
+} else {
+    stringResource(
+        when {
+            view.mentions && view.followed -> R.string.filters_nothing_named
+            view.mentions -> R.string.inbox_no_mention_named
+            view.followed -> R.string.recent_no_followed_named
+            else -> R.string.recent_no_unread_named
+        },
+        query,
+    )
+}
+
+/** Nothing unread. The web app's empty Inbox (inbox_no_unreads.hbs) has the same way out as a link. */
+@Composable
+private fun InboxEmpty(onOpenView: (HomeView) -> Unit) = EmptyState(
+    R.drawable.ic_symbol_inbox,
+    stringResource(R.string.inbox_empty_title),
+    Modifier.imePadding(),
+    text = stringResource(R.string.inbox_empty_text),
+    secondAction = stringResource(R.string.inbox_view_recent),
     onSecondAction = { onOpenView(HomeView.RECENT) },
-    isAtTop = isFinding,
 )
 
 private const val DIRECT_KEY = "direct"

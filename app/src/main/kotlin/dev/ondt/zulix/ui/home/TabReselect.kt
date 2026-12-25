@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -15,6 +16,9 @@ import kotlinx.coroutines.flow.Flow
  * Null outside a tab, where nothing is sent.
  */
 internal val LocalTabReselected = compositionLocalOf<Flow<Unit>?> { null }
+
+/** Whether the content that is being left is one of a tab that isn't selected anymore, rather than having something opened over it. */
+internal val LocalIsTabLeft = staticCompositionLocalOf<() -> Boolean> { { false } }
 
 /** A list's state that goes back to the top when its tab is tapped again. */
 @Composable

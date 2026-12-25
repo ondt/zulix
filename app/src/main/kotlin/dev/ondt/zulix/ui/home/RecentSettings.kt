@@ -13,7 +13,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.recent.FolderFilter
 import dev.ondt.zulix.core.recent.RecentSort
 import dev.ondt.zulix.core.recent.RecentSortBy
-import dev.ondt.zulix.core.recent.RecentView
 import dev.ondt.zulix.data.AppScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,16 +29,18 @@ import javax.inject.Singleton
 /**
  * The recent conversations view's choices as the web app keeps them in local storage
  * (recent_view_ui.ts: recent_topic_filters, recent_topic_dropdown_filters and
- * recent_topic_folder_filter). The folder stays a number until a realm says whether it exists.
+ * recent_topic_folder_filter): first what the list is, then what narrows it down. The folder stays a number until a
+ * realm says whether it exists.
  */
 data class SavedRecentFilters(
-    val view: RecentView = RecentView.STANDARD,
     val includeDms: Boolean = false,
+    val showsMuted: Boolean = false,
+    /** The web app forgets it; here it is set in the same place as the other two. */
+    val sort: RecentSort = RecentSort(),
     val unread: Boolean = false,
+    val followed: Boolean = false,
     val participated: Boolean = false,
     val folder: Int = FolderFilter.Any.value,
-    /** The web app forgets it; here it is set in the same place as the rest. */
-    val sort: RecentSort = RecentSort(),
 )
 
 /** Kept on this phone, whichever account you use, as the web app keeps them in the browser. */
@@ -57,9 +58,10 @@ class RecentSettings @Inject constructor(@ApplicationContext context: Context, @
             _filters.value = read(store.data.first())
             _filters.filterNotNull().drop(1).collect { filters ->
                 store.edit {
-                    it[VIEW] = filters.view.key
                     it[INCLUDE_DMS] = filters.includeDms
+                    it[SHOWS_MUTED] = filters.showsMuted
                     it[UNREAD] = filters.unread
+                    it[FOLLOWED] = filters.followed
                     it[PARTICIPATED] = filters.participated
                     it[FOLDER] = filters.folder
                     it[SORT] = filters.sort.by.key
@@ -71,12 +73,14 @@ class RecentSettings @Inject constructor(@ApplicationContext context: Context, @
 
     fun change(change: (SavedRecentFilters) -> SavedRecentFilters) = _filters.update { it?.let(change) }
 
-    fun reset() = change { SavedRecentFilters() }
+    /** Takes back what narrows the list down, not what the list is. */
+    fun resetFilters() = change { SavedRecentFilters(it.includeDms, it.showsMuted, it.sort) }
 
     private fun read(saved: Preferences) = SavedRecentFilters(
-        view = RecentView.of(saved[VIEW]),
         includeDms = saved[INCLUDE_DMS] ?: false,
+        showsMuted = saved[SHOWS_MUTED] ?: false,
         unread = saved[UNREAD] ?: false,
+        followed = saved[FOLLOWED] ?: false,
         participated = saved[PARTICIPATED] ?: false,
         folder = saved[FOLDER] ?: FolderFilter.Any.value,
         sort = RecentSort(
@@ -87,9 +91,10 @@ class RecentSettings @Inject constructor(@ApplicationContext context: Context, @
     )
 
     private companion object {
-        val VIEW = stringPreferencesKey("view")
         val INCLUDE_DMS = booleanPreferencesKey("include_dms")
+        val SHOWS_MUTED = booleanPreferencesKey("shows_muted")
         val UNREAD = booleanPreferencesKey("unread")
+        val FOLLOWED = booleanPreferencesKey("followed")
         val PARTICIPATED = booleanPreferencesKey("participated")
         val FOLDER = intPreferencesKey("folder")
         val SORT = stringPreferencesKey("sort")
