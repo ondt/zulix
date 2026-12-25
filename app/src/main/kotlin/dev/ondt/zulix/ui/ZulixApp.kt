@@ -55,10 +55,12 @@ import dev.ondt.zulix.ui.components.LocalReconnects
 import dev.ondt.zulix.ui.components.rememberReconnects
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
+import dev.ondt.zulix.ui.content.FileAction
 import dev.ondt.zulix.ui.content.FileTransferDialog
 import dev.ondt.zulix.ui.content.FileTransfers
 import dev.ondt.zulix.ui.content.HoldMenuSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.file
 import dev.ondt.zulix.ui.content.rememberContentDirectory
 import dev.ondt.zulix.ui.content.viewerSource
 import dev.ondt.zulix.ui.drafts.DraftsScreen
@@ -692,6 +694,7 @@ private fun LoggedInApp(
                                         ::back,
                                         onOpenExternally = { links.openVideo(it.url, isFile = true) },
                                         onDownload = { links.open(it.url) },
+                                        onShare = { environment.onFile(environment.file(it.url, it.title), FileAction.SHARE) },
                                     )
                                 }
                             }

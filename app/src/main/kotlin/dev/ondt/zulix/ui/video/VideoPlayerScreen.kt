@@ -80,7 +80,7 @@ import kotlin.math.roundToInt
 
 /**
  * Plays an uploaded or linked video file, where the web app opens it in its lightbox: a player
- * with the video's own controls, its title, and Open and Download (lightbox.ts display_video,
+ * with the video's own controls, its title, and Open, Share and Download (lightbox.ts display_video,
  * templates/lightbox_overlay.hbs). It plays with Media3's ExoPlayer, reading the file through the
  * app's own client ([Media3.sources]), so uploads keep their login and can play to the end.
  *
@@ -89,7 +89,14 @@ import kotlin.math.roundToInt
  * the screen sideways for a wide video, as a browser's full screen does on a phone.
  */
 @Composable
-fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExternally: () -> Unit, onDownload: () -> Unit) {
+fun VideoPlayerScreen(
+    url: String,
+    title: String,
+    onBack: () -> Unit,
+    onOpenExternally: () -> Unit,
+    onDownload: () -> Unit,
+    onShare: () -> Unit,
+) {
     val context = LocalContext.current
     val client = remember { MediaClient.get(context).client }
     val model = viewModel { VideoPlayerModel(context.applicationContext, client, url) }
@@ -160,6 +167,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                         overflow = TextOverflow.Ellipsis,
                     )
                     ViewerButton(R.drawable.ic_symbol_download, stringResource(R.string.audio_download), onDownload)
+                    ViewerButton(R.drawable.ic_symbol_share, stringResource(R.string.file_share), onShare)
                     ViewerButton(
                         R.drawable.ic_symbol_open_in_new,
                         stringResource(R.string.open_in_other_app),
