@@ -71,6 +71,8 @@ import dev.ondt.zulix.data.MediaClient
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.image.ViewerButton
+import dev.ondt.zulix.ui.playerLength
+import dev.ondt.zulix.ui.playerTime
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import kotlin.math.roundToInt
@@ -187,7 +189,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                 ) {
                     val duration = model.duration
                     val shown = dragging?.let { (it * duration).toInt() } ?: position
-                    Text(time(shown), color = Color.White, fontSize = 12.sp)
+                    Text(playerTime(shown), color = Color.White, fontSize = 12.sp)
                     Slider(
                         value = dragging ?: if (duration > 0) shown.toFloat() / duration else 0f,
                         onValueChange = { dragging = it },
@@ -207,7 +209,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit, onOpenExte
                         ),
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
-                    Text(if (duration > 0) time(duration) else "-:--", color = Color.White, fontSize = 12.sp)
+                    Text(if (duration > 0) playerLength(duration) else "-:--", color = Color.White, fontSize = 12.sp)
                     ViewerButton(
                         R.drawable.ic_symbol_screen_rotation,
                         stringResource(R.string.rotate_video),
@@ -351,14 +353,5 @@ class VideoPlayerModel(context: Context, client: OkHttpClient, url: String) : Vi
 
     private companion object {
         const val TAG = "VideoPlayer"
-    }
-}
-
-private fun time(milliseconds: Int): String {
-    val seconds = milliseconds / 1000
-    return if (seconds >= 3600) {
-        "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
-    } else {
-        "%d:%02d".format(seconds / 60, seconds % 60)
     }
 }

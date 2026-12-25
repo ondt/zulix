@@ -102,6 +102,8 @@ import dev.ondt.zulix.ui.components.LocalFirstShown
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.components.untilShown
 import dev.ondt.zulix.ui.morphSpot
+import dev.ondt.zulix.ui.playerLength
+import dev.ondt.zulix.ui.playerTime
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -743,7 +745,7 @@ internal fun AudioPlayer(media: Block.Media) {
                     if (isThis && state.failed) {
                         stringResource(R.string.audio_failed)
                     } else {
-                        "${time(position)} / ${if (duration > 0) time(duration) else "-:--"}"
+                        "${playerTime(position)} / ${if (duration > 0) playerLength(duration) else "-:--"}"
                     },
                     style = small,
                     maxLines = 1,
@@ -780,12 +782,3 @@ internal fun AudioPlayer(media: Block.Media) {
 @Composable
 private fun AudioButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit) =
     IconButton(onClick) { AppIcon(icon, size = 20.dp, tint = ZulixTheme.colors.audioPlayer, contentDescription = label) }
-
-private fun time(milliseconds: Int): String {
-    val seconds = milliseconds / 1000
-    return if (seconds >= 3600) {
-        "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
-    } else {
-        "%d:%02d".format(seconds / 60, seconds % 60)
-    }
-}
