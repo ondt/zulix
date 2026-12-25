@@ -21,6 +21,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -96,6 +97,8 @@ fun ChannelScreen(
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     onReplace: (Screen) -> Unit,
+    /** Told which view is open, the topics or the feed. */
+    onView: (isTopics: Boolean) -> Unit,
 ) {
     if (generalChatOnly) {
         FeedScreen(feed, onBack, onNavigate, onReplace)
@@ -106,6 +109,8 @@ fun ChannelScreen(
     val switching = remember(pager) { ViewSwitching(pager) }
     val pages = rememberPages(switching, still)
     var hasBoth by remember(pager) { mutableStateOf(false) }
+    val tellView by rememberUpdatedState(onView)
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { tellView(it == TOPICS) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(pager, lifecycle) {
         // Not before the channel has opened and shows something.

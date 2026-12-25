@@ -12,6 +12,7 @@ import dev.ondt.zulix.core.model.Search as MessageSearch
 @Serializable data class MessagePlace(val top: Int, val bottom: Int)
 
 /** Everywhere you can go once logged in. */
+@Serializable
 sealed interface Screen : NavKey {
     @Serializable data object Home : Screen
 

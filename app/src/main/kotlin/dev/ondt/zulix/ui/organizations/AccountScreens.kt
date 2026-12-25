@@ -15,6 +15,14 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import dev.ondt.zulix.data.OrganizationList
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.ui.LeftScreens
+import dev.ondt.zulix.ui.home.HomeView
+
+/**
+ * An account opens with none of its earlier screens, on [tab], or on the one Zulix starts on.
+ * [left] is what was open there in an earlier run of the app, and [isOnMore] whether that was on More, from [tab].
+ */
+class NewStart(val tab: HomeView?, val left: LeftScreens? = null, val isOnMore: Boolean = false)
 
 /**
  * The screens of each account opened since the app started, by [SessionState.LoggedIn.screensKey]. They're kept as Android keeps
@@ -24,10 +32,23 @@ class AccountScreens internal constructor(private val holder: SaveableStateHolde
     /** Those on screen, two while one fades in. */
     private val logins = mutableStateMapOf<String, SessionState.LoggedIn>()
 
-    /** To have it for [Content], also once another is open. */
+    private class Arrival(val isReturn: Boolean, val newStart: NewStart?)
+
+    /** How the accounts opened, until their screens are made, which may be a few frames later. */
+    private val arrivals = HashMap<String, Arrival>()
+
+    /**
+     * To have it for [Content], also once another is open. As it opens after another, or first of all, [newStart] says
+     * whether it starts over. It's told whether there are screens of it, and whether it's the first.
+     */
     @Composable
-    fun show(login: SessionState.LoggedIn) {
+    fun show(login: SessionState.LoggedIn, newStart: (hasScreens: Boolean, isFirst: Boolean) -> NewStart?) {
         val key = login.screensKey
+        if (visits.last != key) {
+            val hasScreens = key in visits.accounts
+            val start = newStart(hasScreens, visits.last == null)
+            arrivals[key] = Arrival(hasScreens && start == null, start)
+        }
         if (logins[key] !== login) logins[key] = login
         SideEffect {
             visits.last = key
@@ -35,17 +56,21 @@ class AccountScreens internal constructor(private val holder: SaveableStateHolde
         }
     }
 
-    /** [content] gets the login, and whether another was open since it last showed. */
+    /**
+     * [content] gets the login, whether another was open since it last showed, the tab to open on, if not the usual one, and how
+     * it starts over, if it does.
+     */
     @Composable
-    fun Content(key: String, content: @Composable (SessionState.LoggedIn, Boolean) -> Unit) {
+    fun Content(key: String, content: @Composable (SessionState.LoggedIn, Boolean, HomeView?, NewStart?) -> Unit) {
         val login = logins[key] ?: return
         var built by remember { mutableStateOf(login) }
         // If the app was left while they faded out, they're still there with a session that's over when the account opens
         // again. Without them for a frame, they're made anew from their saved state. A key would lose that.
         if (built !== login) return SideEffect { built = login }
+        val arrival = remember { arrivals.remove(key).also { if (it?.newStart != null) holder.removeState(key) } }
         holder.SaveableStateProvider(key) {
-            val isReturn = remember { visits.last != key && key in visits.accounts }
-            content(login, isReturn)
+            val firstTab by rememberSaveable { mutableStateOf(arrival?.newStart?.tab) }
+            content(login, arrival?.isReturn == true, firstTab, arrival?.newStart)
             // A session holds a lot, which may go once its screens have.
             DisposableEffect(login) { onDispose { if (logins[key] === login) logins.remove(key) } }
         }

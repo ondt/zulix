@@ -1464,6 +1464,13 @@
     <string name="settings_search_results_feed_summary">Whole messages, the newest at the bottom</string>
     <string name="settings_search_results_cards">By conversation</string>
     <string name="settings_search_results_cards_summary">A card for each conversation with its newest matches</string>
+    <string name="settings_start_tab">When Zulix opens</string>
+    <string name="settings_start_tab_desktop">Same as desktop</string>
+    <string name="settings_after_switch">When you switch organizations</string>
+    <string name="settings_after_switch_start">Same as when Zulix opens</string>
+    <string name="settings_after_switch_tab">Stay on the same tab</string>
+    <string name="settings_after_switch_last">Where I left off</string>
+    <string name="settings_after_switch_last_summary">The screen you left there.</string>
     <string name="settings_customize_tabs_summary">The tabs at the bottom of the home screen</string>
     <string name="settings_channel_tap">Tapping a channel in the Channels tab</string>
     <string name="settings_inbox_tap">Tapping a channel in the Inbox</string>

@@ -146,6 +146,25 @@ class MessageMoves internal constructor(private val session: ZulipSession) {
         return session.api.messages(Narrow.InConversation(topic), self, Anchor.Newest, before = 1, after = 0).messages.lastOrNull()?.id
     }
 
+    /**
+     * Where [topic] is now, which had the message [lastSeen] earlier: still there, where that message was moved to if nothing is
+     * left there, or null if it's gone. If the server can't tell, it's still there.
+     */
+    suspend fun find(topic: Conversation.Topic, lastSeen: Long?): Conversation.Topic? {
+        val realm = session.state.value ?: return topic
+        val isKnown = topic.channelId in realm.channels
+        if (isKnown && session.store.newest.value?.containsKey(topic) == true) return topic
+        return try {
+            if (isKnown && newestIn(topic) != null) return topic
+            lastSeen?.let { session.api.message(it).toMessage(realm.selfUserId).conversation as? Conversation.Topic }
+        } catch (_: IOException) {
+            topic
+        } catch (e: ZulipException) {
+            // 400 is how it refuses a message that's gone or that you may not read.
+            if (e.httpStatus == 400) null else topic
+        }
+    }
+
     /** Marks [topic] as resolved, or takes that back, with a notice there, as the web app (message_edit.ts do_toggle_resolve_topic). */
     suspend fun setResolved(topic: Conversation.Topic, resolved: Boolean) {
         val messageId = newestIn(topic) ?: throw EmptyTopicException()

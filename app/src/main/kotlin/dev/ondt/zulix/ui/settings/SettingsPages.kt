@@ -55,9 +55,15 @@ import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.compose.MessageBoxSettingsViewModel
 import dev.ondt.zulix.ui.compose.isReordered
+import dev.ondt.zulix.ui.home.AfterSwitch
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTaps
+import dev.ondt.zulix.ui.home.HomeView
 import dev.ondt.zulix.ui.home.InboxIndentViewModel
+import dev.ondt.zulix.ui.home.OpeningChoices
+import dev.ondt.zulix.ui.home.OpeningViewModel
+import dev.ondt.zulix.ui.home.StartOn
+import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.search.SearchLookViewModel
 import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.SearchStart
@@ -198,8 +204,10 @@ fun AppSettingsScreen(
     shortcutNames: ShortcutNamesViewModel = hiltViewModel(),
     bouncyAnimations: BouncyAnimationsViewModel = hiltViewModel(),
     questions: QuestionsViewModel = hiltViewModel(),
+    openings: OpeningViewModel = hiltViewModel(),
 ) {
     val questionsOff by questions.off.collectAsStateWithLifecycle()
+    val opening by openings.choices.collectAsStateWithLifecycle()
     val hasBouncyAnimations by bouncyAnimations.isOn.collectAsStateWithLifecycle()
     val hasShortNames by shortcutNames.areShort.collectAsStateWithLifecycle()
     val tools by messageBox.tools.collectAsStateWithLifecycle()
@@ -243,6 +251,9 @@ fun AppSettingsScreen(
         shortcutNames::setShort,
         hasBouncyAnimations,
         bouncyAnimations::set,
+        opening,
+        openings::setStart,
+        openings::setAfterSwitch.takeIf { LocalOrganizations.current?.list?.hasSeveral == true },
         questionsOff = questionsOff.orEmpty().size,
         onAskAgain = questions::askAllAgain,
         entersSend = entersSend,
@@ -281,6 +292,10 @@ fun AppSettingsContent(
     onSetShortNames: (Boolean) -> Unit = {},
     hasBouncyAnimations: Boolean = true,
     onSetBouncyAnimations: (Boolean) -> Unit = {},
+    opening: OpeningChoices = OpeningChoices(),
+    onSetStart: (StartOn) -> Unit = {},
+    /** Null with a single organization. */
+    onSetAfterSwitch: ((AfterSwitch) -> Unit)? = null,
     /** How many questions "Don't ask again" turned off. */
     questionsOff: Int = 0,
     onAskAgain: () -> Unit = {},
@@ -335,7 +350,10 @@ fun AppSettingsContent(
         SearchResultsRow(searchResults, onChooseSearchResults)
     }
 
+    GroupHeading(stringResource(R.string.settings_navigation))
     Group {
+        StartRow(opening, onSetStart)
+        if (onSetAfterSwitch != null) AfterSwitchRow(opening.opening.afterSwitch, onSetAfterSwitch)
         GroupRow(
             stringResource(R.string.customize_tabs),
             icon = R.drawable.ic_symbol_edit,
@@ -416,6 +434,51 @@ private fun markReadName(policy: MarkReadOnScroll) = stringResource(
         MarkReadOnScroll.NEVER -> R.string.settings_mark_read_never
         MarkReadOnScroll.SAME_AS_DESKTOP -> R.string.settings_mark_read_desktop
     },
+)
+
+/** What a start of Zulix shows. */
+@Composable
+private fun StartRow(choices: OpeningChoices, onSelect: (StartOn) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_start_tab),
+    choices.opening.start,
+    listOf(StartOn.HomeOfAccount, StartOn.LastScreens) + choices.tabs.map(StartOn::Tab),
+    name = {
+        stringResource(
+            when (it) {
+                StartOn.HomeOfAccount -> R.string.settings_start_tab_desktop
+                StartOn.LastScreens -> R.string.settings_after_switch_last
+                is StartOn.Tab -> it.view.title
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        val desktop = choices.desktop
+        when {
+            it != StartOn.HomeOfAccount -> null
+            desktop == null -> stringResource(R.string.settings_mark_read_desktop_unknown)
+            else -> stringResource(R.string.settings_mark_read_desktop_now, stringResource(desktop.title))
+        }
+    },
+)
+
+/** The same for a switch to another organization. */
+@Composable
+private fun AfterSwitchRow(selected: AfterSwitch, onSelect: (AfterSwitch) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_after_switch),
+    selected,
+    AfterSwitch.entries,
+    name = {
+        stringResource(
+            when (it) {
+                AfterSwitch.START -> R.string.settings_after_switch_start
+                AfterSwitch.SAME_TAB -> R.string.settings_after_switch_tab
+                AfterSwitch.LAST -> R.string.settings_after_switch_last
+            },
+        )
+    },
+    onSelect,
+    summary = { if (it == AfterSwitch.LAST) stringResource(R.string.settings_after_switch_last_summary) else null },
 )
 
 /** What a tap on a channel does in one of the two lists of channels. */

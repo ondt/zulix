@@ -84,8 +84,9 @@ enum class HomeView(
 
         val defaultLayout = HomeLayout(defaultTabs)
 
-        /** The tab to start on: the home view from your Zulip settings if it's a tab, the first one otherwise. */
-        fun start(tabs: List<HomeView>, homeView: String?): HomeView {
+        /** The tab to start on: the [chosen] one, else the home view from your Zulip settings, or the first one if those aren't tabs. */
+        fun start(tabs: List<HomeView>, homeView: String?, chosen: HomeView? = null): HomeView {
+            if (chosen in tabs) return chosen!!
             val preferred = when (homeView) {
                 "recent", "recent_topics" -> RECENT
                 "all_messages" -> COMBINED_FEED

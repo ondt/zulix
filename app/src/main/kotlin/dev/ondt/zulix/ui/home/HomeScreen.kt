@@ -152,6 +152,10 @@ fun HomeScreen(
     isCurrent: Boolean = true,
     /** Whether you're back in the organization, asked once. Then it's not on More, from where you left it. */
     isReturn: () -> Boolean = { false },
+    /** The tab to be on, or null for the one Zulix starts on. Only as it opens. */
+    firstTab: HomeView? = null,
+    /** Whether it's on More, with [firstTab] before that. Only as it opens. */
+    isOnMore: Boolean = false,
     viewModel: HomeViewModel = hiltViewModel(),
 ) = WithLoadingScreen(viewModel, serverAddress, onNavigate) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -159,11 +163,16 @@ fun HomeScreen(
     val status by viewModel.status.collectAsStateWithLifecycle()
     val draftCount by viewModel.draftCount.collectAsStateWithLifecycle()
     val lists = rememberChannelListState(viewModel) ?: return@WithLoadingScreen
+    val opening = viewModel.opening.collectAsStateWithLifecycle().value ?: return@WithLoadingScreen
     HomeContent(
         state, layout ?: return@WithLoadingScreen, status, viewModel.presence, lists, onNavigate,
         backEnabled = isCurrent,
         isReturn = isReturn,
         tabActions = { tab, show -> tabActions(tab, viewModel, show, onNavigate) },
+        startTab = (opening.start as? StartOn.Tab)?.view,
+        firstTab = firstTab,
+        isOnMore = isOnMore,
+        onTab = viewModel::onTab,
         awaitLists = viewModel::awaitLists,
         draftCount = draftCount,
         drafts = { DraftsScreen(from = null, onBack = null, onNavigate, onOpen = { onNavigate(it.toScreen()) }) },
@@ -222,6 +231,12 @@ fun HomeContent(
     isReturn: () -> Boolean = { false },
     /** What the menu of a held tab offers above "Customize tabs", and a way to show the tab. */
     tabActions: @Composable (HomeView, show: () -> Unit) -> List<MenuAction> = { _, _ -> emptyList() },
+    /** The one chosen to start on, or null for the account's home view. */
+    startTab: HomeView? = null,
+    firstTab: HomeView? = null,
+    isOnMore: Boolean = false,
+    /** Told each time it changes. */
+    onTab: (LastTab) -> Unit = {},
     /** Until all lists can be built ahead. */
     awaitLists: suspend () -> Unit = {},
     draftCount: Int = 0,
@@ -231,9 +246,9 @@ fun HomeContent(
     feed: @Composable (Narrow) -> Unit,
 ) {
     val tabs = layout.tabs
-    var chosen by rememberSaveable { mutableStateOf<HomeView?>(null) }
+    var chosen by rememberSaveable { mutableStateOf(if (isOnMore) HomeView.MORE else firstTab) }
     // The tab before More.
-    var before by rememberSaveable { mutableStateOf<HomeView?>(null) }
+    var before by rememberSaveable { mutableStateOf(firstTab.takeIf { isOnMore }) }
     var hasGoneBack by remember { mutableStateOf(false) }
     // Decided before the first frame, so that More doesn't show first.
     val goesBack = remember { isReturn() && chosen == HomeView.MORE }
@@ -241,14 +256,17 @@ fun HomeContent(
         chosen = before
         hasGoneBack = true
     }
-    // The one it opened on stays the start: fresh data with another home view doesn't take the tab
-    // you're looking at away.
+    // The one it opened on stays the start: neither fresh data with another home view nor another choice in the settings
+    // takes the tab you're looking at away.
     val homeView = state?.realm?.settings?.homeView
     val openedOn = remember(homeView != null) { homeView }
-    val start = HomeView.start(tabs, openedOn)
+    val chosenStart by rememberSaveable { mutableStateOf(startTab) }
+    val start = HomeView.start(tabs, openedOn, chosenStart)
     // A tab you've just removed in Customize tabs leaves you on the first one.
     val view = chosen?.takeIf { it in tabs || it == HomeView.MORE } ?: start
     val selected by rememberUpdatedState(view)
+    val lastTab = if (view == HomeView.MORE) LastTab(before ?: start, isOnMore = true) else LastTab(view, isOnMore = false)
+    LaunchedEffect(lastTab) { onTab(lastTab) }
     val viewStates = rememberSaveableStateHolder()
     val open = { other: HomeView -> onNavigate(other.toScreen()) }
     val reselected = remember { MutableSharedFlow<HomeView>(extraBufferCapacity = 1) }

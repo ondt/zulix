@@ -4,6 +4,7 @@ import dev.ondt.zulix.ui.channel.ResolvedChecks
 import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.feed.MessageMenu
 import dev.ondt.zulix.ui.home.InboxIndent
+import dev.ondt.zulix.ui.home.OpeningSettings
 import dev.ondt.zulix.ui.search.SearchLooks
 import kotlinx.coroutines.joinAll
 import javax.inject.Inject
@@ -23,6 +24,7 @@ class SavedLooks @Inject constructor(
     box: ComposeSettings,
     menu: MessageMenu,
     animations: BouncyAnimations,
+    opening: OpeningSettings,
 ) {
     private val loading = listOf(
         indent.loading,
@@ -33,6 +35,7 @@ class SavedLooks @Inject constructor(
         box.loading,
         menu.loading,
         animations.loading,
+        opening.loading,
     )
 
     val areRead: Boolean get() = loading.all { it.isCompleted }

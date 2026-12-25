@@ -17,9 +17,11 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -71,6 +73,7 @@ import dev.ondt.zulix.ui.home.CustomizeTabsScreen
 import dev.ondt.zulix.ui.home.HomeListScreen
 import dev.ondt.zulix.ui.home.HomeScreen
 import dev.ondt.zulix.ui.home.HomeStates
+import dev.ondt.zulix.ui.home.HomeView
 import dev.ondt.zulix.ui.home.LocalStartup
 import dev.ondt.zulix.ui.home.StartupInfo
 import dev.ondt.zulix.ui.image.ImageViewerScreen
@@ -84,6 +87,7 @@ import dev.ondt.zulix.ui.organizations.LeftNote
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.LocalWayBack
 import dev.ondt.zulix.ui.organizations.LogOutDialog
+import dev.ondt.zulix.ui.organizations.NewStart
 import dev.ondt.zulix.ui.organizations.OrganizationsSheet
 import dev.ondt.zulix.ui.organizations.OrganizationsUi
 import dev.ondt.zulix.ui.organizations.OrganizationsViewModel
@@ -125,9 +129,12 @@ import dev.ondt.zulix.ui.theme.FeedLookViewModel
 import dev.ondt.zulix.ui.theme.MessageFontViewModel
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.video.VideoPlayerScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -186,7 +193,8 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
     val organizations = hiltViewModel<OrganizationsViewModel>()
     val list = organizations.list.collectAsStateWithLifecycle().value
     val note by organizations.note.collectAsStateWithLifecycle()
-    if (state == SessionState.Loading || list == null) return Box(Modifier) // the splash screen covers this
+    val isReady by organizations.isReady.collectAsStateWithLifecycle()
+    if (state == SessionState.Loading || list == null || !isReady) return Box(Modifier) // the splash screen covers this
     val login = state as? SessionState.LoggedIn
     var showsList by rememberSaveable { mutableStateOf(false) }
     // A login asked for here. While an account is open, it becomes one of its screens.
@@ -232,11 +240,11 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
         }
     } else {
         // Another organization fades in over the last one, like the tabs.
-        screens.show(login)
+        screens.show(login) { hasScreens, isFirst -> organizations.newStart(login.account.key, hasScreens, isFirst) }
         val key = login.screensKey
         val switch = rememberTabSwitch(key, backTo = key, enabled = false, onBack = {})
         TabCrossfade(switch, Color.Transparent, Modifier.fillMaxSize()) { shown ->
-            screens.Content(shown) { its, isReturn ->
+            screens.Content(shown) { its, isReturn, firstTab, newStart ->
                 val isOpen = shown == key
                 CompositionLocalProvider(LocalOrganizations provides uiFor(its.account.key)) {
                     LoggedInApp(
@@ -244,6 +252,8 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
                         request.takeIf { isOpen },
                         onRequestHandled,
                         isReturn = isReturn,
+                        firstTab = firstTab,
+                        newStart = newStart,
                         asksLogin = asksLogin?.screen.takeIf { isOpen },
                         onLoginAsked = { asksLogin = null },
                         note = (note as? SwitchNote.Opened)?.takeIf { isOpen && it.here == its.account.key },
@@ -265,7 +275,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
                 OrganizationsSheet(
                     list,
                     onDismiss = { showsList = false },
-                    onOpen = organizations::open,
+                    onOpen = organizations::switchTo,
                     onLogInAgain = { key -> list.find(key)?.let { askLogin(Screen.AddOrganization(it.serverAddress, it.key.id)) } },
                     onAdd = { askLogin(Screen.AddOrganization()) },
                     organizations::draftCount,
@@ -385,6 +395,9 @@ private fun LoggedInApp(
     bubble: Bubble? = null,
     /** Whether another account was open since this one last was. */
     isReturn: Boolean = false,
+    firstTab: HomeView? = null,
+    /** If it has none of its earlier screens. */
+    newStart: NewStart? = null,
     asksLogin: Screen.AddOrganization? = null,
     onLoginAsked: () -> Unit = {},
     note: SwitchNote.Opened? = null,
@@ -397,7 +410,12 @@ private fun LoggedInApp(
     val realm by state.session.state.collectWithoutUnreads()
     // Starts with what a notification opens, rather than showing the home screen first.
     val asked = if (bubble == null) request?.let { it.screen ?: it.conversation?.toScreen() } else bubble.conversation.toScreen()
-    val backStack = rememberNavBackStack(*listOfNotNull(Screen.Home.takeIf { bubble == null }, asked).toTypedArray<NavKey>())
+    val left = remember { newStart?.left?.takeIf { asked == null } }
+    val opensWith = left?.screens ?: listOfNotNull(Screen.Home.takeIf { bubble == null }, asked)
+    val backStack = rememberNavBackStack(*opensWith.toTypedArray<NavKey>())
+
+    /** Whether a channel on the back stack shows its topics or its feed, which is no step of its own. */
+    val showsTopics = remember { mutableStateMapOf<NavKey, Boolean>() }
     // Asked once, by the home screen.
     val returned = remember { AtomicBoolean(isReturn) }
     var isTidy by remember { mutableStateOf(!isReturn) }
@@ -434,7 +452,29 @@ private fun LoggedInApp(
         if (below?.narrow == Narrow.InConversation(conversation)) back() else navigate(conversation.toScreen())
     }
 
-    if (bubble == null) AskForNotifications()
+    if (bubble == null) {
+        KeepLeftScreens(state) {
+            backStack.map { screen ->
+                val channelId =
+                    (screen as? Screen.ChannelTopics)?.channelId ?: ((screen as? Screen.Feed)?.narrow as? Narrow.InChannel)?.channelId
+                when {
+                    channelId == null -> screen as Screen
+                    showsTopics[screen] == true -> Screen.ChannelTopics(channelId)
+                    showsTopics[screen] == false -> Screen.Feed(Narrow.InChannel(channelId))
+                    else -> screen as Screen
+                }
+            }
+        }
+        // What moved or went away meanwhile, wherever you are by now.
+        LaunchedEffect(left) {
+            for ((screen, now) in left?.changed(state.session).orEmpty()) {
+                val index = backStack.indexOf(screen)
+                if (index <= 0) continue
+                if (now == null) backStack.removeAt(index) else backStack[index] = now
+            }
+        }
+        AskForNotifications()
+    }
     TellUnseenFailures(state.session)
     // For crash reports: which screens were open, by name only.
     LaunchedEffect(backStack) {
@@ -615,6 +655,8 @@ private fun LoggedInApp(
                                     ::navigate,
                                     isCurrent = backStack.size == 1,
                                     isReturn = { returned.getAndSet(false) },
+                                    firstTab = firstTab,
+                                    isOnMore = newStart?.isOnMore == true,
                                 )
                             }
                             entry<Screen.AddOrganization> { screen ->
@@ -640,6 +682,7 @@ private fun LoggedInApp(
                                             ::back,
                                             ::navigate,
                                             onReplace,
+                                            onView = { showsTopics[screen] = it },
                                         )
                                     } else {
                                         // A bubble's own conversation has nowhere to go up to: back closes the bubble.
@@ -667,6 +710,7 @@ private fun LoggedInApp(
                                         ::back,
                                         ::navigate,
                                         onReplace = {},
+                                        onView = { isTopics -> showsTopics[it] = isTopics },
                                     )
                                 }
                             }
@@ -746,6 +790,19 @@ private fun LoggedInApp(
             }
         }
     }
+}
+
+/** Saves the [open] screens of the account at each change, and as the app is left: from then on Android may end it at any time. */
+@Composable
+private fun KeepLeftScreens(login: SessionState.LoggedIn, open: () -> List<Screen>) {
+    val organizations = hiltViewModel<OrganizationsViewModel>()
+    val now by rememberUpdatedState(open)
+    fun keep(screens: List<Screen>) {
+        if (!login.scope.isActive) return // Logging out deletes them, for good.
+        organizations.keepScreens(login.account.key, LeftScreens.of(screens) { login.session.store.newest.value?.get(it)?.id })
+    }
+    LaunchedEffect(login) { snapshotFlow { now() }.collect { withContext(Dispatchers.Default) { keep(it) } } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { keep(now()) }
 }
 
 @Composable

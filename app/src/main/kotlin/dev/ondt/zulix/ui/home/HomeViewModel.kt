@@ -65,6 +65,7 @@ class HomeViewModel @Inject constructor(
     homeTabs: HomeTabs,
     private val inboxSettings: InboxSettings,
     channelTaps: ChannelTapSettings,
+    private val openingSettings: OpeningSettings,
     private val states: HomeStates,
 ) : ViewModel() {
     private val login = shown.get()
@@ -83,6 +84,12 @@ class HomeViewModel @Inject constructor(
             ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { states.keepWarm(login) }
         }
     }
+
+    /** What Zulix opens with. Null for a moment at startup. */
+    val opening: StateFlow<Opening?> = openingSettings.choice
+
+    /** The tab that shows, or the one before More. */
+    fun onTab(tab: LastTab) = openingSettings.onTab(login.account.key, tab)
 
     /** How many drafts there are. */
     val draftCount: StateFlow<Int> = login.drafts.drafts.map { it.listed.size }
