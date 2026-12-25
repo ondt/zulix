@@ -58,6 +58,7 @@ import dev.ondt.zulix.ui.BuiltAhead
 import dev.ondt.zulix.ui.LocalPage
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Stillness
+import dev.ondt.zulix.ui.collectWithoutUnreads
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ChannelBarTitle
@@ -176,7 +177,7 @@ private fun ChannelBar(
     modifier: Modifier,
     viewModel: ChannelBarViewModel = hiltViewModel(),
 ) {
-    val realm by viewModel.realm.collectAsStateWithLifecycle()
+    val realm by viewModel.realm.collectWithoutUnreads()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val motion by viewModel.motion.collectAsStateWithLifecycle()
     val channel = shownChannel(channelId, realm, status).channel

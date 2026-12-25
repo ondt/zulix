@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
-import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.DirectProblem
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canWriteIn
@@ -63,7 +62,8 @@ internal fun FeedBox(
     realm: RealmState,
     /** Whether the feed's own conversation surely has no messages. */
     isKnownEmpty: Boolean,
-    messages: List<Message>,
+    /** Whether the feed has messages that aren't in the conversation written to. */
+    hasOthers: Boolean,
     onNavigate: (Screen) -> Unit,
     /** Whether the box is to open the keyboard. */
     takesFocus: Boolean,
@@ -137,7 +137,6 @@ internal fun FeedBox(
     }
     val wayBack = LocalWayBack.current
     val obstacle = realm.obstacle(to, writing.text.markdown, isEmpty)
-    val hasOthers = remember(messages, to) { to != null && messages.any { it.conversation != to } }
     val isQuoting by writing.isQuoting.collectAsStateWithLifecycle()
     ComposeBox(
         writing.text,

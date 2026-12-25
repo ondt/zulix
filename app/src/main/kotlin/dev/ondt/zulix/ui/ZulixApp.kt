@@ -341,7 +341,7 @@ private fun ThemeOf(login: SessionState.LoggedIn?, content: @Composable () -> Un
     val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
-    val realm = login?.session?.state?.collectAsStateWithLifecycle()?.value
+    val realm = login?.session?.state?.collectWithoutUnreads()?.value
     ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, messageFont, isBouncy, content)
 }
 
@@ -384,7 +384,7 @@ private fun LoggedInApp(
     val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
-    val realm by state.session.state.collectAsStateWithLifecycle()
+    val realm by state.session.state.collectWithoutUnreads()
     // Starts with what a notification opens, rather than showing the home screen first.
     val asked = if (bubble == null) request?.let { it.screen ?: it.conversation?.toScreen() } else bubble.conversation.toScreen()
     val backStack = rememberNavBackStack(*listOfNotNull(Screen.Home.takeIf { bubble == null }, asked).toTypedArray<NavKey>())

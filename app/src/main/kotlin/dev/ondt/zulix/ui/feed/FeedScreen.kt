@@ -97,6 +97,7 @@ import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.Unreads
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.MessagePlace
@@ -377,11 +378,14 @@ fun FeedScreen(
             pressed = viewModel.pressed, opened = screen, found = found,
             writing = viewModel.writing,
             box = { realm ->
+                val to = viewModel.writing.to
+                val messages = state?.feed?.messages.orEmpty()
                 FeedBox(
                     viewModel,
-                    realm,
+                    // It suggests those you wrote with last first, so only the unread counts are left out.
+                    rememberWhileSame(realm) { it.copy(unreads = Unreads()) },
                     isKnownEmpty = state?.feed?.isKnownEmpty == true,
-                    state?.feed?.messages.orEmpty(),
+                    hasOthers = remember(messages, to) { to != null && messages.any { it.conversation != to } },
                     onNavigate,
                     takesFocus,
                     onTakesFocus = { takesFocus = it },

@@ -9,9 +9,8 @@ import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.mentionTint
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.core.session.Unreads
 import dev.ondt.zulix.ui.Times
-import kotlinx.collections.immutable.persistentHashMapOf
+import dev.ondt.zulix.ui.withoutUnreads
 import java.time.LocalDate
 
 sealed interface FeedItem {
@@ -145,8 +144,7 @@ internal fun <T> rememberWhileSame(value: T, what: (T) -> Any?): T {
 
 /** [realm] for rows that don't show its unread counts, which change all the time. */
 @Composable
-internal fun rememberRealmOfRows(realm: RealmState): RealmState =
-    rememberWhileSame(realm) { it.copy(unreads = Unreads(), recentDirect = persistentHashMapOf()) }
+internal fun rememberRealmOfRows(realm: RealmState): RealmState = rememberWhileSame(realm, RealmState::withoutUnreads)
 
 /** What the server will decide once it has the message. */
 val OutgoingMessage.isMeMessage get() = content.startsWith("/me ")
