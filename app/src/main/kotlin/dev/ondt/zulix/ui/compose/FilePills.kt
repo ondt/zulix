@@ -499,8 +499,16 @@ private fun FilePill(
             when {
                 hasFailed -> AppIcon(R.drawable.ic_symbol_error, size = PillSymbol.asDp(), tint = content)
 
-                state != UploadState.Done -> CircularProgressIndicator(
-                    progress = { (state as? UploadState.Running)?.part ?: 0f },
+                // Another app can take a while to give it.
+                state == UploadState.Waiting -> CircularProgressIndicator(
+                    Modifier.size(PillRing.asDp()),
+                    trackColor = colors.outline,
+                    strokeWidth = 2.dp,
+                    gapSize = 1.dp,
+                )
+
+                state is UploadState.Running -> CircularProgressIndicator(
+                    progress = { (file.state as? UploadState.Running)?.part ?: 1f },
                     // Material's is too big and thick for a line of text, and waves can't be told apart at this size.
                     Modifier.size(PillRing.asDp()),
                     // Material's is the color of the pill.
