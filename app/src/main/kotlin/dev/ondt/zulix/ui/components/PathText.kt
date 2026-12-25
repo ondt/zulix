@@ -71,7 +71,7 @@ fun PathText(
     maxLines: Int = Int.MAX_VALUE,
     style: TextStyle = LocalTextStyle.current,
     channelWeight: FontWeight = FontWeight.Normal,
-    channelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    channelColor: Color = rowDetailsColor,
     endWeight: FontWeight = FontWeight.Medium,
     endStyle: FontStyle? = null,
     maxChannelWidth: Dp = Dp.Unspecified,
@@ -116,7 +116,7 @@ fun PathText(
     maxLines: Int = Int.MAX_VALUE,
     style: TextStyle = LocalTextStyle.current,
     nameWeight: FontWeight = FontWeight.Normal,
-    nameColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    nameColor: Color = rowDetailsColor,
     endWeight: FontWeight = FontWeight.Medium,
     endStyle: FontStyle? = null,
     maxNameWidth: Dp = Dp.Unspecified,
@@ -127,7 +127,7 @@ fun PathText(
     symbol: (@Composable (Dp) -> Unit)? = null,
     mark: (@Composable () -> Unit)? = null,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val details = rowDetailsColor
     val density = LocalDensity.current
     val symbolSize = with(density) { 18.sp.toDp() }
     val chevron = with(density) { 16.sp.toDp() }
@@ -136,7 +136,7 @@ fun PathText(
     val color = style.color.takeOrElse { LocalContentColor.current }
     val path = remember(
         name, archived, end, maxLines, style, nameWeight, nameColor, endWeight, endStyle, maxNameWidth, splits, isSteady,
-        density, color, colors.onSurfaceVariant, symbol != null, mark != null,
+        density, color, details, symbol != null, mark != null,
     ) {
         fun styles(nameWeight: FontWeight, endWeight: FontWeight) = PathStyles(
             SpanStyle(nameColor, fontWeight = nameWeight),
@@ -149,7 +149,7 @@ fun PathText(
             end?.withoutBreakAfterCheck(),
             shown,
             if (isSteady) styles(maxOf(nameWeight, FontWeight.Medium), maxOf(endWeight, FontWeight.Bold)) else shown,
-            SpanStyle(colors.onSurfaceVariant),
+            SpanStyle(details),
             style,
             maxLines,
             with(density) { if (maxNameWidth.isSpecified) maxNameWidth.roundToPx() else Constraints.Infinity },
@@ -166,7 +166,7 @@ fun PathText(
         content = {
             if (symbol != null) symbol(symbolSize)
             if (end != null) {
-                AppIcon(R.drawable.ic_symbol_chevron_right, size = chevron, tint = colors.onSurfaceVariant)
+                AppIcon(R.drawable.ic_symbol_chevron_right, size = chevron, tint = details)
             }
             if (mark != null) Box { mark() }
         },

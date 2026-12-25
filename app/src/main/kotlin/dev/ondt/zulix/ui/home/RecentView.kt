@@ -91,6 +91,7 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.TextAction
@@ -99,7 +100,11 @@ import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.centeredOnLine
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
+import dev.ondt.zulix.ui.components.isInMutedRow
 import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.components.rowContainer
+import dev.ondt.zulix.ui.components.rowDetailsColor
+import dev.ondt.zulix.ui.components.rowNameColor
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.rememberRealmOfRows
@@ -321,8 +326,8 @@ private val SymbolGap = 8.dp
 
 /**
  * The web app's row on two lines: "# channel > topic" or "DM > names" as one text that wraps, then who wrote in it, when it
- * was, the @ and the unread count. One with unread messages has the background of unread topics, a bold name and a violet time.
- * It's as tall once it's read. [leftOut] is why it only shows because of its name.
+ * was, the @ and the unread count. One with unread messages has the background of unread topics, a bold name and a violet time,
+ * unless it's muted. It's as tall once it's read. [leftOut] is why it only shows because of its name.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -337,7 +342,7 @@ private fun RecentRow(
     onClick: () -> Unit,
     onMarkRead: () -> Unit,
     onMenu: () -> Unit,
-) {
+) = MutedRow(realm.isMuted(row.conversation)) {
     val conversation = row.conversation
     val unread = row.unread > 0
     val haptics = LocalHapticFeedback.current
@@ -349,7 +354,7 @@ private fun RecentRow(
     } else {
         null
     }
-    val container = if (unread) ZulixTheme.colors.unreadCard else MaterialTheme.colorScheme.surfaceContainer
+    val container = rowContainer(unread)
     val markRead = stringResource(R.string.recent_mark_read)
     GroupRow(
         modifier.heightIn(min = 64.dp).semantics {
@@ -409,8 +414,7 @@ private fun spokenDetails(row: RecentConversation, realm: RealmState, time: Stri
     val (shown, more) = participants(people)
     val muted = stringResource(R.string.recent_muted_user)
     return listOfNotNull(
-        row.visibility.takeIf { topic != null && it != TopicVisibility.INHERIT && !isArchived(topic, realm) }
-            ?.let { stringResource(it.description) },
+        topic?.let { shownVisibility(row, it, realm) }?.let { stringResource(it.description) },
         if (row.unread > 0) pluralStringResource(R.plurals.unread_count, row.unread, row.unread) else null,
         if (row.hasMention) stringResource(R.string.mentioned) else null,
         leftOut?.let { stringResource(it.label) },
@@ -424,17 +428,23 @@ private fun spokenDetails(row: RecentConversation, realm: RealmState, time: Stri
     ).joinToString()
 }
 
-private fun isArchived(topic: Conversation.Topic, realm: RealmState) = realm.channel(topic.channelId)?.isArchived == true
+/** What the icon after a topic's name says. It's muted also when only its channel is, as nothing else says why it's gray. */
+private fun shownVisibility(row: RecentConversation, topic: Conversation.Topic, realm: RealmState): TopicVisibility? = when {
+    realm.channel(topic.channelId)?.isArchived == true -> null
+    realm.isMuted(topic) -> TopicVisibility.MUTED
+    else -> row.visibility.takeIf { it != TopicVisibility.INHERIT }
+}
 
 /** What names the conversation, with a topic's visibility right behind it, which opens the topic's menu. */
 @Composable
 private fun Name(row: RecentConversation, realm: RealmState, onMenu: () -> Unit, maxLines: Int) {
-    val unread = row.unread > 0
-    val color = if (unread) ZulixTheme.colors.textStrong else MaterialTheme.colorScheme.onSurface
+    val isMuted = isInMutedRow
+    val unread = row.unread > 0 && !isMuted
+    val color = if (unread) ZulixTheme.colors.textStrong else rowNameColor
     val style = MaterialTheme.typography.bodyLarge.copy(color = color)
     val weight = if (unread) FontWeight.Bold else FontWeight.Normal
     val placeWeight = if (unread) FontWeight.Medium else FontWeight.Normal
-    val placeColor = with(MaterialTheme.colorScheme) { if (unread) onSurface else onSurfaceVariant }
+    val placeColor = if (unread || isMuted) rowNameColor else rowDetailsColor
     when (val conversation = row.conversation) {
         is Conversation.Topic -> PathText(
             realm.channel(conversation.channelId),
@@ -447,11 +457,7 @@ private fun Name(row: RecentConversation, realm: RealmState, onMenu: () -> Unit,
             endStyle = conversation.nameStyle,
             hasSymbol = false,
             isSteady = true,
-            mark = if (row.visibility == TopicVisibility.INHERIT || isArchived(conversation, realm)) {
-                null
-            } else {
-                { VisibilityMark(row.visibility, onMenu) }
-            },
+            mark = shownVisibility(row, conversation, realm)?.let { { VisibilityMark(it, onMenu) } },
         )
 
         is Conversation.Direct -> {
@@ -480,7 +486,7 @@ private fun Name(row: RecentConversation, realm: RealmState, onMenu: () -> Unit,
 private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(
     text,
     modifier,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    color = rowDetailsColor,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
     style = MaterialTheme.typography.bodySmall,
@@ -490,7 +496,7 @@ private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(
 internal fun TimeText(time: String, unread: Boolean, modifier: Modifier = Modifier.padding(start = 8.dp)) = Text(
     time,
     modifier,
-    color = if (unread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    color = if (unread && !isInMutedRow) MaterialTheme.colorScheme.primary else rowDetailsColor,
     maxLines = 1,
     style = MaterialTheme.typography.bodySmall,
 )
@@ -498,9 +504,7 @@ internal fun TimeText(time: String, unread: Boolean, modifier: Modifier = Modifi
 /** The @ and the unread count, which marks the conversation as read when tapped. Compose widens its touch target to 48dp. */
 @Composable
 private fun Counts(row: RecentConversation, background: Color, onMarkRead: () -> Unit) {
-    if (row.hasMention) {
-        MentionMark(Modifier.padding(start = 8.dp), onlyMuted = row.visibility == TopicVisibility.MUTED)
-    }
+    if (row.hasMention) MentionMark(Modifier.padding(start = 8.dp))
     if (row.unread > 0) {
         UnreadCount(row.unread, Modifier.padding(start = if (row.hasMention) 4.dp else 8.dp), background, onMarkRead = onMarkRead)
     }
@@ -568,7 +572,7 @@ private fun Participants(row: RecentConversation, realm: RealmState, max: Int, o
             if (person == null || person in realm.mutedUserIds) onClick() else openPerson(person, row.conversation)
         }
     }
-    val faded = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+    val faded = if (isInMutedRow) rowDetailsColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
     Layout(
         content = {
             if (shown.isEmpty()) PersonIcon(R.drawable.ic_symbol_group, faded)
@@ -587,7 +591,7 @@ private fun Participants(row: RecentConversation, realm: RealmState, max: Int, o
                     softWrap = false,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = rowDetailsColor,
                 )
             }
         },

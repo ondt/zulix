@@ -20,14 +20,14 @@ val markSize: Dp @Composable get() = (18.dp * LocalDensity.current.fontScale).co
 /** Such as that it's muted, followed or resolved. */
 @Composable
 fun Mark(@DrawableRes icon: Int, @StringRes description: Int, modifier: Modifier = Modifier) =
-    AppIcon(icon, modifier, markSize, MaterialTheme.colorScheme.onSurfaceVariant, stringResource(description))
+    AppIcon(icon, modifier, markSize, rowDetailsColor, stringResource(description))
 
 /** The @ of a row whose unread messages mention you. It's as quiet as a [Mark] if [onlyMuted] conversations have them. */
 @Composable
-fun MentionMark(modifier: Modifier = Modifier, onlyMuted: Boolean = false) = AppIcon(
+fun MentionMark(modifier: Modifier = Modifier, onlyMuted: Boolean = isInMutedRow) = AppIcon(
     R.drawable.ic_symbol_alternate_email,
     modifier,
     markSize,
-    if (onlyMuted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+    if (onlyMuted) rowDetailsColor else MaterialTheme.colorScheme.primary,
     stringResource(R.string.mentioned),
 )

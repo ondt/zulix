@@ -50,13 +50,13 @@ import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SteadyColumn
@@ -66,6 +66,8 @@ import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markSize
+import dev.ondt.zulix.ui.components.rowContainer
+import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.rememberRealmOfRows
 import dev.ondt.zulix.ui.feed.rememberWhileSame
@@ -201,20 +203,19 @@ private fun DirectViewSheet(viewModel: DirectViewModel, onOpenFeed: () -> Unit) 
     }
 }
 
-/** A row in the group: a picture, then the lines beside it. One that [isUnread] has the background of unread topics. */
+/** A row in the group: a picture, then the lines beside it. One that [isUnread] and not muted has the background of unread topics. */
 @Composable
 private fun PictureRow(
     conversation: Conversation.Direct,
     realm: RealmState,
     shapes: ListItemShapes,
     presenceOf: (User) -> PresenceStatus?,
-    isDimmed: Boolean = false,
+    isMuted: Boolean = false,
     isUnread: Boolean = false,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
-) {
-    val container = rowColor(isUnread)
-    val dimmed = if (isDimmed) Modifier.alpha(MUTED) else Modifier
+) = MutedRow(isMuted) {
+    val container = rowContainer(isUnread)
     GroupRow(
         Modifier.heightIn(min = 64.dp),
         onClick = onClick,
@@ -223,14 +224,10 @@ private fun PictureRow(
         // More than Material's 10 above and below, for the height of its two-line rows with a picture this large.
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = ListItemDefaults.verticalAlignment(),
-        lead = {
-            Box(dimmed) { DirectAvatar(conversation, realm, 40, presenceOf, container) }
-        },
-    ) { Box(dimmed) { content() } }
+        lead = { DirectAvatar(conversation, realm, 40, presenceOf, container) },
+        content = content,
+    )
 }
-
-@Composable
-private fun rowColor(isUnread: Boolean) = if (isUnread) ZulixTheme.colors.unreadCard else MaterialTheme.colorScheme.surfaceContainer
 
 /** It's as tall once it's read. */
 @Composable
@@ -260,13 +257,11 @@ private fun DirectRow(
                     Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                    style = MaterialTheme.typography.bodyMedium.copy(color = rowDetailsColor),
                 )
-                if (row.hasMention) {
-                    MentionMark(Modifier.padding(start = 8.dp), onlyMuted = row.isMuted)
-                }
+                if (row.hasMention) MentionMark(Modifier.padding(start = 8.dp))
                 // 18.5sp, inside the preview's 20sp line, so it doesn't make the row taller.
-                if (isUnread) UnreadCount(row.unread, Modifier.padding(start = 8.dp), rowColor(isUnread))
+                if (isUnread) UnreadCount(row.unread, Modifier.padding(start = 8.dp), rowContainer(isUnread))
             }
         }
     }
@@ -285,6 +280,7 @@ private fun Names(
     isSteady: Boolean = false,
 ) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     val (name, statusEmoji) = directNameWithStatus(conversation, realm)
+    val isBold = isUnread && !isMuted
     val text = @Composable { weight: FontWeight, textModifier: Modifier ->
         Text(
             name,
@@ -298,13 +294,14 @@ private fun Names(
     }
     Box(Modifier.weight(1f, fill = false)) {
         // Bold may take a line more, so its room is there also without it.
-        if (isSteady && !isUnread && maxLines > 1) text(FontWeight.Bold, Modifier.alpha(0f).clearAndSetSemantics {})
-        text(if (isUnread) FontWeight.Bold else FontWeight.Normal, Modifier)
+        if (isSteady && !isBold && maxLines > 1) text(FontWeight.Bold, Modifier.alpha(0f).clearAndSetSemantics {})
+        text(if (isBold) FontWeight.Bold else FontWeight.Normal, Modifier)
     }
     val others = conversation.otherUserIds
     if (others.size > 1) GroupSize(others.size + 1)
     if (others.size == 1 && realm.users[others.single()]?.isBot == true) {
-        AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, ZulixTheme.colors.botIcon, stringResource(R.string.bot))
+        val tint = if (isMuted) rowDetailsColor else ZulixTheme.colors.botIcon
+        AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, tint, stringResource(R.string.bot))
     }
     if (isMuted) {
         // The web app's icon for muting a person, not the bell of topics.
@@ -323,9 +320,9 @@ private fun GroupSize(people: Int) {
         AppIcon(
             R.drawable.ic_symbol_person,
             size = with(LocalDensity.current) { 16.sp.toDp() },
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = rowDetailsColor,
         )
-        Text("$people", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+        Text("$people", color = rowDetailsColor, maxLines = 1, style = MaterialTheme.typography.bodySmall)
     }
 }
 

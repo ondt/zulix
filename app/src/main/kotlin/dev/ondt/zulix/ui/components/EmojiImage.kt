@@ -22,7 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +84,7 @@ fun EmojiImage(
 private fun Picture(urls: List<String>, pixels: Int, fallback: String?, contentDescription: String?, isCustom: Boolean) {
     val context = LocalContext.current
     val shown = LocalFirstShown.current
+    val filter = if (isInMutedRow) ZulixTheme.colors.muted.emojiFilter else null
     val customUrl = urls.singleOrNull()?.takeIf { isCustom && pixels > EmojiOriginals.SERVER_SIZE }
     val originals = remember(context) { EmojiOriginalStore.get(context) }
     // Only read where it can matter, so that small emoji don't follow it.
@@ -118,6 +121,7 @@ private fun Picture(urls: List<String>, pixels: Int, fallback: String?, contentD
                 contentDescription,
                 EmojiImages.loader(context),
                 Modifier.fillMaxSize(),
+                colorFilter = filter,
                 onSuccess = { success ->
                     isLoading = false
                     // For checking with "adb logcat -s EmojiImage" where slow pictures come from.
@@ -139,7 +143,7 @@ private fun Picture(urls: List<String>, pixels: Int, fallback: String?, contentD
             )
         }
 
-        fallback != null -> FontEmoji(fallback)
+        fallback != null -> FontEmoji(fallback, filter)
     }
 }
 
@@ -156,12 +160,12 @@ private const val TAG = "EmojiImage"
  * font's proportions nor the font size setting, which the scaling cancels out, cut anything off.
  */
 @Composable
-private fun FontEmoji(text: String) {
+private fun FontEmoji(text: String, filter: ColorFilter?) {
     val measurer = rememberTextMeasurer(cacheSize = 1)
     // For the few that the phone draws as plain signs.
     val color = LocalTextStyle.current.color.takeOrElse { LocalContentColor.current }
     Spacer(
-        Modifier.fillMaxSize().drawWithCache {
+        Modifier.fillMaxSize().then(if (filter == null) Modifier else Modifier.graphicsLayer { colorFilter = filter }).drawWithCache {
             if (size.isEmpty()) return@drawWithCache onDrawBehind {}
             val style = TextStyle(color, fontSize = size.minDimension.toSp(), fontFamily = FontFamily.Default)
             val line = measurer.measure(text, style, softWrap = false, maxLines = 1)

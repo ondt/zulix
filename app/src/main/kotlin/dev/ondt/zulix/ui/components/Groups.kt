@@ -112,25 +112,26 @@ internal val LocalIsOnSheet = compositionLocalOf { false }
 
 @Composable
 private fun groupContainer(): Color {
+    if (isInMutedRow) return ZulixTheme.colors.muted.row
     val isLighter = LocalIsOnSheet.current && ZulixTheme.colors.isDark
     return with(MaterialTheme.colorScheme) { if (isLighter) surfaceContainerHigh else surfaceContainer }
 }
 
 @Composable
 private fun groupColors(container: Color = groupContainer(), content: Color = MaterialTheme.colorScheme.onSurface): ListItemColors {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val details = rowDetailsColor
     return ListItemDefaults.segmentedColors(
         containerColor = container,
         contentColor = content,
-        leadingContentColor = muted,
-        trailingContentColor = muted,
-        supportingContentColor = muted,
+        leadingContentColor = details,
+        trailingContentColor = details,
+        supportingContentColor = details,
         disabledContainerColor = container,
         selectedContainerColor = container,
         selectedContentColor = content,
-        selectedLeadingContentColor = muted,
-        selectedTrailingContentColor = muted,
-        selectedSupportingContentColor = muted,
+        selectedLeadingContentColor = details,
+        selectedTrailingContentColor = details,
+        selectedSupportingContentColor = details,
     )
 }
 
@@ -213,7 +214,7 @@ fun GroupRow(
         ) {
             groupColors(secondaryContainer, onSecondaryContainer)
         } else {
-            groupColors(container, color.takeOrElse { onSurface })
+            groupColors(container, color.takeOrElse { rowNameColor })
         }
     }
     val padding = contentPadding ?: if (buttons == null) ListItemDefaults.ContentPadding else ButtonsPadding

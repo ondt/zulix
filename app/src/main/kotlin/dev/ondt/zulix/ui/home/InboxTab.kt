@@ -34,7 +34,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -61,7 +60,6 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.channel.ChannelSheetViewModel
-import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
@@ -69,6 +67,7 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.UnreadCount
@@ -80,6 +79,9 @@ import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.rememberNotYet
+import dev.ondt.zulix.ui.components.rowContainer
+import dev.ondt.zulix.ui.components.rowDetailsColor
+import dev.ondt.zulix.ui.components.rowNameColor
 import dev.ondt.zulix.ui.feed.rememberRealmOfRows
 import dev.ondt.zulix.ui.feed.rememberWhileSame
 import dev.ondt.zulix.ui.toScreen
@@ -373,7 +375,7 @@ private fun InboxChannelHeader(
     onMarkRead: () -> Unit,
     onMenu: () -> Unit,
     onNavigate: (Screen) -> Unit,
-) {
+) = MutedRow(item.channel.isMuted) {
     val foldsByTap = tap == ChannelAction.FOLD && !item.channel.isGeneralChatOnly
     InboxHeader(
         item.channel.name,
@@ -382,14 +384,18 @@ private fun InboxChannelHeader(
         icon = { ChannelIcon(item.channel, size = 22.dp) },
         // The arrow folds whatever the tap does.
         arrow = { FoldArrow(isFolded, onFold.takeUnless { foldsByTap }, isSpoken = !foldsByTap) },
-        isMuted = item.channel.isMuted,
     ) {
         // Its topics that are unmuted or followed show even while muted ones don't.
         // TODO: Make the mark tappable, opening the channel's mute setting as on desktop. Parked until
         // muting and following are worked on as a feature.
         if (item.channel.isMuted) Mark(TopicVisibility.MUTED.symbol, TopicVisibility.MUTED.description)
-        if (item.hasMention) MentionMark(onlyMuted = item.channel.isMuted)
-        UnreadCount(item.unread, background = MaterialTheme.colorScheme.surface, onMarkRead = onMarkRead)
+        if (item.hasMention) MentionMark(onlyMuted = item.mentionsOnlyMuted)
+        UnreadCount(
+            item.counted,
+            background = MaterialTheme.colorScheme.surface,
+            isMuted = item.countsOnlyMuted,
+            onMarkRead = onMarkRead,
+        )
     }
 }
 
@@ -400,20 +406,18 @@ private fun InboxHeader(
     modifier: Modifier,
     icon: @Composable () -> Unit,
     arrow: @Composable () -> Unit,
-    isMuted: Boolean = false,
     end: @Composable RowScope.() -> Unit,
 ) = Row(
     modifier.fillMaxWidth().heightIn(min = InboxRowHeight).padding(horizontal = 16.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    val dimmed = if (isMuted) Modifier.alpha(MUTED) else Modifier
-    Box(dimmed.width(InboxPicture), contentAlignment = Alignment.Center) { icon() }
+    Box(Modifier.width(InboxPicture), contentAlignment = Alignment.Center) { icon() }
     Spacer(Modifier.width(InboxPictureGap))
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         Text(
             name,
-            dimmed.weight(1f, fill = false).padding(vertical = InboxRowPadding).semantics { heading() },
-            color = MaterialTheme.colorScheme.onSurface,
+            Modifier.weight(1f, fill = false).padding(vertical = InboxRowPadding).semantics { heading() },
+            color = rowNameColor,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -421,7 +425,7 @@ private fun InboxHeader(
         )
         arrow()
     }
-    InboxEnd(dimmed, end)
+    InboxEnd(end)
 }
 
 /**
@@ -443,7 +447,7 @@ private fun FoldArrow(isFolded: Boolean, onFold: (() -> Unit)?, isSpoken: Boolea
             R.drawable.ic_symbol_keyboard_arrow_down,
             Modifier.graphicsLayer { rotationZ = turn },
             markSize,
-            MaterialTheme.colorScheme.onSurfaceVariant,
+            rowDetailsColor,
             label.takeIf { isSpoken },
         )
     }
@@ -457,18 +461,16 @@ private fun InboxRow(
     modifier: Modifier,
     onMarkRead: () -> Unit,
     onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
+) = MutedRow(row.isMuted) {
     Row(
-        modifier.fillMaxWidth().background(colors.surfaceContainer).lineBelow(colors.surface).clickable(onClick = onClick)
-            .then(if (row.isMuted) Modifier.alpha(MUTED) else Modifier)
+        modifier.fillMaxWidth().background(rowContainer()).lineBelow(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)
             .heightIn(min = InboxRowHeight).padding(horizontal = 16.dp, vertical = InboxRowPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (val conversation = row.conversation) {
             is Conversation.Direct -> {
                 if (conversation.otherUserIds.size > 1) {
-                    AppIcon(R.drawable.ic_symbol_group, size = InboxPicture, tint = colors.onSurfaceVariant)
+                    AppIcon(R.drawable.ic_symbol_group, size = InboxPicture, tint = rowDetailsColor)
                 } else {
                     DirectAvatar(conversation, realm, InboxPicture.value.toInt())
                 }
@@ -490,15 +492,15 @@ private fun InboxRow(
             // muting and following are worked on as a feature.
             val visibility = if (row.isMuted) TopicVisibility.MUTED else row.visibility
             if (visibility != TopicVisibility.INHERIT) Mark(visibility.symbol, visibility.description)
-            if (row.hasMention) MentionMark(onlyMuted = row.isMuted)
+            if (row.hasMention) MentionMark()
             UnreadCount(row.unread, onMarkRead = onMarkRead)
         }
     }
 }
 
 @Composable
-private fun InboxEnd(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
-    Row(modifier.padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, content)
+private fun InboxEnd(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, content)
 
 private fun Modifier.lineBelow(color: Color) = drawBehind {
     val height = 1.dp.toPx()

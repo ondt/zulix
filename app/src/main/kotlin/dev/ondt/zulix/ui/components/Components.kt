@@ -155,6 +155,7 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, square: Color?
         }
     }
     val placeholder = ZulixTheme.colors.code
+    val filter = if (isInMutedRow) ZulixTheme.colors.muted.pictureFilter else null
     // Read only while drawing, so the picture's arrival redraws this avatar and nothing else.
     var cover by remember(url, pixels) { mutableFloatStateOf(1f) }
     var fading by remember(url, pixels) { mutableStateOf(false) }
@@ -166,12 +167,13 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, square: Color?
         contentDescription = null,
         imageLoader = if (isSharp) avatars.loader else SingletonImageLoader.get(context),
         contentScale = ContentScale.Crop,
+        colorFilter = filter,
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(size / 8))
             .drawBehind {
                 if (square != null) drawRect(square)
-                if (cover > 0f) drawRect(placeholder, alpha = cover)
+                if (cover > 0f) drawRect(placeholder, alpha = cover, colorFilter = filter)
             }
             .padding(if (square == null) 0.dp else size / 10),
         onState = { state ->
@@ -203,9 +205,11 @@ fun UnreadCount(
     count: Int,
     modifier: Modifier = Modifier,
     /** What it's drawn on. */
-    background: Color = MaterialTheme.colorScheme.surfaceContainer,
+    background: Color = rowContainer(),
     /** What it counts, for TalkBack. */
     @PluralsRes description: Int = R.plurals.unread_count,
+    /** Whether it only counts what's muted. */
+    isMuted: Boolean = isInMutedRow,
     /** Marks what it counts as read, on a tap. Compose widens its touch target to 48dp. */
     onMarkRead: (() -> Unit)? = null,
 ) {
@@ -224,13 +228,17 @@ fun UnreadCount(
         modifier
             .clip(RoundedCornerShape(corner))
             .then(touch)
-            .background(colors.countBadgeOn(background))
+            .background(colors.countBadgeOn(background, isMuted))
             .defaultMinSize(minHeight = height)
             .padding(horizontal = padding)
             .clearAndSetSemantics { contentDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (count > 999) "999+" else "$count", color = colors.countBadgeText, style = UnreadCountStyle)
+        Text(
+            if (count > 999) "999+" else "$count",
+            color = if (isMuted) colors.muted.name else colors.countBadgeText,
+            style = UnreadCountStyle,
+        )
     }
 }
 
@@ -323,7 +331,7 @@ fun channelName(channel: Channel): AnnotatedString {
     }
 }
 
-/** Hash, lock or globe in the channel's color, or a box if it's archived. */
+/** Hash, lock or globe in the channel's color, or a box if it's archived. Gray in a muted row. */
 @Composable
 fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.dp) {
     val colors = ZulixTheme.colors
@@ -335,7 +343,7 @@ fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.
         },
         modifier = modifier,
         size = size,
-        tint = if (channel == null) MaterialTheme.colorScheme.onSurfaceVariant else colors.channelIcon(channel.color),
+        tint = if (channel == null || isInMutedRow) rowDetailsColor else colors.channelIcon(channel.color),
     )
 }
 

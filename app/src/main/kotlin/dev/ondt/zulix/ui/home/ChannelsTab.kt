@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
@@ -59,7 +58,6 @@ import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.channel.ChannelSheetViewModel
-import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelPresses
@@ -70,6 +68,7 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
@@ -307,7 +306,7 @@ private fun SectionHeading(group: ChannelGroup, isFolded: Boolean, canFold: Bool
                     onlyMuted = rows.none { it.hasMention && !it.mentionsOnlyMuted },
                 )
             }
-            UnreadCount(rows.filterNot { it.channel.isMuted }.sumOf { it.unread }, background = MaterialTheme.colorScheme.surface)
+            UnreadCount(rows.filterNot { it.countsOnlyMuted }.sumOf { it.unread }, background = MaterialTheme.colorScheme.surface)
         }
     }
 }
@@ -341,7 +340,6 @@ private fun ChannelName(name: String, isUnread: Boolean, modifier: Modifier = Mo
     )
 }
 
-/** Of a muted one only the icon and the name are dimmed: what's unread in it stays as easy to read. */
 @Composable
 private fun SubscribedRow(
     row: ChannelRow,
@@ -349,20 +347,19 @@ private fun SubscribedRow(
     shapes: ListItemShapes,
     onNavigate: (Screen) -> Unit,
     onMenu: (Channel) -> Unit,
-) {
+) = MutedRow(row.channel.isMuted) {
     val channel = row.channel
-    val dimmed = if (channel.isMuted) Modifier.alpha(MUTED) else Modifier
     ChannelLine(
         shapes,
         channelPresses(channel, onNavigate, tap, { onMenu(channel) }),
-        lead = { ChannelIcon(channel, dimmed, 20.dp) },
+        lead = { ChannelIcon(channel, size = 20.dp) },
     ) {
         Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChannelName(channel.name, isUnread = row.unread > 0 && !channel.isMuted, dimmed.weight(1f, fill = false))
+            ChannelName(channel.name, isUnread = row.unread > 0 && !channel.isMuted, Modifier.weight(1f, fill = false))
             if (channel.isMuted) Mark(R.drawable.ic_mute, R.string.muted, Modifier.padding(start = 6.dp))
         }
         if (row.hasMention) MentionMark(Modifier.padding(end = 8.dp), row.mentionsOnlyMuted)
-        UnreadCount(row.unread)
+        UnreadCount(row.unread, isMuted = row.countsOnlyMuted)
     }
 }
 

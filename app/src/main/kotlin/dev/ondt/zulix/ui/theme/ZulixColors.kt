@@ -2,6 +2,8 @@ package dev.ondt.zulix.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -43,6 +45,8 @@ data class ZulixColors(
     val unreadCard: Color,
     /** A shape on [unreadCard], as far from it as surfaceContainerHighest is from the other rows. */
     val unreadCardHighest: Color,
+    /** Of a muted row, also in a list where others stand out for what's unread. */
+    val muted: MutedColors,
     /** The emoji picker above a message box, and what's around the box then: one step from the messages. */
     val pickerPanel: Color,
     /** The message box on the [pickerPanel]. */
@@ -149,8 +153,41 @@ data class ZulixColors(
     /** A small shape's [color], lighter on dark or darker on light until it stands out from every row by [MIN_ICON_CONTRAST]. */
     fun visible(color: Color): Color = visibleColors.getOrPut(color to unreadCard) { shiftedUntilVisible(color, unreadCard, isDark) }
 
-    /** The web app's grey counter on [fill]. */
-    fun countBadgeOn(fill: Color): Color = countBadge.compositeOver(fill)
+    /** The web app's grey counter on [fill], fainter if it only counts what [isMuted]. */
+    fun countBadgeOn(fill: Color, isMuted: Boolean = false): Color = (if (isMuted) muted.countBadge else countBadge).compositeOver(fill)
+}
+
+/** Every color of a muted row. All are grays, so that it can't be taken for a row with something new in it. */
+@Immutable
+data class MutedColors(
+    /** Behind it: the page's own color, so it looks like less than the rows around it. */
+    val row: Color,
+    /** Of what it's called and of the digits of its counter: 4.6:1. */
+    val name: Color,
+    /** Of everything else: 3.1:1. */
+    val details: Color,
+    /** Its counter, see-through as the usual one. */
+    val countBadge: Color,
+    /** How much is left of a person's picture. */
+    val pictureAlpha: Float,
+) {
+    /** Draws an emoji in gray. */
+    val emojiFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
+    /** Draws a person's picture in gray and fainter. */
+    val pictureFilter = ColorFilter.colorMatrix(
+        ColorMatrix().apply {
+            setToSaturation(0f)
+            this[3, 3] = pictureAlpha
+        },
+    )
+
+    /** What [pictureFilter] makes of a [color] on [row], for what's drawn in the place of a picture or on one. */
+    fun inPicture(color: Color): Color {
+        // The matrix's own weights.
+        val gray = 0.213f * color.red + 0.715f * color.green + 0.072f * color.blue
+        return Color(gray, gray, gray, color.alpha * pictureAlpha).compositeOver(row)
+    }
 }
 
 /** How much of a channel's color a shade gets, on the dark and light theme, on the web app's scale. [BAR] is its recipient bar. */
@@ -239,6 +276,13 @@ val LightColors = ZulixColors(
     feedBackground = LightRoles.surface,
     unreadCard = LightRoles.surfaceContainer,
     unreadCardHighest = LightRoles.surfaceContainerHighest,
+    muted = MutedColors(
+        row = LightRoles.surface,
+        name = Color(0xFF757579),
+        details = Color(0xFF929296),
+        countBadge = hsl(240, 10, 50, 12),
+        pictureAlpha = 0.45f,
+    ),
     pickerPanel = LightRoles.surfaceContainerHigh,
     boxOnPanel = LightRoles.surfaceDim, // 4.6:1 with a hint in it
     rowOnPanel = LightRoles.surfaceContainerLow,
@@ -297,6 +341,13 @@ val DarkColors = ZulixColors(
     feedBackground = DarkRoles.surface,
     unreadCard = Color(0xFF292935), // 1.2:1 from the other rows
     unreadCardHighest = Color(0xFF3B3B4A),
+    muted = MutedColors(
+        row = DarkRoles.surface,
+        name = Color(0xFF7E7E82),
+        details = Color(0xFF636367),
+        countBadge = hsl(240, 10, 50, 22),
+        pictureAlpha = 0.4f,
+    ),
     pickerPanel = Color(0xFF25252B), // surfaceContainerHigh is too near the box on it
     boxOnPanel = DarkRoles.surfaceContainerHighest,
     rowOnPanel = DarkRoles.surfaceContainerHighest,

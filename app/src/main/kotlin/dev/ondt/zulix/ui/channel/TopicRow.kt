@@ -19,7 +19,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -51,9 +50,13 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markSize
+import dev.ondt.zulix.ui.components.rowContainer
+import dev.ondt.zulix.ui.components.rowDetailsColor
+import dev.ondt.zulix.ui.components.rowNameColor
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.MutedAvatar
@@ -98,12 +101,6 @@ internal fun rememberTopicTimes(realm: RealmState, now: Instant): TopicTimes {
 
 private val timeStyle: TextStyle @Composable get() = MaterialTheme.typography.bodySmall
 
-/** How much is left of what's muted: of a topic, its name, icons and count. */
-internal const val MUTED = 0.62f
-
-/** Of a muted topic's time, which is small and grey already: any less wouldn't be readable. */
-private const val MUTED_TIME = 0.95f
-
 /**
  * A topic is what several people talk about, so its name leads. One among the new ones also has the last
  * message, and stays as tall after you've read it. The others are only a line: the name, then what's special
@@ -120,7 +117,7 @@ internal fun TopicRow(
     onClick: () -> Unit,
     onMarkRead: () -> Unit,
     onMenu: () -> Unit,
-) {
+) = MutedRow(row.isMuted) {
     val haptics = LocalHapticFeedback.current
     val isNew = section == TopicSection.NEW
     GroupRow(
@@ -133,7 +130,7 @@ internal fun TopicRow(
         },
         onLongClickLabel = stringResource(R.string.recent_topic_menu),
         shapes = shapes,
-        container = if (isNew) ZulixTheme.colors.unreadCard else MaterialTheme.colorScheme.surfaceContainer,
+        container = rowContainer(isNew),
     ) {
         if (isNew) NewTopic(row, realm, times, onMarkRead) else ReadTopic(row, section, realm, times, check)
     }
@@ -188,12 +185,12 @@ private fun NameText(row: ConversationRow, name: AnnotatedString, modifier: Modi
         }
     }
     val icon = InlineTextContent(Placeholder(20.sp, 16.sp, PlaceholderVerticalAlign.TextCenter)) {
-        AppIcon(row.visibility.symbol, Modifier.padding(start = 2.dp), markSize, MaterialTheme.colorScheme.onSurfaceVariant)
+        AppIcon(row.visibility.symbol, Modifier.padding(start = 2.dp), markSize, rowDetailsColor)
     }
     Text(
         text,
         modifier,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = rowNameColor,
         fontStyle = row.conversation.nameStyle,
         fontWeight = if (row.unread > 0 && !row.isMuted) FontWeight.Bold else FontWeight.Normal,
         inlineContent = mapOf(VISIBILITY to icon),
@@ -247,7 +244,7 @@ private fun ReadTopic(row: ConversationRow, section: TopicSection, realm: RealmS
                 ResolvedCheck.AT_END -> AnnotatedString(realm.nameWithoutCheck(topic))
                 ResolvedCheck.BEFORE_NAME -> topicNameText(topic.topic, realm)
             },
-            modifier.dimmed(row, MUTED),
+            modifier,
         )
     }
     val padding = Modifier.padding(vertical = 3.dp)
@@ -276,16 +273,13 @@ private fun ReadTopic(row: ConversationRow, section: TopicSection, realm: RealmS
     }
 }
 
-private fun Modifier.dimmed(row: ConversationRow, alpha: Float) = if (row.isMuted) alpha(alpha) else this
-
 /** The count, only of a muted one, then the check if its place is here. That's kept free where there's none. */
 @Composable
 private fun Marks(row: ConversationRow, check: ResolvedCheck) = Row(
-    Modifier.dimmed(row, MUTED),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    if (row.hasMention) MentionMark(onlyMuted = true)
+    if (row.hasMention) MentionMark()
     UnreadCount(row.unread)
     if (check == ResolvedCheck.AT_END) {
         Box(Modifier.width(markSize)) {
@@ -304,8 +298,8 @@ private fun Time(row: ConversationRow, section: TopicSection, times: TopicTimes,
             section == TopicSection.YESTERDAY -> Times.time(sentAt, times.use24Hour)
             else -> recentTime(sentAt, times.now, times.use24Hour)
         },
-        modifier.dimmed(row, MUTED_TIME),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier,
+        color = rowDetailsColor,
         maxLines = 1,
         style = timeStyle,
         textAlign = align,
