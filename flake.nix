@@ -322,13 +322,13 @@
 
           check =
             script "zulix-check"
-              "Run everything that must pass before a merge: formatting, script tests, JVM tests, Android lint and all builds"
+              "Run everything that must pass before a merge: formatting, script tests, JVM tests, Android lint and the debug build (nix build makes the release)"
               ''
                 treefmt --ci
                 bash ${./nix}/install-and-run-test.sh
                 bash ${./nix}/sign-release-test.sh "$root/keystore/dev.keystore"
                 cd "$root"
-                gradle -q --console=plain :core:test :app:testDebugUnitTest :app:lint :app:assembleRelease \
+                gradle -q --console=plain :core:test :app:testDebugUnitTest :app:lint :app:assembleDebug \
                   :app:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin
               '';
 
