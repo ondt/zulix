@@ -66,10 +66,10 @@ class OrganizationsViewModel @Inject constructor(
 
     fun logOut(account: Account) {
         val key = account.key
-        val all = list.value
-        if (all?.open == key && all.hasSeveral) notes.tell(SwitchNote.LoggedOut(all.nameOf(account))) else notes.drop()
-        // The screen may go before it's done.
-        appScope.launch { sessions.logOut(key) }
+        val note = list.value?.takeIf { it.open == key && it.hasSeveral }?.let { SwitchNote.LoggedOut(it.nameOf(account)) }
+        notes.drop()
+        // The screen goes before the server knows.
+        appScope.launch { sessions.logOut(key) { note?.let(notes::tell) } }
     }
 }
 

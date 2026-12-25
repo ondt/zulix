@@ -236,7 +236,7 @@ class QueueTest {
 
     @Test fun loggingOutDeletesTheQueues() = test {
         start()
-        session.closeQueues()
+        session.deleteQueues(session.closeQueues())
         settle()
         assertEquals(mapOf("queue_id" to "q1"), requests("DELETE events").single())
         assertNull(store.queues())

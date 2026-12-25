@@ -229,16 +229,17 @@ class PushRegistrar @Inject constructor(
         ZulipApi(httpClient, account.credentials).sendTestNotification(push.deviceId)
     }
 
-    /** Before [account] goes. The token goes with the last one. */
+    /** Once [account] is gone from this phone. The token goes with the last one. */
     suspend fun unregister(account: Account) {
-        val isLast = accounts.all().none { it.key != account.key && !it.hasEnded }
+        suspend fun isLast() = accounts.all().all { it.hasEnded }
         WorkManager.getInstance(context).apply {
             cancelUniqueWork(workNow(account.key))
-            if (isLast) cancelUniqueWork(WORK_WEEKLY)
+            if (isLast()) cancelUniqueWork(WORK_WEEKLY)
         }
         for (step in listOf<suspend () -> Unit>(
             { account.push?.let { ZulipApi(httpClient, account.credentials).removeClientDevice(it.deviceId) } },
-            { if (isLast) tokens.delete() },
+            // You may have logged in again meanwhile.
+            { if (isLast()) tokens.delete() },
         )) {
             try {
                 step()

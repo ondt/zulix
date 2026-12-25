@@ -334,14 +334,14 @@ class SessionManager @Inject constructor(
 
     /**
      * Logs out of the account, here even if the server can't be reached, or forgets it if the login is over already. Which one is
-     * open can change while you confirm it.
+     * open can change while you confirm it. [onLoggedOut] runs once it's done here, before the server is told.
      */
-    suspend fun logOut(key: AccountKey) {
+    suspend fun logOut(key: AccountKey, onLoggedOut: () -> Unit) {
         debugOptions.endSimulation() // so that the server hears of it
         withContext(NonCancellable) {
-            sessions.logOut(key) { account ->
-                withTimeoutOrNull(10.seconds) { pushRegistrar.get().unregister(account) }
+            sessions.logOut(key, onLoggedOut) { account ->
                 recentSearches.clear(account)
+                withTimeoutOrNull(10.seconds) { pushRegistrar.get().unregister(account) }
             }
         }
     }

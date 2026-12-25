@@ -248,4 +248,35 @@ class LiveSessionsTest {
         assertEquals(listOf("delete ${acme.realmUrl} ${acme.userId} true"), world.events.filter { it.startsWith("delete") })
         assertEquals(greenhouse.key, (shown.last() as SessionState.LoggedIn).account.key)
     }
+
+    @Test fun `what's unread as another account opens is news, and what was read isn't`() = world(acme, greenhouse) { world ->
+        val server = world.servers.getValue(acme)
+        server.unread = """{"pms":[{"other_user_id":8,"unread_message_ids":[11,12]}],
+            "streams":[{"stream_id":7,"topic":"lunch","unread_message_ids":[13,14]}],"huddles":[],"mentions":[14]}"""
+        backgroundScope.launch { world.sessions.open.collect {} }
+        val screen = world.show(acme)
+        moment()
+        server.newMessage(20)
+        moment()
+        // Read in the app since its push, still unread, and one that only its push told of.
+        for (id in listOf(10L, 11L, 30L)) world.store.addNews(acme, id)
+        val asked = world.requests(acme).size
+        screen.cancel()
+        world.sessions.open(greenhouse.key)
+        moment()
+        assertEquals(setOf(11L, 12L, 14L, 30L), world.store.all().first { it.key == acme.key }.news)
+        assertEquals(emptySet<Long>(), world.store.all().first { it.key == greenhouse.key }.news)
+        assertEquals(asked, world.requests(acme).size)
+    }
+
+    @Test fun `logging out doesn't wait for the server`() = world(acme, greenhouse) { world ->
+        backgroundScope.launch { world.sessions.open.collect {} }
+        world.show(acme)
+        moment()
+        var isDone = false
+        backgroundScope.launch { world.sessions.logOut(acme.key, onLoggedOut = { isDone = true }) { awaitCancellation() } }
+        advanceTimeBy(100.milliseconds)
+        assertTrue(isDone)
+        assertEquals(listOf(greenhouse.key), world.store.all().map { it.key })
+    }
 }

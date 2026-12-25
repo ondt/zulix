@@ -237,13 +237,18 @@ class LiveSessions(
         return true
     }
 
-    /** Logs out of this account, whichever is open. [tellServer] runs before, while its login still works. */
-    suspend fun logOut(key: AccountKey, tellServer: suspend (Account) -> Unit) {
+    /**
+     * Logs out of this account, whichever is open. That's done at once, which [onLoggedOut] hears, and [tellServer] runs
+     * after it, with the login that the server still takes.
+     */
+    suspend fun logOut(key: AccountKey, onLoggedOut: () -> Unit = {}, tellServer: suspend (Account) -> Unit) {
         val account = accounts.all().find { it.key == key } ?: return
+        val queues = withTimeoutOrNull(5.seconds) { use(key) { it.session to it.session.closeQueues() } }
+        accounts.remove(key)
+        onLoggedOut()
         tellServer(account)
         // Otherwise the server drops them after a day.
-        withTimeoutOrNull(5.seconds) { use(key) { it.session.closeQueues() } }
-        accounts.remove(key)
+        queues?.let { (session, ids) -> withTimeoutOrNull(5.seconds) { session.deleteQueues(ids) } }
     }
 
     /** Waits until [shown], the state on screen, is that of the account. False if it's logged out or another one is opened meanwhile. */

@@ -1066,22 +1066,19 @@ class ZulipSession(
     // endregion
 
     /**
-     * For logging out: stops making event queues, forgets the saved ones, and deletes them
-     * on the server, as far as it can be reached. Call it while the login still works.
+     * For logging out: stops making event queues and forgets the saved ones. Returns them for [deleteQueues], which
+     * works for as long as the login does, also once this session is over.
      */
-    suspend fun closeQueues() {
-        val ids = withContext(confined + NonCancellable) {
-            isClosed = true
-            waiting.close()
-            val saved = store.queues()
-            val ids = listOfNotNull(queue?.id) + draining.map { it.id } +
-                listOfNotNull(saved?.live?.id) + saved?.draining.orEmpty().map { it.id }
-            queue = null
-            draining = emptyList()
-            store.saveQueues(null)
-            ids.distinct()
-        }
-        deleteQueues(ids)
+    suspend fun closeQueues(): List<String> = withContext(confined + NonCancellable) {
+        isClosed = true
+        waiting.close()
+        val saved = store.queues()
+        val ids = listOfNotNull(queue?.id) + draining.map { it.id } +
+            listOfNotNull(saved?.live?.id) + saved?.draining.orEmpty().map { it.id }
+        queue = null
+        draining = emptyList()
+        store.saveQueues(null)
+        ids.distinct()
     }
 
     /**
