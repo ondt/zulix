@@ -63,6 +63,7 @@ class SessionsWorld internal constructor(
             val api = ZulipApi(clientFor(dispatcher, servers.getValue(TwoAccounts.all.first { it.key == account.key })), account.credentials)
             val session = ZulipSession(api, scope, dispatcher, now = { test.testScheduler.currentTime })
             val store = drafts.open(account.key, api)
+            store.resumeEdits(session)
             scope.launch { store.keep(session) }
             return SessionState.LoggedIn(account, session, store, ReactionRow(menu, session, account.key, scope), scope, generation).also { opened += it }
         }

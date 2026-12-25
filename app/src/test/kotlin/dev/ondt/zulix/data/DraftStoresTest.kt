@@ -1,11 +1,15 @@
 package dev.ondt.zulix.data
 
+import dev.ondt.zulix.core.FakeServer
+import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.data.TwoAccounts.acme
 import dev.ondt.zulix.data.TwoAccounts.greenhouse
 import dev.ondt.zulix.data.TwoAccounts.onCall
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -17,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.time.Instant
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -147,5 +152,72 @@ class DraftStoresTest {
         for (account in listOf(greenhouse, onCall)) world.servers.getValue(account).holdUploads!!.complete(Unit)
         advanceTimeBy(3.seconds)
         assertEquals(listOf(UploadState.Done, UploadState.Done), listOf(greenhouse, onCall).map { files[it]!!.state })
+    }
+
+    /** Has someone start to edit message 20 in [account], and type [text]. */
+    private suspend fun SessionsWorld.edit(account: Account, text: String) = sessions.use(account.key) { login ->
+        servers.getValue(account).failures += "GET messages/20" to FakeServer.HttpResponseSpec(200, """{"message":{"content":"Soup"}}""")
+        login.session.edits.start(message)
+        val edit = login.session.edits.all.first { edits -> edits.any { it.source != null } }.single()
+        login.drafts.editText(edit) { emptyMap() }.show(text)
+    }
+
+    private suspend fun SessionsWorld.edits(account: Account) = sessions.use(account.key) { login ->
+        login.session.edits.all.value.map { edit -> edit.message.id to login.drafts.editText(edit) { emptyMap() }.markdown }
+    }
+
+    private val message = Message(
+        id = 20, conversation = lunch, senderId = 5, senderName = "Alex", senderAvatarUrl = null, html = "", content = MessageContent(emptyList()),
+        sentAt = Instant.EPOCH, flags = emptySet(), isMeMessage = false, isEdited = false,
+    )
+
+    @Test fun `an unfinished edit waits until its account is used again`() = world(acme, greenhouse) { world ->
+        for (account in listOf(acme, greenhouse)) world.edit(account, "Soup for ${account.apiKey}")
+        advanceTimeBy(3.seconds)
+        assertEquals(listOf("open acme-key", "close acme-key"), world.events.filter { "acme" in it })
+        repeat(2) {
+            assertEquals(listOf(20L to "Soup for acme-key"), world.edits(acme))
+            advanceTimeBy(3.seconds)
+            // No screen shows it this time.
+            world.sessions.use(acme.key) { it.drafts.keepEdits(it.session.edits.all.value) }
+            advanceTimeBy(3.seconds)
+        }
+        assertEquals(listOf(20L to "Soup for greenhouse-key"), world.edits(greenhouse))
+    }
+
+    @Test fun `an edit's file goes on uploading when its account is used again`() = world(acme, greenhouse) { world ->
+        world.edit(acme, "Soup")
+        world.sessions.use(acme.key) { login ->
+            world.servers.getValue(acme).failures += "POST tus/" to FakeServer.HttpResponseSpec(400, """{"result":"error","msg":"x"}""")
+            login.drafts.editText(login.session.edits.all.value.single()) { emptyMap() }.add(listOf(FileSource.Text("plan.txt", "Soup")), 1000)
+        }
+        advanceTimeBy(60.seconds)
+        assertTrue("plan.txt" in world.edits(acme)!!.single().second)
+        assertEquals(1, folder.root.resolve("uploads").list()!!.size)
+    }
+
+    @Test fun `logging out deletes the unfinished edits of that account only`() = world(acme, greenhouse) { world ->
+        for (account in listOf(acme, greenhouse)) world.edit(account, "Soup for ${account.apiKey}")
+        advanceTimeBy(3.seconds)
+        world.store.remove(acme.key)
+        advanceTimeBy(3.seconds)
+        world.store.add(acme)
+        assertEquals(emptyList<Pair<Long, String>>(), world.edits(acme))
+        assertEquals(listOf(20L to "Soup for greenhouse-key"), world.edits(greenhouse))
+    }
+
+    @Test fun `an edit being saved is saved after opening another account`() = world(acme, greenhouse) { world ->
+        world.edit(acme, "Soup for all")
+        val server = world.servers.getValue(acme)
+        val hold = CompletableDeferred<Unit>().also { server.holdEdits = it }
+        server.failures += "PATCH messages/20" to FakeServer.HttpResponseSpec(200, "{}")
+        world.sessions.use(acme.key) { login -> login.session.edits.save(login.session.edits.all.value.single().id, "Soup for all") }
+        advanceTimeBy(20.seconds)
+        assertEquals(listOf("open acme-key"), world.events)
+        hold.complete(Unit)
+        advanceTimeBy(20.seconds)
+        assertEquals("close acme-key", world.events.last())
+        assertEquals(1, server.requests.count { it.first == "PATCH messages/20" })
+        assertEquals(emptyList<Pair<Long, String>>(), world.edits(acme))
     }
 }

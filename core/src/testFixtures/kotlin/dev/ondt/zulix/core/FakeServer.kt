@@ -85,6 +85,9 @@ class FakeServer(
     /** Requests to these paths fail, once each, as on a connection that was dropped. */
     val drops = ArrayDeque<String>()
 
+    /** While set, answers to edits of messages wait for it. */
+    var holdEdits: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** Runs before each answer to GET events, for example to keep it waiting. */
     var onEvents: suspend () -> Unit = {}
 
@@ -201,6 +204,7 @@ class FakeServer(
         requests += path to params
         logins += request.headers[HttpHeaders.Authorization]
         if (unreachable || drops.remove(path)) throw java.io.IOException("Connection reset")
+        if (path.startsWith("PATCH messages/")) holdEdits?.await()
         failures.firstOrNull { it.first == path }?.let { failure ->
             failures.remove(failure)
             return json(failure.second.body, HttpStatusCode.fromValue(failure.second.status))

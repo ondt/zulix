@@ -66,7 +66,7 @@ data class MessageEdit(
 
 /**
  * The messages you're editing. They live as long as the session, so leaving the conversation loses
- * nothing and a save goes on. What you typed isn't here: the screens keep it by [MessageEdit.id].
+ * nothing and a save goes on, and the next one can [resume] them. What you typed isn't here: the screens keep it by [MessageEdit.id].
  */
 class MessageEdits internal constructor(
     private val api: ZulipApi,
@@ -92,6 +92,11 @@ class MessageEdits internal constructor(
             if (open != null) edits - open + open.copy(turn = open.turn + 1) else edits + new
         }
         if (edits.any { it.id == new.id }) load(new.id)
+    }
+
+    /** Goes on with [edits] of an earlier session with the same account. Before anything else is edited. */
+    fun resume(edits: List<MessageEdit>) {
+        _all.value = edits
     }
 
     /** Asks for the source again after that failed. */

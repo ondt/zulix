@@ -223,6 +223,7 @@ class SessionManager @Inject constructor(
             // longer goes on without, and shows it once it's read.
             launch { withTimeoutOrNull(SAVED_PATIENCE) { session.openSaved() } }
         }
+        drafts.resumeEdits(session)
         val login = SessionState.LoggedIn(account, session, drafts, reactions, scope, generation)
         scope.launch { drafts.keep(session) }
         scope.launch { markReads.keep(session, account) }

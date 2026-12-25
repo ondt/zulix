@@ -123,9 +123,12 @@ class DraftStores internal constructor(
         Dispatchers.IO,
     )
 
+    /** Unfinished edits of messages, from when an account's [DraftStore] closed until it opens again. They're only in memory. */
+    private val edits = ConcurrentHashMap<AccountKey, List<UnfinishedEdit>>()
+
     /** Those of [account], read, and what their files need to go on uploading with [api]. Close it before opening another for the same account. */
     suspend fun open(account: AccountKey, api: ZulipApi): DraftStore =
-        DraftStore(store, appScope, isVisible, account, FileUploads(context, appScope, account, api, io)).also { it.load() }
+        DraftStore(store, appScope, isVisible, account, FileUploads(context, appScope, account, api, io), edits).also { it.load() }
 
     /** How many [account] has, by the file, which has them a moment after they're written. */
     suspend fun count(account: AccountKey): Int = try {
@@ -137,6 +140,7 @@ class DraftStores internal constructor(
     /** Deletes what's kept for [account], after closing it. Throws an [IOException] if something stays. */
     suspend fun delete(account: AccountKey) {
         try {
+            edits.remove(account)
             withContext(io) { FileUploads.deleteAll(context, account) }
         } finally {
             store.updateData { StoredDrafts(it.accounts - account.name) }
@@ -144,13 +148,16 @@ class DraftStores internal constructor(
     }
 }
 
+/** An [edit] of a message with its text as it is so far. */
+internal class UnfinishedEdit(val edit: MessageEdit, val markdown: String)
+
 /**
  * Unsent text of one account, messages to quote in it, and the text of unsaved edits.
  *
  * Unsent text is kept in drafts: they're in memory, and go to the file of [DraftStores] a moment after
  * each change. Drafts are only on the phone, as the web app's are only in the browser, and the
- * file isn't part of the phone's backups (data_extraction_rules.xml). The rest is kept while the
- * login is in use.
+ * file isn't part of the phone's backups (data_extraction_rules.xml). Edits are kept for as long as the app
+ * runs, and the rest while the login is in use.
  */
 class DraftStore internal constructor(
     private val store: DataStore<StoredDrafts>,
@@ -158,6 +165,8 @@ class DraftStore internal constructor(
     private val isVisible: Flow<Boolean>,
     private val account: AccountKey,
     val uploads: FileUploads,
+    /** The edits of all accounts that aren't in use. */
+    private val unfinished: MutableMap<AccountKey, List<UnfinishedEdit>>,
 ) {
     private val _drafts = MutableStateFlow(Drafts(account.name))
     val drafts: StateFlow<Drafts> = _drafts.asStateFlow()
@@ -180,7 +189,8 @@ class DraftStore internal constructor(
             Log.w(TAG, "Couldn't read the drafts", e) // the next write tries again
         }
         val now = _drafts.value
-        val files = now.all.flatMapTo(HashSet()) { draft -> FileUploads.pendingIn(draft.text).map { it.second } }
+        val texts = now.all.map { it.text } + unfinished[account].orEmpty().map { it.markdown }
+        val files = texts.flatMapTo(HashSet()) { text -> FileUploads.pendingIn(text).map { it.second } }
         uploads.load(files.takeIf { now.isLoaded })
     }
 
@@ -200,6 +210,25 @@ class DraftStore internal constructor(
             )
         }
         return copy(all = all + drafts, isLoaded = true)
+    }
+
+    @Volatile private var editing: MessageEdits? = null
+
+    /** Has [session] go on with the edits from when the account was last in use. Before any screen shows it. */
+    fun resumeEdits(session: ZulipSession) {
+        val left = unfinished.remove(account).orEmpty()
+        for (one in left) resumed[one.edit.id] = one.markdown
+        session.edits.resume(left.map { it.edit })
+        editing = session.edits
+    }
+
+    private fun leaveEdits() {
+        // One that has no text yet has nothing to lose.
+        val left = editing?.all?.value.orEmpty().filter { !it.isSaved && it.source != null }.map {
+            UnfinishedEdit(it.copy(isSaving = false), edits[it.id]?.markdown ?: resumed[it.id] ?: it.source.orEmpty())
+        }
+        editing = null
+        if (left.isNotEmpty()) unfinished[account] = left
     }
 
     /** Follows the messages being sent by [session], and saves every change. Runs until cancelled. */
@@ -249,6 +278,7 @@ class DraftStore internal constructor(
     /** The login is over. Its drafts stay on the phone for the next one, until [DraftStores.delete]. */
     suspend fun close() {
         write()
+        leaveEdits()
         _drafts.value = Drafts()
         uploads.close()
         rendered.evictAll()
@@ -257,6 +287,7 @@ class DraftStore internal constructor(
         uncertain.clear()
         writings.value = emptyMap()
         edits.clear()
+        resumed.clear()
         focusOnEditOf = null
     }
 
@@ -427,22 +458,27 @@ class DraftStore internal constructor(
 
     private val edits = ConcurrentHashMap<Long, MessageText>()
 
+    /** The texts of edits that no screen has shown since [resumeEdits]. */
+    private val resumed = ConcurrentHashMap<Long, String>()
+
     /** What you typed in [edit], which starts as the message's Markdown, with the emoji of [emojiNames]. Every screen with the edit shares it. */
     fun editText(edit: MessageEdit, emojiNames: () -> Map<String, Emoji>): MessageText {
         val source = edit.source ?: return MessageText(uploads)
-        return edits.getOrPut(edit.id) { MessageText(uploads, source, emojiNames) }
+        return edits.getOrPut(edit.id) { MessageText(uploads, resumed[edit.id] ?: source, emojiNames) }
     }
 
     /** Whether giving up [edit] loses nothing. */
     fun isUnchanged(edit: MessageEdit): Boolean {
         val source = edit.source ?: return true
-        return edits[edit.id]?.let { MessageEdits.isSame(it.markdown, source) } ?: true
+        val text = edits[edit.id]?.markdown ?: resumed[edit.id] ?: return true
+        return MessageEdits.isSame(text, source)
     }
 
     /** Forgets the text of all edits but [open], which are over. */
     fun keepEdits(open: List<MessageEdit>) {
         val ids = open.mapTo(HashSet()) { it.id }
         for (id in edits.keys - ids) edits.remove(id)?.shownFiles?.forEach { uploads.forget(it.second) }
+        for (id in resumed.keys - ids) resumed.remove(id)?.let(FileUploads::pendingIn)?.forEach { uploads.forget(it.second) }
     }
 
     /** The message you just chose to edit, whose text gets the keyboard once it shows. */
