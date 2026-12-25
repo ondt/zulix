@@ -31,15 +31,13 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.ViewModelStoreProvider
-import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreProvider
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
-import androidx.savedstate.savedState
 import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.CodePlaygrounds
 import dev.ondt.zulix.core.model.ColorScheme
@@ -51,7 +49,6 @@ import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionState
-import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.channel.ChannelScreen
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
@@ -85,6 +82,7 @@ import dev.ondt.zulix.ui.organizations.OrganizationsViewModel
 import dev.ondt.zulix.ui.organizations.SwitchNote
 import dev.ondt.zulix.ui.organizations.WayBack
 import dev.ondt.zulix.ui.organizations.rememberAccountScreens
+import dev.ondt.zulix.ui.organizations.rememberLoginStores
 import dev.ondt.zulix.ui.person.LocalPersonCards
 import dev.ondt.zulix.ui.person.OpenCard
 import dev.ondt.zulix.ui.person.PersonCardSheet
@@ -486,7 +484,8 @@ private fun LoggedInApp(
         }
     }
 
-    val people = hiltViewModel<PersonCardViewModel>()
+    val stores = rememberLoginStores(state)
+    val people = hiltViewModel<PersonCardViewModel>(rememberViewModelStoreOwner(stores))
     fun openPerson(userId: Int, conversation: Conversation? = null) {
         people.card = OpenCard(state, userId, conversation)
     }
@@ -573,7 +572,7 @@ private fun LoggedInApp(
                         places = places,
                         decorators = listOf(
                             rememberSaveableStateHolderNavEntryDecorator(),
-                            rememberViewModelStoreNavEntryDecorator(rememberLoginStores(state)),
+                            rememberViewModelStoreNavEntryDecorator(stores),
                             gestures,
                             morphs,
                         ),
@@ -720,11 +719,6 @@ private fun LoggedInApp(
         }
     }
 }
-
-/** For the view models of the screens of [login], which find it as their [ShownLogin]. Another one gets others. */
-@Composable
-private fun rememberLoginStores(login: SessionState.LoggedIn): ViewModelStoreProvider =
-    rememberViewModelStoreProvider(key = login, defaultArgs = savedState { putString(ShownLogin.KEY, login.screensKey) })
 
 @Composable
 private fun WithWayBack(way: WayBack?, content: @Composable () -> Unit) = CompositionLocalProvider(LocalWayBack provides way, content)
