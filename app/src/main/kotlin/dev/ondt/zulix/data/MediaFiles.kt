@@ -195,6 +195,9 @@ class VideoFrameKeyer : Keyer<VideoFrame> {
  */
 class UnsupportedVideoException : Exception("Can't decode the video")
 
+/** A video without a picture, or with one too far into the file. */
+class NoFrameException : IOException("No frame")
+
 /** The server refused to give a video, with status [code]. */
 class VideoRefusedException(val code: Int) : IOException("HTTP $code")
 
@@ -226,7 +229,7 @@ class VideoFrameFetcher(
             unsupportedVideos += data.url
             throw UnsupportedVideoException()
         }
-        if (isNone) throw IOException("No frame")
+        if (isNone) throw NoFrameException()
         if (!cached) {
             val frame = when (val result = extract()) {
                 is Extracted.Frame -> result.bitmap
@@ -239,7 +242,7 @@ class VideoFrameFetcher(
 
                 Extracted.None -> {
                     withContext(Dispatchers.IO) { remember(none) }
-                    throw IOException("No frame")
+                    throw NoFrameException()
                 }
 
                 is Extracted.Failed -> throw result.error

@@ -51,6 +51,8 @@ import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.channel.ChannelScreen
+import dev.ondt.zulix.ui.components.LocalReconnects
+import dev.ondt.zulix.ui.components.rememberReconnects
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LinkMenuSheet
@@ -563,6 +565,7 @@ private fun LoggedInApp(
         val startup = remember(state) { StartupInfo(state.session.running, state.account.serverAddress) }
         CompositionLocalProvider(
             LocalContentEnvironment provides environment,
+            LocalReconnects provides rememberReconnects(state.session.status),
             LocalPersonCards provides personCards,
             LocalGroupSheets provides groupSheets,
             LocalContainerTransform provides transforms,

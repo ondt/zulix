@@ -1814,6 +1814,8 @@
     <string name="muted_reveal_label">Reveal message from muted user</string>
     <string name="muted_hide">Hide</string>
     <string name="muted_hide_label">Hide message from muted user</string>
+    <!-- TalkBack's word on a picture without a connection -->
+    <string name="picture_failed">Couldn\'t load</string>
     <!-- A user group, opened from its mention (user_group_info_popover.hbs) -->
     <string name="group_open">Show people in <xliff:g id="group">%s</xliff:g></string>
     <plurals name="group_members">

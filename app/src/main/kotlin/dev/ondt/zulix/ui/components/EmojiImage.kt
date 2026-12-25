@@ -97,18 +97,24 @@ private fun Picture(urls: List<String>, pixels: Int, fallback: String?, contentD
             originals.onDrawn(customUrl, pixels)
         }
     }
-    val candidates = remember(urls, customUrl, original, pixels) {
+    val tries = rememberPictureTries(urls)
+    val candidates = remember(urls, customUrl, original, pixels, tries.number) {
         EmojiImages.candidates(context, urls, customUrl, original, pixels).filterNot { it in missing }
     }
-    var index by remember(candidates) { mutableIntStateOf(0) }
+    var index by remember(candidates, tries.number) { mutableIntStateOf(0) }
+    // Whether one of them may load another time.
+    val canPass = remember(candidates, tries.number) { booleanArrayOf(false) }
     // Not again when the upload's copy takes the place of the server's.
     var isLoading by remember(urls) { mutableStateOf(true) }
     val data = candidates.getOrNull(index)
     val request = remember(data, pixels, context) { data?.let { EmojiImages.request(context, it, pixels, shown) } }
     val requested = remember(request) { SystemClock.elapsedRealtime() }
+    if (tries.needsMore) Spacer(Modifier.fillMaxSize().triedAgain(tries))
+    // Stays while the picture is loaded again by itself.
+    if (tries.needsMore && fallback != null) FontEmoji(fallback, filter)
     when {
         request != null -> {
-            if (isLoading && fallback == null) {
+            if (isLoading && fallback == null && !tries.needsMore) {
                 var isSlow by remember(request) { mutableStateOf(false) }
                 LaunchedEffect(request) {
                     delay(PLACEHOLDER_AFTER)
@@ -124,6 +130,7 @@ private fun Picture(urls: List<String>, pixels: Int, fallback: String?, contentD
                 colorFilter = filter,
                 onSuccess = { success ->
                     isLoading = false
+                    tries.onSuccess()
                     // For checking with "adb logcat -s EmojiImage" where slow pictures come from.
                     val took = SystemClock.elapsedRealtime() - requested
                     val source = success.result.dataSource
@@ -138,12 +145,14 @@ private fun Picture(urls: List<String>, pixels: Int, fallback: String?, contentD
                         // A server without this picture says so; anything else may work next time.
                         (throwable as? HttpException)?.response?.code in 400..499 -> missing += data as String
                     }
+                    if (mayPass(throwable)) canPass[0] = true
                     index++
+                    if (index == candidates.size) tries.onError(canPass[0])
                 },
             )
         }
 
-        fallback != null -> FontEmoji(fallback, filter)
+        fallback != null && !tries.needsMore -> FontEmoji(fallback, filter)
     }
 }
 

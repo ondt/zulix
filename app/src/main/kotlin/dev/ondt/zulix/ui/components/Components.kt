@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,6 +148,7 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, square: Color?
             avatars.isUnmetered.collectLatest { if (avatars.load(sharp, pixels)) isSharp = true }
         }
     }
+    val tries = rememberPictureTries(url)
     val request = remember(url, pixels, context, sharp, isSharp) {
         if (sharp != null && isSharp) {
             avatars.request(sharp, pixels)
@@ -162,32 +164,38 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, square: Color?
     LaunchedEffect(fading) {
         if (fading) animate(cover, 0f, animationSpec = tween(CROSSFADE_MS, easing = LinearEasing)) { value, _ -> cover = value }
     }
-    AsyncImage(
-        model = request,
-        contentDescription = null,
-        imageLoader = if (isSharp) avatars.loader else SingletonImageLoader.get(context),
-        contentScale = ContentScale.Crop,
-        colorFilter = filter,
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(size / 8))
-            .drawBehind {
-                if (square != null) drawRect(square)
-                if (cover > 0f) drawRect(placeholder, alpha = cover, colorFilter = filter)
-            }
-            .padding(if (square == null) 0.dp else size / 10),
-        onState = { state ->
-            if (state is AsyncImagePainter.State.Success) {
-                val source = state.result.dataSource
-                if (source == DataSource.MEMORY_CACHE || source == DataSource.MEMORY) cover = 0f else fading = true
-            } else if (state is AsyncImagePainter.State.Error && isSharp) {
-                isSharp = false // gone from memory and disk since
-            } else if (state.painter == null) {
-                cover = 1f
-                fading = false
-            }
-        },
-    )
+    key(tries.number) {
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            imageLoader = if (isSharp) avatars.loader else SingletonImageLoader.get(context),
+            contentScale = ContentScale.Crop,
+            colorFilter = filter,
+            modifier = modifier
+                .triedAgain(tries)
+                .size(size)
+                .clip(RoundedCornerShape(size / 8))
+                .drawBehind {
+                    if (square != null) drawRect(square)
+                    if (cover > 0f) drawRect(placeholder, alpha = cover, colorFilter = filter)
+                }
+                .padding(if (square == null) 0.dp else size / 10),
+            onState = { state ->
+                if (state is AsyncImagePainter.State.Success) {
+                    tries.onSuccess()
+                    val source = state.result.dataSource
+                    if (source == DataSource.MEMORY_CACHE || source == DataSource.MEMORY) cover = 0f else fading = true
+                } else if (state is AsyncImagePainter.State.Error && isSharp) {
+                    isSharp = false // gone from memory and disk since
+                } else if (state is AsyncImagePainter.State.Error && url != null) {
+                    tries.onError(state.result.throwable)
+                } else if (state.painter == null) {
+                    cover = 1f
+                    fading = false
+                }
+            },
+        )
+    }
 }
 
 /** Coil's crossfade, which every picture but one from memory gets. */

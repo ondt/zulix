@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,8 +102,11 @@ import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.LocalFirstShown
+import dev.ondt.zulix.ui.components.PictureTries
 import dev.ondt.zulix.ui.components.holdArea
+import dev.ondt.zulix.ui.components.rememberPictureTries
 import dev.ondt.zulix.ui.components.tapArea
+import dev.ondt.zulix.ui.components.triedAgain
 import dev.ondt.zulix.ui.components.untilShown
 import dev.ondt.zulix.ui.isAtRest
 import dev.ondt.zulix.ui.morphSpot
@@ -195,6 +199,33 @@ private fun MissingPicture(@StringRes reason: Int, modifier: Modifier) = Box(mod
     )
 }
 
+/** Over the place of a picture that failed to load, with a tap for loading it again: that it did, or that it's loading again. */
+@Composable
+private fun TryAgain(tries: PictureTries, place: DpSize, em: Dp, modifier: Modifier = Modifier) {
+    if (!tries.isFailed && !tries.isAgain) return
+    val size = min(em * 1.5f, min(place.width, place.height))
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(modifier, Alignment.Center) {
+        if (tries.isFailed) {
+            AppIcon(R.drawable.ic_symbol_refresh, size = size, tint = color)
+        } else {
+            WhileAwake { CircularProgressIndicator(Modifier.size(size), color = color, strokeWidth = 2.dp) }
+        }
+    }
+}
+
+/** What a tap on an image does that [open] shows in full. Null once it's known to be [missing]. */
+private fun PictureTries.tap(missing: Int?, open: () -> Unit): (() -> Unit)? = when {
+    missing != null -> null
+
+    isFailed -> ::again
+
+    // Not to something else close by, either.
+    isAgain -> ({})
+
+    else -> open
+}
+
 /** Sizes of images the message doesn't give, once loaded, so they keep their size when scrolled back to. */
 private val loadedSizes = LruCache<String, IntSize>(300)
 
@@ -256,7 +287,11 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     // As the web app hides a video its browser can't play; the link stays in the text.
     var unsupported by remember(url) { mutableStateOf(image.kind == MediaKind.VIDEO && url in unsupportedVideos) }
     if (unsupported) return
-    val description = image.described(image.title.ifEmpty { stringResource(if (image.kind.isVideo) R.string.video else R.string.image) })
+    val tries = rememberPictureTries(url)
+    val description = listOfNotNull(
+        image.described(image.title.ifEmpty { stringResource(if (image.kind.isVideo) R.string.video else R.string.image) }),
+        if (tries.isFailed && !image.kind.isVideo) stringResource(R.string.picture_failed) else null,
+    ).joinToString(". ")
     val playLabel = stringResource(R.string.play_video)
     // An image grows out of its preview into the image viewer.
     val spotKey = pictureSpotKey(url)
@@ -269,14 +304,22 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
             MediaKind.YOUTUBE, MediaKind.EMBED_VIDEO -> environment.onOpenVideo(image.originalUrl, false)
         }
     }
+    // Videos play also without their picture.
+    val tap = if (image.kind.isVideo) open.takeIf { missing == null } else tries.tap(missing, open)
+    val tapLabel = when {
+        image.kind.isVideo -> playLabel
+        tries.isFailed -> stringResource(R.string.retry)
+        else -> null
+    }
     Box(Modifier.background(image.changeColor() ?: frameColor()).padding(frame)) {
         Box(
             Modifier
                 .pictureToShow(toShow)
+                .triedAgain(tries)
                 .size(outer)
                 .leavesLongPress()
-                .tapArea(open.takeIf { missing == null })
-                .clickable(missing == null, onClickLabel = if (image.kind.isVideo) playLabel else null, role = Role.Image, onClick = open)
+                .tapArea(tap)
+                .clickable(tap != null, onClickLabel = tapLabel, role = Role.Image) { tap?.invoke() }
                 .semantics { contentDescription = description },
             contentAlignment = Alignment.Center,
         ) {
@@ -290,9 +333,12 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                 }
 
                 image.kind == MediaKind.VIDEO -> missing?.let { MissingPicture(it, Modifier.size(outer)) }
-                    ?: VideoFrameImage(url) {
-                        if (it.throwable is UnsupportedVideoException) unsupported = true
-                        missing = missingReason(it, url, environment)
+                    ?: key(tries.number) {
+                        VideoFrameImage(url, tries::onSuccess) {
+                            if (it.throwable is UnsupportedVideoException) unsupported = true
+                            missing = missingReason(it, url, environment)
+                            if (missing == null) tries.onError(it.throwable)
+                        }
                     }
 
                 image.youTubeId != null -> LargerPicture(
@@ -317,25 +363,31 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                             }
                         }.build()
                     }
-                    AsyncImage(
-                        request,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(natural ?: outer).morphSpot(spot),
-                        onSuccess = { state ->
-                            spot.cacheKey = state.result.memoryCacheKey
-                            if (known == null) {
-                                val size = IntSize(state.result.image.width, state.result.image.height)
-                                loadedSizes.put(url, size)
-                                loaded = size
-                            }
-                        },
-                        onError = { missing = missingReason(it.result, url, environment) },
-                    )
-                    missing?.let { MissingPicture(it, Modifier.size(outer)) }
+                    key(tries.number) {
+                        AsyncImage(
+                            request,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(natural ?: outer).morphSpot(spot),
+                            onSuccess = { state ->
+                                tries.onSuccess()
+                                spot.cacheKey = state.result.memoryCacheKey
+                                if (known == null) {
+                                    val size = IntSize(state.result.image.width, state.result.image.height)
+                                    loadedSizes.put(url, size)
+                                    loaded = size
+                                }
+                            },
+                            onError = {
+                                missing = missingReason(it.result, url, environment)
+                                if (missing == null) tries.onError(it.result.throwable)
+                            },
+                        )
+                    }
+                    missing?.let { MissingPicture(it, Modifier.size(outer)) } ?: TryAgain(tries, outer, em)
                 }
             }
-            if (missing == null && (image.kind.isVideo || isStill)) PlayButton(em)
+            if (missing == null && (image.kind.isVideo || (isStill && !tries.isFailed && !tries.isAgain))) PlayButton(em)
         }
     }
 }
@@ -376,20 +428,25 @@ private val missingPictures = LruCache<String, Boolean>(300)
 private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
     val context = LocalPlatformContext.current
     val shown = LocalFirstShown.current
-    var index by remember(sources) {
+    val tries = rememberPictureTries(sources)
+    var index by remember(sources, tries.number) {
         mutableIntStateOf(nextPreviewSource(sources, -1) { missingPictures.get(it) != null } ?: sources.lastIndex)
     }
     var hasLarger by remember(sources) { mutableStateOf(false) }
     val source = sources[index]
     val server = sources.last()
-    Box(modifier) {
+    Box(modifier.triedAgain(tries)) {
         if (!hasLarger) {
-            AsyncImage(
-                request(server.url),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
+            key(tries.number) {
+                AsyncImage(
+                    request(server.url),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                    onSuccess = { tries.onSuccess() },
+                    onError = { tries.onError(it.result.throwable) },
+                )
+            }
         }
         if (!source.isServers) {
             val request = remember(source) { ImageRequest.Builder(context).data(source.url).untilShown(shown).crossfade(false).build() }
@@ -399,7 +456,10 @@ private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
                 // YouTube's 4:3 pictures of 16:9 videos, cropped to the preview's 16:9, lose their black bars.
                 contentScale = if (source.cropsToWide) ContentScale.Crop else ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
-                onSuccess = { hasLarger = true },
+                onSuccess = {
+                    hasLarger = true
+                    tries.onSuccess()
+                },
                 onError = { state ->
                     if ((state.result.throwable as? HttpException)?.response?.code == 404) missingPictures.put(source.url, true)
                     index = nextPreviewSource(sources, index) { missingPictures.get(it) != null } ?: sources.lastIndex
@@ -419,7 +479,7 @@ private fun request(data: Any): ImageRequest {
 
 /** A video's first frame, letterboxed; dark until there is one, like an empty player. */
 @Composable
-private fun VideoFrameImage(url: String, onError: (ErrorResult) -> Unit) {
+private fun VideoFrameImage(url: String, onSuccess: () -> Unit, onError: (ErrorResult) -> Unit) {
     var hasFrame by remember(url) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().then(if (hasFrame) Modifier else Modifier.background(Color.Black.copy(alpha = 0.6f)))) {
         AsyncImage(
@@ -427,7 +487,10 @@ private fun VideoFrameImage(url: String, onError: (ErrorResult) -> Unit) {
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
-            onSuccess = { hasFrame = true },
+            onSuccess = {
+                hasFrame = true
+                onSuccess()
+            },
             onError = { onError(it.result) },
         )
     }
@@ -598,38 +661,52 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                 val context = LocalPlatformContext.current
                 val shown = LocalFirstShown.current
                 var missing by remember(url) { mutableStateOf<Int?>(null) }
+                val tries = rememberPictureTries(url)
                 // Words don't fit in a picture as small as an icon.
                 val hasRoom = min(size.width, size.height) >= em * 3
                 val open = { spot.open { environment.onOpenImage(image) } }
+                val tap = tries.tap(missing, open)
+                val retryLabel = stringResource(R.string.retry)
                 Box(
                     Modifier
                         .pictureToShow(toShow)
+                        .triedAgain(tries)
                         // Opaque, as the mark of the text around it is behind this too.
                         .background(
                             image.changeColor()?.compositeOver(ZulixTheme.colors.messageBackground)
-                                ?: if (missing != null) frameColor() else Color.Transparent,
+                                ?: if (missing != null || tries.isFailed || tries.isAgain) frameColor() else Color.Transparent,
                         )
                         .padding(start = start, end = end, top = vertical, bottom = vertical),
                 ) {
-                    AsyncImage(
-                        remember(url, image.isLoading) {
-                            url.takeUnless { image.isLoading }?.let {
-                                ImageRequest.Builder(context).data(it).untilShown(shown).landing(landing).build()
-                            }
-                        },
-                        contentDescription = listOfNotNull(
-                            image.described(image.title.ifEmpty { stringResource(R.string.image) }),
-                            missing?.takeUnless { hasRoom }?.let { stringResource(it) },
-                        ).joinToString(". "),
-                        contentScale = ContentScale.Fit,
-                        onSuccess = { spot.cacheKey = it.result.memoryCacheKey },
-                        onError = { missing = missingReason(it.result, url, environment) },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .morphSpot(spot)
-                            .tapArea(open.takeIf { missing == null })
-                            .clickable(missing == null, onClick = open),
-                    )
+                    key(tries.number) {
+                        AsyncImage(
+                            remember(url, image.isLoading) {
+                                url.takeUnless { image.isLoading }?.let {
+                                    ImageRequest.Builder(context).data(it).untilShown(shown).landing(landing).build()
+                                }
+                            },
+                            contentDescription = listOfNotNull(
+                                image.described(image.title.ifEmpty { stringResource(R.string.image) }),
+                                missing?.takeUnless { hasRoom }?.let { stringResource(it) },
+                                if (tries.isFailed && missing == null) stringResource(R.string.picture_failed) else null,
+                            ).joinToString(". "),
+                            contentScale = ContentScale.Fit,
+                            onSuccess = {
+                                tries.onSuccess()
+                                spot.cacheKey = it.result.memoryCacheKey
+                            },
+                            onError = {
+                                missing = missingReason(it.result, url, environment)
+                                if (missing == null && !image.isLoading) tries.onError(it.result.throwable)
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .morphSpot(spot)
+                                .tapArea(tap)
+                                .clickable(tap != null, onClickLabel = retryLabel.takeIf { tries.isFailed }) { tap?.invoke() },
+                        )
+                    }
+                    if (missing == null) TryAgain(tries, size, em, Modifier.fillMaxSize())
                     missing?.takeIf { hasRoom }?.let { MissingPicture(it, Modifier.fillMaxSize()) }
                 }
             }
@@ -663,12 +740,17 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
         horizontalArrangement = Arrangement.spacedBy(padding),
     ) {
         preview.imageUrl?.let {
-            AsyncImage(
-                request(environment.absolute(it)),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(thumbnail),
-            )
+            val tries = rememberPictureTries(it)
+            key(tries.number) {
+                AsyncImage(
+                    request(environment.absolute(it)),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.triedAgain(tries).size(thumbnail),
+                    onSuccess = { tries.onSuccess() },
+                    onError = { tries.onError(it.result.throwable) },
+                )
+            }
         }
         val base = LocalTextStyle.current
         val title = base.copy(fontSize = base.fontSize * 1.2f, lineHeight = base.lineHeight * 1.2f)
