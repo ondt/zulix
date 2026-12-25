@@ -9,6 +9,8 @@
   gradle,
   sdkRoot,
   buildTools,
+  # The version for F-Droid, without Google's libraries (app/build.gradle.kts).
+  forFdroid ? false,
 }:
 let
   fs = lib.fileset;
@@ -32,6 +34,7 @@ let
       ../licenses
       ../app/build.gradle.kts
       ../app/src/main
+      (if forFdroid then ../app/src/fdroid else ../app/src/google)
       # settings.gradle.kts includes the module; its sources only run on an emulator, never here.
       ../baselineprofile/build.gradle.kts
       ../core/build.gradle.kts
@@ -42,7 +45,7 @@ let
   tools = "${sdkRoot}/build-tools/${buildTools}";
 
   apk = pkgs.stdenv.mkDerivation (finalAttrs: {
-    pname = "zulix-release";
+    pname = if forFdroid then "zulix-fdroid" else "zulix-release";
     version = versionName;
     inherit src;
 
@@ -71,7 +74,8 @@ let
       "-Dorg.gradle.configuration-cache=false"
       "--no-build-cache"
       "--max-workers=1"
-    ];
+    ]
+    ++ lib.optional forFdroid "-Pzulix.fdroid=true";
     # Serial task and transform execution: in parallel, R8 runs can differ between builds.
     enableParallelBuilding = false;
 

@@ -118,6 +118,19 @@
               ;
           };
 
+          # The same app without Google's libraries, as F-Droid wants it.
+          fdroidApk = import ./nix/apk.nix {
+            inherit
+              lib
+              pkgs
+              jdk
+              gradle
+              sdkRoot
+              buildTools
+              ;
+            forFdroid = true;
+          };
+
           # Shared by the debug and release apps: install for the current user, restart, follow the log.
           installAndRun = pkgs.writeShellApplication {
             name = "zulix-install-and-run";
@@ -216,7 +229,8 @@
                 cd "$root"
                 ${apk.mitmCache.updateScript}
                 # The update script exits 0 even when Gradle fails, so prove the new lockfile with an offline build.
-                if ! nix build .#release --no-link; then
+                # The version for F-Droid has some of the same libraries and no others, so one lockfile does for both.
+                if ! nix build .#release .#fdroid --no-link; then
                   echo "deps.json is incomplete: the sandboxed build failed with it. See the Gradle output above." >&2
                   exit 1
                 fi
@@ -381,6 +395,7 @@
           packages = {
             release = apk;
             default = apk;
+            fdroid = fdroidApk;
           };
           devShells.default = pkgs.mkShell {
             name = "zulix";
