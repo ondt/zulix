@@ -146,8 +146,9 @@ sealed interface FileSource {
     data class Picked(val uri: Uri) : FileSource
 
     /**
-     * Pasted, dropped or from the keyboard. Zulix may read it only for a while, and never again later. The [permission]
-     * is what it came with: Android may take the right to read it back once nothing refers to that any more.
+     * Pasted, dropped, from the keyboard or shared from another app. Zulix may read it only for a while, and never again
+     * later. The [permission] is what it came with: Android may take the right to read it back once nothing refers to that
+     * any more.
      */
     class Pasted(val uri: Uri, val type: String?, internal val permission: Any) : FileSource
     class Text(val name: String, val text: String) : FileSource
@@ -419,7 +420,7 @@ class FileUploads(
     private fun describe(file: AttachedFile, uri: Uri, type: String?): Long {
         val (name, size) = nameAndSize(uri)
         file.type = type
-        file.name = name ?: nameFor(type)
+        file.name = name?.let(::cleanName) ?: nameFor(type)
         return size
     }
 
@@ -441,6 +442,17 @@ class FileUploads(
         context.contentResolver.openAssetFileDescriptor(uri, "r") ?: throw FileNotFoundException()
     } catch (e: RuntimeException) {
         throw FileNotFoundException(e.javaClass.simpleName)
+    }
+
+    /**
+     * Other apps can call a file anything: a path, several lines, or something that turns the text around it. Null if nothing
+     * is left.
+     */
+    private fun cleanName(name: String): String? {
+        val clean = name.substringAfterLast('/').filterNot { it.isISOControl() || it in TEXT_DIRECTIONS }.trim()
+        if (clean.length <= LONGEST_NAME) return clean.ifEmpty { null }
+        val ending = clean.substringAfterLast('.', "").takeIf { it.length in 1..LONGEST_ENDING }?.let { ".$it" }.orEmpty()
+        return clean.take(LONGEST_NAME - ending.length) + ending
     }
 
     /** As browsers name pasted pictures. */
@@ -757,6 +769,12 @@ class FileUploads(
 
         private const val HOUR = 3_600_000L
         private const val THUMBNAIL_SIZE = 144
+        private const val LONGEST_NAME = 200
+        private const val LONGEST_ENDING = 10
+
+        /** Marks that change which way the text after them runs. */
+        private val TEXT_DIRECTIONS = setOf('\u200E', '\u200F', '\u061C') + ('\u202A'..'\u202E') + ('\u2066'..'\u2069')
+
         private val PHOTO_TIME = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
 
         /** The server doesn't know the upload any more. */
