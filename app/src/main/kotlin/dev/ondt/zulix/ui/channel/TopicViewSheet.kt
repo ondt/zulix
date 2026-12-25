@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -18,6 +17,7 @@ import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetHeading
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.ViewSheet
+import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import kotlinx.coroutines.launch
 
 /** Which of a channel's topics show, and in which order. */
@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun TopicViewSheet(view: TopicView, viewModel: ChannelTopicsViewModel, onDismiss: () -> Unit) {
     val isDefault = view == TopicView() && viewModel.field.text.isEmpty()
-    val sheet = rememberModalBottomSheetState()
+    val sheet = rememberHalfSheetState()
     val scope = rememberCoroutineScope()
     ViewSheet(onDismiss, onReset = if (isDefault) null else viewModel::resetView, sheet) {
         FilterField(

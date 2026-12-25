@@ -4,7 +4,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -18,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.ui.components.SheetSteps
+import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberStepCount
 import kotlinx.coroutines.CoroutineScope
 import kotlin.math.max
@@ -97,7 +97,7 @@ internal class MenuSteps(scope: CoroutineScope, val menuState: SheetState, stepS
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun rememberMenuSteps(): MenuSteps {
-    val first = rememberModalBottomSheetState()
+    val first = rememberHalfSheetState()
     // It has no half-open stop, and starts out open, where the first was.
     val step = rememberBottomSheetState(SheetValue.Expanded, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()

@@ -16,7 +16,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +65,7 @@ import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markSize
+import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.content.InlineText
@@ -184,7 +184,7 @@ internal fun DirectTab(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DirectViewSheet(viewModel: DirectViewModel, onOpenFeed: () -> Unit) {
-    val sheet = rememberModalBottomSheetState()
+    val sheet = rememberHalfSheetState()
     val scope = rememberCoroutineScope()
     val reset = { viewModel.isOnlyUnread = false }
     ViewSheet({ viewModel.isViewOpen = false }, reset.takeIf { viewModel.isOnlyUnread }, sheet) {

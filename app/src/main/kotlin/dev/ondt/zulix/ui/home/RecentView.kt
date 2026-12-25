@@ -25,7 +25,6 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -102,6 +101,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isInMutedRow
 import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
@@ -135,7 +135,7 @@ fun RecentList(
 ) {
     val resources = LocalResources.current
     var menuFor by remember { mutableStateOf<Conversation?>(null) }
-    val sheet = rememberModalBottomSheetState()
+    val sheet = rememberHalfSheetState()
     val place = LocalPlace.current
     LaunchedEffect(viewModel) {
         viewModel.failures.collect { error ->

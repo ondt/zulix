@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalContext
@@ -390,6 +391,18 @@ internal fun rememberSheetSteps(state: SheetState): SheetSteps {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun rememberFullSheetState(): SheetState = LocalSheetSteps.current?.stepState ?: rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+/**
+ * The state for a sheet that opens half way. A shorter one opens in full, but still has the stop half way, at the same height.
+ * With [rememberModalBottomSheetState] it has none, and Material crashes when a sheet that's opening gets that short, such as
+ * when the keyboard closes under it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberHalfSheetState(): SheetState = rememberBottomSheetState(
+    SheetValue.Hidden,
+    setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded),
+)
 
 /**
  * For what's in a sheet: closes all of the sheet, also from a step, and then does the rest. Only once, however often you tap.

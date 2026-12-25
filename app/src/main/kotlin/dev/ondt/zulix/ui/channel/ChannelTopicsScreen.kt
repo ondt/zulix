@@ -18,7 +18,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -80,6 +79,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
+import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.home.ConversationRow
@@ -394,7 +394,7 @@ fun ChannelTopicsScreen(
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     var menuFor by remember { mutableStateOf<ConversationRow?>(null) }
-    val sheet = rememberModalBottomSheetState()
+    val sheet = rememberHalfSheetState()
     val place = LocalPlace.current
     LaunchedEffect(viewModel) {
         viewModel.failures.collect { error ->

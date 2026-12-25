@@ -24,7 +24,6 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +48,7 @@ import dev.ondt.zulix.R
 fun ViewSheet(
     onDismiss: () -> Unit,
     onReset: (() -> Unit)?,
-    sheet: SheetState = rememberModalBottomSheetState(),
+    sheet: SheetState = rememberHalfSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) = AppBottomSheet(onDismiss, sheet) {
     SheetTitle(

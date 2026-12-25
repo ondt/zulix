@@ -36,7 +36,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -133,6 +132,7 @@ import dev.ondt.zulix.ui.components.hasNotice
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
+import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.BoxBelow
@@ -463,7 +463,7 @@ private fun AboutSheet(viewModel: FeedViewModel, realm: RealmState, onNavigate: 
             conversation,
             realm,
             viewModel.link(),
-            rememberModalBottomSheetState(),
+            rememberHalfSheetState(),
             viewModel::setVisibility,
             viewModel::markAllRead,
             onNavigate,
