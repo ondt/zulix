@@ -9,6 +9,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import dev.ondt.zulix.ui.WhileShown
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /**
@@ -16,21 +17,23 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
  * fills the window, also behind the system bars.
  */
 @Composable
-fun FullScreenDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) = Dialog(
-    onDismissRequest,
-    DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-) {
-    val view = LocalView.current
-    val isDark = ZulixTheme.colors.isDark
-    SideEffect {
-        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-        window.showNavigationButtonsPlainly()
-        with(WindowCompat.getInsetsController(window, view)) {
-            isAppearanceLightStatusBars = !isDark
-            isAppearanceLightNavigationBars = !isDark
+fun FullScreenDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) = WhileShown {
+    Dialog(
+        onDismissRequest,
+        DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        val view = LocalView.current
+        val isDark = ZulixTheme.colors.isDark
+        SideEffect {
+            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            window.showNavigationButtonsPlainly()
+            with(WindowCompat.getInsetsController(window, view)) {
+                isAppearanceLightStatusBars = !isDark
+                isAppearanceLightNavigationBars = !isDark
+            }
         }
+        content()
     }
-    content()
 }
 
 /**

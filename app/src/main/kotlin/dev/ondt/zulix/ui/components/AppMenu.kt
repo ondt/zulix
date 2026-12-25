@@ -34,6 +34,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.window.PopupProperties
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.WhileShown
 import dev.ondt.zulix.ui.compose.isShortWindow
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -146,16 +147,18 @@ private fun MenuPopup(
     position: MenuAnchorPosition = MenuAnchorPosition.Below,
     groups: @Composable ColumnScope.() -> Unit,
 ) {
-    DropdownMenuPopup(
-        isOpen,
-        onDismiss,
-        popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(position),
-        // Beside a keyboard on a phone on its side there's no room for a menu.
-        properties = if (isShortWindow()) MenuDefaults.DefaultMenuProperties else BesideKeyboard,
-    ) {
-        // Opens at the end that's at the button.
-        val scroll = rememberScrollState(if (position == MenuAnchorPosition.Above) Int.MAX_VALUE else 0)
-        Column(Modifier.verticalScroll(scroll), content = groups)
+    WhileShown {
+        DropdownMenuPopup(
+            isOpen,
+            onDismiss,
+            popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(position),
+            // Beside a keyboard on a phone on its side there's no room for a menu.
+            properties = if (isShortWindow()) MenuDefaults.DefaultMenuProperties else BesideKeyboard,
+        ) {
+            // Opens at the end that's at the button.
+            val scroll = rememberScrollState(if (position == MenuAnchorPosition.Above) Int.MAX_VALUE else 0)
+            Column(Modifier.verticalScroll(scroll), content = groups)
+        }
     }
 }
 

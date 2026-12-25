@@ -97,10 +97,12 @@ import dev.ondt.zulix.data.VideoRefusedException
 import dev.ondt.zulix.data.unsupportedVideos
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.ViewerImage
+import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.LocalFirstShown
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.components.untilShown
+import dev.ondt.zulix.ui.isAtRest
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.playerLength
 import dev.ondt.zulix.ui.playerTime
@@ -277,11 +279,13 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
             contentAlignment = Alignment.Center,
         ) {
             when {
-                image.isLoading -> CircularProgressIndicator(
-                    Modifier.size(em * 1.5f),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    strokeWidth = 2.dp,
-                )
+                image.isLoading -> WhileAwake {
+                    CircularProgressIndicator(
+                        Modifier.size(em * 1.5f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        strokeWidth = 2.dp,
+                    )
+                }
 
                 image.kind == MediaKind.VIDEO -> missing?.let { MissingPicture(it, Modifier.size(outer)) }
                     ?: VideoFrameImage(url) {
@@ -699,10 +703,11 @@ internal fun AudioPlayer(media: Block.Media) {
     var headerDuration by remember(url) { mutableIntStateOf(0) }
     LaunchedEffect(url) { headerDuration = playback.duration(url) ?: 0 }
     var position by remember(url) { mutableIntStateOf(0) }
-    LaunchedEffect(isThis, state.isPlaying) {
+    val isAtRest = isAtRest()
+    LaunchedEffect(isThis, state.isPlaying, isAtRest) {
         if (!isThis) {
             position = 0
-        } else {
+        } else if (!isAtRest) {
             while (true) {
                 position = playback.position
                 if (!state.isPlaying) break
@@ -729,7 +734,7 @@ internal fun AudioPlayer(media: Block.Media) {
         ) {
             Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                 if (isThis && state.isPreparing) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = colors.audioPlayer, strokeWidth = 2.dp)
+                    WhileAwake { CircularProgressIndicator(Modifier.size(18.dp), color = colors.audioPlayer, strokeWidth = 2.dp) }
                 } else {
                     val playing = isThis && state.isPlaying
                     AudioButton(

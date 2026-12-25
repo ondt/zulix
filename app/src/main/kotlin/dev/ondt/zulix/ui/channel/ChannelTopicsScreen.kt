@@ -59,7 +59,9 @@ import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.data.AppLifecycle
 import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
@@ -84,7 +86,10 @@ import dev.ondt.zulix.ui.home.ConversationRow
 import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.key
 import dev.ondt.zulix.ui.morphSpot
+import dev.ondt.zulix.ui.orPlace
 import dev.ondt.zulix.ui.rememberMorphSpot
+import dev.ondt.zulix.ui.rememberNow
+import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -111,7 +116,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import java.io.IOException
-import java.time.Instant
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -391,9 +395,11 @@ fun ChannelTopicsScreen(
     val resources = LocalResources.current
     var menuFor by remember { mutableStateOf<ConversationRow?>(null) }
     val sheet = rememberModalBottomSheetState()
+    val place = LocalPlace.current
     LaunchedEffect(viewModel) {
         viewModel.failures.collect { error ->
             page.untilShown()
+            place?.untilShown()
             // The menu stays open after a choice, and would cover the snackbar.
             launch {
                 sheet.hide()
@@ -513,7 +519,7 @@ private fun ChannelTopicsContent(
                     )
                 }
                 if (state?.isFetching == true && hasList) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+                    WhileAwake { LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter)) }
                 }
                 ConnectionNotice(
                     status,
@@ -564,21 +570,16 @@ private fun ChannelTopicsList(
         )
 
         else -> {
-            val now by produceState(Instant.now()) {
-                while (true) {
-                    delay(30_000)
-                    value = Instant.now()
-                }
-            }
+            val now by rememberNow()
             val times = rememberTopicTimes(state.realm, now)
             val check by hiltViewModel<ResolvedCheckViewModel>().place.collectAsStateWithLifecycle()
             // Once the line about the rest was there, its room stays: at the end of the list, the rows would move down into it.
             var restHeight by remember { mutableIntStateOf(0) }
-            val slices = rememberSlices(listState, page)
             SteadyColumn(
-                Modifier.sliced(slices).fillMaxSize(),
+                Modifier.fillMaxSize(),
                 listState,
                 contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding),
+                rememberSlices(listState, page.orPlace),
             ) {
                 for ((section, rows) in groups) {
                     item(key = section, contentType = "heading") {

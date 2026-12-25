@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation3.runtime.NavEntryDecorator
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
@@ -119,22 +118,22 @@ internal open class GestureLook(private val scope: CoroutineScope) {
 }
 
 /**
- * Android's back for the screens of [androidx.navigation3.ui.NavDisplay], which stand on a
+ * Android's back for the screens of [ScreenStack], which stand on a
  * dispatcher of their own: this passes each back on to it.
  *
  * - The back button of 3-button navigation, or a back key, arrives as a back from no edge
  *   ([NavigationEvent.EDGE_NONE]). Android 16 starts it on the press and may send progress for
  *   it, while the button is held (its long press preview) and as it's let go, but there's no
  *   finger to follow, so that's all left out: only its end is passed on, so the screen pops
- *   exactly as with the app's back arrow ([ScreenMotion.backward]), and a long press let go
+ *   exactly as with the app's back arrow ([ScreenMotion.Backward]), and a long press let go
  *   without going back leaves everything as it was. Older versions only send the end.
  * - A back gesture is drawn here, frame by frame: the screen being left shrinks with the finger
- *   and the one below shows behind it, veiled, a fifth of the width to the left. NavDisplay is
+ *   and the one below shows behind it, veiled, a fifth of the width to the left. ScreenStack is
  *   only told that it started, once [beforeBack] has brought the screen below up to date (a few
  *   frames at most), so it shows the screen below where
- *   [ScreenMotion.backwardAfterGesture] begins. When the gesture goes through, NavDisplay plays
+ *   [ScreenMotion.BackwardAfterGesture] begins. When the gesture goes through, ScreenStack plays
  *   that while the screens grow back to full size; when it's let go early, the screen returns to
- *   full size first and only then is NavDisplay told, so the screen below doesn't vanish from
+ *   full size first and only then is ScreenStack told, so the screen below doesn't vanish from
  *   around it.
  * - Anything else, such as going back to the start tab, is passed on as it comes.
  *
@@ -159,7 +158,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
      */
     var beforeBack: suspend () -> Unit = {}
 
-    /** A gesture's start, until NavDisplay has been told after [beforeBack]. */
+    /** A gesture's start, until ScreenStack has been told after [beforeBack]. */
     private var unrelayed: NavigationEvent? = null
     private var preparing: Job? = null
 
@@ -206,7 +205,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
             mode = Mode.NONE
             when (was) {
                 Mode.SCREENS -> if (unrelayed != null) {
-                    // NavDisplay never heard of it.
+                    // ScreenStack never heard of it.
                     preparing?.cancel()
                     unrelayed = null
                     settleBack {}
@@ -252,7 +251,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
             touchY = event.touchY,
             frameTimeMillis = event.frameTimeMillis,
         )
-        // NavDisplay shows the screen below once told, so that waits for it to be ready, a few
+        // ScreenStack shows the screen below once told, so that waits for it to be ready, a few
         // frames at most.
         preparing = backScope.launch {
             withTimeoutOrNull(PREPARE_LIMIT) { beforeBack() }
@@ -262,7 +261,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
 
     /**
      * A drag on the screen on top that may take it back, such as the image viewer's swipe to
-     * close. NavDisplay shows the screen below as for a back gesture, once [beforeBack] has
+     * close. ScreenStack shows the screen below as for a back gesture, once [beforeBack] has
      * brought it up to date, but nothing here shrinks or veils anything: the screen draws the drag
      * itself. Returns false while going back can't start, and then [endDrag] does nothing.
      */
@@ -290,7 +289,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
             }
 
             unrelayed != null -> {
-                // NavDisplay never heard of it.
+                // ScreenStack never heard of it.
                 preparing?.cancel()
                 unrelayed = null
             }
@@ -299,7 +298,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
         }
     }
 
-    /** Tells NavDisplay that a gesture started, unless it was told already. */
+    /** Tells ScreenStack that a gesture started, unless it was told already. */
     private fun relayStart() {
         val event = unrelayed ?: return
         unrelayed = null
@@ -309,13 +308,13 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
 
     /**
      * Draws each screen as the gesture has it. Which one is being left and which one is below
-     * comes from NavDisplay's transition: the one leaving is on its way out, the one below on
+     * comes from ScreenStack's transition: the one leaving is on its way out, the one below on
      * its way in. Outside a gesture this draws them as they are.
      */
     fun <T : Any> decorator(): NavEntryDecorator<T> = NavEntryDecorator { entry ->
         val scrim = ScreenMotion.scrim
         val margin = with(LocalDensity.current) { ScreenMotion.DisplayMargin.toPx() }
-        val transition = LocalNavAnimatedContentScope.current.transition
+        val transition = checkNotNull(LocalEntryTransition.current) { "Not on a screen" }
         Box(entryLayer({ transition.currentState }, { transition.targetState }, scrim, margin), propagateMinConstraints = true) {
             entry.Content()
         }

@@ -5,25 +5,21 @@
 // The back gesture's drawing in ScreenBack.kt waits on Navigation 3's predictivePopTransformSpec.
 package dev.ondt.zulix.ui
 
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.PathEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.max
@@ -53,29 +49,21 @@ internal object ScreenMotion {
 
     val SharedAxisFade = tween<Float>(durationMillis = 90, delayMillis = 50, easing = LinearEasing)
 
+    /** As slideInHorizontally's and slideOutHorizontally's own. */
+    val SlideSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+
     /** Opening a screen: the new one comes in from the right, over the old one going left. */
-    fun forward(): ContentTransform = (slideInHorizontally { (it * SLIDE_FRACTION).toInt() } + fadeIn(SharedAxisFade)) togetherWith
-        (slideOutHorizontally { (-it * SLIDE_FRACTION).toInt() } + fadeOut(SharedAxisFade))
+    val Forward = ScreenMove(SLIDE_FRACTION, enterFades = true, -SLIDE_FRACTION, leaveFades = true)
 
     /** The back arrow and a tap on Android's back: the reverse, with the old screen still on top. */
-    fun backward(): ContentTransform = (
-        (slideInHorizontally { (-it * SLIDE_FRACTION).toInt() } + fadeIn(SharedAxisFade)) togetherWith
-            (slideOutHorizontally { (it * SLIDE_FRACTION).toInt() } + fadeOut(SharedAxisFade))
-        )
-        .apply { targetContentZIndex = BELOW }
+    val Backward = ScreenMove(-SLIDE_FRACTION, enterFades = true, SLIDE_FRACTION, leaveFades = true)
 
     /**
      * The end of a back gesture that went through. The screen below already shows (see
      * [ScreenBack]), so it only slides into place, as Material's backward transform catches up
      * from the gesture.
      */
-    fun backwardAfterGesture(): ContentTransform = (
-        slideInHorizontally { (-it * SLIDE_FRACTION).toInt() } togetherWith
-            (slideOutHorizontally { (it * SLIDE_FRACTION).toInt() } + fadeOut(SharedAxisFade))
-        )
-        .apply { targetContentZIndex = BELOW }
-
-    private const val BELOW = -10f
+    val BackwardAfterGesture = ScreenMove(-SLIDE_FRACTION, enterFades = false, SLIDE_FRACTION, leaveFades = true)
 
     // region Tabs
 
@@ -101,11 +89,8 @@ internal object ScreenMotion {
      * its 32% black scrim.
      */
 
-    /** Opening a screen from a spot: both screens hold still while [ContainerTransform] draws, for as long as it does. */
-    fun containerOpen(): ContentTransform = EnterTransition.None togetherWith ExitTransition.None
-
-    /** Going back to the spot: the same, with the screen being left on top. */
-    fun containerClose(): ContentTransform = (EnterTransition.None togetherWith ExitTransition.None).apply { targetContentZIndex = BELOW }
+    /** Opening a screen from a spot, and going back to it: both screens hold still while [ContainerTransform] draws, for as long as it does. */
+    val Container = ScreenMove.None
 
     const val CONTAINER_OPEN_MILLIS = 500
     const val CONTAINER_CLOSE_MILLIS = 400

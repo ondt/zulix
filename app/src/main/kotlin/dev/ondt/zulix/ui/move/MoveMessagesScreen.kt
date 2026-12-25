@@ -70,6 +70,7 @@ import dev.ondt.zulix.core.session.TopicPlace
 import dev.ondt.zulix.core.session.canMoveOutOf
 import dev.ondt.zulix.core.session.canMoveWithin
 import dev.ondt.zulix.core.session.canSubscribeOthers
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.RestOfTopics
 import dev.ondt.zulix.ui.components.AppIcon
@@ -277,7 +278,9 @@ private fun TopicField(
     val focus = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
     var isOpening by rememberSaveable { mutableStateOf(startsInUse) }
+    val place = LocalPlace.current
     LaunchedEffect(Unit) {
+        place?.untilShown()
         if (isOpening) focus.requestFocus()
         isOpening = false
     }

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.home.loadingSemantics
 
 // Material's buttons in their newest variant, with corners that tighten while they're pressed.
@@ -73,4 +74,4 @@ fun BusyLabel(text: String, isBusy: Boolean, color: Color = MaterialTheme.colorS
 /** A spinner in a line of text or in a button. */
 @Composable
 fun SmallSpinner(modifier: Modifier = Modifier, color: Color = ProgressIndicatorDefaults.circularColor) =
-    CircularProgressIndicator(modifier.size(20.dp), color, strokeWidth = 2.dp)
+    WhileAwake { CircularProgressIndicator(modifier.size(20.dp), color, strokeWidth = 2.dp) }

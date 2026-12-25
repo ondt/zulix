@@ -97,15 +97,14 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelInfoSheet
 import dev.ondt.zulix.ui.channel.ChannelPage
 import dev.ondt.zulix.ui.channel.channelInfoAction
 import dev.ondt.zulix.ui.channel.description
-import dev.ondt.zulix.ui.channel.rememberSlices
 import dev.ondt.zulix.ui.channel.shownChannel
-import dev.ondt.zulix.ui.channel.sliced
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
@@ -160,11 +159,14 @@ import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.symbol
 import dev.ondt.zulix.ui.move.TellMoves
+import dev.ondt.zulix.ui.orPlace
 import dev.ondt.zulix.ui.organizations.AboveWayBack
+import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.scheduled.scheduledError
 import dev.ondt.zulix.ui.scheduled.tell
 import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.searchHereAction
+import dev.ondt.zulix.ui.sliced
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
@@ -208,9 +210,11 @@ fun FeedScreen(
 
     LaunchedEffect(state?.feed?.movedTo) { state?.feed?.movedTo?.let { onReplace(it.toScreen()) } }
     val use24Hour by rememberUpdatedState(LocalContentEnvironment.current.use24HourTime)
+    val place = LocalPlace.current
     LaunchedEffect(viewModel, page) {
         viewModel.effects.collect { effect ->
             page?.untilShown()
+            place?.untilShown()
             when (effect) {
                 is FeedEffect.Write -> {
                     val edit = viewModel.edit.value?.takeIf { it.isWritable }
@@ -939,12 +943,16 @@ private fun MessageList(
     // Back from the image viewer: at the message of the image it showed last, its end a third of
     // the way up, or further along where the image wouldn't be in view then.
     // Before the first layout, so the list never shows where it was first.
-    val focus = remember(list, width) {
+    val returns = LocalPlace.current?.returns
+    val isOpened = remember(list, width) { booleanArrayOf(false) }
+    val focus = remember(list, width, returns) {
         actions.takeFocus().also { focus ->
             if (focus != null) {
                 val index = items.indexOfFirst { it is FeedItem.Posted && it.message.id == focus.messageId }
                 if (index >= 0) list.requestScrollToItem(index + rowsBefore, -(height / 3))
                 place.skip(width)
+            } else if (isOpened[0]) {
+                // It was only at rest under the image viewer, and is where it was.
             } else if (viewport.bringBack(items, rowsBefore, end)) {
                 place.skip(width)
             } else {
@@ -955,6 +963,7 @@ private fun MessageList(
                     open = { list.requestScrollToItem(openingIndex, openingOffset) },
                 )
             }
+            isOpened[0] = true
         }
     }
     LaunchedEffect(viewport) { viewport.watchBroughtUp() }
@@ -969,7 +978,7 @@ private fun MessageList(
         // A slice shows the part around the message to open at, as high up in it as in the whole feed.
         list.requestScrollToItem(index, if (offset < 0) (offset * part).toInt() else offset)
     }
-    val slices = rememberSlices(list, page) { slices -> goToPlace(slices.part) }
+    val slices = rememberSlices(list, page.orPlace) { slices -> goToPlace(slices.part) }
     if (!hasShown || !slices.isWhole) {
         // Before the first layout, and then before any with another place to open at.
         val isThere = remember(slices, items, openingIndex, openingOffset) { booleanArrayOf(false) }
@@ -1052,7 +1061,7 @@ private fun MessageList(
                     is FeedItem.Posted -> {
                         val changes = feedChanges.of(item.message)
                         val inFeed = remember(viewport, item.key) { viewport.message(item.key) }
-                        val toShow = remember(viewport, item.key) {
+                        val toShow = remember(viewport, item.key, focus) {
                             focus?.takeIf { it.messageId == item.message.id }?.spotKey
                                 ?.let { spotKey -> PictureToShow(spotKey) { viewport.bringIntoView(item.key, it) } }
                         }

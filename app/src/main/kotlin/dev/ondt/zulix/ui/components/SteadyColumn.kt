@@ -12,6 +12,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import dev.ondt.zulix.ui.Slices
+import dev.ondt.zulix.ui.rememberSlices
+import dev.ondt.zulix.ui.sliced
 import kotlin.math.abs
 
 /**
@@ -23,11 +26,19 @@ import kotlin.math.abs
  * the rows that stayed instead.
  *
  * At its very top, the list stays there, so what's new shows. Every item needs a key.
+ *
+ * Built ahead, it's laid out in [slices].
  */
 @Composable
-fun SteadyColumn(modifier: Modifier, state: LazyListState, contentPadding: PaddingValues, content: LazyListScope.() -> Unit) {
+internal fun SteadyColumn(
+    modifier: Modifier,
+    state: LazyListState,
+    contentPadding: PaddingValues,
+    slices: Slices = rememberSlices(state),
+    content: LazyListScope.() -> Unit,
+) {
     HoldRows(state, content)
-    LazyColumn(modifier, state, contentPadding, content = content)
+    LazyColumn(Modifier.sliced(slices).then(modifier), state, contentPadding, content = content)
 }
 
 @Composable

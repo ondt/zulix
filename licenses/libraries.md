@@ -126,8 +126,6 @@ each one's POM names. Made by tools/list-library-licenses.py.
 - androidx.media3:media3-ui-compose 1.11.1
 - androidx.navigation3:navigation3-runtime 1.2.2
 - androidx.navigation3:navigation3-runtime-android 1.2.2
-- androidx.navigation3:navigation3-ui 1.2.2
-- androidx.navigation3:navigation3-ui-android 1.2.2
 - androidx.navigationevent:navigationevent 1.1.1
 - androidx.navigationevent:navigationevent-android 1.1.1
 - androidx.navigationevent:navigationevent-compose 1.1.1

@@ -21,6 +21,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.search.SearchResults
@@ -64,7 +65,7 @@ internal val FoundLineHeight = 4.dp
 @Composable
 internal fun FoundLoading() {
     val loading = stringResource(R.string.loading)
-    LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = loading })
+    WhileAwake { LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = loading }) }
 }
 
 /** The first results didn't come. Without a connection the search goes on by itself once it's back. */

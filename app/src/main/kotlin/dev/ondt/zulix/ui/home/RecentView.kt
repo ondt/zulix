@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -76,6 +75,7 @@ import dev.ondt.zulix.core.recent.directNames
 import dev.ondt.zulix.core.recent.participants
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
@@ -103,10 +103,10 @@ import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.rememberNow
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.time.Duration
@@ -130,8 +130,10 @@ fun RecentList(
     val resources = LocalResources.current
     var menuFor by remember { mutableStateOf<Conversation?>(null) }
     val sheet = rememberModalBottomSheetState()
+    val place = LocalPlace.current
     LaunchedEffect(viewModel) {
         viewModel.failures.collect { error ->
+            place?.untilShown()
             // The menu stays open after a choice, and would cover the snackbar.
             launch {
                 sheet.hide()
@@ -142,13 +144,7 @@ fun RecentList(
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ui = state ?: return
-    val now by produceState(Instant.now()) {
-        // Desktop redraws its times every minute or so; so does this.
-        while (true) {
-            delay(30_000)
-            value = Instant.now()
-        }
-    }
+    val now by rememberNow()
     // Presence is only asked for while direct messages are shown.
     val hasDirect = ui.filters.includeDms || ui.leftOut.any { it.reason == LeftOut.DIRECT }
     val presence = if (hasDirect) viewModel.presence.collectAsStateWithLifecycle(null).value else null

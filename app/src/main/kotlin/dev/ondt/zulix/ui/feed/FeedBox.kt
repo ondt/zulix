@@ -36,6 +36,7 @@ import dev.ondt.zulix.core.session.DirectProblem
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.core.session.directProblem
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -168,7 +169,9 @@ internal fun FeedBox(
     if (takesFocus && writing.sendTo == null) {
         val keyboard = LocalSoftwareKeyboardController.current
         val window = LocalWindowInfo.current
+        val place = LocalPlace.current
         LaunchedEffect(Unit) {
+            place?.untilShown()
             // A card or sheet that just closed has the keyboard until its window is gone.
             snapshotFlow { window.isWindowFocused }.first { it }
             focus.requestFocus()

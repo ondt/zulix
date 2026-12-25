@@ -106,7 +106,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.zIndex
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
@@ -116,6 +115,7 @@ import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
+import dev.ondt.zulix.ui.LocalEntryTransition
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Hold
@@ -316,7 +316,7 @@ fun MessageActionsSheet(
 ) = SheetWindow(onDismiss, shrinksOnBack = { !pressed.isNextOpen }) { backShrinking ->
     val scope = rememberCoroutineScope()
     val sheet = rememberMenuSteps()
-    val screen = LocalNavAnimatedContentScope.current.transition
+    val screen = LocalEntryTransition.current
 
     /** Waits until the feed has drawn the row again, under the message that's back over it. */
     suspend fun showRow() = repeat(2) { withFrameNanos {} }
@@ -328,7 +328,7 @@ fun MessageActionsSheet(
         scope.launch {
             // Composing the next screen takes a moment, in which the feed would show again.
             if (pressed.isLeaving) {
-                withTimeoutOrNull(LEAVING_WAITS) { snapshotFlow { screen.targetState }.first { it == EnterExitState.PostExit } }
+                withTimeoutOrNull(LEAVING_WAITS) { snapshotFlow { screen?.targetState }.first { it == EnterExitState.PostExit } }
             }
             try {
                 sheet.state.hide()

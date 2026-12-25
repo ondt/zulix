@@ -38,7 +38,6 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.savedstate.savedState
 import dev.ondt.zulix.core.content.AlertWords
@@ -559,32 +558,36 @@ private fun LoggedInApp(
             LocalDebugOptions provides debugOptions,
         ) {
             Surface(Modifier.fillMaxSize()) {
-                val systemBack = rememberScreenBack(backStack) { homeStates.freshen(state) }
+                val places = rememberPlaces<Any>()
+                val systemBack = rememberScreenBack(backStack) {
+                    homeStates.freshen(state)
+                    places.wakeBelow()
+                }
                 val gestures = remember(systemBack) { systemBack.decorator<NavKey>() }
                 val morphs = remember(transforms, systemBack) { transforms.decorator<NavKey>(systemBack) }
                 // The screens, and everything on them, get Android's back through systemBack.
                 CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides systemBack) {
-                    NavDisplay(
+                    ScreenStack(
                         backStack = backStack,
                         onBack = ::back,
-                        entryDecorators = listOf(
+                        places = places,
+                        decorators = listOf(
                             rememberSaveableStateHolderNavEntryDecorator(),
                             rememberViewModelStoreNavEntryDecorator(rememberLoginStores(state)),
                             gestures,
                             morphs,
                         ),
                         // A screen opened from a spot grows out of it and shrinks back into it.
-                        transitionSpec = {
-                            if (transforms.opens(targetState)) ScreenMotion.containerOpen() else ScreenMotion.forward()
-                        },
-                        popTransitionSpec = {
-                            if (transforms.opens(initialState)) ScreenMotion.containerClose() else ScreenMotion.backward()
-                        },
-                        predictivePopTransitionSpec = {
-                            if (transforms.opens(initialState)) ScreenMotion.containerClose() else ScreenMotion.backwardAfterGesture()
+                        moveOf = { from, to, step ->
+                            when {
+                                transforms.opens(if (step == ScreenStep.FORWARD) to else from) -> ScreenMotion.Container
+                                step == ScreenStep.FORWARD -> ScreenMotion.Forward
+                                step == ScreenStep.BACK -> ScreenMotion.Backward
+                                else -> ScreenMotion.BackwardAfterGesture
+                            }
                         },
                         entryProvider = entryProvider {
-                            entry<Screen.Home> {
+                            entry<Screen.Home>(metadata = Kept.metadata) {
                                 HomeScreen(
                                     state.account.serverAddress,
                                     ::navigate,
@@ -596,7 +599,7 @@ private fun LoggedInApp(
                                 if (organizations == null) return@entry
                                 AddOrganizationScreen(screen, organizations, redirect, onRequestHandled) { backStack.remove(screen) }
                             }
-                            entry<Screen.Feed> { screen ->
+                            entry<Screen.Feed>(metadata = Kept.metadata) { screen ->
                                 // Before the feed's own, which come first, such as to close the tray.
                                 val isShared = returnsToSharer && backStack.lastIndex == askedAt && backStack.last() == screen
                                 BackHandler(isShared) { activity?.moveTaskToBack(true) }
@@ -623,13 +626,15 @@ private fun LoggedInApp(
                                     }
                                 }
                             }
-                            entry<Screen.HomeList> { HomeListScreen(it.view, state.account.serverAddress, ::back, ::navigate) }
+                            entry<Screen.HomeList>(metadata = Kept.metadata) {
+                                HomeListScreen(it.view, state.account.serverAddress, ::back, ::navigate)
+                            }
                             entry<Screen.Drafts> { screen ->
                                 DraftsScreen(screen.from, ::back, ::navigate, ::goOnWriting)
                             }
                             entry<Screen.Scheduled> { ScheduledScreen(::back, ::goOnWriting) }
                             entry<Screen.Reminders> { RemindersScreen(::back, ::navigate) }
-                            entry<Screen.ChannelTopics> {
+                            entry<Screen.ChannelTopics>(metadata = Kept.metadata) {
                                 WithWayBack(wayBack.takeIf { _ -> backStack.getOrNull(askedAt) == it }) {
                                     val feed = Screen.Feed(Narrow.InChannel(it.channelId))
                                     ChannelScreen(
@@ -676,10 +681,10 @@ private fun LoggedInApp(
                                 MoveMessagesScreen(screen, onClose = { if (backStack.lastOrNull() == screen) back() })
                             }
                             // By a number, as what's searched for never gets into the key, which errors may name.
-                            entry<Screen.Search>(clazzContentKey = { "Search ${it.hashCode()}" }) {
+                            entry<Screen.Search>(metadata = Kept.metadata, clazzContentKey = { "Search ${it.hashCode()}" }) {
                                 SearchScreen(it, ::back, ::navigate)
                             }
-                            entry<Screen.Settings> { SettingsScreen(::back, ::navigate) }
+                            entry<Screen.Settings>(metadata = Kept.metadata) { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }
                             entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
                             entry<Screen.About> {

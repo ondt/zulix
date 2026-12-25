@@ -17,6 +17,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.errorMessage
@@ -46,8 +47,10 @@ fun RemindersScreen(
     val resources = LocalResources.current
     val latestOnNavigate by rememberUpdatedState(onNavigate)
     var restored by remember { mutableStateOf<Int?>(null) }
+    val place = LocalPlace.current
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
+            place?.untilShown()
             fun say(text: String, onUndo: (() -> Unit)? = null) = scope.launch { snackbar.tell(text, resources, onUndo) }
             when (effect) {
                 is ReminderEffect.Open -> latestOnNavigate(effect.conversation.toScreen().copy(messageId = effect.messageId))

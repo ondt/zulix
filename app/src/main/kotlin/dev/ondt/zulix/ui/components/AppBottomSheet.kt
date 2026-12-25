@@ -35,6 +35,7 @@ import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.findViewTreeNavigationEventDispatcherOwner
 import dev.ondt.zulix.ui.ScreenMotion
+import dev.ondt.zulix.ui.WhileShown
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -71,20 +72,22 @@ fun AppBottomSheet(
     val motion = MaterialTheme.motionScheme
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back) {
         MotionTheme(SteadyMotion) {
-            ModalBottomSheet(
-                steps::dismiss,
-                sheetState = sheetState,
-                // Going to a lower step, the spot of a double tap is outside by the second one.
-                properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = !steps.isMoving),
-            ) {
-                // In the sheet's own window.
-                val view = LocalView.current
-                SideEffect { (view.parent as? DialogWindowProvider)?.window?.showNavigationButtonsPlainly() }
-                DisposableEffect(view, back) {
-                    back.attach(view)
-                    onDispose { back.detach() }
+            WhileShown {
+                ModalBottomSheet(
+                    steps::dismiss,
+                    sheetState = sheetState,
+                    // Going to a lower step, the spot of a double tap is outside by the second one.
+                    properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = !steps.isMoving),
+                ) {
+                    // In the sheet's own window.
+                    val view = LocalView.current
+                    SideEffect { (view.parent as? DialogWindowProvider)?.window?.showNavigationButtonsPlainly() }
+                    DisposableEffect(view, back) {
+                        back.attach(view)
+                        onDispose { back.detach() }
+                    }
+                    MotionTheme(motion) { SheetContent(steps, onDismissRequest, first = content) }
                 }
-                MotionTheme(motion) { SheetContent(steps, onDismissRequest, first = content) }
             }
         }
     }
@@ -104,36 +107,38 @@ fun SheetWindow(
     onDismissRequest: () -> Unit,
     shrinksOnBack: () -> Boolean = { true },
     content: @Composable (backShrinking: () -> Float) -> Unit,
-) = Dialog(
-    onDismissRequest,
-    // Back goes to the sheet's own handler.
-    DialogProperties(
-        dismissOnBackPress = false,
-        dismissOnClickOutside = false,
-        usePlatformDefaultWidth = false,
-        decorFitsSystemWindows = false,
-        scrimAlpha = 0f,
-    ),
-) {
-    val view = LocalView.current
-    val isDark = ZulixTheme.colors.isDark
-    val back = rememberWindowBack(shrinksOnBack)
-    SideEffect {
-        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-        // The sheet has its own animation, and what's behind it must not move or fade with the window.
-        window.setWindowAnimations(0)
-        window.showNavigationButtonsPlainly()
-        with(WindowCompat.getInsetsController(window, view)) {
-            isAppearanceLightStatusBars = false // on a scrim
-            isAppearanceLightNavigationBars = !isDark
+) = WhileShown {
+    Dialog(
+        onDismissRequest,
+        // Back goes to the sheet's own handler.
+        DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            scrimAlpha = 0f,
+        ),
+    ) {
+        val view = LocalView.current
+        val isDark = ZulixTheme.colors.isDark
+        val back = rememberWindowBack(shrinksOnBack)
+        SideEffect {
+            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            // The sheet has its own animation, and what's behind it must not move or fade with the window.
+            window.setWindowAnimations(0)
+            window.showNavigationButtonsPlainly()
+            with(WindowCompat.getInsetsController(window, view)) {
+                isAppearanceLightStatusBars = false // on a scrim
+                isAppearanceLightNavigationBars = !isDark
+            }
         }
+        DisposableEffect(back) { onDispose { back.dispose() } }
+        DisposableEffect(view, back) {
+            back.attach(view)
+            onDispose { back.detach() }
+        }
+        CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back) { content { back.shrinking } }
     }
-    DisposableEffect(back) { onDispose { back.dispose() } }
-    DisposableEffect(view, back) {
-        back.attach(view)
-        onDispose { back.detach() }
-    }
-    CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back) { content { back.shrinking } }
 }
 
 @Composable

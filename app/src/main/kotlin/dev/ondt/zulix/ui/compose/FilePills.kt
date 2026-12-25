@@ -91,6 +91,7 @@ import dev.ondt.zulix.core.compose.moveFileByLine
 import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.data.UploadState
+import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.FloatingElevation
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -500,12 +501,14 @@ private fun FilePill(
                 hasFailed -> AppIcon(R.drawable.ic_symbol_error, size = PillSymbol.asDp(), tint = content)
 
                 // Another app can take a while to give it.
-                state == UploadState.Waiting -> CircularProgressIndicator(
-                    Modifier.size(PillRing.asDp()),
-                    trackColor = colors.outline,
-                    strokeWidth = 2.dp,
-                    gapSize = 1.dp,
-                )
+                state == UploadState.Waiting -> WhileAwake {
+                    CircularProgressIndicator(
+                        Modifier.size(PillRing.asDp()),
+                        trackColor = colors.outline,
+                        strokeWidth = 2.dp,
+                        gapSize = 1.dp,
+                    )
+                }
 
                 state is UploadState.Running -> CircularProgressIndicator(
                     progress = { (file.state as? UploadState.Running)?.part ?: 1f },

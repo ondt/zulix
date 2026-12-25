@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.channel
 
 import android.content.Context
-import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -55,7 +53,11 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.ShortcutOwner
+import dev.ondt.zulix.ui.BUILDING_NANOS
+import dev.ondt.zulix.ui.BuiltAhead
+import dev.ondt.zulix.ui.LocalPage
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.Stillness
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ChannelBarTitle
@@ -106,7 +108,7 @@ fun ChannelScreen(
         return
     }
     val pager = rememberPagerState(if (startWithTopics) TOPICS else FEED) { 2 }
-    val still = remember { Stillness() }
+    val still = remember { PagerStillness() }
     val switching = remember(pager) { ViewSwitching(pager) }
     val pages = rememberPages(switching, still)
     var hasBoth by remember(pager) { mutableStateOf(false) }
@@ -141,6 +143,7 @@ fun ChannelScreen(
                 LocalLifecycleOwner provides owner,
                 LocalBarsAround provides bars,
                 LocalFirstShown provides page.firstShown,
+                LocalPage provides page,
             ) {
                 // The pager itself goes up to the top, as it cuts off what's outside it.
                 val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
@@ -256,7 +259,7 @@ class ChannelPage internal constructor(
     private val index: Int,
     private val still: Stillness,
     hasShown: Boolean = false,
-) {
+) : BuiltAhead {
     /** What the view leaves out or sorts differently, in words, or nothing. */
     var filters: String by mutableStateOf("")
 
@@ -269,7 +272,7 @@ class ChannelPage internal constructor(
     val isOpen: Boolean get() = switching.pager.settledPage == index && !switching.isFading
 
     /** Whether any of this view shows: it's open, or a swipe has brought some of it in. */
-    internal val isShown: Boolean by derivedStateOf {
+    override val isShown: Boolean by derivedStateOf {
         val pager = switching.pager
         pager.currentPage == index || pager.currentPageOffsetFraction != 0f || switching.isFading
     }
@@ -284,7 +287,7 @@ class ChannelPage internal constructor(
     private var isBuilt by mutableStateOf(false)
 
     /** All of the view that would show is laid out. */
-    internal fun onBuilt() {
+    override fun onBuilt() {
         isBuilt = true
     }
 
@@ -303,7 +306,10 @@ class ChannelPage internal constructor(
     }
 
     /** Building goes on only while nothing moves, or it would take the time of frames you see. */
-    internal suspend fun untilStill() = still.await()
+    override suspend fun untilFree(): Long {
+        still.await()
+        return BUILDING_NANOS
+    }
 
     /** For something to tell you that would go unseen in a closed view. */
     suspend fun untilShown() {
@@ -326,31 +332,10 @@ private fun rememberPages(switching: ViewSwitching, still: Stillness): List<Chan
 /**
  * Something in a view that scrolls sideways itself, such as a wide code block, keeps what's left of a swipe at its
  * end. Otherwise that would go on into the other view.
- *
- * Also knows when nothing scrolls.
  */
-internal class Stillness : NestedScrollConnection {
-    private var lastMoved = 0L
-
-    suspend fun await() {
-        while (true) {
-            val left = STILL_AFTER - (SystemClock.uptimeMillis() - lastMoved)
-            if (left <= 0) return
-            delay(left)
-        }
-    }
-
-    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        lastMoved = SystemClock.uptimeMillis()
-        return Offset.Zero
-    }
-
+private class PagerStillness : Stillness() {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(available.x, 0f)
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(available.x, 0f)
-
-    private companion object {
-        const val STILL_AFTER = 200L
-    }
 }
 
 /** From when the channel has opened until its other view is built. */

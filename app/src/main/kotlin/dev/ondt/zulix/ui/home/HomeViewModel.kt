@@ -63,7 +63,7 @@ class HomeViewModel @Inject constructor(
     homeTabs: HomeTabs,
     private val inboxSettings: InboxSettings,
     channelTouches: ChannelTouchSettings,
-    states: HomeStates,
+    private val states: HomeStates,
 ) : ViewModel() {
     private val login = shown.get()
     private val session = login.session
@@ -115,6 +115,13 @@ class HomeViewModel @Inject constructor(
 
     /** Null until there's a state to show, saved or the server's. Shared with every screen showing these lists, see [HomeStates]. */
     val uiState: StateFlow<HomeUiState?> = states.home(login)
+
+    /** Until the lists of all tabs are there and current. */
+    suspend fun awaitLists() {
+        uiState.first { it != null }
+        states.recent(login).first { it?.isLoading == false }
+        states.freshen(login)
+    }
 
     /** What touching a channel does. Null for a moment at startup, as is [folded]. */
     val touches: StateFlow<ChannelTouches?> = channelTouches.touches

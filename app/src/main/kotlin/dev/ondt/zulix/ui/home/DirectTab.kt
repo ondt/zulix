@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -68,14 +67,13 @@ import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.content.InlineText
+import dev.ondt.zulix.ui.rememberNow
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import java.time.Instant
 import javax.inject.Inject
 
 // Every direct conversation, newest first, as the web app's left sidebar lists them (pm_list_data.ts).
@@ -119,12 +117,7 @@ internal fun DirectTab(
     }
     val current = presence.collectAsStateWithLifecycle(null)
     val presenceOf: (User) -> PresenceStatus? = remember(current) { { current.value?.of(it) } }
-    val now by produceState(Instant.now()) {
-        while (true) {
-            delay(30_000)
-            value = Instant.now()
-        }
-    }
+    val now by rememberNow()
     val use24Hour = use24HourTime(realm.settings)
     val listState = rememberTabListState()
     val focusManager = LocalFocusManager.current

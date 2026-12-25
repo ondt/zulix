@@ -37,11 +37,13 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.compose.mentionOfEveryone
 import dev.ondt.zulix.core.session.MessageEdit
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.isAtRest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -75,7 +77,9 @@ internal fun EditBox(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val window = LocalWindowInfo.current
+    val place = LocalPlace.current
     LaunchedEffect(edit.id, edit.turn, isLoaded) {
+        place?.untilShown()
         if (!isLoaded || !takeFocus()) return@LaunchedEffect
         // The message's menu is a window of its own, and has the keyboard until it has closed.
         snapshotFlow { window.isWindowFocused }.first { it }
@@ -212,8 +216,9 @@ private fun EditBanner(edit: MessageEdit, timeLeft: Duration?, text: MessageText
 private fun timeLeft(edit: MessageEdit, limit: Duration?): Duration? {
     fun now() = edit.timeLeft(limit, Instant.now())
     return key(edit.id, edit.source == null, limit) {
-        val left by produceState(now()) {
-            while (true) {
+        val isAtRest = isAtRest()
+        val left by produceState(now(), isAtRest) {
+            while (!isAtRest) {
                 val left = now()
                 value = left
                 if (left == null || left == Duration.ZERO) break

@@ -49,8 +49,6 @@ import androidx.compose.ui.unit.toIntSize
 import androidx.compose.ui.util.lerp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavEntryDecorator
-import androidx.navigation3.scene.Scene
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import coil3.memory.MemoryCache
 import kotlin.math.abs
 import kotlin.math.max
@@ -73,9 +71,9 @@ import kotlin.math.min
  * - Something a screen can open from remembers a [MorphSpot] and calls [MorphSpot.open] around
  *   its navigation. The spot keeps its place in the window, and for a container its drawing.
  * - The screen opened gets an [Opening] for as long as it's in the back stack, and its entry
- *   carries its key in its metadata ([ContainerTransform.metadata]), so NavDisplay's transition
- *   specs can tell it opens from a spot ([ContainerTransform.opens]) and hold both screens still
- *   ([ScreenMotion.containerOpen]) while [ContainerTransform.decorator] draws the transform.
+ *   carries its key in its metadata ([ContainerTransform.metadata]), so [ScreenStack]
+ *   can tell it opens from a spot ([ContainerTransform.opens]) and hold both screens still
+ *   ([ScreenMotion.Container]) while [ContainerTransform.decorator] draws the transform.
  * - Going back, the spot is looked for again once the screen below is laid out. If it's gone
  *   (scrolled away, the feed changed), the screen leaves as it would without one.
  */
@@ -186,6 +184,9 @@ internal class MorphSpot internal constructor(internal val key: Any, internal va
     /** The fade over it, if any. */
     internal var fade: EdgeFade? = null
 
+    /** The screen or tab it's on, which may be at rest and not show. */
+    internal var place: Place? = null
+
     /** The transition of the screen the spot is on. */
     internal var transition: Transition<EnterExitState>? = null
 
@@ -195,7 +196,7 @@ internal class MorphSpot internal constructor(internal val key: Any, internal va
     internal val placed: LayoutCoordinates? get() = coordinates?.takeIf { it.isAttached }
 
     /** Placed, and not all of it out of sight (a list clips what's scrolled away). */
-    internal val showing: LayoutCoordinates? get() = placed?.takeIf { !it.boundsInRoot().isEmpty }
+    internal val showing: LayoutCoordinates? get() = placed?.takeIf { place?.isShown != false && !it.boundsInRoot().isEmpty }
 
     /** Navigates with [navigate]: the screen it opens grows out of this spot. */
     fun open(navigate: () -> Unit) = transforms.openFrom(this, navigate)
@@ -211,6 +212,7 @@ internal fun rememberMorphSpot(key: Any, look: ContainerLook? = null): MorphSpot
     val transforms = LocalContainerTransform.current
     val transition = LocalEntryTransition.current
     val fade = LocalEdgeFade.current
+    val place = LocalPlace.current
     val spot = remember(transforms, key) { MorphSpot(key, transforms) }
     val layer = if (look != null) rememberGraphicsLayer() else null
     SideEffect {
@@ -218,6 +220,7 @@ internal fun rememberMorphSpot(key: Any, look: ContainerLook? = null): MorphSpot
         spot.layer = layer
         spot.transition = transition
         spot.fade = fade
+        spot.place = place
     }
     DisposableEffect(transforms, spot) {
         transforms.add(spot)
@@ -248,7 +251,7 @@ internal class ContainerTransform {
     private var pending: Opening? = null
     private val opened = mutableStateMapOf<Any, Opening>()
 
-    /** The screen whose transition NavDisplay is running as a container transform, if any. */
+    /** The screen whose transition is running as a container transform, if any. */
     private var morphing by mutableStateOf<Any?>(null)
 
     /**
@@ -303,13 +306,12 @@ internal class ContainerTransform {
     }
 
     /**
-     * For NavDisplay's transition specs, at the start of a transition to or from [scene]: whether
-     * the screen on top of it opens from a spot, which makes the transition a container transform
+     * At the start of a transition with [entry] on top: whether its screen opens from a spot, which makes the transition a container transform
      * that this draws. Other transitions of that screen (such as being covered by another) are
-     * left to NavDisplay.
+     * left to [ScreenStack].
      */
-    fun opens(scene: Scene<*>): Boolean {
-        val screen = scene.entries.lastOrNull()?.metadata?.get(SCREEN)
+    fun opens(entry: NavEntry<*>): Boolean {
+        val screen = entry.metadata[SCREEN]
         val opens = openingOf(screen) != null
         morphing = if (opens) screen else null
         return opens
@@ -335,12 +337,10 @@ internal class ContainerTransform {
      * this draws.
      */
     fun <T : Any> decorator(back: ScreenBack): NavEntryDecorator<T> = NavEntryDecorator { entry ->
-        val transition = LocalNavAnimatedContentScope.current.transition
+        val transition = checkNotNull(LocalEntryTransition.current) { "Not on a screen" }
         val screen = entry.metadata[SCREEN]
         val opening = remember { openingOf(screen) }
-        CompositionLocalProvider(LocalEntryTransition provides transition) {
-            if (screen == null || opening == null) entry.Content() else Morphing(entry, screen, opening, transition, back)
-        }
+        if (screen == null || opening == null) entry.Content() else Morphing(entry, screen, opening, transition, back)
     }
 
     @Composable
@@ -419,7 +419,7 @@ internal class EntryMorph internal constructor(
     /**
      * Whether the screen is on its way in or out. A back gesture let go early leaves its own
      * transition with a stale current state ([EnterExitState.PostExit] on the way back to
-     * [EnterExitState.Visible]) once NavDisplay's transition has snapped back; that counts as done.
+     * [EnterExitState.Visible]) once ScreenStack's transition has snapped back; that counts as done.
      */
     internal val isRunning: Boolean get() {
         if (transition.currentState == transition.targetState) return false
@@ -523,7 +523,7 @@ internal class EntryMorph internal constructor(
 }
 
 internal enum class Mode {
-    /** Drawn as it is: no transition, or one that NavDisplay draws. */
+    /** Drawn as it is: no transition, or one that ScreenStack draws. */
     STILL,
 
     /** Growing out of the spot or shrinking into it. */

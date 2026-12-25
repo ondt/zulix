@@ -71,6 +71,10 @@ internal class TabSwitch<T : Any>(initial: T, private val scope: CoroutineScope)
     /** Where the crossfade under way ends: [shown] or [coming]. */
     private var toward: T = initial
     private var fading: Job? = null
+
+    /** Gets a tab ready to show, before its crossfade. */
+    var prepare: (suspend (T) -> Unit)? = null
+    private var starting: Job? = null
     private var dragging = false
     private var dragFrom = 0f
     private var dragTo = 0f
@@ -80,8 +84,19 @@ internal class TabSwitch<T : Any>(initial: T, private val scope: CoroutineScope)
         if (view == target) return
         target = view
         dragging = false
-        aim(view)
-        play()
+        val prepare = prepare
+        if (prepare == null || view == shown || view == coming) {
+            aim(view)
+            play()
+            return
+        }
+        starting?.cancel()
+        starting = scope.launch {
+            prepare(view)
+            starting = null
+            aim(view)
+            play()
+        }
     }
 
     /** Sets up a crossfade to [tab] from what shows now, without running it. */
@@ -89,6 +104,8 @@ internal class TabSwitch<T : Any>(initial: T, private val scope: CoroutineScope)
         fading?.cancel()
         fading = null
         val over = coming
+        starting?.cancel()
+        starting = null
         // To either of the two already showing, the blend stays as it is and goes on from there.
         if (tab != over && tab != shown) {
             if (over != null && level >= 0.5f) shown = over
@@ -165,7 +182,7 @@ internal fun <T : Any> rememberTabSwitch(view: T, backTo: T, enabled: Boolean, o
 
 /**
  * The tab [switch] shows, and while switching, the one fading in or out over it. Each tab is laid
- * on [background], so that the one underneath doesn't show through it.
+ * on [background], so that the one underneath doesn't show through it. A tab that no longer shows goes at once.
  */
 @Composable
 internal fun <T : Any> TabCrossfade(
@@ -175,10 +192,29 @@ internal fun <T : Any> TabCrossfade(
     content: @Composable (T) -> Unit,
 ) = Box(modifier) {
     for (tab in listOfNotNull(switch.shown, switch.coming)) {
-        key(tab) {
-            Box(Modifier.fillMaxSize().graphicsLayer { if (tab == switch.coming) alpha = switch.level }.background(background)) {
-                content(tab)
-            }
-        }
+        key(tab) { FadingTab(switch, tab, background) { content(tab) } }
     }
+}
+
+/** The same with tabs in [places]: the others among [keep] that have shown stay built, at rest ([Place]). */
+@Composable
+internal fun <T : Any> TabCrossfade(
+    switch: TabSwitch<T>,
+    background: Color,
+    modifier: Modifier,
+    keep: List<T>,
+    places: Places<T>,
+    content: (T) -> @Composable () -> Unit,
+) {
+    SideEffect { switch.prepare = places::prepare }
+    places.show(listOfNotNull(switch.shown, switch.coming), keep) { tab ->
+        val inside = content(tab);
+        { FadingTab(switch, tab, background, inside) }
+    }
+    PlacesLayout(places, modifier)
+}
+
+@Composable
+private fun <T : Any> FadingTab(switch: TabSwitch<T>, tab: T, background: Color, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().graphicsLayer { if (tab == switch.coming) alpha = switch.level }.background(background)) { content() }
 }

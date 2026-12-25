@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.WhileShown
 
 /**
  * Asks before something is done. [isDestructive]: it deletes something or logs you out, so its button is red.
@@ -32,20 +33,22 @@ fun ConfirmDialog(
     dismiss: String = stringResource(R.string.cancel),
     properties: DialogProperties = DialogProperties(),
     text: (@Composable ColumnScope.() -> Unit)? = null,
-) = AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(title) },
-    text = text?.let {
-        {
-            CompositionLocalProvider(LocalIsInDialog provides true) {
-                Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), content = it)
+) = WhileShown {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = text?.let {
+            {
+                CompositionLocalProvider(LocalIsInDialog provides true) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), content = it)
+                }
             }
-        }
-    },
-    confirmButton = {
-        val color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-        RequestButton(action, isBusy, onConfirm, color = color)
-    },
-    dismissButton = { TextAction(dismiss, onDismiss, enabled = !isBusy) },
-    properties = properties,
-)
+        },
+        confirmButton = {
+            val color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            RequestButton(action, isBusy, onConfirm, color = color)
+        },
+        dismissButton = { TextAction(dismiss, onDismiss, enabled = !isBusy) },
+        properties = properties,
+    )
+}

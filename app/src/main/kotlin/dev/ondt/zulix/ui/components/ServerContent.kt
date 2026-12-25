@@ -30,6 +30,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.untilAnswered
+import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.home.loadingSemantics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -208,7 +209,7 @@ fun LoadingSpinner(modifier: Modifier = Modifier, isSlow: Boolean = false, below
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (isShown) {
-            LoadingIndicator()
+            WhileAwake { LoadingIndicator() }
             below()
         }
     }

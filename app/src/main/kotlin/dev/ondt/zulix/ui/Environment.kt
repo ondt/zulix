@@ -5,14 +5,21 @@ import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ondt.zulix.core.model.UserSettings
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import kotlinx.coroutines.delay
+import java.time.Instant
 
 /** Your Zulip setting, or the phone's when that's left automatic. */
 @Composable
@@ -47,5 +54,20 @@ fun DarkSystemBars() {
     DisposableEffect(Unit) {
         darkScreens++
         onDispose { darkScreens-- }
+    }
+}
+
+/** The time for what's written as "2 min", which moves on every half a minute while it shows. */
+@Composable
+fun rememberNow(): State<Instant> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(Instant.now(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (value.plusSeconds(1) < Instant.now()) value = Instant.now()
+            while (true) {
+                delay(30_000)
+                value = Instant.now()
+            }
+        }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.WhileShown
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -53,19 +54,21 @@ fun AppDatePicker(
         },
     )
     val day = state.getSelectedDate()
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextAction(action, { day?.let(onPick) }, enabled = day != null) },
-        dismissButton = { TextAction(stringResource(R.string.cancel), onDismiss) },
-    ) {
-        DatePicker(
-            state,
-            Modifier.verticalScroll(rememberScrollState()),
-            title = {
-                val place = Modifier.padding(TitlePadding)
-                if (title == null) DatePickerDefaults.DatePickerTitle(state.displayMode, place) else Text(title, place)
-            },
-        )
+    WhileShown {
+        DatePickerDialog(
+            onDismissRequest = onDismiss,
+            confirmButton = { TextAction(action, { day?.let(onPick) }, enabled = day != null) },
+            dismissButton = { TextAction(stringResource(R.string.cancel), onDismiss) },
+        ) {
+            DatePicker(
+                state,
+                Modifier.verticalScroll(rememberScrollState()),
+                title = {
+                    val place = Modifier.padding(TitlePadding)
+                    if (title == null) DatePickerDefaults.DatePickerTitle(state.displayMode, place) else Text(title, place)
+                },
+            )
+        }
     }
 }
 

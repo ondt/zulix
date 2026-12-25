@@ -48,6 +48,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.data.LauncherIcon
 import dev.ondt.zulix.data.LauncherIcons
+import dev.ondt.zulix.ui.WhileShown
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.isLargeFont
@@ -89,22 +90,24 @@ private fun LauncherIconDialog(chosen: LauncherIcon, onChoose: (LauncherIcon) ->
 /** Something to choose in a dialog, which counts only once it's saved. There's nothing to save until it's changed. */
 @Composable
 internal fun ChoiceDialog(title: String, isChanged: Boolean, onSave: () -> Unit, onDismiss: () -> Unit, choices: @Composable () -> Unit) =
-    AlertDialog(
-        onDismiss,
-        title = { Text(title) },
-        text = choices,
-        dismissButton = { TextAction(stringResource(R.string.cancel), onDismiss) },
-        confirmButton = {
-            TextAction(
-                stringResource(R.string.save),
-                {
-                    onSave()
-                    onDismiss()
-                },
-                enabled = isChanged,
-            )
-        },
-    )
+    WhileShown {
+        AlertDialog(
+            onDismiss,
+            title = { Text(title) },
+            text = choices,
+            dismissButton = { TextAction(stringResource(R.string.cancel), onDismiss) },
+            confirmButton = {
+                TextAction(
+                    stringResource(R.string.save),
+                    {
+                        onSave()
+                        onDismiss()
+                    },
+                    enabled = isChanged,
+                )
+            },
+        )
+    }
 
 /** Two cards in a row, or with a large font one below another, where the names have room. */
 @Composable

@@ -214,7 +214,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.navigation3.runtime)
-    implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.work.runtime)
     // Hands the Baseline Profile to Android at the first start: APKs installed outside Play only get it this way.
     implementation(libs.androidx.profileinstaller)

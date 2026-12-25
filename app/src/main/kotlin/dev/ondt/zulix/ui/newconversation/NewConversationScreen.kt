@@ -55,6 +55,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.session.topicToSend
 import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
@@ -185,7 +186,11 @@ fun NewConversationContent(
 private fun TopicForm(channel: Channel, realm: RealmState, field: TextFieldState, onDone: () -> Unit) {
     val canPost = realm.canPostIn(channel)
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    val place = LocalPlace.current
+    LaunchedEffect(Unit) {
+        place?.untilShown()
+        focus.requestFocus()
+    }
     FormField(
         field,
         stringResource(R.string.new_conversation_topic),
@@ -212,7 +217,11 @@ private fun RecipientPicker(
     val field = rememberTextFieldState()
     val query = field.text.toString()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    val place = LocalPlace.current
+    LaunchedEffect(Unit) {
+        place?.untilShown()
+        focus.requestFocus()
+    }
 
     val words = remember(query) { filterWords(query) }
     val channels = remember(choices, words) { choices.channels.matching(words) }

@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,10 +50,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
@@ -74,7 +77,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Conversation
@@ -86,8 +92,11 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.Places
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.Stillness
 import dev.ondt.zulix.ui.TabCrossfade
+import dev.ondt.zulix.ui.TabSwitch
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
@@ -122,16 +131,20 @@ import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.OrganizationsUi
 import dev.ondt.zulix.ui.rememberMorphSpot
+import dev.ondt.zulix.ui.rememberPlaces
 import dev.ondt.zulix.ui.rememberTabSwitch
 import dev.ondt.zulix.ui.reminders.RemindersScreen
 import dev.ondt.zulix.ui.scheduled.ScheduledScreen
 import dev.ondt.zulix.ui.search.SearchTab
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlin.time.Duration.Companion.milliseconds
 
 /** [isCurrent]: whether the home screen is the one showing, rather than under another. */
 @Composable
@@ -152,6 +165,7 @@ fun HomeScreen(
         state, layout ?: return@WithLoadingScreen, status, viewModel.presence, lists, onNavigate,
         backEnabled = isCurrent,
         isReturn = isReturn,
+        awaitLists = viewModel::awaitLists,
         draftCount = draftCount,
         drafts = { DraftsScreen(from = null, onBack = null, onNavigate, onOpen = { onNavigate(it.toScreen()) }) },
         scheduled = { ScheduledScreen(onBack = null, onOpen = { onNavigate(it.toScreen()) }) },
@@ -194,6 +208,8 @@ fun HomeContent(
     onNavigate: (Screen) -> Unit,
     backEnabled: Boolean = true,
     isReturn: () -> Boolean = { false },
+    /** Until all lists can be built ahead. */
+    awaitLists: suspend () -> Unit = {},
     draftCount: Int = 0,
     drafts: @Composable () -> Unit = {},
     scheduled: @Composable () -> Unit = {},
@@ -225,9 +241,13 @@ fun HomeContent(
     val snackbar = remember { SnackbarHostState() }
     val bars = rememberBarsAround()
 
+    val places = rememberPlaces<HomeView>()
+    val still = remember { Stillness() }
+    BuildAhead(places, tabSwitch, still, tabs.filter { it.narrow == null && it !in WithoutList } + HomeView.MORE, awaitLists)
+
     if (view in WithoutList) StartContentShown()
     Scaffold(
-        Modifier.screenAround(bars),
+        Modifier.screenAround(bars).nestedScroll(still),
         bottomBar = {
             HomeNavigation(tabs, view, state, Modifier.goneBehindBox(bars)) { tab ->
                 if (tab == HomeView.MORE && view != tab) before = view
@@ -245,56 +265,58 @@ fun HomeContent(
         val direction = LocalLayoutDirection.current
         val sides = PaddingValues(start = padding.calculateStartPadding(direction), end = padding.calculateEndPadding(direction))
         val between = Modifier.overBars(bars).padding(below).consumeWindowInsets(below)
-        TabCrossfade(tabSwitch, MaterialTheme.colorScheme.surface, between) { tab ->
-            val tabReselected = remember(tab) { reselected.filter { it == tab }.map { } }
-            Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalTabReselected provides tabReselected, LocalBarsAround provides bars) {
-                    viewStates.SaveableStateProvider(tab) {
-                        if (tab.narrow != null) {
-                            feed(tab.narrow)
-                        } else if (tab == HomeView.DRAFTS) {
-                            drafts()
-                        } else if (tab == HomeView.SCHEDULED) {
-                            scheduled()
-                        } else if (tab == HomeView.REMINDERS) {
-                            reminders()
-                        } else if (tab == HomeView.SEARCH) {
-                            Box(Modifier.padding(sides).consumeWindowInsets(sides)) { SearchTab(onNavigate) }
-                        } else {
-                            Column(Modifier.fillMaxSize()) {
-                                val moreScroll = if (tab == HomeView.MORE) rememberTabScrollState() else null
-                                val inboxList = if (tab == HomeView.INBOX) rememberTabListState() else null
-                                if (moreScroll != null) {
-                                    PageTopBar(stringResource(tab.title), onBack = null)
-                                } else if (inboxList != null) {
-                                    InboxTopBar(state, onBack = null)
-                                } else {
-                                    HomeTopBar(tab, onBack = null)
-                                }
-                                Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
+        TabCrossfade(tabSwitch, MaterialTheme.colorScheme.surface, between, keep = tabs + HomeView.MORE, places) { tab ->
+            {
+                val tabReselected = remember(tab) { reselected.filter { it == tab }.map { } }
+                Box(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalTabReselected provides tabReselected, LocalBarsAround provides bars) {
+                        viewStates.SaveableStateProvider(tab) {
+                            if (tab.narrow != null) {
+                                feed(tab.narrow)
+                            } else if (tab == HomeView.DRAFTS) {
+                                drafts()
+                            } else if (tab == HomeView.SCHEDULED) {
+                                scheduled()
+                            } else if (tab == HomeView.REMINDERS) {
+                                reminders()
+                            } else if (tab == HomeView.SEARCH) {
+                                Box(Modifier.padding(sides).consumeWindowInsets(sides)) { SearchTab(onNavigate) }
+                            } else {
+                                Column(Modifier.fillMaxSize()) {
+                                    val moreScroll = if (tab == HomeView.MORE) rememberTabScrollState() else null
+                                    val inboxList = if (tab == HomeView.INBOX) rememberTabListState() else null
                                     if (moreScroll != null) {
-                                        MoreTab(state, layout, draftCount, moreScroll, onOpen = open, onNavigate)
+                                        PageTopBar(stringResource(tab.title), onBack = null)
+                                    } else if (inboxList != null) {
+                                        InboxTopBar(state, onBack = null)
                                     } else {
-                                        HomeList(
-                                            tab,
-                                            state,
-                                            presence,
-                                            lists,
-                                            PaddingValues(bottom = noticeRoom(hasButton = true)),
-                                            snackbar,
-                                            onNavigate,
-                                            inboxList,
-                                            onOpenView = { other -> if (other in tabs) chosen = other else open(other) },
+                                        HomeTopBar(tab, onBack = null)
+                                    }
+                                    Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
+                                        if (moreScroll != null) {
+                                            MoreTab(state, layout, draftCount, moreScroll, onOpen = open, onNavigate)
+                                        } else {
+                                            HomeList(
+                                                tab,
+                                                state,
+                                                presence,
+                                                lists,
+                                                PaddingValues(bottom = noticeRoom(hasButton = true)),
+                                                snackbar,
+                                                onNavigate,
+                                                inboxList,
+                                                onOpenView = { other -> if (other in tabs) chosen = other else open(other) },
+                                            )
+                                        }
+                                        ConnectionNotice(
+                                            status,
+                                            Modifier.align(Alignment.BottomStart).padding(
+                                                start = NoticeMargin,
+                                                end = if (tab == HomeView.MORE) NoticeMargin else BesideButton,
+                                                bottom = NoticeMargin,
+                                            ),
                                         )
                                     }
-                                    ConnectionNotice(
-                                        status,
-                                        Modifier.align(Alignment.BottomStart).padding(
-                                            start = NoticeMargin,
-                                            end = if (tab == HomeView.MORE) NoticeMargin else BesideButton,
-                                            bottom = NoticeMargin,
-                                        ),
-                                    )
                                 }
                             }
                         }
@@ -304,6 +326,33 @@ fun HomeContent(
         }
     }
 }
+
+/** Builds [tabs] once the home screen has been open for a moment, a little at a time while nothing moves. */
+@Composable
+private fun BuildAhead(
+    places: Places<HomeView>,
+    switch: TabSwitch<HomeView>,
+    still: Stillness,
+    tabs: List<HomeView>,
+    awaitLists: suspend () -> Unit,
+) {
+    if (!places.canBuildAhead) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val awaited by rememberUpdatedState(awaitLists)
+    LaunchedEffect(places, tabs, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snapshotFlow { switch.coming == null }.collectLatest { isSettled ->
+                if (!isSettled) return@collectLatest
+                delay(BUILD_AFTER)
+                awaited()
+                for (tab in tabs) places.build(tab, still)
+            }
+        }
+    }
+}
+
+/** From when a tab has opened until the others are built. */
+private val BUILD_AFTER = 300.milliseconds
 
 /** The tabs that aren't a list of conversations, nor a feed. */
 private val WithoutList = setOf(HomeView.SEARCH, HomeView.DRAFTS, HomeView.SCHEDULED, HomeView.REMINDERS, HomeView.MORE)

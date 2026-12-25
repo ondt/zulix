@@ -57,6 +57,7 @@ import dev.ondt.zulix.core.model.Search
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.model.toSearch
 import dev.ondt.zulix.core.search.toText
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -157,7 +158,9 @@ private fun SearchContent(
     BackHandler(onBack == null && isActive, leave)
     // From a conversation's menu you came to type.
     var isOpening by rememberSaveable { mutableStateOf(screen.scope != null && screen.search == null) }
+    val place = LocalPlace.current
     LaunchedEffect(Unit) {
+        place?.untilShown()
         if (isOpening) focus.requestFocus()
         isOpening = false
     }

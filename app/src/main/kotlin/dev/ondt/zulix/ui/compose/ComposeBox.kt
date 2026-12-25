@@ -41,6 +41,7 @@ import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.FileSource
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
@@ -157,7 +158,9 @@ internal fun MessageBoxOrPreview(
         header = headers,
     )
     if (goesOn) {
+        val place = LocalPlace.current
         LaunchedEffect(Unit) {
+            place?.untilShown()
             focus.requestFocus()
             keyboard?.show()
             goesOn = false

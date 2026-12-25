@@ -19,6 +19,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.MessageContentView
@@ -43,8 +44,10 @@ fun ScheduledScreen(
     val resources = LocalResources.current
     val latestOnOpen by rememberUpdatedState(onOpen)
     var restored by remember { mutableStateOf<Int?>(null) }
+    val place = LocalPlace.current
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
+            place?.untilShown()
             fun say(text: String, onUndo: (() -> Unit)? = null) = scope.launch { snackbar.tell(text, resources, onUndo) }
             when (effect) {
                 is ScheduledEffect.Open -> latestOnOpen(effect.conversation)

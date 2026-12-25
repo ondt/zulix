@@ -60,6 +60,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.channel.description
@@ -145,7 +146,11 @@ private fun InboxFindBar(viewModel: HomeViewModel) {
     }
     BackHandler(onBack = leave)
     // Not when coming back to it with something found already.
-    LaunchedEffect(focus) { if (viewModel.inboxField.text.isEmpty()) focus.requestFocus() }
+    val place = LocalPlace.current
+    LaunchedEffect(focus, place?.returns) {
+        place?.untilShown()
+        if (viewModel.inboxField.text.isEmpty()) focus.requestFocus()
+    }
     FieldTopBar {
         PillField(
             viewModel.inboxField,

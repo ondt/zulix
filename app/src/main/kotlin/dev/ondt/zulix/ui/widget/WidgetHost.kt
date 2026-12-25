@@ -3,7 +3,6 @@ package dev.ondt.zulix.ui.widget
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -12,6 +11,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
@@ -72,7 +72,7 @@ fun MessageBody(message: Message, onLongPress: () -> Unit) {
     if (message.submessages.isEmpty()) return MessageContentView(message.content)
     val host = LocalWidgetHost.current
     val self = LocalContentEnvironment.current.selfUserId
-    val local by (host?.local ?: noLocal).collectAsState()
+    val local by (host?.local ?: noLocal).collectAsStateWithLifecycle()
     val mine = local[message.id].orEmpty()
     val widget = remember(message.senderId, message.submessages, mine, self) {
         Widgets.of(message.senderId, message.submessages, self, mine)
@@ -90,14 +90,14 @@ fun MessageBody(message: Message, onLongPress: () -> Unit) {
             null -> MessageContentView(message.content)
 
             is Poll -> {
-                val realm by (host?.realm ?: noRealm).collectAsState()
+                val realm by (host?.realm ?: noRealm).collectAsStateWithLifecycle()
                 PollView(widget, voterNames(realm), send)
             }
 
             is TodoList -> TodoView(widget, send)
 
             is ChoiceForm -> {
-                val realm by (host?.realm ?: noRealm).collectAsState()
+                val realm by (host?.realm ?: noRealm).collectAsStateWithLifecycle()
                 ChoiceView(
                     widget,
                     host?.reply?.let { reply ->
