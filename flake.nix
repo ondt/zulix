@@ -149,6 +149,21 @@
             text = builtins.readFile ./nix/merge.sh;
           };
 
+          # gpg and ssh come from the caller, to match the agent that holds the key.
+          signAndPush = pkgs.writeShellApplication {
+            name = "zulix-sign-and-push";
+            meta.description = "Sign main's unpushed commits and the tags of its versions, then push both (--dry-run only shows what it would do)";
+            runtimeInputs = [
+              pkgs.coreutils
+              pkgs.gawk
+              pkgs.git
+              pkgs.gnugrep
+              pkgs.gnused
+              pkgs.util-linux
+            ];
+            text = builtins.readFile ./nix/sign-and-push.sh;
+          };
+
           release =
             script "zulix-release"
               "Release build (dev.ondt.zulix, dev key), also plain `nix run`: build it like `nix build` (or take the APK given), install it on the phone, start it and follow its log"
@@ -350,6 +365,7 @@
             update-gradle-deps = app updateGradleDeps;
             retrace = app retrace;
             merge = app merge;
+            sign-and-push = app signAndPush;
             emulator = app emulator;
             test-server = app testServer;
             baseline-profile = app baselineProfile;
