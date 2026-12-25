@@ -25,7 +25,7 @@ import dev.ondt.zulix.data.LauncherIcons
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.SessionState
-import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.data.ShownLogins
 import dev.ondt.zulix.data.UserInput
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
@@ -45,7 +45,7 @@ import javax.inject.Inject
 class ZulixActivity : ComponentActivity() {
     @Inject lateinit var sessions: SessionManager
 
-    @Inject lateinit var shown: ShownLogin
+    @Inject lateinit var shown: ShownLogins
 
     @Inject lateinit var accounts: AccountStore
 
@@ -79,7 +79,7 @@ class ZulixActivity : ComponentActivity() {
         if (savedInstanceState?.getBoolean(IS_REQUEST_OPEN) != false) read(intent)?.let(::handle)
         setContent(animationSpeed.recomposerFor(this)) {
             val state by sessions.state.collectAsStateWithLifecycle()
-            (state as? SessionState.LoggedIn)?.let(shown::set)
+            (state as? SessionState.LoggedIn)?.let(shown::add)
             LaunchedEffect(Unit) {
                 savedLooks.awaitRead()
                 withFrameNanos {}

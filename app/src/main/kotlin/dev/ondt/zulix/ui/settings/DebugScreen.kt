@@ -89,7 +89,7 @@ class DebugViewModel @Inject constructor(
     val effective: StateFlow<DebugSettings> = options.effective
     val saved: StateFlow<DebugSettings> = options.saved
 
-    private val login = shown.latest
+    private val login = shown.orNull
 
     /** Only for screens of a login. */
     val realm: StateFlow<RealmState?> get() = checkNotNull(login).session.state

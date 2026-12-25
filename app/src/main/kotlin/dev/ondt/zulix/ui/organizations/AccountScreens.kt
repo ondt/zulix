@@ -4,12 +4,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import dev.ondt.zulix.data.OrganizationList
 import dev.ondt.zulix.data.SessionState
 
@@ -34,12 +37,18 @@ class AccountScreens internal constructor(private val holder: SaveableStateHolde
 
     /** [content] gets the login, and whether another was open since it last showed. */
     @Composable
-    fun Content(key: String, content: @Composable (SessionState.LoggedIn, Boolean) -> Unit) = holder.SaveableStateProvider(key) {
-        val login = logins[key] ?: return@SaveableStateProvider
-        val isReturn = remember { visits.last != key && key in visits.accounts }
-        content(login, isReturn)
-        // A session holds a lot, which may go once its screens have.
-        DisposableEffect(key) { onDispose { logins.remove(key) } }
+    fun Content(key: String, content: @Composable (SessionState.LoggedIn, Boolean) -> Unit) {
+        val login = logins[key] ?: return
+        var built by remember { mutableStateOf(login) }
+        // If the app was left while they faded out, they're still there with a session that's over when the account opens
+        // again. Without them for a frame, they're made anew from their saved state. A key would lose that.
+        if (built !== login) return SideEffect { built = login }
+        holder.SaveableStateProvider(key) {
+            val isReturn = remember { visits.last != key && key in visits.accounts }
+            content(login, isReturn)
+            // A session holds a lot, which may go once its screens have.
+            DisposableEffect(login) { onDispose { if (logins[key] === login) logins.remove(key) } }
+        }
     }
 
     /** Forgets the screens of accounts that aren't logged in any more, as the same login may come back later. */

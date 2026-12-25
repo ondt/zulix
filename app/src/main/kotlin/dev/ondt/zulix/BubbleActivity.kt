@@ -20,7 +20,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.SessionState
-import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.data.ShownLogins
 import dev.ondt.zulix.data.UserInput
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.push.MessageNotifications
@@ -42,7 +42,7 @@ import javax.inject.Inject
 class BubbleActivity : ComponentActivity() {
     @Inject lateinit var sessions: SessionManager
 
-    @Inject lateinit var shown: ShownLogin
+    @Inject lateinit var shown: ShownLogins
 
     private val stay: BubbleViewModel by viewModels()
 
@@ -62,7 +62,7 @@ class BubbleActivity : ComponentActivity() {
         setContent(animationSpeed.recomposerFor(this)) {
             val state by remember { sessions.sessions.state(owner.account) }
                 .collectAsStateWithLifecycle(remember { sessions.sessions.now(owner.account) })
-            (state as? SessionState.LoggedIn)?.let(shown::set)
+            (state as? SessionState.LoggedIn)?.let(shown::add)
             when (val current = state) {
                 is SessionState.LoggedIn -> BubbleApp(current, conversation) { openInApp(LaunchRequest(screen = it, owner = owner)) }
 

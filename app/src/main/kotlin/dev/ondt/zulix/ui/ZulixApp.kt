@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.ViewModelStoreProvider
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreProvider
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -34,6 +37,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.savedstate.savedState
 import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.CodePlaygrounds
 import dev.ondt.zulix.core.model.ColorScheme
@@ -41,9 +45,11 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.channel.ChannelScreen
 import dev.ondt.zulix.ui.components.ChannelSquaresViewModel
@@ -152,11 +158,17 @@ class Bubble(val conversation: Conversation, val openInApp: (Screen) -> Unit) {
 fun Conversation.withEmptyTopic(emptyTopicName: String): Conversation =
     if (this is Conversation.Topic && topic == emptyTopicName) Conversation.Topic(channelId, "") else this
 
-/** The login to show over the app: to a new organization, or to one again. */
-private val AddOrganizationSaver = Saver<Screen.AddOrganization?, List<String>>(
-    save = { login -> login?.let { listOf(it.address, it.again.orEmpty()) } },
-    restore = { (address, again) -> Screen.AddOrganization(address, again.ifEmpty { null }) },
-)
+/** The login to show over the app: to a new organization, or to one again. [from] is the account whose screens it's asked for on. */
+private data class AskedLogin(val screen: Screen.AddOrganization, val from: String?) {
+    companion object {
+        val Saver = Saver<AskedLogin?, List<String>>(
+            save = { asked -> asked?.let { listOf(it.screen.address, it.screen.again.orEmpty(), it.from.orEmpty()) } },
+            restore = { (address, again, from) ->
+                AskedLogin(Screen.AddOrganization(address, again.ifEmpty { null }), from.ifEmpty { null })
+            },
+        )
+    }
+}
 
 @Composable
 fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () -> Unit) {
@@ -167,10 +179,18 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
     val login = state as? SessionState.LoggedIn
     var showsList by rememberSaveable { mutableStateOf(false) }
     // A login asked for here. While an account is open, it becomes one of its screens.
-    var asksLogin by rememberSaveable(stateSaver = AddOrganizationSaver) { mutableStateOf(null) }
+    var asksLogin by rememberSaveable(stateSaver = AskedLogin.Saver) { mutableStateOf(null) }
+    val shownId = login?.account?.key?.id
+    fun askLogin(screen: Screen.AddOrganization) {
+        asksLogin = AskedLogin(screen, from = shownId)
+    }
+    // Another organization opened instead.
+    if (login != null && asksLogin != null && asksLogin?.from != shownId) asksLogin = null
     val screens = rememberAccountScreens(list)
-    val ui = remember(list, organizations) {
-        OrganizationsUi(list, openList = { showsList = true }, organizations::open, organizations::logOut)
+
+    @Composable
+    fun uiFor(account: AccountKey?) = remember(list, organizations, account) {
+        OrganizationsUi(list, account, openList = { showsList = true }, organizations::open, organizations::logOut)
     }
 
     // What's asked for from outside doesn't open under it.
@@ -187,7 +207,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
             ForeignShortcutScreen(
                 owner,
                 onLogIn = {
-                    asksLogin = Screen.AddOrganization(owner.serverAddress, again = list.find(owner.account)?.key?.id)
+                    askLogin(Screen.AddOrganization(owner.serverAddress, again = list.find(owner.account)?.key?.id))
                     onRequestHandled()
                 },
                 onBack = onRequestHandled,
@@ -196,7 +216,8 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
     }
     if (login == null) {
         ZulixTheme {
-            LoggedOutApp(state as SessionState.LoggedOut, ui, asksLogin, request?.loginRedirect, onRequestHandled) { asksLogin = null }
+            val ended = (state as SessionState.LoggedOut).ended
+            LoggedOutApp(state, uiFor(ended?.key), asksLogin?.screen, request?.loginRedirect, onRequestHandled) { asksLogin = null }
         }
     } else {
         // Another organization fades in over the last one, like the tabs.
@@ -206,13 +227,13 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
         TabCrossfade(switch, Color.Transparent, Modifier.fillMaxSize()) { shown ->
             screens.Content(shown) { its, isReturn ->
                 val isOpen = shown == key
-                CompositionLocalProvider(LocalOrganizations provides ui) {
+                CompositionLocalProvider(LocalOrganizations provides uiFor(its.account.key)) {
                     LoggedInApp(
                         its,
                         request.takeIf { isOpen },
                         onRequestHandled,
                         isReturn = isReturn,
-                        asksLogin = asksLogin.takeIf { isOpen },
+                        asksLogin = asksLogin?.screen.takeIf { isOpen },
                         onLoginAsked = { asksLogin = null },
                         note = (note as? SwitchNote.Opened)?.takeIf { isOpen && it.here == its.account.key },
                         onDropNote = organizations::dropNote,
@@ -234,8 +255,8 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
                     list,
                     onDismiss = { showsList = false },
                     onOpen = organizations::open,
-                    onLogInAgain = { key -> list.find(key)?.let { asksLogin = Screen.AddOrganization(it.serverAddress, it.key.id) } },
-                    onAdd = { asksLogin = Screen.AddOrganization() },
+                    onLogInAgain = { key -> list.find(key)?.let { askLogin(Screen.AddOrganization(it.serverAddress, it.key.id)) } },
+                    onAdd = { askLogin(Screen.AddOrganization()) },
                     organizations::draftCount,
                     organizations::logOut,
                 )
@@ -375,6 +396,8 @@ private fun LoggedInApp(
         while (backStack.lastOrNull() is Screen.AddOrganization) backStack.removeAt(backStack.lastIndex)
         isTidy = true
     }
+    // Where in the stack what was asked for from outside is.
+    var askedAt by rememberSaveable { mutableIntStateOf(1) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val transforms = remember { ContainerTransform() }
@@ -418,6 +441,7 @@ private fun LoggedInApp(
             while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
             navigate(target)
         }
+        askedAt = backStack.lastIndex
         onRequestHandled()
     }
 
@@ -442,8 +466,8 @@ private fun LoggedInApp(
     }
     if (note != null) {
         // It's for what was opened, so it goes when you leave that.
-        LaunchedEffect(note) {
-            snapshotFlow { backStack.size }.dropWhile { it == 1 }.first { it == 1 }
+        LaunchedEffect(note, askedAt) {
+            snapshotFlow { backStack.lastIndex }.dropWhile { it < askedAt }.first { it < askedAt }
             onDropNote(note)
         }
     }
@@ -531,7 +555,7 @@ private fun LoggedInApp(
                         onBack = ::back,
                         entryDecorators = listOf(
                             rememberSaveableStateHolderNavEntryDecorator(),
-                            rememberViewModelStoreNavEntryDecorator(),
+                            rememberViewModelStoreNavEntryDecorator(rememberLoginStores(state)),
                             gestures,
                             morphs,
                         ),
@@ -559,7 +583,7 @@ private fun LoggedInApp(
                                 AddOrganizationScreen(screen, organizations, redirect, onRequestHandled) { backStack.remove(screen) }
                             }
                             entry<Screen.Feed> { screen ->
-                                WithWayBack(wayBack.takeIf { backStack.getOrNull(1) == screen }) {
+                                WithWayBack(wayBack.takeIf { backStack.getOrNull(askedAt) == screen }) {
                                     val onReplace = { new: Screen ->
                                         val index = backStack.lastIndexOf(screen)
                                         if (index >= 0) backStack[index] = new
@@ -588,7 +612,7 @@ private fun LoggedInApp(
                             }
                             entry<Screen.Scheduled> { ScheduledScreen(::back, ::goOnWriting) }
                             entry<Screen.ChannelTopics> {
-                                WithWayBack(wayBack.takeIf { _ -> backStack.getOrNull(1) == it }) {
+                                WithWayBack(wayBack.takeIf { _ -> backStack.getOrNull(askedAt) == it }) {
                                     val feed = Screen.Feed(Narrow.InChannel(it.channelId))
                                     ChannelScreen(
                                         it.channelId,
@@ -673,6 +697,11 @@ private fun LoggedInApp(
         }
     }
 }
+
+/** For the view models of the screens of [login], which find it as their [ShownLogin]. Another one gets others. */
+@Composable
+private fun rememberLoginStores(login: SessionState.LoggedIn): ViewModelStoreProvider =
+    rememberViewModelStoreProvider(key = login, defaultArgs = savedState { putString(ShownLogin.KEY, login.screensKey) })
 
 @Composable
 private fun WithWayBack(way: WayBack?, content: @Composable () -> Unit) = CompositionLocalProvider(LocalWayBack provides way, content)

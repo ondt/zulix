@@ -1,5 +1,6 @@
 package dev.ondt.zulix.data
 
+import dev.ondt.zulix.ui.organizations.OrganizationsUi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,6 +24,14 @@ class OrganizationListTest {
         val onCall = acme.copy(userId = 6, email = "oncall@example.com")
         val list = OrganizationList(listOf(acme, onCall, club), acme.key)
         assertEquals(listOf("Acme (alex@example.com)", "Acme (oncall@example.com)", "Club"), list.all.map(list::nameOf))
+    }
+
+    @Test fun `screens name their own organization, also once another one is open`() {
+        val list = OrganizationList(listOf(acme, greenhouse), open = greenhouse.key)
+        val screens = OrganizationsUi(list, acme.key, openList = {}, open = {}, logOut = {})
+        assertEquals(acme, screens.account)
+        assertEquals("Acme", screens.name)
+        assertNull(OrganizationsUi(OrganizationList(listOf(acme), acme.key), acme.key, {}, {}, {}).name)
     }
 
     @Test fun `only another organization has news to tell of`() {

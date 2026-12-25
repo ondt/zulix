@@ -601,10 +601,10 @@ private fun MoreTab(
     Spacer(Modifier.height(noticeRoom(hasButton = true)))
 }
 
-/** The open organization, which opens the list of all. */
+/** The organization, which opens the list of all. */
 @Composable
 private fun OrganizationRow(organizations: OrganizationsUi) {
-    val account = organizations.list.find(organizations.list.open) ?: return
+    val account = organizations.account ?: return
     GroupRow(
         onClick = organizations.openList,
         onClickLabel = stringResource(R.string.organization_switch),
