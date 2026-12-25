@@ -12,6 +12,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.core.api.ZulipJson
+import dev.ondt.zulix.data.AppScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,6 +38,7 @@ class PlayServicesTokenSource @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val installations: Installations,
     private val playServices: PlayServices,
+    @param:AppScope private val appScope: CoroutineScope,
 ) : PushTokenSource {
     private val lock = Mutex()
 
@@ -50,15 +54,24 @@ class PlayServicesTokenSource @Inject constructor(
         }
     }
 
-    /** Also deletes what Google's servers know about this installation. Kept for another try if one of them can't be reached. */
-    override suspend fun delete(): Unit = lock.withLock {
-        val saved = read()?.installation ?: return
-        val installation = if (saved.isFresh) saved else installations.refresh(saved)
+    /**
+     * Also deletes what Google's servers know about this installation. Goes on when the caller stops waiting, as Google's
+     * library does. What couldn't be deleted stays saved.
+     */
+    override suspend fun delete() = appScope.async { lock.withLock { deleteSaved() } }.await()
+
+    private suspend fun deleteSaved() {
+        val saved = read() ?: return
+        val installation = if (saved.installation.isFresh) saved.installation else installations.refresh(saved.installation)
         if (installation != null) {
-            try {
-                ask(installation) { putString("delete", "1") }
-            } catch (_: ResetException) {
-                // The token is gone already.
+            if (saved.token != null) {
+                try {
+                    ask(installation) { putString("delete", "1") }
+                } catch (_: ResetException) {
+                    // The token is gone already.
+                }
+                // Forgotten at once: a login must not take it for a working one if the next step fails.
+                save(Saved(installation))
             }
             installations.delete(installation)
         }
