@@ -25,6 +25,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import dagger.hilt.android.HiltAndroidApp
 import dev.ondt.zulix.data.AccountStore
+import dev.ondt.zulix.data.AppLifecycle
 import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.CrashStore
@@ -89,6 +90,8 @@ class ZulixApplication :
     override fun onCreate() {
         // Before anything else, so that a crash while starting is written down too.
         CrashRecorder.install(this)
+        // Before Hilt makes anything that reads it on another thread. A push or a worker starts the app through here too.
+        AppLifecycle.create()
         // Debug builds log disk and network work on the main thread, where it can make frames late.
         if (BuildConfig.DEBUG) {
             StrictMode.setThreadPolicy(

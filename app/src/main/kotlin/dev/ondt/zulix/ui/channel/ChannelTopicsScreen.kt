@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -58,6 +57,7 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.store.ShownTopics
+import dev.ondt.zulix.data.AppLifecycle
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
@@ -228,7 +228,7 @@ class ChannelTopicsViewModel @AssistedInject constructor(
     val field = TextFieldState()
 
     /** Counts up when Zulix leaves the screen: nobody looks at the list then, so coming back is opening it again. */
-    private val opened = ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
+    private val opened = AppLifecycle.state.map { it.isAtLeast(Lifecycle.State.STARTED) }
         .distinctUntilChanged().filter { !it }.runningFold(0) { count, _ -> count + 1 }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     private val viewed = combine(

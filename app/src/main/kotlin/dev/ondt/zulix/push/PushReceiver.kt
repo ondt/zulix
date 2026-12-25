@@ -2,7 +2,6 @@ package dev.ondt.zulix.push
 
 import android.util.Log
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipJson
 import dev.ondt.zulix.core.content.isSameOrigin
@@ -10,6 +9,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AccountStore
+import dev.ondt.zulix.data.AppLifecycle
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.data.debug.PushEntry
 import dev.ondt.zulix.data.debug.PushLog
@@ -33,7 +33,7 @@ import kotlin.time.Duration.Companion.seconds
 @Singleton
 class OpenConversation(private val isAppInFront: () -> Boolean) {
     @Inject constructor() : this({
-        ProcessLifecycleOwner.get().lifecycle.currentStateFlow.value.isAtLeast(Lifecycle.State.RESUMED)
+        AppLifecycle.state.value.isAtLeast(Lifecycle.State.RESUMED)
     })
 
     /** By the feed that shows each. */

@@ -2,7 +2,6 @@ package dev.ondt.zulix.data
 
 import android.util.Log
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.Lazy
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.session.ZulipSession
@@ -296,7 +295,7 @@ class SessionManager @Inject constructor(
         if (idle > 0) Log.d(TAG, "Back on screen: closed $idle idle connections, ${pool.connectionCount()} in use stay")
     }
 
-    private fun isVisible(): Flow<Boolean> = ProcessLifecycleOwner.get().lifecycle.currentStateFlow
+    private fun isVisible(): Flow<Boolean> = AppLifecycle.state
         .map { it.isAtLeast(Lifecycle.State.STARTED) }
         .distinctUntilChanged()
 

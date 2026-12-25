@@ -10,7 +10,6 @@ import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
@@ -120,7 +119,7 @@ class DraftStores internal constructor(
         ),
         context,
         appScope,
-        ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) },
+        AppLifecycle.state.map { it.isAtLeast(Lifecycle.State.STARTED) },
         Dispatchers.IO,
     )
 
