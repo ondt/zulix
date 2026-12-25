@@ -1942,7 +1942,7 @@ class ZulipSession(
         val key = conversation to event.sender.id
         typingExpiry.remove(key)?.cancel()
         typingExpiry[key] = scope.launch(confined) {
-            delay(TYPING_EXPIRY) // in case the "stop" event never comes
+            delay(state.typingTimes.expireAfter) // in case the "stop" event never comes
             stopTyping(conversation, event.sender.id)
         }
     }
@@ -2458,8 +2458,6 @@ class ZulipSession(
 
         /** For gathering the reactions of a burst into one request. */
         val LOOK_UP_DELAY = 1.seconds
-
-        val TYPING_EXPIRY = 15.seconds
 
         /** After this long without the server, what shows counts as old. */
         val ABSENCE = 1.minutes

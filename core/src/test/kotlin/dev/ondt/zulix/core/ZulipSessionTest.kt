@@ -267,7 +267,7 @@ class ZulipSessionTest {
         server.push("""{"type":"typing","op":"start","message_type":"stream","sender":{"user_id":8,"email":"a"},"stream_id":7,"topic":"lunch"}""")
         settle()
         assertEquals(setOf(8), session.typing.value[lunch])
-        scope.advanceTimeBy(16.seconds)
+        scope.advanceTimeBy(46.seconds)
         assertFalse(lunch in session.typing.value)
     }
 

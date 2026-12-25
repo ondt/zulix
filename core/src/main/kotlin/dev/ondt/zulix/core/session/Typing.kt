@@ -19,13 +19,15 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-/** How often the server wants to hear that you're typing. */
+/** How long the server gives clients to say that someone is typing, and to believe it. */
 @Serializable
 data class TypingTimes(
     /** While you go on, it's told again after this long. */
     val repeatAfter: Duration = 30.seconds,
     /** Without a key for this long, you've stopped. */
     val stopAfter: Duration = 12.seconds,
+    /** Without hearing of it again for this long, someone else has stopped. */
+    val expireAfter: Duration = 45.seconds,
 )
 
 /** What you type in. */

@@ -311,7 +311,11 @@ data class RealmState(
                 onboardingSteps = onboardingSteps.mapTo(LinkedHashSet()) { it.name },
                 gifs = gifSettings(),
                 calls = CallSettings(callProvider, jitsiUrl, serverJitsiUrl),
-                typingTimes = TypingTimes(typingRepeatMilliseconds.milliseconds, typingStopMilliseconds.milliseconds),
+                typingTimes = TypingTimes(
+                    typingRepeatMilliseconds.milliseconds,
+                    typingStopMilliseconds.milliseconds,
+                    typingExpiryMilliseconds.milliseconds,
+                ),
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
