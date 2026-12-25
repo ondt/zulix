@@ -86,6 +86,7 @@ import java.time.Instant
 import java.util.Locale
 import java.util.PriorityQueue
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
@@ -1465,9 +1466,10 @@ class ZulipSession(
      */
     fun openFeed(narrow: Narrow, anchor: Anchor.Opening, scope: CoroutineScope, awaitShown: (suspend () -> Unit)? = null): FeedWindow {
         if (narrow is Narrow.Search) return SearchWindow(this, narrow, anchor.takeIf { it != Anchor.FirstUnread }, scope)
+        val prepared = if (anchor == Anchor.FirstUnread && awaitShown == null) claimPrepared(narrow, scope) else null
         val mayShowLast = anchor == Anchor.FirstUnread && awaitShown == null && isNewestTrusted(narrow)
         val page = if (mayShowLast) synchronized(pages) { pages[narrow] } else null
-        val window = MessageWindow(this, narrow, anchor, scope, page?.let(::reopened), awaitShown = awaitShown)
+        val window = prepared ?: MessageWindow(this, narrow, anchor, scope, page?.let(::reopened), awaitShown = awaitShown)
         if (narrow is Narrow.InConversation) {
             store.opened(narrow.conversation, now())
             this.scope.launch(confined) {
@@ -1476,6 +1478,42 @@ class ZulipSession(
             }
         }
         return window
+    }
+
+    /** A window waiting for its screen, for as long as [job] is active. */
+    private class PreparedFeed(val window: MessageWindow, val job: Job)
+
+    private val prepared = ConcurrentHashMap<Narrow, PreparedFeed>()
+
+    /**
+     * Opens [narrow] for a screen that goes there by itself, and returns once it shows, or the server couldn't be asked. The
+     * next [openFeed] of it gets this window, so also what the store doesn't vouch for shows from the first frame. It waits
+     * for that while [holder] lives.
+     */
+    suspend fun prepareFeed(narrow: Narrow, holder: CoroutineScope) {
+        val job = Job(scope.coroutineContext.job)
+        val feed = PreparedFeed(MessageWindow(this, narrow, Anchor.FirstUnread, scope + job), job)
+        holder.coroutineContext.job.invokeOnCompletion { if (prepared.remove(narrow, feed)) job.cancel() }
+        try {
+            feed.window.state.first { it.isLoaded || it.error != null }
+        } catch (e: CancellationException) {
+            job.cancel()
+            throw e
+        }
+        prepared.put(narrow, feed)?.job?.cancel()
+    }
+
+    /** The window [prepareFeed] opened, now for [scope], unless the first unread message is another one by now. */
+    private fun claimPrepared(narrow: Narrow, scope: CoroutineScope): MessageWindow? {
+        val feed = prepared.remove(narrow) ?: return null
+        val state = feed.window.state.value
+        val unreads = _state.value?.unreads
+        if (!state.isLoaded || state.initialAnchor != state.messages.firstOrNull { unreads != null && it.id in unreads }?.id) {
+            feed.job.cancel()
+            return null
+        }
+        scope.coroutineContext.job.invokeOnCompletion { feed.job.cancel() }
+        return feed.window
     }
 
     private fun isNewestTrusted(narrow: Narrow): Boolean {

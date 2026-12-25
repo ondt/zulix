@@ -75,6 +75,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -84,6 +85,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -275,8 +277,18 @@ class FeedViewModel @AssistedInject constructor(
     val window: StateFlow<FeedState> = openFeed.flatMapLatest { it.feed.state }
         .stateIn(viewModelScope, SharingStarted.Eagerly, openFeed.value.feed.state.value)
 
+    private val _follows = MutableStateFlow<Conversation?>(null)
+
+    /** Where the whole conversation went, once it can show there at once. */
+    val follows: StateFlow<Conversation?> = _follows.asStateFlow()
+
     init {
         openFeeds.add(screen, this)
+        viewModelScope.launch {
+            val to = window.mapNotNull { it.movedTo }.first()
+            session.prepareFeed(Narrow.InConversation(to), viewModelScope)
+            _follows.value = to
+        }
         viewModelScope.launch {
             // Counting the emoji used most reads the store, which first is to open this feed.
             window.first { it.isLoaded || it.error != null }

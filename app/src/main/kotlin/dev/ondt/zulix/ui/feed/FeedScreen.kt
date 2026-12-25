@@ -210,7 +210,8 @@ fun FeedScreen(
     val resources = LocalResources.current
     val context = LocalContext.current
 
-    LaunchedEffect(state?.feed?.movedTo) { state?.feed?.movedTo?.let { onReplace(it.toScreen()) } }
+    val follows by viewModel.follows.collectAsStateWithLifecycle()
+    LaunchedEffect(follows) { follows?.let { onReplace(it.toScreen()) } }
     val use24Hour by rememberUpdatedState(LocalContentEnvironment.current.use24HourTime)
     val place = LocalPlace.current
     LaunchedEffect(viewModel, page) {

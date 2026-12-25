@@ -53,7 +53,10 @@ data class FeedState(
     val isCheckingOlder: Boolean = false,
     /** The message to open at, or null for the newest. */
     val initialAnchor: Long? = null,
-    /** Set when the whole conversation was renamed or moved, for example by resolving its topic. */
+    /**
+     * Set when the whole conversation was renamed or moved, for example by resolving its topic. [messages] stay as they
+     * were then, to show until the screen has the new place.
+     */
     val movedTo: Conversation? = null,
     val error: Throwable? = null,
     /** Whether [error] is about messages newer than what shows, not older ones. */
@@ -186,6 +189,7 @@ class MessageWindow internal constructor(
 
     override fun retry() {
         scope.launch(session.confined) {
+            if (hasMoved) return@launch
             if (opened) _state.update { it.copy(error = null) } else startOpening()
         }
     }
@@ -883,10 +887,7 @@ class MessageWindow internal constructor(
         val source = event.channelId?.let { Conversation.Topic(it, event.origTopic.orEmpty()) }
         if (source != conversation || destination == conversation) return
         val moved = event.messageIds.toSet()
-        if (ids.isNotEmpty() && ids.all { it in moved }) {
-            ids = emptyList()
-            _state.update { it.copy(movedTo = destination, messages = emptyList()) }
-        }
+        if (ids.isNotEmpty() && ids.all { it in moved }) leaveFor(destination)
     }
 
     /**
@@ -897,9 +898,18 @@ class MessageWindow internal constructor(
         val conversation = (narrow as? Narrow.InConversation)?.conversation ?: return
         if (!opened || ids.isEmpty() || !ids.all { it in moved }) return
         val destination = ids.mapTo(HashSet()) { moved.getValue(it) }.singleOrNull() ?: return
-        if (destination == conversation) return
-        ids = emptyList()
-        _state.update { it.copy(movedTo = destination, messages = emptyList()) }
+        if (destination != conversation) leaveFor(destination)
+    }
+
+    private val hasMoved get() = _state.value.movedTo != null
+
+    /** Tells where the conversation went. Nothing changes here after that: what comes to the old name is another one. */
+    private fun leaveFor(destination: Conversation) {
+        opened = false
+        for (job in listOf(openJob, fetch, prefetch, query, check, reconnecting)) job?.cancel()
+        _state.update {
+            it.copy(movedTo = destination, isLoadingOlder = false, isLoadingNewer = false, isCheckingOlder = false, error = null)
+        }
     }
 
     override fun onChange(change: Change) {
@@ -916,6 +926,7 @@ class MessageWindow internal constructor(
      * whether the store will have it until its catch-up is done.
      */
     override fun restart() {
+        if (hasMoved) return
         prefetch?.cancel()
         prefetched.clear()
         proven = Spans.EMPTY
@@ -968,6 +979,7 @@ class MessageWindow internal constructor(
     // endregion
 
     private fun publish(change: (FeedState) -> FeedState = { it }) {
+        if (hasMoved) return
         val realm = session.state.value
         val messages = ids.mapNotNull { session.cache[it] }.filter { isSticky || narrow.contains(it) }
         ids = messages.map { it.id }
