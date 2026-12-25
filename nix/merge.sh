@@ -9,6 +9,7 @@
 # comparing the derivation before and after the merge; if either side fails to evaluate, it bumps.
 # The caller picks the part: minor when the branch adds a feature (x.y.z -> x.(y+1).0), patch when it
 # tweaks or fixes an existing one (x.y.z -> x.y.(z+1)). The script never guesses.
+# A new version that passes the check gets the tag v<version>. sign-and-push.sh signs and pushes it later.
 set -euo pipefail
 
 usage() {
@@ -25,6 +26,12 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || {
   exit 1
 }
 cd "$root"
+# sign-and-push.sh takes the same lock, as it moves main too. Processes that outlive this script (Gradle's daemon,
+# git's maintenance) must not keep it.
+exec 9>>"$(git rev-parse --path-format=absolute --git-common-dir)/zulix-main.lock"
+flock -n 9 || { echo "Another merge or sign-and-push is running." >&2; exit 1; }
+git() { command git "$@" 9>&-; }
+
 [ "$(git branch --show-current)" = main ] || { echo "Not on main." >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "main has uncommitted changes." >&2; exit 1; }
 # Revisions before the package was renamed to release call it apk.
@@ -53,7 +60,13 @@ else
   echo "The app changed, version bumped from $name to $new."
 fi
 
-nix run "$root#check"
+bump=$(git rev-parse HEAD)
+
+nix run "$root#check" 9>&-
+
+if [ "$new" != "$name" ]; then
+  GIT_COMMITTER_DATE=$(git log -1 --format=%cI "$bump") git tag -a -m "Zulix $new" "v$new" "$bump"
+fi
 
 if [ -d "$root/.worktrees/$branch" ]; then git worktree remove --force "$root/.worktrees/$branch"; fi
 git branch -d "$branch"
