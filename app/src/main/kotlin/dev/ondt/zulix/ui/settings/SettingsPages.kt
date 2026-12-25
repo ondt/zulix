@@ -161,6 +161,7 @@ private fun EmojisetChoices(realm: RealmState, onSelect: (String) -> Unit) = Gro
                         for (code in PREVIEW) {
                             EmojiImage(
                                 listOf(absoluteUrl(Emojiset.imageUrl(set.key, code))),
+                                size = 22.dp,
                                 Modifier.size(22.dp),
                                 fallback = emojiText(code),
                             )

@@ -212,6 +212,7 @@ fun EmojiView(emoji: Emoji, imageUrls: List<String>, size: Dp, modifier: Modifie
         // A custom emoji drawn above 64 px uses the copy made from its upload, once it's been fetched.
         EmojiImage(
             imageUrls.map { absoluteUrl(it) },
+            size,
             modifier.size(size).clearAndSetSemantics {},
             fallback = text,
             isCustom = emoji.type == Emoji.CUSTOM,

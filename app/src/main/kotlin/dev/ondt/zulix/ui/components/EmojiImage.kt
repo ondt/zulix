@@ -4,7 +4,6 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -25,12 +24,14 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.decode.DataSource
@@ -46,7 +47,8 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * An emoji picture, at whatever size [modifier] gives it. Tries [urls] in turn, and if none of them
+ * An emoji picture, at the size [modifier] gives it, which [size] says beforehand: finding it out only while measuring
+ * would compose every emoji of a message then, all in the same frame. Tries [urls] in turn, and if none of them
  * works, draws [fallback] with the phone's font in the same space, so nothing moves. Animated
  * pictures play while they're on screen, unless the phone has animations turned off.
  *
@@ -62,14 +64,24 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun EmojiImage(
     urls: List<String>,
+    size: Dp,
     modifier: Modifier = Modifier,
     fallback: String? = null,
     contentDescription: String? = null,
     isCustom: Boolean = false,
-) = BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+) {
+    val expected = with(LocalDensity.current) { size.roundToPx() }
+    // What it really gets may be a pixel off, as a text rounds the room for what's in it.
+    var pixels by remember(expected) { mutableIntStateOf(expected) }
+    Box(modifier.onSizeChanged { pixels = minOf(it.width, it.height) }, contentAlignment = Alignment.Center) {
+        Picture(urls, pixels, fallback, contentDescription, isCustom)
+    }
+}
+
+@Composable
+private fun Picture(urls: List<String>, pixels: Int, fallback: String?, contentDescription: String?, isCustom: Boolean) {
     val context = LocalContext.current
     val shown = LocalFirstShown.current
-    val pixels = minOf(constraints.maxWidth, constraints.maxHeight).takeIf { it in 1 until Constraints.Infinity } ?: 0
     val customUrl = urls.singleOrNull()?.takeIf { isCustom && pixels > EmojiOriginals.SERVER_SIZE }
     val originals = remember(context) { EmojiOriginalStore.get(context) }
     // Only read where it can matter, so that small emoji don't follow it.

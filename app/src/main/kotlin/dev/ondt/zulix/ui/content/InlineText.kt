@@ -80,6 +80,7 @@ import dev.ondt.zulix.ui.theme.ZulixColors
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageFont
 import dev.ondt.zulix.ui.theme.webEm
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 @Composable
@@ -102,7 +103,10 @@ fun InlineText(
     val written = remember(inlines, colors, environment, math, message, textColor, font, isSelectable) {
         InlineWriter(colors, environment, math, message, textColor, font, isSelectable).write(inlines)
     }
-    val inlineContent = remember(written, environment, math, font) {
+    // In whole pixels, as the text rounds it.
+    val emojiSide =
+        with(LocalDensity.current) { ceil((style.fontSize.takeIf { it.isSp } ?: 16.sp).toPx() * EmojiImages.EMOJI_EM * font.webEm).toDp() }
+    val inlineContent = remember(written, environment, math, font, emojiSide) {
         // As the web app sizes them: a little taller than the line, which they overlap
         // instead of pushing the lines apart, because the text style fixes the line height.
         val emojiSize = (EmojiImages.EMOJI_EM * font.webEm).em
@@ -112,11 +116,17 @@ fun InlineText(
             inlines.emoji().associate { emoji ->
                 emoji.key to InlineTextContent(Placeholder(emojiSize, emojiSize, PlaceholderVerticalAlign.TextCenter)) {
                     when (emoji) {
-                        is Inline.Emoji -> EmojiImage(environment.emojiUrls(emoji.code), Modifier.fillMaxSize(), fallback = emoji.text)
+                        is Inline.Emoji -> EmojiImage(
+                            environment.emojiUrls(emoji.code),
+                            emojiSide,
+                            Modifier.fillMaxSize(),
+                            fallback = emoji.text,
+                        )
 
                         is Inline.CustomEmoji ->
                             EmojiImage(
                                 listOf(environment.absolute(emoji.imageUrl)),
+                                emojiSide,
                                 Modifier.fillMaxSize(),
                                 isCustom = true,
                             )
