@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -33,11 +34,11 @@ class TapAreas {
     internal var whole: Modifier.Node? = null
 
     /** The part that gets a tap at [at] in [from], and what it does. */
-    internal fun winner(from: Modifier.Node, at: Offset): Pair<TapPartNode, () -> Unit>? {
+    internal fun winner(from: Modifier.Node, at: Offset): Pair<TapPartNode, TapTarget>? {
         val whole = (whole ?: from).requireLayoutCoordinates()
         val place = whole.localPositionOf(from.requireLayoutCoordinates(), at)
         val size = with(from.requireDensity()) { TouchSize.toPx() }
-        var winner: Pair<TapPartNode, () -> Unit>? = null
+        var winner: Pair<TapPartNode, TapTarget>? = null
         var nearest = Float.POSITIVE_INFINITY
         var smallest = Float.POSITIVE_INFINITY
         for (part in parts) {
@@ -57,7 +58,10 @@ class TapAreas {
                 // Of those right under the finger, the one inside the others, such as a mention in a spoiler's header.
                 val area = spot.place.width * spot.place.height
                 if (isInReach && (distance < nearest || (distance == nearest && area < smallest))) {
-                    winner = part to spot.action
+                    val inSpot = (place - origin).let {
+                        Offset(it.x.coerceIn(spot.place.left, spot.place.right), it.y.coerceIn(spot.place.top, spot.place.bottom))
+                    }
+                    winner = part to TapTarget({ spot.press?.show(inSpot) }, spot.action)
                     nearest = distance
                     smallest = area
                 }
@@ -70,18 +74,23 @@ class TapAreas {
 /** Null where nothing is around to share the taps with. */
 val LocalTapAreas = staticCompositionLocalOf<TapAreas?> { null }
 
-/** A place that a tap does [action] on. */
-class TapSpot(val place: Rect, val action: () -> Unit)
+/** A place that a tap does [action] on, and [press] shows it. */
+class TapSpot(val place: Rect, val press: TapPress? = null, val action: () -> Unit)
 
 /** Goes on what holds all the parts of [areas]. It takes the taps beside them. */
 fun Modifier.tapAreas(areas: TapAreas): Modifier = this then TapAreasElement(areas)
 
-/** Goes before a clickable that does [action] too: it takes the taps right on it, and [LocalTapAreas] those beside it. */
+/**
+ * Goes before a clickable that does [action] too: it takes the taps right on it, and [LocalTapAreas] those beside it. With the
+ * clickable's [interactions], both look the same.
+ */
 @Composable
-fun Modifier.tapArea(action: (() -> Unit)?): Modifier {
+fun Modifier.tapArea(action: (() -> Unit)?, interactions: MutableInteractionSource? = null): Modifier {
     val areas = LocalTapAreas.current
     if (areas == null || action == null) return this
-    return this then TapPartElement(areas, takesTaps = false) { size -> listOf(TapSpot(Rect(Offset.Zero, size), action)) }
+    return this then TapPartElement(areas, takesTaps = false) { size ->
+        listOf(TapSpot(Rect(Offset.Zero, size), interactions?.asPress(), action))
+    }
 }
 
 /** For a text with [spots] in it, which takes the taps that are for them. */

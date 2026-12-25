@@ -5,8 +5,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -82,6 +83,8 @@ import dev.ondt.zulix.ui.components.HoldAreas
 import dev.ondt.zulix.ui.components.LocalHoldAreas
 import dev.ondt.zulix.ui.components.LocalTapAreas
 import dev.ondt.zulix.ui.components.TapAreas
+import dev.ondt.zulix.ui.components.asPress
+import dev.ondt.zulix.ui.components.avatarShape
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.holdAreas
 import dev.ondt.zulix.ui.components.holdable
@@ -89,6 +92,7 @@ import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.quietTap
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.components.tapAreas
+import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.content.CollapsibleMessage
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -445,14 +449,15 @@ private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifi
     if (actions == null) {
         modifier
     } else {
-        modifier.tapArea(actions.history.open).combinedClickable(
-            interactionSource = null,
+        val presses = remember { MutableInteractionSource() }
+        modifier.tapArea(actions.history.open, presses).combinedClickable(
+            presses,
             indication = null,
             role = Role.Button,
             onClickLabel = stringResource(actions.history.label),
             onLongClick = actions.onLongPress,
             onClick = actions.history.open,
-        )
+        ).tapRipple(presses)
     },
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
@@ -497,11 +502,10 @@ private fun MessageLayout(
     content: @Composable () -> Unit,
 ) {
     val colors = ZulixTheme.colors
-    // A long press is the row's, as everywhere on it.
-    val opensSender = if (onOpenSender != null) Modifier.tapArea(onOpenSender).quietTap { onOpenSender } else Modifier
     Row {
         if (showSender || meMessage != null) {
-            val picture = Modifier.padding(top = AvatarTop).then(opensSender)
+            val picture = Modifier.padding(top = AvatarTop)
+                .opensSender(onOpenSender) { tapRipple(it, room = PaddingValues(), shape = avatarShape(AvatarSize)) }
             if (isMuted) MutedSenderPicture(AvatarSize, picture) else Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, picture)
             Spacer(Modifier.width(AvatarColumn - AvatarSize))
         } else {
@@ -524,7 +528,7 @@ private fun MessageLayout(
                             Row(Modifier.weight(1f).alignByBaseline()) {
                                 Text(
                                     name,
-                                    Modifier.weight(1f, fill = false).alignByBaseline().then(opensSender),
+                                    Modifier.weight(1f, fill = false).alignByBaseline().opensSender(onOpenSender) { tapRipple(it) },
                                     fontWeight = FontWeight.Bold,
                                     // The web app's .user-name.muted.
                                     color = if (isMuted) colors.textStrong.copy(alpha = 0.5f) else colors.textStrong,
@@ -581,6 +585,15 @@ private fun MessageLayout(
             AppIcon(R.drawable.ic_star_filled, Modifier.padding(start = StarGap, top = StarTop), IconSize, colors.star)
         }
     }
+}
+
+/** A tap opens the sender's card, if [onOpen] does, and shows a [ripple]. A long press is the row's, as everywhere on it. */
+@Composable
+private fun Modifier.opensSender(onOpen: (() -> Unit)?, ripple: @Composable Modifier.(InteractionSource) -> Modifier): Modifier {
+    if (onOpen == null) return this
+    val presses = remember { MutableInteractionSource() }
+    val press = remember(presses) { presses.asPress() }
+    return tapArea(onOpen, presses).quietTap(press) { onOpen }.ripple(presses)
 }
 
 /**
@@ -727,15 +740,37 @@ fun RecipientHeader(
         topicLines = 1,
     ) {
         // As high as the bar and up to its end, to be easy to hit.
-        Box(Modifier.dateClickable(onDateClick, holdLabel, onHold).fillMaxHeight().padding(end = Gutter), Alignment.Center) {
-            Text(dayName(date), style = MessageTypography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val presses = remember { MutableInteractionSource() }
+        Box(Modifier.dateClickable(presses, onDateClick, holdLabel, onHold).fillMaxHeight().padding(end = Gutter), Alignment.Center) {
+            Text(
+                dayName(date),
+                Modifier.tapRipple(presses),
+                style = MessageTypography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
 
 @Composable
-private fun Modifier.dateClickable(onClick: (() -> Unit)?, holdLabel: String? = null, onHold: (() -> Unit)? = null): Modifier =
-    if (onClick == null) this else holdable(holdLabel, onHold, stringResource(R.string.scroll_to), Role.Button, onClick)
+private fun Modifier.dateClickable(
+    presses: MutableInteractionSource,
+    onClick: (() -> Unit)?,
+    holdLabel: String? = null,
+    onHold: (() -> Unit)? = null,
+): Modifier = if (onClick == null) {
+    this
+} else {
+    combinedClickable(
+        presses,
+        indication = null,
+        role = Role.Button,
+        onClickLabel = stringResource(R.string.scroll_to),
+        onLongClickLabel = holdLabel,
+        onLongClick = onHold,
+        onClick = onClick,
+    )
+}
 
 /**
  * As in the web app, a little larger than the messages: 1.0714em of the base on a 1.2 line
@@ -749,10 +784,11 @@ fun DateDivider(item: FeedItem.Date, onClick: () -> Unit) = Box {
         Modifier.fillMaxWidth().background(ZulixTheme.colors.messageBackground).padding(horizontal = Gutter),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val presses = remember { MutableInteractionSource() }
         HorizontalDivider(Modifier.weight(1f))
         Text(
             dayName(item.date),
-            Modifier.dateClickable(onClick).padding(horizontal = 10.dp, vertical = 10.dp),
+            Modifier.dateClickable(presses, onClick).padding(horizontal = 10.dp, vertical = 10.dp).tapRipple(presses),
             style = MessageTypography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

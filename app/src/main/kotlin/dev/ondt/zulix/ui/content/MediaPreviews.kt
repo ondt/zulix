@@ -735,6 +735,7 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
             .quoteBar(colors.quoteBar, inset, bar)
             .padding(start = inset + bar)
             .leavesLongPress()
+            .clip(MaterialTheme.shapes.small)
             .clickable { environment.onOpenLink(preview.url) }
             .padding(padding)
             .heightIn(min = thumbnail),

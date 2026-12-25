@@ -2,18 +2,23 @@ package dev.ondt.zulix.ui.content
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.VisibleForTesting
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -68,6 +73,7 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.LocalTapAreas
 import dev.ondt.zulix.ui.components.TapAreas
+import dev.ondt.zulix.ui.components.TapPress
 import dev.ondt.zulix.ui.components.TapSpot
 import dev.ondt.zulix.ui.components.checkStyle
 import dev.ondt.zulix.ui.components.sharpIconMask
@@ -80,6 +86,8 @@ import dev.ondt.zulix.ui.theme.ZulixColors
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageFont
 import dev.ondt.zulix.ui.theme.webEm
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -146,12 +154,13 @@ fun InlineText(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val usual = LocalViewConfiguration.current
     val hasLinks = !isSelectable && written.text.hasLinkAnnotations(0, written.text.length)
-    val opens = hasLinks || (!isSelectable && message.conversation != null && written.mentions.isNotEmpty())
+    val mentionPress = if (!isSelectable && message.conversation != null && written.mentions.isNotEmpty()) rememberMentionPress() else null
+    val opens = hasLinks || mentionPress != null
     val wider = remember(usual, opens) { if (opens) RoomForTaps(usual) { layout } else usual }
     CompositionLocalProvider(LocalViewConfiguration provides wider) {
         Text(
             written.text.selectable(copySeparator, owner = inlines),
-            modifier.drawMarks(written) { layout }.takesTaps(written) { layout }
+            modifier.drawMarks(written, mentionPress) { layout }.takesTaps(written, mentionPress) { layout }
                 .then(if (hasLinks || pictures.isNotEmpty()) Modifier.leavesLongPress() else Modifier)
                 .then(if (written.held.isNotEmpty()) Modifier.holds { at -> layout?.heldAt(at, written) } else Modifier),
             inlineContent = inlineContent + pictures.mapValues { (_, picture) -> picture.withoutTouchArea(usual) },
@@ -744,7 +753,7 @@ private fun unbroken(text: String) = buildString {
  * it along; until the layout of new text arrives it draws nothing. As the web app does with
  * box-decoration-break: slice, a background that wraps is rounded only at its real start and end.
  */
-private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?): Modifier = if (written.marks.isEmpty()) {
+private fun Modifier.drawMarks(written: Written, press: MentionPress?, layout: () -> TextLayoutResult?) = if (written.marks.isEmpty()) {
     this
 } else {
     drawWithCache {
@@ -786,6 +795,9 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
                             } else {
                                 val path = rounded(rect, mark.radius * px, roundLeft, roundRight)
                                 pieces += { drawPath(path, mark.color) }
+                                if (press != null && written.mentions.any { it.start == mark.start }) {
+                                    pieces += { press.alphaOf(mark.start).let { if (it > 0f) drawPath(path, press.color, it) } }
+                                }
                             }
                         }
                     }
@@ -799,12 +811,42 @@ private fun Modifier.drawMarks(written: Written, layout: () -> TextLayoutResult?
 }
 
 /**
+ * How a mention looks while it's pressed: Material's pressed shade over its background. A ripple covers all of what it's on, so
+ * a part of a text can't have one. Only drawing reads it.
+ */
+private class MentionPress(val color: Color, private val fade: FiniteAnimationSpec<Float>, private val scope: CoroutineScope) {
+    private var start by mutableIntStateOf(-1)
+    private val shade = Animatable(0f)
+
+    fun alphaOf(mention: Int) = if (mention == start) shade.value * PRESSED_ALPHA else 0f
+
+    /** For the mention that starts at [mention]. */
+    fun at(mention: Int) = TapPress {
+        start = mention
+        scope.launch { shade.snapTo(1f) }
+        val end = { scope.launch { shade.animateTo(0f, fade) } }
+        { end() }
+    }
+}
+
+/** Material's pressed state layer (StateTokens.PressedStateLayerOpacity). */
+private const val PRESSED_ALPHA = 0.1f
+
+@Composable
+private fun rememberMentionPress(): MentionPress {
+    val color = MaterialTheme.colorScheme.onSurface
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val scope = rememberCoroutineScope()
+    return remember(color, fade, scope) { MentionPress(color, fade, scope) }
+}
+
+/**
  * A tap on a mention opens the person's card or the group's people, in a message of a feed. A long press opens the
  * message's menu as anywhere on it, which a link would keep for itself, so a mention isn't one.
  * Links take the taps right on them themselves.
  */
 @Composable
-private fun Modifier.takesTaps(written: Written, layout: () -> TextLayoutResult?): Modifier {
+private fun Modifier.takesTaps(written: Written, press: MentionPress?, layout: () -> TextLayoutResult?): Modifier {
     if (LocalSelectable.current != null) return this
     val conversation = LocalMessageContext.current.conversation
     val environment = LocalContentEnvironment.current
@@ -816,7 +858,7 @@ private fun Modifier.takesTaps(written: Written, layout: () -> TextLayoutResult?
             if (conversation != null) {
                 written.mentions.forEach { mentioned ->
                     val open = if (mentioned.isGroup) environment.onOpenGroup else environment.onOpenPerson
-                    addAll(text.spots(mentioned.start, mentioned.end) { open(mentioned.id, conversation) })
+                    addAll(text.spots(mentioned.start, mentioned.end, press?.at(mentioned.start)) { open(mentioned.id, conversation) })
                 }
             }
             addAll(text.linkSpots())
@@ -851,8 +893,10 @@ internal fun TextLayoutResult.hasTextAt(at: Offset) = (0 until lineCount).any { 
 }
 
 /** The text from [start] to [end], a spot for each line it's on. */
-private fun TextLayoutResult.spots(start: Int, end: Int, action: () -> Unit): List<TapSpot> = buildList {
-    forEachPiece(start, end) { line, left, right, _, _ -> add(TapSpot(Rect(left, getLineTop(line), right, getLineBottom(line)), action)) }
+private fun TextLayoutResult.spots(start: Int, end: Int, press: TapPress? = null, action: () -> Unit): List<TapSpot> = buildList {
+    forEachPiece(start, end) { line, left, right, _, _ ->
+        add(TapSpot(Rect(left, getLineTop(line), right, getLineBottom(line)), press, action))
+    }
 }
 
 private fun rounded(rect: Rect, radius: Float, left: Boolean, right: Boolean) = Path().apply {

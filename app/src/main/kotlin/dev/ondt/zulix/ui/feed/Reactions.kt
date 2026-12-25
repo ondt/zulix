@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.feed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -128,6 +129,7 @@ fun ReactionRow(chips: List<ReactionChip>, onToggle: ((Emoji) -> Unit)?, onShowR
 private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReactors: () -> Unit) {
     val colors = ZulixTheme.colors
     val haptics = LocalHapticFeedback.current
+    val presses = remember { MutableInteractionSource() }
     val nameOf = reactorNamer()
     // The web app's vote text: the names joined with ", " (comma_separated_usernames), or the count.
     val label = chip.names?.joinToString(", ") { nameOf(it) } ?: "${chip.count}"
@@ -142,8 +144,9 @@ private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReac
                 if (chip.isYours) colors.reactionBorderYours else colors.reactionBorder,
                 ReactionPillShape,
             )
-            .tapArea(onToggle)
+            .tapArea(onToggle, presses)
             .combinedClickable(
+                interactionSource = presses,
                 onClickLabel = onToggle?.let { stringResource(if (chip.isYours) R.string.reaction_remove else R.string.reaction_add) },
                 onClick = onToggle ?: {},
                 onLongClickLabel = stringResource(R.string.reactions_who),

@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.feed
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +75,7 @@ private fun RevealButton(text: Int, label: Int, icon: Int, reveals: Boolean, mod
     val inFeed = LocalMessageInFeed.current
     val description = stringResource(label)
     val color = MaterialTheme.colorScheme.primary
+    val presses = remember { MutableInteractionSource() }
     val reveal = {
         inFeed?.keepInView()
         changes.isRevealed = reveals
@@ -80,9 +83,9 @@ private fun RevealButton(text: Int, label: Int, icon: Int, reveals: Boolean, mod
     Row(
         modifier
             .clip(RoundedCornerShape(4.dp))
-            .tapArea(reveal)
+            .tapArea(reveal, presses)
             .leavesLongPress()
-            .clickable(role = Role.Button, onClick = reveal)
+            .clickable(role = Role.Button, interactionSource = presses, onClick = reveal)
             .semantics { contentDescription = description }
             .padding(horizontal = 10.dp, vertical = 2.75.dp),
         Arrangement.spacedBy(6.dp),

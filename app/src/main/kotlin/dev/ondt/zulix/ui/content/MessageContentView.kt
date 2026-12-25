@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -593,12 +594,15 @@ private fun SpoilerBlock(block: Block.Spoiler) {
             inFeed?.keepTop(isChanging = { System.nanoTime() < until })
             isOpen = !isOpen
         }
+        val presses = remember { MutableInteractionSource() }
         Row(
             Modifier
                 .fillMaxWidth()
-                .tapArea(toggle)
+                .tapArea(toggle, presses)
+                .clip(MaterialTheme.shapes.small)
                 // Links and pictures in it, which take the press first, leave the long press to the message themselves.
                 .combinedClickable(
+                    interactionSource = presses,
                     onClickLabel = stringResource(if (isOpen) R.string.spoiler_hide else R.string.spoiler_show),
                     role = Role.Button,
                     onLongClick = LocalMessageLongPress.current,

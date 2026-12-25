@@ -4,7 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,19 +90,24 @@ import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PresenceDot
+import dev.ondt.zulix.ui.components.TapTarget
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
+import dev.ondt.zulix.ui.components.asPress
+import dev.ondt.zulix.ui.components.avatarShape
 import dev.ondt.zulix.ui.components.centeredOnLine
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isInMutedRow
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
+import dev.ondt.zulix.ui.components.quietTaps
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
+import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.rememberRealmOfRows
@@ -383,7 +388,7 @@ private fun RecentRow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
-                        Participants(row, realm, if (leftOut == null && !isLarge) MAX_AVATARS else 2, onClick, openMenu)
+                        Participants(row, realm, if (leftOut == null && !isLarge) MAX_AVATARS else 2, openMenu)
                     }
                     if (leftOut != null && !isLarge) Quiet(stringResource(leftOut.label), Modifier.padding(start = 8.dp))
                     TimeText(time, unread)
@@ -549,26 +554,35 @@ private fun VisibilityMark(visibility: TopicVisibility, onMenu: () -> Unit) = Ma
  * person's card; the others and "+N" do what the row does.
  */
 @Composable
-private fun Participants(row: RecentConversation, realm: RealmState, max: Int, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun Participants(row: RecentConversation, realm: RealmState, max: Int, onLongClick: () -> Unit) {
     val (shown, more) = participants(row.senders, max)
     val openPerson = LocalContentEnvironment.current.onOpenPerson
     // One area for all of them, which Compose widens to 48dp: beside or between two, the nearest is meant.
-    val touch = Modifier.pointerInput(row.conversation, shown, realm.mutedUserIds, openPerson, onClick, onLongClick) {
-        detectTapGestures(onLongPress = { onLongClick() }) { at ->
+    val presses = remember(shown.size) { List(shown.size) { MutableInteractionSource() } }
+    val touch = Modifier.pointerInput(row.conversation, shown, realm.mutedUserIds, openPerson, onLongClick) {
+        quietTaps(onLongPress = onLongClick) { at ->
             val index = ((at.x + AvatarGap.toPx() / 2) / (AvatarSize + AvatarGap).toPx()).toInt()
             val person = if (index < shown.size || more == 0) shown.getOrNull(index.coerceAtMost(shown.lastIndex)) else null
-            if (person == null || person in realm.mutedUserIds) onClick() else openPerson(person, row.conversation)
+            if (person == null || person in realm.mutedUserIds) {
+                null // The row's.
+            } else {
+                TapTarget({ presses[index.coerceAtMost(shown.lastIndex)].asPress().show(at) }) { openPerson(person, row.conversation) }
+            }
         }
     }
     val faded = if (isInMutedRow) rowDetailsColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
     Layout(
         content = {
             if (shown.isEmpty()) PersonIcon(R.drawable.ic_symbol_group, faded)
-            for (id in shown) {
+            shown.forEachIndexed { index, id ->
                 if (id in realm.mutedUserIds) {
                     PersonIcon(R.drawable.ic_symbol_person, faded)
                 } else {
-                    Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, AvatarSize)
+                    Avatar(
+                        realm.users[id]?.avatarUrl?.let { absoluteUrl(it) },
+                        AvatarSize,
+                        Modifier.tapRipple(presses[index], room = PaddingValues(), shape = avatarShape(AvatarSize)),
+                    )
                 }
             }
             if (more > 0) {

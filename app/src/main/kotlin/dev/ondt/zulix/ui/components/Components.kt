@@ -214,7 +214,7 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, square: Color?
             modifier = modifier
                 .triedAgain(tries)
                 .size(size)
-                .clip(RoundedCornerShape(size / 8))
+                .clip(avatarShape(size))
                 .drawBehind {
                     if (square != null) drawRect(square)
                     if (cover > 0f) drawRect(placeholder, alpha = cover, colorFilter = filter)
@@ -237,6 +237,9 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, square: Color?
         )
     }
 }
+
+/** Of a picture this large. */
+fun avatarShape(size: Dp) = RoundedCornerShape(size / 8)
 
 /** Coil's crossfade, which every picture but one from memory gets. */
 private const val CROSSFADE_MS = 200

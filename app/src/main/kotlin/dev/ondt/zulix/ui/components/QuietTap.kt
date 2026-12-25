@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 
@@ -44,19 +45,41 @@ fun Modifier.longPressOver(action: () -> Unit): Modifier {
  * It adds nothing for TalkBack, to which the whole is one thing: that has to offer the same as an action.
  */
 @Composable
-fun Modifier.quietTap(target: (Offset) -> (() -> Unit)?): Modifier {
+fun Modifier.quietTap(press: TapPress? = null, target: (Offset) -> (() -> Unit)?): Modifier {
     val current by rememberUpdatedState(target)
-    return pointerInput(Unit) { quietTaps { current(it) } }
+    return pointerInput(press) { quietTaps { at -> current(at)?.let { TapTarget({ press?.show(at) }, it) } } }
 }
 
-/** [quietTap]'s gesture. */
-internal suspend fun PointerInputScope.quietTaps(target: (Offset) -> (() -> Unit)?) = awaitEachGesture {
-    // Not consumed, so what's around it sees the press too.
+/** What a tap does, and how it shows that it's pressed. */
+internal class TapTarget(val press: () -> (() -> Unit)?, val action: () -> Unit)
+
+/**
+ * [quietTap]'s gesture. With [onLongPress], it takes the whole press of what it has a target for, so what's around it doesn't
+ * look pressed too.
+ */
+internal suspend fun PointerInputScope.quietTaps(onLongPress: (() -> Unit)? = null, target: (Offset) -> TapTarget?) = awaitEachGesture {
     val down = awaitFirstDown()
-    val action = target(down.position) ?: return@awaitEachGesture
-    val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() } ?: return@awaitEachGesture
-    // A flick across something large, such as a whole message.
-    if ((up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
-    up.consume()
-    action()
+    val tap = target(down.position) ?: return@awaitEachGesture
+    if (onLongPress != null) down.consume()
+    var endPress: (() -> Unit)? = null
+    try {
+        var up: PointerInputChange? = null
+        var isOver = withTimeoutOrNull(PRESS_DELAY) { up = waitForUpOrCancellation() } != null
+        if (!isOver) {
+            endPress = tap.press()
+            isOver = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis - PRESS_DELAY) { up = waitForUpOrCancellation() } != null
+        }
+        if (!isOver) onLongPress?.invoke()
+        val end = up ?: return@awaitEachGesture
+        // A flick across something large, such as a whole message.
+        if ((end.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+        end.consume()
+        if (endPress == null) endPress = tap.press()
+        tap.action()
+    } finally {
+        endPress?.invoke()
+    }
 }
+
+/** Scrolling that starts on something shouldn't make it look pressed. Compose's clickable waits as long (TapIndicationDelay). */
+private const val PRESS_DELAY = 40L

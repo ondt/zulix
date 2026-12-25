@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.feed
 
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +46,7 @@ import dev.ondt.zulix.ui.components.isLastSheetStep
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.tapArea
+import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.compose.scheduledTime
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -63,6 +65,7 @@ internal fun ReminderMarks(reminders: List<Reminder>, onOpen: (Reminder) -> Unit
         val word = stringResource(R.string.reminder)
         val link = ZulixTheme.colors.link
         reminders.forEach { reminder ->
+            val presses = remember { MutableInteractionSource() }
             val text = stringResource(R.string.reminder_mark, word, fullDateTime(reminder.at))
             Text(
                 remember(text, word, link) {
@@ -72,14 +75,14 @@ internal fun ReminderMarks(reminders: List<Reminder>, onOpen: (Reminder) -> Unit
                         addStyle(SpanStyle(link), start, start + word.length)
                     }
                 },
-                Modifier.tapArea { onOpen(reminder) }.combinedClickable(
-                    interactionSource = null,
+                Modifier.tapArea({ onOpen(reminder) }, presses).combinedClickable(
+                    presses,
                     indication = null,
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.reminder_open),
                     onLongClick = onLongPress,
                     onClick = { onOpen(reminder) },
-                ),
+                ).tapRipple(presses),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontStyle = FontStyle.Italic,
             )

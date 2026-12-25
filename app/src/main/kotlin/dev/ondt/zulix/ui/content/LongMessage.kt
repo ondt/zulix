@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -519,15 +520,16 @@ private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, on
     val hasSmallCaps = style.messageFont.hasSmallCaps
     val text = stringResource(if (isCondensed) R.string.show_more else R.string.show_less)
     val shape = RoundedCornerShape(4.dp)
+    val presses = remember { MutableInteractionSource() }
     Box(
         modifier
             .fillMaxWidth()
             .height(lengthToggleHeight())
             .clip(shape)
             .background(Color.hsl(240f, 0.44f, 0.56f, if (dark) 0.15f else 0.08f))
-            .tapArea(onClick)
+            .tapArea(onClick, presses)
             .leavesLongPress()
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(role = Role.Button, interactionSource = presses, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(

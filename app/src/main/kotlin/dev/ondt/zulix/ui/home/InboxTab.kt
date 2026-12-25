@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.home
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +80,7 @@ import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
+import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.feed.rememberRealmOfRows
 import dev.ondt.zulix.ui.feed.rememberWhileSame
 import dev.ondt.zulix.ui.toScreen
@@ -453,16 +456,17 @@ private fun InboxHeader(
 private fun FoldArrow(isFolded: Boolean, onFold: (() -> Unit)?, isSpoken: Boolean) {
     val turn by animateFloatAsState(if (isFolded) 0f else 180f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "fold")
     val label = foldLabel(isFolded)
+    val presses = remember { MutableInteractionSource() }
     val touch = if (onFold == null) {
         Modifier
     } else {
         Modifier.size(InboxRowHeight).then(if (isSpoken) Modifier.foldState(isFolded) else Modifier.clearAndSetSemantics {})
-            .clickable(null, indication = null, onClickLabel = label, role = Role.Button, onClick = onFold)
+            .clickable(presses, indication = null, onClickLabel = label, role = Role.Button, onClick = onFold)
     }
     Box(touch.padding(start = 6.dp), contentAlignment = Alignment.CenterStart) {
         AppIcon(
             R.drawable.ic_symbol_keyboard_arrow_down,
-            Modifier.graphicsLayer { rotationZ = turn },
+            Modifier.tapRipple(presses, PaddingValues(4.dp)).graphicsLayer { rotationZ = turn },
             markSize,
             rowDetailsColor,
             label.takeIf { isSpoken },

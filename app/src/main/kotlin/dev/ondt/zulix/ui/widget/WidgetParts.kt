@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -335,7 +336,12 @@ internal fun WidgetField(
  */
 @Composable
 internal fun Modifier.widgetClickable(label: String?, role: Role, onClick: () -> Unit): Modifier =
-    combinedClickable(onClickLabel = label, role = role, onLongClick = LocalWidgetLongPress.current, onClick = onClick)
+    clip(MaterialTheme.shapes.small).combinedClickable(
+        onClickLabel = label,
+        role = role,
+        onLongClick = LocalWidgetLongPress.current,
+        onClick = onClick,
+    )
 
 /** "Add option" and "Add task": the web app's green outlined buttons. */
 @OptIn(ExperimentalMaterial3Api::class)
