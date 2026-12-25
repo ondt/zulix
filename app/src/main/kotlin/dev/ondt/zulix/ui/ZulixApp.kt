@@ -52,8 +52,6 @@ import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.channel.ChannelScreen
-import dev.ondt.zulix.ui.components.ChannelSquaresViewModel
-import dev.ondt.zulix.ui.components.LocalChannelSquares
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -380,7 +378,6 @@ private fun LoggedInApp(
     onDropNote: (SwitchNote) -> Unit = {},
 ) {
     val debugOptions by hiltViewModel<DebugViewModel>().effective.collectAsStateWithLifecycle()
-    val hasChannelSquares by hiltViewModel<ChannelSquaresViewModel>().isOn.collectAsStateWithLifecycle()
     val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
@@ -542,7 +539,6 @@ private fun LoggedInApp(
             LocalContainerTransform provides transforms,
             LocalStartup provides startup,
             LocalDebugOptions provides debugOptions,
-            LocalChannelSquares provides hasChannelSquares,
         ) {
             Surface(Modifier.fillMaxSize()) {
                 val systemBack = rememberScreenBack(backStack) { homeStates.freshen(state) }

@@ -38,7 +38,6 @@ import dev.ondt.zulix.ui.channel.ResolvedCheck
 import dev.ondt.zulix.ui.channel.ResolvedCheckViewModel
 import dev.ondt.zulix.ui.channel.SwitchMotion
 import dev.ondt.zulix.ui.channel.SwitchMotionViewModel
-import dev.ondt.zulix.ui.components.ChannelSquaresViewModel
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
@@ -172,7 +171,6 @@ fun AppSettingsScreen(
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
-    channelSquares: ChannelSquaresViewModel = hiltViewModel(),
     inboxIndent: InboxIndentViewModel = hiltViewModel(),
     messageFonts: MessageFontViewModel = hiltViewModel(),
     feedLooks: FeedLookViewModel = hiltViewModel(),
@@ -193,7 +191,6 @@ fun AppSettingsScreen(
     val switchMotion by switchMotions.chosen.collectAsStateWithLifecycle()
     val resolvedCheck by resolvedChecks.place.collectAsStateWithLifecycle()
     val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
-    val hasChannelSquares by channelSquares.isOn.collectAsStateWithLifecycle()
     val messageFont by messageFonts.chosen.collectAsStateWithLifecycle()
     val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
     val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
@@ -204,8 +201,6 @@ fun AppSettingsScreen(
         onNavigate,
         viewModel::setMarkReadOnScroll,
         desktopMarkReadOnScroll,
-        hasChannelSquares,
-        channelSquares::set,
         isInboxIndented,
         inboxIndent::set,
         messageFont == MessageFont.SOURCE_SANS,
@@ -238,8 +233,6 @@ fun AppSettingsContent(
     onNavigate: (Screen) -> Unit,
     onSetMarkReadOnScroll: (MarkReadOnScroll) -> Unit = {},
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
-    hasChannelSquares: Boolean = true,
-    onSetChannelSquares: (Boolean) -> Unit = {},
     isInboxIndented: Boolean = false,
     onSetInboxIndented: (Boolean) -> Unit = {},
     hasSourceSans: Boolean = false,
@@ -277,12 +270,6 @@ fun AppSettingsContent(
             hasShortNames,
             onSetShortNames,
             summary = stringResource(R.string.settings_short_names_summary),
-        )
-        GroupSwitch(
-            stringResource(R.string.settings_channel_squares),
-            hasChannelSquares,
-            onSetChannelSquares,
-            summary = stringResource(R.string.settings_channel_squares_summary),
         )
         GroupSwitch(
             stringResource(R.string.settings_inbox_indent),

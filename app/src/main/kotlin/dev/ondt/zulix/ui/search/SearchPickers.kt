@@ -44,7 +44,7 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.FirstDay
 import dev.ondt.zulix.ui.components.Group
@@ -240,7 +240,7 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
                 onClick = { onPick(listOf(SearchTerm.InChannel(choice.id))) },
                 shapes = shapes,
                 takesEnter = takesEnter,
-                lead = { ChannelSquare(choice, 28.dp, plainSize = 22.dp) },
+                lead = { ChannelIcon(choice, size = 20.dp) },
                 buttons = {
                     VerticalDivider(Modifier.align(Alignment.CenterVertically).height(28.dp))
                     AppIconButton(
@@ -253,7 +253,7 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
         }
         if (channel != null) {
             val topics by remember(channel.id) { viewModel.topics(channel.id) }.collectAsStateWithLifecycle(null)
-            val picture = @Composable { ChannelSquare(channel, 32.dp, plainSize = 24.dp) }
+            val picture = @Composable { ChannelIcon(channel, size = 24.dp) }
             PickerSheet(channel.name, { openedId = null }, picture, isReady = topics != null) {
                 Topics(channel, topics, realm) { onPick(listOf(SearchTerm.InChannel(channel.id), SearchTerm.Topic(it))) }
             }

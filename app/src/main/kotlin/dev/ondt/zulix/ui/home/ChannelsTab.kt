@@ -59,8 +59,8 @@ import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.MUTED
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelPresses
-import dev.ondt.zulix.ui.components.ChannelSquare
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.EmptyMessage
@@ -342,7 +342,7 @@ private fun SubscribedRow(row: ChannelRow, touch: ChannelTouch, shapes: ListItem
     ChannelLine(
         shapes,
         channelPresses(channel.id, onNavigate, touch, channel.isGeneralChatOnly),
-        lead = { ChannelSquare(channel, 32.dp, dimmed, plainSize = 20.dp) },
+        lead = { ChannelIcon(channel, dimmed, 20.dp) },
     ) {
         Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ChannelName(channel.name, isUnread = row.unread > 0 && !channel.isMuted, dimmed.weight(1f, fill = false))
@@ -402,7 +402,7 @@ private fun AvailableRow(
     ChannelLine(
         shapes,
         channelPresses(channel.id, onNavigate, touch, channel.isGeneralChatOnly),
-        lead = { ChannelSquare(channel, 32.dp, plainSize = 20.dp) },
+        lead = { ChannelIcon(channel, size = 20.dp) },
     ) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             ChannelName(channel.name, isUnread = false)
@@ -435,7 +435,7 @@ private fun AvailableRow(
 private fun ArchivedRow(channel: Channel, touch: ChannelTouch, shapes: ListItemShapes, onNavigate: (Screen) -> Unit) = ChannelLine(
     shapes,
     channelPresses(channel.id, onNavigate, touch, channel.isGeneralChatOnly),
-    lead = { ChannelSquare(channel, 32.dp, plainSize = 20.dp) },
+    lead = { ChannelIcon(channel, size = 20.dp) },
 ) { ChannelName(channel.name, isUnread = false, Modifier.weight(1f)) }
 
 /** In place of the rows of a list that has something above them. */

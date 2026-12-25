@@ -22,7 +22,7 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.GroupSquare
 
 // A search in words instead of operators, for the recent searches and for TalkBack.
@@ -187,7 +187,7 @@ internal fun SearchIcon(term: SearchTerm?, realm: RealmState, size: Dp, iconSize
 
             people.size > 1 -> GroupSquare(size)
 
-            term is SearchTerm.InChannel -> ChannelSquare(realm.channel(term.channelId), size, plainSize = iconSize)
+            term is SearchTerm.InChannel -> ChannelIcon(realm.channel(term.channelId), size = iconSize)
 
             else -> AppIcon(
                 when (term) {

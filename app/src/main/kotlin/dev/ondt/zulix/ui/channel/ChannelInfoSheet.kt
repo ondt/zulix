@@ -28,7 +28,7 @@ import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ArchivedMark
-import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
@@ -53,7 +53,7 @@ fun channelInfoAction(onClick: () -> Unit) = MenuAction(stringResource(R.string.
 fun ChannelInfoSheet(channel: Channel, realm: RealmState, onDismiss: () -> Unit) = AppBottomSheet(onDismiss, rememberFullSheetState()) {
     SheetTitle(
         AnnotatedString(channel.name),
-        start = { ChannelSquare(channel, 28.dp, plainSize = 24.dp) },
+        start = { ChannelIcon(channel, size = 24.dp) },
         end = if (channel.isArchived) ({ ArchivedMark(MaterialTheme.typography.titleLarge) }) else null,
     )
     Column(

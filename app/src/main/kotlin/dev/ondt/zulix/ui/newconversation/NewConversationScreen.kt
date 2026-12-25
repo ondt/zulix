@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.newconversation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -57,7 +59,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
@@ -280,7 +282,8 @@ private fun RecipientPicker(
             items(shownChannels, key = { "c${it.value.id}" }) { choice ->
                 val channel = choice.value
                 PickerRow(channel.name, { onPickChannel(channel) }, takesEnter = channel === marked) {
-                    ChannelSquare(channel, 28.dp, plainSize = 20.dp)
+                    // In line with the people's pictures.
+                    Box(Modifier.size(28.dp), Alignment.Center) { ChannelIcon(channel, size = 20.dp) }
                 }
             }
         }

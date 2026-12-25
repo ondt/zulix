@@ -68,7 +68,7 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -478,7 +478,10 @@ private fun Counts(row: RecentConversation, onMarkRead: () -> Unit) {
 @Composable
 private fun Lead(conversation: Conversation, realm: RealmState, presenceOf: (User) -> PresenceStatus?) {
     when (conversation) {
-        is Conversation.Topic -> ChannelSquare(realm.channels[conversation.channelId], 32.dp)
+        // In line with the pictures.
+        is Conversation.Topic -> Box(Modifier.size(32.dp), Alignment.Center) {
+            ChannelIcon(realm.channels[conversation.channelId], size = 20.dp)
+        }
 
         is Conversation.Direct -> DirectAvatar(
             conversation,

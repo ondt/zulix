@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.compose.SPOILER
+import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
@@ -54,7 +55,7 @@ import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.ChannelSquare
+import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FoundList
 import dev.ondt.zulix.ui.components.GroupRow
@@ -360,7 +361,7 @@ private fun SuggestionRow(
                 onClick,
                 takesEnter,
                 below = if (about.isEmpty()) null else ({ Line(about.marked(typed)) }),
-                lead = { ChannelSquare(channel, PictureSize) },
+                lead = { ChannelSymbol(channel) },
             ) { Line(channel.name.marked(typed)) }
         }
 
@@ -369,7 +370,7 @@ private fun SuggestionRow(
             takesEnter,
             // Without a topic it's the channel, as in the list of channels.
             lead = {
-                if (suggestion.topic == null) ChannelSquare(suggestion.channel, PictureSize) else ItemIcon(R.drawable.ic_symbol_topic)
+                if (suggestion.topic == null) ChannelSymbol(suggestion.channel) else ItemIcon(R.drawable.ic_symbol_topic)
             },
             end = if (suggestion.isNew) ({ Note(stringResource(R.string.suggest_new)) }) else null,
         ) {
@@ -461,7 +462,13 @@ private fun Item(
 
 /** As wide as a picture, so that what's beside it is in line with the rows that have one. */
 @Composable
-private fun ItemIcon(@DrawableRes icon: Int) = Box(Modifier.width(PictureSize), Alignment.Center) { AppIcon(icon) }
+private fun Symbol(icon: @Composable () -> Unit) = Box(Modifier.width(PictureSize), Alignment.Center) { icon() }
+
+@Composable
+private fun ItemIcon(@DrawableRes icon: Int) = Symbol { AppIcon(icon) }
+
+@Composable
+private fun ChannelSymbol(channel: Channel) = Symbol { ChannelIcon(channel, size = 20.dp) }
 
 /** Otherwise that of the field it belongs to. */
 @Composable

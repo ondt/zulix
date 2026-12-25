@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.theme
 
 import dev.ondt.zulix.ui.channel.ResolvedChecks
-import dev.ondt.zulix.ui.components.ChannelSquares
 import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.feed.MessageMenu
 import dev.ondt.zulix.ui.home.InboxIndent
@@ -16,7 +15,6 @@ import javax.inject.Singleton
  */
 @Singleton
 class SavedLooks @Inject constructor(
-    squares: ChannelSquares,
     indent: InboxIndent,
     fonts: MessageFonts,
     feeds: FeedLooks,
@@ -27,7 +25,6 @@ class SavedLooks @Inject constructor(
     animations: BouncyAnimations,
 ) {
     private val loading = listOf(
-        squares.loading,
         indent.loading,
         fonts.loading,
         feeds.loading,

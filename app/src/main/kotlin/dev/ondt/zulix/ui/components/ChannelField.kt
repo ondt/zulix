@@ -60,7 +60,7 @@ fun ChannelField(
             Modifier.fillMaxWidth().focusProperties { canFocus = false }.clearAndSetSemantics {},
             enabled = isEnabled,
             readOnly = true,
-            leadingIcon = channel?.let { { ChannelSquare(it, 28.dp, plainSize = 20.dp) } },
+            leadingIcon = channel?.let { { ChannelIcon(it, size = 20.dp) } },
             trailingIcon = { AppIcon(R.drawable.ic_symbol_arrow_drop_down) },
             supportingText = problem?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
             shape = shape,
@@ -102,7 +102,7 @@ fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, onDismiss:
             LazyColumn(Modifier.fillMaxSize(), list) {
                 items(shown, key = { it.id }) { channel ->
                     PickerRow(channel.name, { pick(channel) }, takesEnter = channel === shown.getOrNull(mark.index)) {
-                        ChannelSquare(channel, 28.dp, plainSize = 20.dp)
+                        ChannelIcon(channel, size = 20.dp)
                     }
                 }
                 if (shown.isEmpty()) item { NoMatches() }
