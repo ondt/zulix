@@ -48,7 +48,7 @@ class InboxSettings @Inject constructor(@ApplicationContext context: Context, @A
         scope.launch {
             val saved = store.data.first().asMap()
             allFolded.value = saved.keys.filter { it.name.startsWith(FOLDED) }.associate { key ->
-                key.name to (saved[key] as? Set<*>).orEmpty().filterIsInstance<String>().toSet()
+                key.name to (saved[key] as? Set<*>).orEmpty().filterIsInstance<String>().toSet() - NO_LONGER_FOLDED
             }
             allFolded.filterNotNull().drop(1).collect { all ->
                 store.edit { for ((name, folded) in all) it[stringSetPreferencesKey(name)] = folded }
@@ -79,5 +79,8 @@ class InboxSettings @Inject constructor(@ApplicationContext context: Context, @A
 
     private companion object {
         const val FOLDED = "folded "
+
+        /** The Inbox's direct messages, in what earlier versions saved. */
+        const val NO_LONGER_FOLDED = "direct"
     }
 }

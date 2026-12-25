@@ -230,17 +230,12 @@ private fun LazyListScope.inboxRows(
         }
     }
     if (inbox.direct.isNotEmpty()) {
-        val isFolded = DIRECT_KEY in folded
-        item(key = part + DIRECT_KEY, contentType = "channel") {
-            InboxDirectHeader(
-                inbox.direct,
-                isFolded,
-                animatedRow(),
-                onFold = { rows.lists.onFold(setOf(DIRECT_KEY), !isFolded) },
-                onMarkRead = { rows.onMarkRead(inbox.direct) },
-            )
+        if (hasSections) {
+            item(key = "direct", contentType = "section") {
+                SectionTitle(stringResource(R.string.section_direct), animatedRow())
+            }
         }
-        conversations(if (isFolded) emptyList() else inbox.direct)
+        conversations(inbox.direct)
     }
     for ((section, channels) in inbox.sections) {
         if (hasSections) item(key = "section$section", contentType = "section") { SectionTitle(sectionName(section), animatedRow()) }
@@ -365,28 +360,8 @@ private fun InboxEmpty(onOpenView: (HomeView) -> Unit) = EmptyState(
     onSecondAction = { onOpenView(HomeView.RECENT) },
 )
 
-private const val DIRECT_KEY = "direct"
-
 /** What a channel is called among what's folded, and in the list. */
 private val InboxChannel.foldKey get() = "channel${channel.id}"
-
-/** Heads the direct conversations as a channel's name does its topics. It has nothing to open, so any tap folds them. */
-@Composable
-private fun InboxDirectHeader(
-    rows: List<ConversationRow>,
-    isFolded: Boolean,
-    modifier: Modifier,
-    onFold: () -> Unit,
-    onMarkRead: () -> Unit,
-) = InboxHeader(
-    stringResource(R.string.section_direct),
-    modifier.foldState(isFolded).clickable(onClickLabel = foldLabel(isFolded), onClick = onFold),
-    icon = { AppIcon(R.drawable.ic_symbol_group, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-    arrow = { FoldArrow(isFolded, onFold = null) },
-) {
-    if (rows.any { it.hasMention }) MentionMark()
-    UnreadCount(rows.sumOf { it.unread }, background = MaterialTheme.colorScheme.surface, onMarkRead = onMarkRead)
-}
 
 @Composable
 private fun InboxChannelHeader(
@@ -454,7 +429,7 @@ private fun InboxHeader(
  * a picture without [onFold]. [isSpoken]: as a button of its own, where the row doesn't offer it to TalkBack.
  */
 @Composable
-private fun FoldArrow(isFolded: Boolean, onFold: (() -> Unit)?, isSpoken: Boolean = false) {
+private fun FoldArrow(isFolded: Boolean, onFold: (() -> Unit)?, isSpoken: Boolean) {
     val turn by animateFloatAsState(if (isFolded) 0f else 180f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "fold")
     val label = foldLabel(isFolded)
     val touch = if (onFold == null) {
@@ -530,7 +505,7 @@ private fun Modifier.lineBelow(color: Color) = drawBehind {
     drawRect(color, Offset(0f, size.height - height), Size(size.width, height))
 }
 
-/** Before the name of a channel or of people. Topics have none and start at the margin, or where the names do with [InboxIndent]. */
+/** Before the name of a channel or of people. Topics have none and start where the names do, or at the margin without [InboxIndent]. */
 private val InboxPicture = 24.dp
 
 private val InboxPictureGap = 8.dp
