@@ -21,10 +21,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import kotlin.math.roundToInt
 
 /** Where everything in a sheet begins, as the rows of Material's lists do. */
 val SheetMargin = 16.dp
@@ -49,7 +50,7 @@ fun SheetTitle(
 ) = Column(modifier.fillMaxWidth().padding(start = SheetMargin, end = SheetMargin, bottom = 12.dp)) {
     val style = MaterialTheme.typography.titleLarge
     Row {
-        if (start != null) Row(Modifier.padding(end = 12.dp).centeredOnLine(style.lineHeight)) { start() }
+        if (start != null) Row(Modifier.padding(end = 12.dp).centeredOnLine(style)) { start() }
         Row(Modifier.weight(1f)) {
             Text(
                 text,
@@ -67,7 +68,7 @@ fun SheetTitle(
                 )
             }
         }
-        if (end != null) Row(Modifier.centeredOnLine(style.lineHeight)) { end() }
+        if (end != null) Row(Modifier.centeredOnLine(style)) { end() }
     }
     if (below != null) {
         CompositionLocalProvider(
@@ -83,10 +84,13 @@ fun SheetTitle(
 fun SheetTitle(title: @Composable (Modifier) -> Unit) =
     Box(Modifier.fillMaxWidth().padding(start = SheetMargin, end = SheetMargin, bottom = 12.dp)) { title(Modifier.semantics { heading() }) }
 
-/** Takes the height of one [line] of text, and stands out above and below it by the same. */
-internal fun Modifier.centeredOnLine(line: TextUnit) = layout { measurable, constraints ->
+/**
+ * Takes the height of one line of text in [style], and stands out above and below it by the same. Large text sizes
+ * enlarge small text more than big text, but a line keeps its proportion to the font.
+ */
+internal fun Modifier.centeredOnLine(style: TextStyle) = layout { measurable, constraints ->
     val content = measurable.measure(constraints)
-    val height = line.roundToPx()
+    val height = (style.fontSize.toPx() * style.lineHeight.value / style.fontSize.value).roundToInt()
     layout(content.width, height) { content.place(0, (height - content.height) / 2) }
 }
 

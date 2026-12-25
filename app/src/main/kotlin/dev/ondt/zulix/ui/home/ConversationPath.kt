@@ -84,7 +84,7 @@ internal fun DirectPath(
     icons: Map<String, InlineTextContent> = emptyMap(),
 ) = Row(modifier, Arrangement.spacedBy(8.dp)) {
     val size = with(LocalDensity.current) { pictureSize.toDp() }
-    val picture = Modifier.centeredOnLine(style.lineHeight)
+    val picture = Modifier.centeredOnLine(style)
     if (conversation.otherUserIds.size > 1) {
         AppIcon(R.drawable.ic_symbol_group, picture, size, groupColor)
     } else {

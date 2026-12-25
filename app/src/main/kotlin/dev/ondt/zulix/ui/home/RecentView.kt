@@ -376,7 +376,7 @@ private fun RecentRow(
         val isLarge = isLargeFont()
         Row(horizontalArrangement = Arrangement.spacedBy(SymbolGap)) {
             Box(
-                Modifier.centeredOnLine(MaterialTheme.typography.bodyLarge.lineHeight).width(symbol),
+                Modifier.centeredOnLine(MaterialTheme.typography.bodyLarge).width(symbol),
                 contentAlignment = Alignment.Center,
             ) { Symbol(conversation, realm, symbol, presenceOf, container) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
