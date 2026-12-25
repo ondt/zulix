@@ -555,8 +555,8 @@ internal fun pictures(inlines: List<Inline>): List<Inline.Picture> = inlines.fla
 }
 
 /**
- * Uploaded images that run on with the text (.message-media-inline-image): in the line, sitting
- * on the baseline, as tall as a preview or a smaller image's own size, 2px from the text beside
+ * Uploaded images that run on with the text (.message-media-inline-image): in the line, with the
+ * text beside them at half their height, as tall as a preview or a smaller image's own size, 2px from the text beside
  * them (none before one that starts the paragraph) and 3px from the lines above and below. There
  * is no frame. The line grows to fit, so the text holding them needs no fixed line height.
  */
@@ -581,7 +581,7 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
             val placeholder = Placeholder(
                 ((size.width + start + end) / textSize).em,
                 ((size.height + vertical * 2) / textSize).em,
-                PlaceholderVerticalAlign.AboveBaseline,
+                PlaceholderVerticalAlign.TextCenter,
             )
             picture.key to InlineTextContent(placeholder) {
                 val url = environment.absolute(image.thumbnailUrl)
