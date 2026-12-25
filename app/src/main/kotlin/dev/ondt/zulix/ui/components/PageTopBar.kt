@@ -9,6 +9,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
@@ -21,17 +22,7 @@ import dev.ondt.zulix.R
 @Composable
 fun PageTopBar(title: String, onBack: (() -> Unit)?, isForm: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
-        title = {
-            // With a large system font a long title shrinks before it's cut off.
-            val style = MaterialTheme.typography.titleLarge
-            Text(
-                title,
-                autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.6f, maxFontSize = style.fontSize, stepSize = 0.5.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = style,
-            )
-        },
+        title = { PageTitle(title, isTab = onBack == null) },
         navigationIcon = {
             when {
                 onBack == null -> {}
@@ -42,3 +33,21 @@ fun PageTopBar(title: String, onBack: (() -> Unit)?, isForm: Boolean = false, ac
         actions = actions,
     )
 }
+
+/** The title of a page's top bar. With a large system font a long one shrinks before it's cut off. */
+@Composable
+internal fun PageTitle(title: String, isTab: Boolean) {
+    val style = pageTitleStyle(isTab)
+    Text(
+        title,
+        autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.6f, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = style,
+    )
+}
+
+/** Larger than Material's where the page [isTab], one of the places everything else is opened from. The bar has room for it. */
+@Composable
+internal fun pageTitleStyle(isTab: Boolean): TextStyle =
+    with(MaterialTheme.typography) { if (isTab) headlineSmallEmphasized else titleLarge }

@@ -119,6 +119,7 @@ import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
+import dev.ondt.zulix.ui.components.PageTitle
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicSnackbar
@@ -611,7 +612,7 @@ private fun FeedScaffold(
         topBar = topBar@{
             if (found != null || page != null) return@topBar
             TopAppBar(
-                title = { FeedTitle(narrow, state?.realm, channel, actions, onShowInfo = { showsInfo = true }) },
+                title = { FeedTitle(narrow, state?.realm, channel, actions, isTab = onBack == null, onShowInfo = { showsInfo = true }) },
                 navigationIcon = {
                     if (onBack != null) {
                         AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
@@ -762,7 +763,7 @@ private fun FeedScaffold(
 }
 
 @Composable
-private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, actions: FeedActions, onShowInfo: () -> Unit) {
+private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, actions: FeedActions, isTab: Boolean, onShowInfo: () -> Unit) {
     @Composable
     fun title(text: String, modifier: Modifier = Modifier) = Text(text, modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
@@ -772,13 +773,13 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, act
     @Composable
     fun Modifier.opensPerson(userId: Int) = barTitle(card, actions.link) { openPerson(userId, null) }
     when (narrow) {
-        Narrow.CombinedFeed -> title(stringResource(R.string.combined_feed))
+        Narrow.CombinedFeed -> PageTitle(stringResource(R.string.combined_feed), isTab)
 
-        Narrow.Mentions -> title(stringResource(R.string.mentions))
+        Narrow.Mentions -> PageTitle(stringResource(R.string.mentions), isTab)
 
-        Narrow.Reactions -> title(stringResource(R.string.reactions))
+        Narrow.Reactions -> PageTitle(stringResource(R.string.reactions), isTab)
 
-        Narrow.Starred -> title(stringResource(R.string.starred))
+        Narrow.Starred -> PageTitle(stringResource(R.string.starred), isTab)
 
         Narrow.AllDirect -> title(stringResource(R.string.direct_message_feed))
 

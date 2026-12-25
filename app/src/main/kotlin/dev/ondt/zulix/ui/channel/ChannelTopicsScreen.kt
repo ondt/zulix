@@ -590,7 +590,7 @@ private fun ChannelTopicsList(
             ) {
                 for ((section, rows) in groups) {
                     item(key = section, contentType = "heading") {
-                        GroupHeading(stringResource(section.title), animatedRow())
+                        GroupHeading(stringResource(section.title), animatedRow(), isProminent = section == TopicSection.NEW)
                     }
                     groupItems(
                         rows,

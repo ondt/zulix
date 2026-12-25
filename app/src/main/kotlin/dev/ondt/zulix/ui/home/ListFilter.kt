@@ -77,6 +77,7 @@ import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.chipIconSize
+import dev.ondt.zulix.ui.components.pageTitleStyle
 import dev.ondt.zulix.ui.components.rememberHeldName
 import kotlin.math.roundToInt
 
@@ -167,7 +168,7 @@ private fun TitleBar(title: String, below: String?, count: Int, onBack: (() -> U
             Modifier.semantics { heading() },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleLarge,
+            style = pageTitleStyle(isTab = onBack == null),
         )
         if (below != null) {
             Text(
