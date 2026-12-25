@@ -24,7 +24,7 @@ import javax.inject.Singleton
 class InboxIndent @Inject constructor(@ApplicationContext context: Context, @AppScope private val scope: CoroutineScope) {
     private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("inbox_indent") }
 
-    private val _isOn = MutableStateFlow(false)
+    private val _isOn = MutableStateFlow(true)
     val isOn: StateFlow<Boolean> = _isOn.asStateFlow()
 
     val loading = scope.launch {

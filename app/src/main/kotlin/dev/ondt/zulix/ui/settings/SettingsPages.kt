@@ -250,7 +250,7 @@ fun AppSettingsContent(
     onNavigate: (Screen) -> Unit,
     onSetMarkReadOnScroll: (MarkReadOnScroll) -> Unit = {},
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
-    isInboxIndented: Boolean = false,
+    isInboxIndented: Boolean = true,
     onSetInboxIndented: (Boolean) -> Unit = {},
     hasSourceSans: Boolean = false,
     onSetSourceSans: (Boolean) -> Unit = {},
