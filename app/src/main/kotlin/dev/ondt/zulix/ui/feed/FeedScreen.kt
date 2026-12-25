@@ -86,6 +86,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ZulixActivity
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
@@ -1057,7 +1058,7 @@ private fun MessageList(
                     PagingFailed(R.string.newer_failed, newerError, actions.loadNewer)
                 }
             }
-            items(items, key = { it.key }, contentType = { it::class }) { item ->
+            items(items, key = { it.key }, contentType = { it.kind }) { item ->
                 when (item) {
                     is FeedItem.Posted -> {
                         val changes = feedChanges.of(item.message)
@@ -1161,6 +1162,10 @@ private fun MessageList(
         ) { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = stringResource(R.string.jump_to_newest)) }
     }
 }
+
+/** Lists learn from each kind how long the next one takes to build ahead. A table takes several times as long as other messages. */
+private val FeedItem.kind: Any
+    get() = if (this is FeedItem.Posted && message.content.blocks.any { it is Block.Table }) Block.Table::class else this::class
 
 /** The place a [list] is at before it's laid out, for finding it again among other items. */
 private class Kept(list: LazyListState, items: List<FeedItem>, before: Int) {

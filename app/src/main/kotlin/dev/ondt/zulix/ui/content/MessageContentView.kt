@@ -18,7 +18,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -71,10 +70,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toOffset
+import androidx.compose.ui.unit.toSize
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.Block
@@ -717,50 +720,35 @@ private val SpoilerArrowColor = Color.hsl(0f, 0f, 0.83f)
  */
 @Composable
 private fun TableView(table: Block.Table) {
-    val colors = ZulixTheme.colors
     val rows = listOf(table.header) + table.rows
     val columns = rows.maxOf { it.size }.coerceAtLeast(1)
     val px = webPx()
-    BoxWithConstraints(Modifier.padding(start = px * 5)) {
-        // Its margin of 5px at the end and padding of 10px.
-        val available = (maxWidth - px * 15).coerceAtLeast(0.dp)
-        Box(Modifier.partScroll(table)) {
-            TableLayout(columns, available, Modifier.padding(end = px * 10)) {
-                rows.forEachIndexed { index, row ->
-                    repeat(columns) { column ->
-                        val cell = row.getOrNull(column)
-                        Box(
-                            Modifier
-                                .drawBehind {
-                                    // Its border, in the room the layout leaves around it, the same line as its neighbours'.
-                                    val width = TableBorder.roundToPx().toFloat()
-                                    drawRect(
-                                        colors.tableBorder,
-                                        Offset(-width / 2, -width / 2),
-                                        Size(size.width + width, size.height + width),
-                                        style = Stroke(width),
-                                    )
-                                }
-                                .then(if (index == 0) Modifier.background(colors.tableHeader) else Modifier)
-                                .padding(px * 4),
-                            contentAlignment = when (cell?.alignment) {
-                                Block.Alignment.CENTER -> Alignment.TopCenter
-                                Block.Alignment.END -> Alignment.TopEnd
-                                else -> Alignment.TopStart
-                            },
+    // What scrolls is at least as wide as the message, from which the table takes its room. Composing it only for a known
+    // width would do all of that while the message is measured, in one frame.
+    Box(Modifier.padding(start = px * 5).fillMaxWidth().partScroll(table), propagateMinConstraints = true) {
+        TableLayout(columns, padding = px * 10, margin = px * 5) {
+            rows.forEachIndexed { index, row ->
+                repeat(columns) { column ->
+                    val cell = row.getOrNull(column)
+                    Box(
+                        Modifier.padding(px * 4),
+                        contentAlignment = when (cell?.alignment) {
+                            Block.Alignment.CENTER -> Alignment.TopCenter
+                            Block.Alignment.END -> Alignment.TopEnd
+                            else -> Alignment.TopStart
+                        },
+                    ) {
+                        CompositionLocalProvider(
+                            LocalItemMarker provides if (index == 0 && column == 0) LocalItemMarker.current else "",
                         ) {
-                            CompositionLocalProvider(
-                                LocalItemMarker provides if (index == 0 && column == 0) LocalItemMarker.current else "",
-                            ) {
-                                InlineText(
-                                    cell?.inlines.orEmpty(),
-                                    style = LocalTextStyle.current.copy(
-                                        fontWeight = if (index == 0) FontWeight.Bold else null,
-                                    ),
-                                    // As "Copy text" has it.
-                                    copySeparator = if (column > 0) " | " else null,
-                                )
-                            }
+                            InlineText(
+                                cell?.inlines.orEmpty(),
+                                style = LocalTextStyle.current.copy(
+                                    fontWeight = if (index == 0) FontWeight.Bold else null,
+                                ),
+                                // As "Copy text" has it.
+                                copySeparator = if (column > 0) " | " else null,
+                            )
                         }
                     }
                 }
@@ -773,18 +761,38 @@ private val TableBorder = 1.dp
 
 /**
  * Cells in a grid with a border's width between them and around them, every row as tall as its
- * tallest cell. Columns get their widest content where all fit in [available]; where they can't,
- * each gets at least its narrowest (its longest word) and the rest of the room in proportion to
- * how much more it wants, as CSS's automatic table layout does; past that, the table is wider.
+ * tallest cell. Columns get their widest content where all fit in the message's width, without the
+ * [padding] on the table's right and its [margin]; where they can't, each gets at least its narrowest
+ * (its longest word) and the rest of the room in proportion to how much more it wants, as CSS's
+ * automatic table layout does; past that, the table is wider.
  */
 @Composable
-private fun TableLayout(columns: Int, available: Dp, modifier: Modifier, content: @Composable () -> Unit) {
-    Layout(content, modifier) { cells, _ ->
+private fun TableLayout(columns: Int, padding: Dp, margin: Dp, content: @Composable () -> Unit) {
+    val colors = ZulixTheme.colors
+    // Where the cells are, by rows.
+    var grid by remember { mutableStateOf(emptyList<List<IntRect>>()) }
+    val borders = Modifier.drawBehind {
+        val border = TableBorder.roundToPx().toFloat()
+        grid.forEachIndexed { index, row ->
+            row.forEach { cell ->
+                val (topLeft, size) = cell.topLeft.toOffset() to cell.size.toSize()
+                // In the room around it, the same line as its neighbors'.
+                drawRect(
+                    colors.tableBorder,
+                    topLeft - Offset(border / 2, border / 2),
+                    Size(size.width + border, size.height + border),
+                    style = Stroke(border),
+                )
+                if (index == 0) drawRect(colors.tableHeader, topLeft, size)
+            }
+        }
+    }
+    Layout(content, borders) { cells, constraints ->
         val border = TableBorder.roundToPx()
         val rows = cells.chunked(columns)
         val least = List(columns) { column -> rows.maxOf { it[column].minIntrinsicWidth(Constraints.Infinity) } }
         val most = List(columns) { column -> rows.maxOf { it[column].maxIntrinsicWidth(Constraints.Infinity) } }
-        val room = available.roundToPx() - border * (columns + 1)
+        val room = (constraints.minWidth - (padding + margin).roundToPx()).coerceAtLeast(0) - border * (columns + 1)
         val widths = when {
             most.sum() <= room -> most
 
@@ -798,20 +806,22 @@ private fun TableLayout(columns: Int, available: Dp, modifier: Modifier, content
                 shares.mapIndexed { index, width -> if (index == columns - 1) width + room - shares.sum() else width }
             }
         }
-        val heights = rows.map { row -> row.withIndex().maxOf { (column, cell) -> cell.minIntrinsicHeight(widths[column]) } }
-        val placeables = rows.mapIndexed { y, row ->
-            row.mapIndexed { x, cell -> cell.measure(Constraints.fixed(widths[x], heights[y])) }
+        val placeables = rows.map { row -> row.mapIndexed { x, cell -> cell.measure(Constraints.fixedWidth(widths[x])) } }
+        val width = maxOf(widths.sum() + border * (columns + 1) + padding.roundToPx(), constraints.minWidth)
+        var top = border
+        // The padding is on the right in either direction, as in the web app.
+        val places = placeables.map { row ->
+            val height = row.maxOf { it.height }
+            var start = border
+            row.map { cell ->
+                val left = if (layoutDirection == LayoutDirection.Ltr) start else width - padding.roundToPx() - start - cell.width
+                start += cell.width + border
+                IntRect(IntOffset(left, top), IntSize(cell.width, height))
+            }.also { top += height + border }
         }
-        layout(widths.sum() + border * (columns + 1), heights.sum() + border * (rows.size + 1)) {
-            var top = border
-            placeables.forEachIndexed { y, row ->
-                var left = border
-                row.forEachIndexed { x, cell ->
-                    cell.placeRelative(left, top)
-                    left += widths[x] + border
-                }
-                top += heights[y] + border
-            }
+        grid = places
+        layout(width, top) {
+            placeables.forEachIndexed { y, row -> row.forEachIndexed { x, cell -> cell.place(places[y][x].topLeft) } }
         }
     }
 }
