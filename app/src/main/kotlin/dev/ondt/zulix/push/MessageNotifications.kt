@@ -157,8 +157,6 @@ class MessageNotifications @Inject constructor(
      */
     fun follow(accounts: List<Account>): Unit = synchronized(this) {
         val loggedIn = accounts.filterNot { it.hasEnded }
-        // Before the headings of other accounts go, as these depend on whether there are any.
-        val old = loggedIn.associate { it.key to heading(it.key) }
         val keys = loggedIn.mapTo(HashSet()) { it.key }
         this.loggedIn = keys
         val names = keys.map(::AndroidNames)
@@ -178,7 +176,7 @@ class MessageNotifications @Inject constructor(
         }
         for (group in manager.notificationChannelGroupsCompat) if (group.id !in known) manager.deleteNotificationChannelGroup(group.id)
         for (account in loggedIn) createChannels(account.key, heading(account, accounts))
-        relabel(old)
+        keys.forEach(::relabel)
     }
 
     /** What to call the account's organization, as [follow] put it into Android's settings. Null for the only one. */
@@ -199,15 +197,14 @@ class MessageNotifications @Inject constructor(
         return if (suffix.isEmpty() && !isNeeded) null else title.full + suffix
     }
 
-    /** Changes the organization's name in the shortcuts' long names, from the [old] headings. */
-    private fun relabel(old: Map<AccountKey, String?>) {
-        val changed = old.flatMap { (account, before) ->
-            val now = heading(account)
-            if (now == before) return@flatMap emptyList()
-            shortcuts(account).filterNot { it.id.startsWith(GROUP_SHORTCUT) }.map {
-                val name = (it.longLabel ?: it.shortLabel).toString().removeSuffix(organizationSuffix(before))
-                ShortcutInfo.Builder(context, it.id).setLongLabel(name + organizationSuffix(now)).build()
-            }
+    /** Brings the organization's name in the shortcuts' long names up to date. */
+    private fun relabel(account: AccountKey) {
+        val suffix = organizationSuffix(heading(account))
+        val changed = shortcuts(account).filterNot { it.id.startsWith(GROUP_SHORTCUT) }.mapNotNull {
+            // The label may have a name in it that nothing tells any more: one pinned stays as it is while you're logged out.
+            val label = (it.extras?.getString(EXTRA_NAME) ?: return@mapNotNull null) + suffix
+            if (label == (it.longLabel ?: it.shortLabel).toString() || (suffix.isEmpty() && it.longLabel == null)) return@mapNotNull null
+            ShortcutInfo.Builder(context, it.id).setLongLabel(label).build()
         }
         if (changed.isEmpty()) return
         runCatching { context.getSystemService<ShortcutManager>()!!.updateShortcuts(changed) }
@@ -764,9 +761,9 @@ class MessageNotifications @Inject constructor(
                 if (symbol == null && person != null) setPerson(person.person)
                 setIcon(IconCompat.createWithAdaptiveBitmap(picture?.let(::filling) ?: filling(symbol ?: noPicture())))
                 // Without the picture, the next start of the app tries again.
-                if (symbol != null || picture != null) {
-                    setExtras(drawnExtras((conversation as? Conversation.Topic)?.let { channelLooks.of(owner.account, it.channelId) }))
-                }
+                val isDrawn = symbol != null || picture != null
+                val look = (conversation as? Conversation.Topic)?.let { channelLooks.of(owner.account, it.channelId) }
+                setExtras((if (isDrawn) drawnExtras(look) else null).withName(title))
             }
     }
 
@@ -777,6 +774,10 @@ class MessageNotifications @Inject constructor(
             putInt(EXTRA_LOOK, LOOK)
             if (look != null) putString(EXTRA_CHANNEL_LOOK, look.toString())
         }
+
+    /** With the name that [relabel] puts the organization behind. */
+    private fun PersistableBundle?.withName(title: Title) =
+        PersistableBundle(this ?: PersistableBundle()).apply { putString(EXTRA_NAME, title.full) }
 
     /**
      * The id of [conversation]'s shortcut in the launcher, which can't change. It's its [AndroidNames.tag], unless the topic
@@ -811,6 +812,7 @@ class MessageNotifications @Inject constructor(
                     .setLongLabel(longLabel(account.key, title, isNeeded = true)!!)
                     .setIntent(openIntent(owner, move.to))
                     .setIcon(Icon.createWithAdaptiveBitmap(filling(symbol(account.key, move.to)!!)))
+                    .setExtras(it.extras.withName(title))
                     .build()
             }
             if (moved.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(moved)
@@ -853,7 +855,7 @@ class MessageNotifications @Inject constructor(
             .apply { longLabel(owner.account, Title(channel.name), isNeeded = false)?.let(::setLongLabel) }
             .setIntent(openIntent(owner, channel.id))
             .setIcon(IconCompat.createWithAdaptiveBitmap(filling(symbol(channel.look()))))
-            .setExtras(drawnExtras(channel.look()))
+            .setExtras(drawnExtras(channel.look()).withName(Title(channel.name)))
     }
 
     private fun askToPin(account: AccountKey, isDrawn: Boolean, create: () -> ShortcutInfoCompat.Builder): Boolean = synchronized(this) {
@@ -937,6 +939,7 @@ class MessageNotifications @Inject constructor(
         return ShortcutInfo.Builder(context, shortcut.id)
             .setShortLabel(title.short)
             .apply { if (long != null) setLongLabel(long) }
+            .setExtras(shortcut.extras.withName(title))
             .build()
     }
 
@@ -987,6 +990,7 @@ class MessageNotifications @Inject constructor(
                     .map { shortcut ->
                         ShortcutInfo.Builder(context, shortcut.id).setShortLabel(yourself.short)
                             .apply { longLabel(account.key, yourself, shortcut.longLabel != null)?.let(::setLongLabel) }
+                            .setExtras(shortcut.extras.withName(yourself))
                             .build()
                     }
                 if (relabeled.isNotEmpty()) shortcutManager.updateShortcuts(relabeled)
@@ -1027,7 +1031,7 @@ class MessageNotifications @Inject constructor(
             .setShortLabel(title.short)
             .apply { if (long != null) setLongLabel(long) }
             .setIcon(Icon.createWithAdaptiveBitmap(filling(symbol(look))))
-            .setExtras(drawnExtras(look, shortcut.extras))
+            .setExtras(drawnExtras(look, shortcut.extras).withName(title))
             .build()
     }
 
@@ -1269,6 +1273,7 @@ class MessageNotifications @Inject constructor(
 
         /** Which way of drawing a shortcut's icon is from, [LOOK] being this version's. */
         private const val EXTRA_LOOK = "look"
+        private const val EXTRA_NAME = "name"
         private const val LOOK = 1
 
         /** The [ChannelLooks.Look] a topic's or channel's icon was drawn with. */
