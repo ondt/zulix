@@ -67,6 +67,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.MentionTint
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.OutgoingMessage
@@ -165,16 +166,26 @@ fun MessageRow(
     /** For a tap on the message itself, which otherwise does nothing. */
     onClick: (() -> Unit)? = null,
 ) {
-    val message = item.message
+    // Only the strip shows whether it's been read. All that's on the screen is marked as read at once.
+    val shown = rememberWhileSame(item) { it.copy(message = it.message.copy(flags = it.message.flags - MessageFlag.READ)) }
+    // They come with a new message, also where that looks the same.
+    val longPress by rememberUpdatedState(onLongPress)
+    val react by rememberUpdatedState(onReact)
+    val showReactors by rememberUpdatedState(onShowReactors)
+    val expand by rememberUpdatedState(onExpand)
     val background = messageBackground(item)
     val line = if (item.hasLineAbove) Modifier.background(ZulixTheme.colors.topicBar).padding(top = 2.dp) else Modifier
     Box(modifier.fillMaxWidth().then(line)) {
         MessageRowContent(
-            item, sender, background, onLongPress, onReact, onShowReactors, statusEmoji,
-            history = history, onOpenReminder = onOpenReminder, length = length, onExpand = onExpand, canReact = canReact,
+            shown, sender, background,
+            onLongPress = remember { { longPress() } },
+            onReact = remember { { react(it) } },
+            onShowReactors = remember { { showReactors(it) } },
+            statusEmoji,
+            history = history, onOpenReminder = onOpenReminder, length = length, onExpand = remember { { expand() } }, canReact = canReact,
             opensPeople = true, onClick = onClick,
         )
-        UnreadStrip(isShown = !message.isRead)
+        UnreadStrip(isShown = !item.message.isRead)
     }
 }
 

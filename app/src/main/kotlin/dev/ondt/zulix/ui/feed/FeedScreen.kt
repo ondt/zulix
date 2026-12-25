@@ -882,7 +882,8 @@ private fun MessageList(
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val items = state.items
     val feed = state.feed
-    val realm = state.realm
+    // Without what changes with every message anywhere, which no row shows.
+    val realm = rememberRealmOfRows(state.realm)
     val scope = rememberCoroutineScope()
     // The rows before the newest message: the note that the channel is archived.
     val noteRows = if (feed.hasNewest && narrow.channelId?.let(realm::channel)?.isArchived == true) 1 else 0

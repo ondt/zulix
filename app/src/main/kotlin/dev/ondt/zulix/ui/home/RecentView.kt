@@ -103,6 +103,8 @@ import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.feed.rememberRealmOfRows
+import dev.ondt.zulix.ui.feed.rememberWhileSame
 import dev.ondt.zulix.ui.rememberNow
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
@@ -144,10 +146,13 @@ fun RecentList(
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ui = state ?: return
+    val realm = rememberRealmOfRows(ui.realm)
     val now by rememberNow()
     // Presence is only asked for while direct messages are shown.
     val hasDirect = ui.filters.includeDms || ui.leftOut.any { it.reason == LeftOut.DIRECT }
-    val presence = if (hasDirect) viewModel.presence.collectAsStateWithLifecycle(null).value else null
+    val presence = if (hasDirect) viewModel.presence.collectAsStateWithLifecycle(null) else null
+    // Read only by the dots, not by each row.
+    val presenceOf: (User) -> PresenceStatus? = remember(presence) { { presence?.value?.of(it) } }
     val use24Hour = use24HourTime(ui.realm.settings)
     val focusManager = LocalFocusManager.current
     val listState = rememberTabListState()
@@ -157,22 +162,25 @@ fun RecentList(
     }
 
     @Composable
-    fun LazyItemScope.Found(row: RecentConversation, index: Int, count: Int, leftOut: LeftOut? = null) = RecentRow(
-        row, ui.realm, recentTime(row.lastMessage.sentAt, now, use24Hour), leftOut,
-        animatedRow().padding(
-            start = GroupMargin,
-            end = GroupMargin,
-            bottom = if (index == count - 1) GroupMargin else ListItemDefaults.SegmentedGap,
-        ),
-        groupShapes(index, count),
-        presenceOf = { presence?.of(it) },
-        onClick = {
-            focusManager.clearFocus()
-            onNavigate(row.conversation.toScreen())
-        },
-        onMarkRead = { viewModel.markRead(row.conversation) },
-        onMenu = { menuFor = row.conversation },
-    )
+    fun LazyItemScope.Found(next: RecentConversation, index: Int, count: Int, leftOut: LeftOut? = null) {
+        val row = rememberWhileSame(next) { it }
+        RecentRow(
+            row, realm, recentTime(row.lastMessage.sentAt, now, use24Hour), leftOut,
+            animatedRow().padding(
+                start = GroupMargin,
+                end = GroupMargin,
+                bottom = if (index == count - 1) GroupMargin else ListItemDefaults.SegmentedGap,
+            ),
+            groupShapes(index, count),
+            presenceOf,
+            onClick = {
+                focusManager.clearFocus()
+                onNavigate(row.conversation.toScreen())
+            },
+            onMarkRead = { viewModel.markRead(row.conversation) },
+            onMenu = { menuFor = row.conversation },
+        )
+    }
 
     if (ui.isLoading && !ui.hasAny) {
         LoadingSpinner(Modifier.fillMaxSize().padding(32.dp), isSlow = true)

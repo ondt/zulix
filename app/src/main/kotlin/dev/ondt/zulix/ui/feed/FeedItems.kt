@@ -1,5 +1,7 @@
 package dev.ondt.zulix.ui.feed
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.MentionTint
 import dev.ondt.zulix.core.model.Message
@@ -7,7 +9,9 @@ import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.mentionTint
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.Unreads
 import dev.ondt.zulix.ui.Times
+import kotlinx.collections.immutable.persistentHashMapOf
 import java.time.LocalDate
 
 sealed interface FeedItem {
@@ -120,14 +124,29 @@ fun feedItems(
 
 /**
  * [next], with each item that equals one in [previous] replaced by that earlier instance. Compose
- * compares the core types in a row's parameters by identity, so only the rows that changed recompose.
+ * compares the core types in a row's parameters by identity, so only the rows that changed recompose, and none if it's the
+ * same list.
  */
 fun reuseUnchanged(previous: List<FeedItem>, next: List<FeedItem>): List<FeedItem> {
     if (previous.isEmpty()) return next
     val byKey = HashMap<Any, FeedItem>(previous.size * 2)
     for (item in previous) byKey[item.key] = item
-    return next.map { item -> byKey[item.key]?.takeIf { it == item } ?: item }
+    val items = next.map { item -> byKey[item.key]?.takeIf { it == item } ?: item }
+    return if (items.size == previous.size && items.indices.all { items[it] === previous[it] }) previous else items
 }
+
+/** [value] as it was before, for as long as [what] of it stays equal, so that nothing is composed again for the rest of it. */
+@Composable
+internal fun <T> rememberWhileSame(value: T, what: (T) -> Any?): T {
+    val last = remember { mutableListOf(value) }
+    if (last[0] !== value && what(last[0]) != what(value)) last[0] = value
+    return last[0]
+}
+
+/** [realm] for rows that don't show its unread counts, which change all the time. */
+@Composable
+internal fun rememberRealmOfRows(realm: RealmState): RealmState =
+    rememberWhileSame(realm) { it.copy(unreads = Unreads(), recentDirect = persistentHashMapOf()) }
 
 /** What the server will decide once it has the message. */
 val OutgoingMessage.isMeMessage get() = content.startsWith("/me ")

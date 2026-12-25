@@ -67,6 +67,8 @@ import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.content.InlineText
+import dev.ondt.zulix.ui.feed.rememberRealmOfRows
+import dev.ondt.zulix.ui.feed.rememberWhileSame
 import dev.ondt.zulix.ui.rememberNow
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
@@ -112,6 +114,7 @@ internal fun DirectTab(
             else -> state.direct
         }
     }
+    val realmOfRows = rememberRealmOfRows(realm)
     val people = remember(realm.users, realm.mutedUserIds, realm.recentDirect, query) {
         if (query.isEmpty()) emptyList() else realm.peopleToWriteTo(query)
     }
@@ -148,9 +151,10 @@ internal fun DirectTab(
             key = { it.conversation.key() },
             contentType = { "row" },
             modifier = { animatedRow() },
-        ) { row, shapes ->
+        ) { next, shapes ->
+            val row = rememberWhileSame(next) { it }
             val time = row.lastMessageAt?.let { recentTime(it, now, use24Hour) }
-            DirectRow(row, realm, time, shapes, presenceOf) { open(row.conversation) }
+            DirectRow(row, realmOfRows, time, shapes, presenceOf) { open(row.conversation) }
         }
         if (people.isNotEmpty()) {
             item(key = "people", contentType = "heading") { GroupHeading(stringResource(R.string.direct_start), animatedRow()) }
@@ -159,7 +163,7 @@ internal fun DirectTab(
                     shapes,
                 ->
                 val conversation = Conversation.Direct.of(listOf(person.id), realm.selfUserId)
-                PersonRow(conversation, realm, shapes, presenceOf) { open(conversation) }
+                PersonRow(conversation, realmOfRows, shapes, presenceOf) { open(conversation) }
             }
         }
         if (rows.isEmpty() && people.isEmpty()) {

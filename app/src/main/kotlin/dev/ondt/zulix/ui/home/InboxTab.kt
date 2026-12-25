@@ -85,6 +85,8 @@ import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.rememberNotYet
+import dev.ondt.zulix.ui.feed.rememberRealmOfRows
+import dev.ondt.zulix.ui.feed.rememberWhileSame
 import dev.ondt.zulix.ui.toScreen
 
 // Everything unread, by channel. Its rows are flat and as wide as the screen, unlike the groups of the other lists.
@@ -190,6 +192,7 @@ internal fun InboxTab(
         }
         return
     }
+    val realm = rememberRealmOfRows(state.realm)
     SteadyColumn(Modifier.fillMaxSize().imePadding(), if (found == null) listState else foundState, listPadding) {
         item(key = "chips", contentType = "chips") { InboxChips(state.inboxView, viewModel) }
         if (inbox.direct.isNotEmpty()) {
@@ -203,8 +206,9 @@ internal fun InboxTab(
                     onMarkRead = { viewModel.markRead(inbox.direct) },
                 )
             }
-            items(if (isFolded) emptyList() else inbox.direct, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
-                InboxRow(row, state.realm, isIndented, animatedRow(), { viewModel.markRead(listOf(row)) }) {
+            items(if (isFolded) emptyList() else inbox.direct, key = { "c" + it.conversation.key() }, contentType = { "row" }) { next ->
+                val row = rememberWhileSame(next) { it }
+                InboxRow(row, realm, isIndented, animatedRow(), { viewModel.markRead(listOf(row)) }) {
                     onNavigate(row.conversation.toScreen())
                 }
             }
@@ -228,8 +232,9 @@ internal fun InboxTab(
                         onNavigate,
                     )
                 }
-                items(topics, key = { "c" + it.conversation.key() }, contentType = { "row" }) { row ->
-                    InboxRow(row, state.realm, isIndented, animatedRow(), { viewModel.markRead(listOf(row)) }) {
+                items(topics, key = { "c" + it.conversation.key() }, contentType = { "row" }) { next ->
+                    val row = rememberWhileSame(next) { it }
+                    InboxRow(row, realm, isIndented, animatedRow(), { viewModel.markRead(listOf(row)) }) {
                         onNavigate(row.conversation.toScreen())
                     }
                 }
