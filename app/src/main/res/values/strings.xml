@@ -5,6 +5,8 @@
     <string name="you">You</string>
     <string name="back">Back</string>
     <string name="more_options">More options</string>
+    <!-- A checkbox in questions -->
+    <string name="question_off">Don\'t ask again</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
     <string name="dismiss">Dismiss</string>
@@ -1011,6 +1013,13 @@
     <string name="help_all">Notifies all recipients</string>
 
     <string name="settings_message_box">Message box</string>
+    <string name="settings_questions">Questions you turned off</string>
+    <plurals name="settings_questions_off">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> question isn\'t asked anymore.</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> questions aren\'t asked anymore.</item>
+    </plurals>
+    <string name="settings_questions_none">None. Zulix asks them all.</string>
+    <string name="settings_questions_ask">Ask again</string>
     <string name="settings_tool_order">Order of the tools</string>
     <string name="settings_tool_order_summary">You moved some of them.</string>
     <string name="settings_tool_order_usual">They\'re in their usual order.</string>

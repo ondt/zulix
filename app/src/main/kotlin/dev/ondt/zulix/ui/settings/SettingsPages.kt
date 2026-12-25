@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,7 @@ import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.NoSidePadding
 import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.PlainChoice
+import dev.ondt.zulix.ui.components.QuestionsViewModel
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
@@ -195,7 +197,9 @@ fun AppSettingsScreen(
     messageBox: MessageBoxSettingsViewModel = hiltViewModel(),
     shortcutNames: ShortcutNamesViewModel = hiltViewModel(),
     bouncyAnimations: BouncyAnimationsViewModel = hiltViewModel(),
+    questions: QuestionsViewModel = hiltViewModel(),
 ) {
+    val questionsOff by questions.off.collectAsStateWithLifecycle()
     val hasBouncyAnimations by bouncyAnimations.isOn.collectAsStateWithLifecycle()
     val hasShortNames by shortcutNames.areShort.collectAsStateWithLifecycle()
     val tools by messageBox.tools.collectAsStateWithLifecycle()
@@ -238,6 +242,8 @@ fun AppSettingsScreen(
         shortcutNames::setShort,
         hasBouncyAnimations,
         bouncyAnimations::set,
+        questionsOff = questionsOff.orEmpty().size,
+        onAskAgain = questions::askAllAgain,
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
     )
 }
@@ -272,6 +278,9 @@ fun AppSettingsContent(
     onSetShortNames: (Boolean) -> Unit = {},
     hasBouncyAnimations: Boolean = true,
     onSetBouncyAnimations: (Boolean) -> Unit = {},
+    /** How many questions "Don't ask again" turned off. */
+    questionsOff: Int = 0,
+    onAskAgain: () -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
     onResetTools: (() -> Unit)? = null,
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
@@ -333,6 +342,18 @@ fun AppSettingsContent(
             icon = R.drawable.ic_symbol_add_reaction,
             summary = stringResource(R.string.message_menu_summary),
             onClick = { onNavigate(Screen.MessageMenuSettings) },
+        )
+    }
+
+    Group {
+        GroupRow(
+            stringResource(R.string.settings_questions),
+            summary = if (questionsOff == 0) {
+                stringResource(R.string.settings_questions_none)
+            } else {
+                pluralStringResource(R.plurals.settings_questions_off, questionsOff, questionsOff)
+            },
+            buttons = { TextAction(stringResource(R.string.settings_questions_ask), onAskAgain, enabled = questionsOff > 0) },
         )
     }
 

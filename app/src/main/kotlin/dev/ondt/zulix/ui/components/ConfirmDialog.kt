@@ -32,15 +32,28 @@ fun ConfirmDialog(
     isBusy: Boolean = false,
     dismiss: String = stringResource(R.string.cancel),
     properties: DialogProperties = DialogProperties(),
+    /** Under the text, and always in sight. */
+    below: (@Composable () -> Unit)? = null,
     text: (@Composable ColumnScope.() -> Unit)? = null,
 ) = WhileShown {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = text?.let {
+        text = if (text == null && below == null) {
+            null
+        } else {
             {
                 CompositionLocalProvider(LocalIsInDialog provides true) {
-                    Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), content = it)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        text?.let {
+                            Column(
+                                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                                Arrangement.spacedBy(12.dp),
+                                content = it,
+                            )
+                        }
+                        below?.invoke()
+                    }
                 }
             }
         },
