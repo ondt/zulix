@@ -234,7 +234,8 @@ class MoveMessagesViewModel @AssistedInject constructor(
                 channelId = check.to.channelId.takeIf { it != from.channelId },
                 form.notifyOldTopic,
                 form.notifyNewTopic,
-                isWhole = place?.isWhole(mode) == true,
+                // How many messages there are may not be known yet.
+                isWhole = mode == PropagateMode.ALL || place?.isWhole(mode) == true,
             )
             send(move)
         }

@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.ondt.zulix.core.api.GifApi
-import dev.ondt.zulix.core.api.PropagateMode
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.content.parseMessageContent
@@ -306,7 +305,7 @@ class FeedWriting(
     }
 
     /** How many drafts there are for where the text goes, its own included. */
-    val draftCount: StateFlow<Int> = combine(drafts.drafts, snapshotFlow { elsewhere }) { drafts, _ -> count(drafts) }
+    val draftCount: StateFlow<Int> = combine(drafts.drafts, snapshotFlow { to }) { drafts, _ -> count(drafts) }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), count(drafts.drafts.value))
 
     private fun count(drafts: Drafts) = to?.let(drafts::count) ?: 0
@@ -508,7 +507,7 @@ class FeedWriting(
         val message = messages().lastOrNull { it.conversation == topic }?.id
             ?: session.moves.newestIn(topic)
         if (message != null) {
-            session.api.moveMessages(message, PropagateMode.ALL, topic.unresolved().topic)
+            session.moves.rename(message, topic, topic.unresolved())
         } else if (to == topic) {
             writeTo(topic.unresolved())
         }

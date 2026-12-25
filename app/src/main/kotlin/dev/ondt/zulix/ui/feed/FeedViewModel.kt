@@ -191,13 +191,24 @@ class FeedViewModel @AssistedInject constructor(
         ),
     )
 
-    /** With the topic's name as its messages have it, since a change of case only keeps you here. None for what a search found. */
+    private val openedConversation = (narrow as? Narrow.InConversation)?.conversation?.takeIf { !screen.isFound }
+
+    /** Where the whole conversation went, also while the new place still loads. */
+    private var wentTo by mutableStateOf<Conversation?>(null)
+
+    /**
+     * With the topic's name as its messages have it, since a change of case only keeps you here. Once all of it was moved,
+     * it's the new place, so that nothing more is written to the old one. None for what a search found.
+     */
     val conversation: Conversation?
         get() {
-            if (screen.isFound) return null
-            val opened = (narrow as? Narrow.InConversation)?.conversation ?: return null
-            return openFeed.value.feed.state.value.messages.lastOrNull()?.conversation?.takeIf { it == opened } ?: opened
+            val opened = openedConversation ?: return null
+            val feed = openFeed.value.feed.state.value
+            return wentTo ?: feed.movedTo ?: feed.messages.lastOrNull()?.conversation?.takeIf { it == opened } ?: opened
         }
+
+    /** Also what was begun under the old name, before the conversation was moved. */
+    private fun isOwn(other: Conversation) = other == conversation || other == openedConversation
 
     /** A feed you have as a tab comes from the session already loaded. */
     private fun open(anchor: Anchor.Opening, opening: Int = 0, isElsewhere: Boolean = false): OpenFeed {
@@ -219,7 +230,13 @@ class FeedViewModel @AssistedInject constructor(
         val (open, feed) = opened
         val items = feedItems(
             messages = feed.messages.map(realm::withSender),
-            outgoing = if (feed.isLoaded && feed.hasNewest) outgoing.filter { realm.showsHere(it.conversation) } else emptyList(),
+            outgoing = if (feed.isLoaded &&
+                feed.hasNewest
+            ) {
+                outgoing.filter { isOwn(it.conversation) || realm.showsHere(it.conversation) }
+            } else {
+                emptyList()
+            },
             showRecipients = conversation == null,
             realm = realm,
             saving = saving,
@@ -273,8 +290,13 @@ class FeedViewModel @AssistedInject constructor(
         openFeeds.add(screen, this)
         viewModelScope.launch {
             val to = window.mapNotNull { it.movedTo }.first()
+            wentTo = to
             session.prepareFeed(Narrow.InConversation(to), viewModelScope)
             _follows.value = to
+        }
+        // The server's answer to your own move can come before its event.
+        viewModelScope.launch {
+            session.moves.whole.collect { move -> if (move.from == conversation) wentTo = move.to }
         }
         viewModelScope.launch {
             // Counting the emoji used most reads the store, which first is to open this feed.
@@ -350,7 +372,7 @@ class FeedViewModel @AssistedInject constructor(
         saved.setSavedStateProvider(WRITING) { Bundle().apply { putString(WRITING, writing.save()) } }
     }
 
-    private fun editHere(edits: List<MessageEdit>) = edits.lastOrNull { it.message.conversation == conversation && !it.isSaved }
+    private fun editHere(edits: List<MessageEdit>) = edits.lastOrNull { isOwn(it.message.conversation) && !it.isSaved }
 
     /** The edit this conversation's compose box shows, until it's saved or cancelled. Then the one before it, if that's still open. */
     val edit: StateFlow<MessageEdit?> = session.edits.all.map(::editHere)

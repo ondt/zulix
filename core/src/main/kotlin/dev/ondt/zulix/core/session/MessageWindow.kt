@@ -55,7 +55,7 @@ data class FeedState(
     val initialAnchor: Long? = null,
     /**
      * Set when the whole conversation was renamed or moved, for example by resolving its topic. [messages] stay as they
-     * were then, to show until the screen has the new place.
+     * were then, with new ones after them, to show until the screen has the new place.
      */
     val movedTo: Conversation? = null,
     val error: Throwable? = null,
@@ -820,6 +820,7 @@ class MessageWindow internal constructor(
     }
 
     override fun onEvent(event: Event, seq: Long) {
+        if (event is Event.NewMessage && hasMoved) return addInNewPlace(event)
         if (!opened) return
         when (event) {
             is Event.NewMessage -> {
@@ -909,6 +910,15 @@ class MessageWindow internal constructor(
         for (job in listOf(openJob, fetch, prefetch, query, check, reconnecting)) job?.cancel()
         _state.update {
             it.copy(movedTo = destination, isLoadingOlder = false, isLoadingNewer = false, isCheckingOlder = false, error = null)
+        }
+    }
+
+    /** What's written in the new place shows here too until the screen has it. */
+    private fun addInNewPlace(event: Event.NewMessage) {
+        val message = session.cache[event.message.id] ?: return
+        _state.update { state ->
+            val isNext = state.hasNewest && message.conversation == state.movedTo && state.messages.none { it.id >= message.id }
+            if (isNext) state.copy(messages = state.messages + message) else state
         }
     }
 

@@ -14,8 +14,11 @@ import dev.ondt.zulix.core.store.ShownTopics
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emitAll
@@ -119,11 +122,18 @@ class MessageMoves internal constructor(private val session: ZulipSession) {
     /** Whether [news] is yours to tell: only one feed gets it. */
     fun take(news: MessageMove): Boolean = _news.compareAndSet(news, null)
 
+    private val _whole = MutableSharedFlow<TopicMove>(extraBufferCapacity = 8)
+
+    /** Your own moves of whole topics, as soon as the server did them. */
+    val whole: SharedFlow<TopicMove> = _whole.asSharedFlow()
+
     /** Moves messages. If it [tells], [news] then has it for the feeds. */
     suspend fun move(move: MessageMove, tells: Boolean = true) {
         notifyOldTopic = move.notifyOldTopic
         notifyNewTopic = move.notifyNewTopic
         with(move) { session.api.moveMessages(messageId, mode, topic, channelId, notifyOldTopic, notifyNewTopic) }
+        // A single message was the whole topic only if none came meanwhile, which the event tells.
+        if (move.isWhole && move.mode != PropagateMode.ONE) wentWhole(move.from, move.to)
         if (tells) _news.value = move
     }
 
@@ -140,7 +150,17 @@ class MessageMoves internal constructor(private val session: ZulipSession) {
     suspend fun setResolved(topic: Conversation.Topic, resolved: Boolean) {
         val messageId = newestIn(topic) ?: throw EmptyTopicException()
         val to = if (resolved) topic.resolved() else topic.unresolved()
+        rename(messageId, topic, to)
+    }
+
+    /** Gives all of [topic], which [messageId] is in, the name of [to], with a notice there. */
+    suspend fun rename(messageId: Long, topic: Conversation.Topic, to: Conversation.Topic) {
         session.api.moveMessages(messageId, PropagateMode.ALL, to.topic, notifyOldTopic = false, notifyNewTopic = true)
+        wentWhole(topic, to)
+    }
+
+    private fun wentWhole(from: Conversation.Topic, to: Conversation.Topic) {
+        _whole.tryEmit(TopicMove(from, to, isYours = true, isWhole = true))
     }
 
     /** How many messages all of [topic] has: its [place] from the newest one. */
