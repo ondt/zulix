@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_unofficial">They go through Google in an unofficial way and could stop working.</string>
+    <string name="push_needs_play_services">Notifications need Google Play services or microG. This phone has neither.</string>
+    <string name="push_play_services_off">Notifications need Google Play services, which are turned off or don\'t work.</string>
+</resources>

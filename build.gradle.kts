@@ -52,6 +52,8 @@ abstract class LicenseDocuments : DefaultTask() {
 
 // The same two files as core's licenses/LicenseText.kt names.
 tasks.register<LicenseDocuments>("licenseDocuments") {
-    documents.from("licenses/THIRDPARTY.md", "licenses/libraries.md")
+    val isForFdroid = providers.gradleProperty("zulix.fdroid").orNull == "true"
+    // The version for F-Droid has fewer libraries (app/build.gradle.kts).
+    documents.from("licenses/THIRDPARTY.md", if (isForFdroid) "app/src/fdroid/licenses/libraries.md" else "licenses/libraries.md")
     output.set(layout.buildDirectory.dir("licenseDocuments"))
 }

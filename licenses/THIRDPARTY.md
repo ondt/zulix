@@ -31,6 +31,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | Pygments and jsx-lexer, through Zulip | the names of code languages | BSD-2-Clause and MIT, popularity from Zulip Apache-2.0 |
 | katex.css rules | math layout code | MIT |
+| Firebase for Android by Google, and UnifiedPush | requests for push tokens, in the version for F-Droid | Apache-2.0 |
 | A frame from Seinfeld | 1 picture | None, all rights with its owners |
 
 All drawables in `app/src/main/res` come from the sources below; none is Zulix's own
@@ -354,6 +355,22 @@ Source: katex.css of KaTeX 0.17.0, https://katex.org
 Copyright: 2013-2020 Khan Academy and other contributors
 License: Expat (MIT, KaTeX-MIT.txt)
 Comment: Lays out the server's KaTeX HTML by rules quoted from katex.css.
+
+Files: app/src/fdroid/kotlin/dev/ondt/zulix/push/Installations.kt, PlayServicesTokenSource.kt and
+ PlayServicesReceiver.kt
+Source: firebase-installations and firebase-messaging of the Firebase Android SDK,
+ https://github.com/firebase/firebase-android-sdk
+Copyright: Google LLC
+License: Apache-2.0 (Apache-2.0.txt)
+Comment: Only in the version for F-Droid. New code in Kotlin, with the form of the requests, the names of
+ their fields and the way an installation's name is made taken from the library.
+
+Files: app/src/fdroid/kotlin/dev/ondt/zulix/push/PlayServices.kt
+Source: Embedded FCM distributor 3.1.0 by UnifiedPush, https://codeberg.org/UnifiedPush/android-embedded_fcm_distributor
+Copyright: the authors of UnifiedPush (the source names none)
+License: Apache-2.0 (Apache-2.0.txt)
+Comment: Only in the version for F-Droid. New code, with the form of the messages to Google Play services
+ and their numbers taken from the library.
 
 Files: app/src/main/res/values/colors.xml and other colors and sizes in the Kotlin code
 Source: Zulip 13.5, the web app's CSS and TypeScript

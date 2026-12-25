@@ -6,6 +6,10 @@ Reads the release build's dependencies from Gradle and each library's POM from G
 license itself. Run it again when the dependencies change:
 
     gradle -q :app:dependencies --configuration releaseRuntimeClasspath | tools/list-library-licenses.py
+    gradle -q -Pzulix.fdroid=true :app:dependencies --configuration releaseRuntimeClasspath |
+        tools/list-library-licenses.py app/src/fdroid/licenses/libraries.md
+
+The second one is for the version for F-Droid.
 
 A license this doesn't know stops it, so that a new one gets its text in licenses/ and a line in
 LICENSES below before the list goes out.
@@ -95,7 +99,7 @@ for module, version in sorted(modules.items()):
     note = NOTES.get(module)
     by_license[key].append(f"- {module} {version}" + (f" ({note})" if note else ""))
 
-out = pathlib.Path(__file__).parent.parent / "licenses/libraries.md"
+out = pathlib.Path(__file__).parent.parent / (sys.argv[1] if len(sys.argv) > 1 else "licenses/libraries.md")
 with out.open("w") as f:
     f.write("# Libraries in Zulix\n\n"
             "The libraries built into the app, from its release build's dependencies, by the license\n"

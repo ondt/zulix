@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the version without Google's libraries adds to src/main's manifest. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Older versions of Play services give a push token only to apps with it. -->
+    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
+
+    <!-- Play services or microG, and the package that defines who may send pushes on phones with Play services. -->
+    <queries>
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.google.android.gsf" />
+    </queries>
+
+    <application>
+        <!-- Only Play services or microG can reach it: they define the permission, and only what's signed like them holds it.
+             The meta-data tells them that the push was handled once the broadcast is over. -->
+        <receiver
+            android:name="dev.ondt.zulix.push.PlayServicesReceiver"
+            android:exported="true"
+            android:permission="com.google.android.c2dm.permission.SEND">
+            <intent-filter>
+                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+            </intent-filter>
+            <meta-data
+                android:name="com.google.android.gms.cloudmessaging.FINISHED_AFTER_HANDLED"
+                android:value="true" />
+        </receiver>
+
+        <!-- An update may ask for its token differently, and may have replaced a version that had another one. -->
+        <receiver
+            android:name="dev.ondt.zulix.push.UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
