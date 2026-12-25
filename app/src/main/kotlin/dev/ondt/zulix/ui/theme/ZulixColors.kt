@@ -272,7 +272,7 @@ val LightColors = ZulixColors(
     warningContainer = Color(0xFFF6ECD3),
     presenceActive = Color(0xFF43A35E),
     presenceIdle = Color(0xFFF5B266),
-    presenceOffline = Color(0xFFBCC0CF),
+    presenceOffline = Color(0xFF858999), // darker than the web app's, whose thin ring is hard to see here
     presenceDeactivated = hsl(0, 0, 50),
 )
 
@@ -329,6 +329,6 @@ val DarkColors = ZulixColors(
     warningContainer = Color(0xFF3A2F14),
     presenceActive = Color(0xFF4CDC75),
     presenceIdle = Color(0xFFAE640A),
-    presenceOffline = Color(0xFF545764),
+    presenceOffline = Color(0xFFA3A6B5), // lighter than the web app's, for the same reason
     presenceDeactivated = hsl(0, 0, 50),
 )

@@ -64,7 +64,7 @@ private fun PresenceDot(status: () -> PresenceStatus?, background: Color, modifi
     }
 }
 
-/** Proportions and colors from user-circle-*.svg and user_circles.css. */
+/** Proportions and colors from user-circle-*.svg and user_circles.css, except offline's color, which is easier to see here. */
 private fun DrawScope.drawPresence(status: PresenceStatus, colors: ZulixColors, background: Color, radius: Float) {
     fun ring(color: Color, width: Float) = drawCircle(color, radius - width / 2, style = Stroke(width))
     when (status) {
