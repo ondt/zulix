@@ -6,7 +6,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Message
-import dev.ondt.zulix.ui.components.ConfirmDialog
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
@@ -30,13 +31,15 @@ fun DeleteMessageDialog(message: Message, request: ServerRequest, viewModel: Fee
         }
     }
 
-    ConfirmDialog(
+    QuestionDialog(
+        Question.DELETE_MESSAGE,
         stringResource(R.string.delete_message_title),
         stringResource(R.string.delete),
         { request.start { viewModel.delete(message) } },
         ::close,
         isDestructive = true,
         isBusy = request.isRunning,
+        hasFailed = request.error != null,
     ) {
         Text(stringResource(R.string.delete_message_text))
         request.error?.let { RequestError(stringResource(R.string.delete_message_failed, errorMessage(it))) }

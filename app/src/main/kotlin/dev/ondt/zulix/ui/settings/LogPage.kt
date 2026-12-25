@@ -16,9 +16,7 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
@@ -32,7 +30,6 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.Trouble
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PageTopBar
@@ -59,7 +56,6 @@ internal fun LogPage(
     onClear: (() -> Unit)?,
     content: LazyListScope.() -> Unit,
 ) {
-    var isConfirming by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val resources = LocalResources.current
     val clipboard = LocalClipboard.current
@@ -87,7 +83,7 @@ internal fun LogPage(
                         AppIconButton(
                             R.drawable.ic_symbol_delete,
                             stringResource(R.string.log_clear),
-                            { isConfirming = true },
+                            onClear,
                         )
                     }
                 },
@@ -100,18 +96,6 @@ internal fun LogPage(
             list,
             PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
             content = content,
-        )
-    }
-    if (isConfirming && onClear != null) {
-        ConfirmDialog(
-            stringResource(R.string.log_clear_title),
-            stringResource(R.string.log_clear),
-            {
-                isConfirming = false
-                onClear()
-            },
-            { isConfirming = false },
-            isDestructive = true,
         )
     }
 }

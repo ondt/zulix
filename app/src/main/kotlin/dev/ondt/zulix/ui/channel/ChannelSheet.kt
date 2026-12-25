@@ -54,9 +54,10 @@ import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ButtonPadding
 import dev.ondt.zulix.ui.components.ChannelIcon
-import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.HalfOpenSheet
 import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
@@ -181,8 +182,7 @@ private fun ChannelActions(
 
         ChannelDeed.ADD_TO_HOME_SCREEN -> close { viewModel.addToHomeScreen(channel) }
 
-        // It asks first only where there's no way back, as the web app does.
-        ChannelDeed.UNSUBSCRIBE -> if (realm.canRejoin(channel)) close { viewModel.unsubscribe(channel) } else isAsking = true
+        ChannelDeed.UNSUBSCRIBE -> isAsking = true
     }
 
     val beside = Modifier.fillMaxWidth().padding(horizontal = SheetMargin)
@@ -256,15 +256,19 @@ private fun MuteAndPin(channel: Channel, onMute: (Boolean) -> Unit, onPin: (Bool
     }
 
 @Composable
-private fun UnsubscribeDialog(channel: Channel, realm: RealmState, onDismiss: () -> Unit, onConfirm: () -> Unit) = ConfirmDialog(
-    stringResource(R.string.channel_unsubscribe_title, channel.name),
-    stringResource(R.string.channel_unsubscribe),
-    onConfirm,
-    onDismiss,
-    isDestructive = true,
-) {
-    Text(stringResource(R.string.channel_unsubscribe_text))
-    if (realm.isLostWithoutYou(channel)) Text(stringResource(R.string.channel_unsubscribe_last_text))
+private fun UnsubscribeDialog(channel: Channel, realm: RealmState, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val canRejoin = remember(channel.id) { realm.canRejoin(channel) }
+    QuestionDialog(
+        if (canRejoin) Question.LEAVE_CHANNEL else Question.LEAVE_CHANNEL_FOR_GOOD,
+        stringResource(R.string.channel_unsubscribe_title, channel.name),
+        stringResource(R.string.channel_unsubscribe),
+        onConfirm,
+        onDismiss,
+        isDestructive = !canRejoin,
+    ) {
+        Text(stringResource(if (canRejoin) R.string.channel_unsubscribe_rejoin_text else R.string.channel_unsubscribe_text))
+        if (!canRejoin && realm.isLostWithoutYou(channel)) Text(stringResource(R.string.channel_unsubscribe_last_text))
+    }
 }
 
 /** What the sheet does to a channel, wherever it opens. It may be closed by the time the server answers. */

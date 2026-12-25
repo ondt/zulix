@@ -13,7 +13,6 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Draft
-import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.compose.SendToForm
@@ -89,7 +88,6 @@ class DraftsViewModel @Inject constructor(shown: ShownLogin, private val sendToF
 
     fun openLater(draft: Draft) = store.openLater(draft.id)
     fun delete(ids: Set<String>): List<Draft> = store.delete(ids)
-    fun restore(drafts: List<Draft>) = store.restore(drafts)
     fun forget(drafts: List<Draft>) = store.forget(drafts)
 
     private companion object {

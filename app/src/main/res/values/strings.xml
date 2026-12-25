@@ -353,7 +353,6 @@
     <string name="search_this_channel">Search in this channel</string>
     <string name="search_this_conversation">Search in this conversation</string>
     <string name="search_clear">Clear</string>
-    <string name="search_cleared">Search cleared</string>
     <!-- For TalkBack: the cross in an operator, with what it means in words. -->
     <string name="search_pill_remove">Remove <xliff:g id="filter">%s</xliff:g></string>
     <string name="search_leave">Stop searching</string>
@@ -362,7 +361,7 @@
     <string name="search_recent_here">Recent searches here</string>
     <string name="search_recent_remove">Delete recent search <xliff:g id="search">%s</xliff:g></string>
     <string name="search_recent_clear">Clear</string>
-    <string name="search_recent_cleared">Recent searches cleared</string>
+    <string name="search_recent_clear_title">Clear recent searches?</string>
     <string name="search_show_more">Show <xliff:g id="count">%d</xliff:g> more</string>
     <string name="search_show_more_unknown">Show more</string>
     <!-- Under the matches of one conversation, of which the server may have more -->
@@ -517,11 +516,11 @@
     <string name="channel_more">More</string>
     <string name="channel_more_action">show the whole description</string>
     <!-- Under the Inbox, once a muted channel is gone from it -->
-    <string name="channel_muted_note">Muted <xliff:g id="channel">%s</xliff:g></string>
     <string name="copy_link_to_channel">Copy link to channel</string>
     <string name="channel_unsubscribe">Unsubscribe</string>
     <string name="channel_unsubscribe_title">Unsubscribe from <xliff:g id="channel">%s</xliff:g>?</string>
     <string name="channel_unsubscribe_text">Once you leave this channel, you will not be able to rejoin.</string>
+    <string name="channel_unsubscribe_rejoin_text">You won\'t get its messages anymore. You can subscribe again in Channels.</string>
     <string name="channel_unsubscribe_last_text">You are its last subscriber. Your organization will lose access to its messages, and nobody will be able to subscribe to it in the future.</string>
     <string name="channel_change_color">Change color</string>
     <!-- Read aloud, one for each color to choose from, in their order -->
@@ -742,6 +741,7 @@
     <string name="reminder_from">Notification Bot to you</string>
     <string name="reminder_failed">This message could not be sent at the scheduled time.</string>
     <string name="reminder_delete">Delete reminder</string>
+    <string name="reminder_delete_title">Delete this reminder?</string>
     <!-- The list of all reminders -->
     <string name="reminders">Reminders</string>
     <plurals name="reminders_count">
@@ -751,8 +751,6 @@
     <string name="reminders_empty">No reminders</string>
     <string name="reminders_empty_hint">To be reminded of a message, hold it and choose \u201cRemind me about this\u201d.</string>
     <string name="reminder_open_message">Go to the message</string>
-    <string name="reminder_deleted">Reminder deleted</string>
-    <string name="reminder_too_late">The reminder\u2019s time has passed, so it can\u2019t be set again.</string>
     <string name="reminder_message_gone">This message was deleted, or you can\u2019t see it anymore.</string>
     <string name="action_hide_previews">Hide link previews</string>
     <string name="action_hide_previews_short">Hide previews</string>
@@ -1064,9 +1062,9 @@
     <string name="drafts_select_all">Select all drafts</string>
     <string name="drafts_selected"><xliff:g id="count">%d</xliff:g> selected</string>
     <string name="drafts_cancel_selection">Cancel selection</string>
-    <plurals name="drafts_deleted">
-        <item quantity="one"><xliff:g id="count">%d</xliff:g> draft was deleted.</item>
-        <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts were deleted.</item>
+    <plurals name="drafts_delete_title">
+        <item quantity="one">Delete the draft?</item>
+        <item quantity="other">Delete <xliff:g id="count">%d</xliff:g> drafts?</item>
     </plurals>
     <string name="undo">Undo</string>
     <string name="drafts_delete_all">Delete all drafts</string>
@@ -1085,8 +1083,8 @@
     <string name="scheduled_empty">No scheduled messages</string>
     <string name="scheduled_empty_hint">To send a message later, write it, then press + and choose Schedule under More.</string>
     <string name="scheduled_open">Edit or reschedule</string>
-    <string name="scheduled_deleted">Scheduled message deleted</string>
-    <string name="scheduled_too_late">Its time has passed. The message is in your drafts now.</string>
+    <string name="scheduled_delete_title">Delete this message?</string>
+    <string name="scheduled_delete_text">It won\'t be sent, and its text will be gone.</string>
     <string name="scheduled_uncertain"><xliff:g id="reason">%s</xliff:g> The message is in your drafts.</string>
     <string name="scheduled_no_channel">You can\'t open this channel anymore.</string>
     <string name="schedule_title">Schedule message</string>
@@ -1146,6 +1144,7 @@
     <string name="edit_empty_hint">Save to delete the content</string>
     <string name="edit_saving">Saving</string>
     <string name="edit_cancel">Cancel editing</string>
+    <string name="edit_cancel_title">Discard your changes?</string>
     <string name="edit_minutes_left"><xliff:g id="minutes">%d</xliff:g> min to edit</string>
     <string name="edit_seconds_left"><xliff:g id="seconds">%d</xliff:g> sec to edit</string>
     <string name="edit_time_up">Time\'s up!</string>
@@ -1246,21 +1245,12 @@
     <!-- The mention is one of everyone, such as @all. -->
     <string name="everyone_not_allowed">You may not use <xliff:g id="mention">%s</xliff:g> in this channel.</string>
     <string name="everyone_not_allowed_short">You may not mention everyone in this channel</string>
-    <plurals name="everyone_send">
-        <item quantity="one"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> person in <xliff:g id="channel">%3$s</xliff:g>. Send it?</item>
-        <item quantity="other"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> people in <xliff:g id="channel">%3$s</xliff:g>. Send it?</item>
+    <plurals name="everyone_title">
+        <item quantity="one">Notify <xliff:g id="count">%d</xliff:g> person?</item>
+        <item quantity="other">Notify <xliff:g id="count">%d</xliff:g> people?</item>
     </plurals>
-    <plurals name="everyone_schedule">
-        <item quantity="one"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> person in <xliff:g id="channel">%3$s</xliff:g>. Schedule it?</item>
-        <item quantity="other"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> people in <xliff:g id="channel">%3$s</xliff:g>. Schedule it?</item>
-    </plurals>
-    <plurals name="everyone_save">
-        <item quantity="one"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> person in <xliff:g id="channel">%3$s</xliff:g>. Save it?</item>
-        <item quantity="other"><xliff:g id="mention">%1$s</xliff:g> notifies <xliff:g id="count">%2$d</xliff:g> people in <xliff:g id="channel">%3$s</xliff:g>. Save it?</item>
-    </plurals>
-    <string name="everyone_yes_send">Yes, send</string>
-    <string name="everyone_yes_schedule">Yes, schedule</string>
-    <string name="everyone_yes_save">Yes, save</string>
+    <string name="everyone_text"><xliff:g id="mention">%1$s</xliff:g> notifies everyone in <xliff:g id="channel">%2$s</xliff:g>.</string>
+    <string name="everyone_topic_text"><xliff:g id="mention">%1$s</xliff:g> notifies everyone who wrote or reacted in <xliff:g id="topic">%2$s</xliff:g>.</string>
 
     <!-- After sending a message that doesn't show -->
     <string name="sent_opened">You are in the conversation you wrote to</string>
@@ -1498,7 +1488,6 @@
     <string name="debug_use">Use debug tools</string>
     <string name="debug_options">Options</string>
     <string name="debug_options_reset">Reset debug options</string>
-    <string name="debug_options_were_reset">Debug options are back to their defaults</string>
     <string name="debug_test_notification">Test notifications in the message menu</string>
     <string name="debug_test_notification_summary">Long-press a message to show its notification on this phone. Nothing is sent to the server.</string>
     <string name="debug_message_details">Message details in the message menu</string>
@@ -1538,7 +1527,6 @@
     <string name="duration_minutes"><xliff:g id="minutes">%1$d</xliff:g> min <xliff:g id="seconds">%2$d</xliff:g> s</string>
     <string name="duration_hours"><xliff:g id="hours">%1$d</xliff:g> h <xliff:g id="minutes">%2$d</xliff:g> min</string>
     <string name="log_clear">Clear</string>
-    <string name="log_clear_title">Clear this log?</string>
     <string name="log_empty">Nothing recorded yet.</string>
     <string name="log_not_recorded">Debugging was off until now, so nothing was recorded</string>
     <string name="log_after">after <xliff:g id="time">%s</xliff:g></string>

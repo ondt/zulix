@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.search
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,16 +9,11 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -28,12 +22,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
@@ -41,7 +33,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -73,7 +64,6 @@ import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.FoundFeed
 import dev.ondt.zulix.ui.home.LocalTabReselected
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 /*
@@ -198,22 +188,6 @@ private fun SearchContent(
         submit()
     }
 
-    val snackbar = remember { SnackbarHostState() }
-    val coroutines = rememberCoroutineScope()
-    val resources = LocalResources.current
-
-    fun offerUndo(@StringRes what: Int, undo: () -> Unit) {
-        coroutines.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            val result =
-                snackbar.showSnackbar(resources.getString(what), resources.getString(R.string.undo), duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) undo()
-        }
-    }
-    LaunchedEffect(field.isEmpty) {
-        // Undo would replace the search started since.
-        if (!field.isEmpty) snackbar.currentSnackbarData?.dismiss()
-    }
     val problem = viewModel.problem?.takeIf { hasSearch }
     val bars = rememberBarsAround()
     Column(Modifier.fillMaxSize().screenAround(bars)) {
@@ -229,11 +203,7 @@ private fun SearchContent(
                     isFocused = it
                 },
                 onSubmit = ::submit,
-                onClear = {
-                    val (oldPills, oldText) = field.pills to field.text
-                    field.clear()
-                    offerUndo(R.string.search_cleared) { field.set(oldPills, oldText) }
-                },
+                onClear = field::clear,
                 Modifier.weight(1f),
             ) {
                 when {
@@ -293,17 +263,12 @@ private fun SearchContent(
                         realm,
                         onSearch = ::search,
                         onForget = { viewModel.forget(listOf(it)) },
-                        onClear = { cleared ->
-                            val before = recent.orEmpty()
-                            viewModel.forget(cleared)
-                            offerUndo(R.string.search_recent_cleared) { viewModel.restore(before) }
-                        },
+                        onClear = viewModel::forget,
                         onNarrow = { way = it },
                         Modifier.weight(1f),
                     )
                 }
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
     }
     way?.let { chosen ->

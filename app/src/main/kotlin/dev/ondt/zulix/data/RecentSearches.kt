@@ -35,9 +35,6 @@ class RecentSearches @Inject constructor(@ApplicationContext context: Context) {
 
     suspend fun remove(account: Account, searches: List<Search>) = change(account) { it - searches.toSet() }
 
-    /** Puts back [searches], as they were before [remove], below those made since. */
-    suspend fun restore(account: Account, searches: List<Search>) = change(account) { (it - searches.toSet() + searches).take(MAX) }
-
     suspend fun clear(account: Account) = change(account) { emptyList() }
 
     private suspend fun change(account: Account, change: (List<Search>) -> List<Search>) {

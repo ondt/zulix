@@ -12,8 +12,6 @@ import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
-import dev.ondt.zulix.core.model.Narrow
-import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.unresolved
 import dev.ondt.zulix.core.session.MessageEdit
@@ -21,9 +19,7 @@ import dev.ondt.zulix.core.session.TopicMove
 import dev.ondt.zulix.core.session.TypedIn
 import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.data.Draft
-import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.Drafts
-import dev.ondt.zulix.data.FileUploads
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
@@ -168,7 +164,7 @@ class FeedWriting(
             SuggestionData(session, { if (isEditing()) home() else to }, scope) {
                 messages().asReversed().map { it.senderId }.distinct()
             },
-            MessageChecks(session, { if (isEditing()) home() else to }, scope, newRequest),
+            MessageChecks(session, { if (isEditing()) home() else to }, messages, scope, newRequest),
             EmojiChoices(session, scope),
             ::preview,
             ::schedule,
@@ -495,7 +491,7 @@ class FeedWriting(
         // Another draft may be in the box by the time the server has answered.
         saveDraft(this.text.markdown)
         val draft = draftId
-        val id = session.api.scheduleMessage(conversation, text, at, account.userId)
+        session.api.scheduleMessage(conversation, text, at, account.userId)
         settings.lastScheduled = at
         // What was written meanwhile stays.
         val isLeft = this.text.markdown.trim() == text
@@ -504,16 +500,7 @@ class FeedWriting(
             if (draftId == it) draftId = null
         }
         if (isLeft) if (elsewhere != null) leave() else this.text.show("")
-        tell(FeedEffect.Scheduled(ScheduledMessage(id, conversation, text, html = "", at)))
-    }
-
-    /** Takes back a message just scheduled, and goes on writing it. What's written since is a draft. */
-    suspend fun unschedule(message: ScheduledMessage) {
-        val taken = drafts.takeBack(message) { session.api.deleteScheduledMessage(message.id) }
-        taken.error?.let { return tell(FeedEffect.UnscheduleFailed(it, isDraft = taken.draftId != null)) }
-        drafts.openUnscheduled(taken.draftId ?: return, message)
-        saveDraft(text.markdown)
-        openChosenDraft(message.conversation)
+        tell(FeedEffect.Scheduled(at))
     }
 
     /** Takes back that [topic] is resolved. One without messages only gets another name here. */

@@ -11,22 +11,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -45,7 +39,6 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.data.debug.Simulation
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -54,12 +47,12 @@ import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.PartVisibility
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
-import kotlin.coroutines.resume
 
 /** A page that the debug page opens. */
 private class DebugPage(
@@ -98,8 +91,7 @@ class DebugViewModel @Inject constructor(
 
     fun set(option: DebugOption, isOn: Boolean) = options.set(option, isOn)
 
-    /** Returns what undoes it. */
-    suspend fun resetOptions(): () -> Unit = suspendCancellableCoroutine { done -> options.reset { done.resume(it) } }
+    fun resetOptions() = options.reset()
 
     fun setSimulation(mode: Simulation) = options.setSimulation(mode)
 
@@ -122,9 +114,6 @@ class DebugViewModel @Inject constructor(
 fun DebugScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: DebugViewModel = hiltViewModel()) {
     val saved by viewModel.saved.collectAsStateWithLifecycle()
     val realm by viewModel.realm.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
     DebugContent(
         saved,
         realm?.featureLevel,
@@ -133,22 +122,10 @@ fun DebugScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: Deb
         viewModel::setOn,
         viewModel::set,
         onReset = viewModel::resetSavedData,
-        onResetOptions = {
-            scope.launch {
-                val undo = viewModel.resetOptions()
-                snackbar.currentSnackbarData?.dismiss()
-                val result = snackbar.showSnackbar(
-                    resources.getString(R.string.debug_options_were_reset),
-                    actionLabel = resources.getString(R.string.undo),
-                    duration = SnackbarDuration.Long,
-                )
-                if (result == SnackbarResult.ActionPerformed) undo()
-            }
-        },
+        onResetOptions = viewModel::resetOptions,
         onSimulation = viewModel::setSimulation,
         onSimulationForNextStart = viewModel::setSimulationForNextStart,
         onAnimationSpeed = viewModel::setAnimationSpeed,
-        snackbar = snackbar,
     )
 }
 
@@ -165,13 +142,11 @@ fun DebugContent(
     onSimulation: (Simulation) -> Unit,
     onSimulationForNextStart: (Boolean) -> Unit,
     onAnimationSpeed: (Float) -> Unit,
-    snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     var isConfirming by rememberSaveable { mutableStateOf(false) }
     SettingsPage(
         stringResource(R.string.debug),
         onBack,
-        snackbar,
         actions = {
             FadeVisibility(settings.isOn && settings.simulation != Simulation.NORMAL) {
                 EndSimulationButton { onSimulation(Simulation.NORMAL) }
@@ -228,7 +203,8 @@ fun DebugContent(
         }
     }
     if (isConfirming) {
-        ConfirmDialog(
+        QuestionDialog(
+            Question.RESET_SAVED_DATA,
             stringResource(R.string.debug_reset_title),
             stringResource(R.string.debug_reset_confirm),
             {

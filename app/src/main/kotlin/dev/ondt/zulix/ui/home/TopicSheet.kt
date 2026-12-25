@@ -42,8 +42,9 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ChoiceGroup
-import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopy
@@ -154,23 +155,22 @@ private fun TopicActions(
     if (channel != null && realm.canResolveTopics(channel) && topic.topic.isNotEmpty()) {
         PlainRow(
             stringResource(if (topic.isResolved) R.string.topic_unresolve else R.string.topic_resolve),
-            { if (!topic.isResolved && STEP_RESOLVE in realm.onboardingSteps) isExplaining = true else toggle() },
+            { if (topic.isResolved) toggle() else isExplaining = true },
             icon = if (topic.isResolved) R.drawable.ic_symbol_remove_done else R.drawable.ic_symbol_check,
         )
     }
     if (isExplaining) {
-        val leave = {
-            isExplaining = false
-            viewModel.markRead(STEP_RESOLVE)
-        }
-        ConfirmDialog(
+        QuestionDialog(
+            Question.RESOLVE_TOPIC,
             stringResource(R.string.topic_resolve),
             stringResource(R.string.topic_resolve),
             {
-                leave()
+                isExplaining = false
+                // The web app explains it once, which this was.
+                if (STEP_RESOLVE in realm.onboardingSteps) viewModel.markRead(STEP_RESOLVE)
                 toggle()
             },
-            leave,
+            { isExplaining = false },
         ) {
             val check = RESOLVED_TOPIC_PREFIX.trim()
             val spoken = stringResource(R.string.topic_resolve_explained, stringResource(R.string.check_spoken))

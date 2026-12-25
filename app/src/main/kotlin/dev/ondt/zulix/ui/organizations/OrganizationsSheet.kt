@@ -27,11 +27,12 @@ import dev.ondt.zulix.data.OrganizationList
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppMenu
-import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
@@ -140,7 +141,8 @@ fun LogOutDialog(account: Account, name: String?, draftCount: suspend (AccountKe
     // Once it's known what's lost, so that nothing moves under the finger.
     val drafts by produceState<Int?>(null, account.key) { value = draftCount(account.key) }
     val count = drafts ?: return
-    ConfirmDialog(
+    QuestionDialog(
+        Question.LOG_OUT,
         when {
             account.hasEnded -> stringResource(R.string.organization_remove_title, name ?: account.organization)
             name == null -> stringResource(R.string.settings_log_out_title)

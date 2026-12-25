@@ -31,21 +31,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
-import java.time.Instant
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 
 sealed interface ReminderEffect {
     class Open(val conversation: Conversation, val messageId: Long) : ReminderEffect
-
-    /** With [canUndo], its time is still to come. */
-    class Deleted(val reminder: Reminder, val canUndo: Boolean) : ReminderEffect
-
-    /** It was set again, with this new [id]. */
-    class Restored(val id: Int) : ReminderEffect
-
-    /** Its time passed before it could be set again. */
-    data object TooLate : ReminderEffect
 
     /** The message was deleted, or you may not read it any more. */
     data object MessageGone : ReminderEffect
@@ -130,15 +120,8 @@ class RemindersViewModel @Inject constructor(shown: ShownLogin) : ViewModel() {
         busy += reminder.id
         toTheEnd {
             session.api.deleteReminder(reminder.id)
-            ReminderEffect.Deleted(reminder, canUndo = reminder.at > Instant.now())
+            null
         }.invokeOnCompletion { busy -= reminder.id }
-    }
-
-    /** Sets [reminder] again, which was just deleted. */
-    fun restore(reminder: Reminder) {
-        toTheEnd {
-            session.setAgain(reminder)?.let(ReminderEffect::Restored) ?: ReminderEffect.TooLate
-        }
     }
 
     /** Goes on if the screen is left. */

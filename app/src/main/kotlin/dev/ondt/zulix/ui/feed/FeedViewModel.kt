@@ -26,7 +26,6 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
-import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.suggestedDays
 import dev.ondt.zulix.core.search.toLink
@@ -39,8 +38,6 @@ import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.store.StoredMessage
-import dev.ondt.zulix.data.DraftStore
-import dev.ondt.zulix.data.FileUploads
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
@@ -60,7 +57,6 @@ import dev.ondt.zulix.ui.compose.RemovedFiles
 import dev.ondt.zulix.ui.compose.SendToForms
 import dev.ondt.zulix.ui.compose.emojiNames
 import dev.ondt.zulix.ui.content.FeedChanges
-import dev.ondt.zulix.ui.reminders.setAgain
 import dev.ondt.zulix.ui.reminders.shown
 import dev.ondt.zulix.ui.widget.WidgetHost
 import kotlinx.coroutines.CancellationException
@@ -129,22 +125,13 @@ sealed interface FeedEffect {
     /** There's no quoting where you may not post. */
     data object CannotReply : FeedEffect
 
-    /** Files left [text], which can take them back. */
+    /** Files left [text], which can take a photo back. */
     class FilesRemoved(val text: MessageText, val removed: RemovedFiles) : FeedEffect
 
     /** The compose box shows a draft chosen to go on with. */
     data object OpenedDraft : FeedEffect
-    data class Scheduled(val message: ScheduledMessage) : FeedEffect
-
-    /** The message may still be sent as scheduled. With [isDraft], there's a draft of it, too. */
-    data class UnscheduleFailed(val error: Throwable, val isDraft: Boolean) : FeedEffect
+    data class Scheduled(val at: Instant) : FeedEffect
     data class ReminderScheduled(val at: Instant) : FeedEffect
-
-    /** With [canUndo], its time is still to come. */
-    data class ReminderDeleted(val reminder: Reminder, val canUndo: Boolean) : FeedEffect
-
-    /** Its time passed before it could be set again. */
-    data object ReminderTooLate : FeedEffect
 
     /** The launcher couldn't be asked to put a shortcut on the home screen. */
     data object CannotPin : FeedEffect
@@ -459,9 +446,6 @@ class FeedViewModel @AssistedInject constructor(
         if (!isReadingPaused) session.markSeen(narrow, messageIds)
     }
 
-    /** Takes back a message just scheduled. */
-    fun unschedule(message: ScheduledMessage) = attempt { writing.unschedule(message) }
-
     /** What sending a message leads to, as far as this feed goes. */
     enum class After {
         /** Its conversation opens. */
@@ -637,18 +621,7 @@ class FeedViewModel @AssistedInject constructor(
         _effects.send(FeedEffect.ReminderScheduled(at))
     }
 
-    /** Deletes [reminder], and says so with a way back. */
-    suspend fun deleteReminder(reminder: Reminder) {
-        session.api.deleteReminder(reminder.id)
-        _effects.send(FeedEffect.ReminderDeleted(reminder, canUndo = reminder.at > Instant.now()))
-    }
-
-    /** Sets [reminder] again, which was just deleted. */
-    fun restoreReminder(reminder: Reminder) {
-        val request = dialogRequest(R.string.unseen_remind)
-        request.close() // no dialog waits for it
-        request.start { if (session.setAgain(reminder) == null) _effects.send(FeedEffect.ReminderTooLate) }
-    }
+    suspend fun deleteReminder(reminder: Reminder) = session.api.deleteReminder(reminder.id)
 
     /** What a sheet shows of [reminder]. */
     fun shown(reminder: Reminder) = reminder.shown(account, session.state.value?.users.orEmpty(), place = null)

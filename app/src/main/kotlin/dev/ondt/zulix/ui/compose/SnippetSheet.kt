@@ -36,7 +36,6 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupMargin
@@ -44,6 +43,8 @@ import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.PickField
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.SheetMargin
@@ -143,13 +144,15 @@ internal fun SnippetSheet(
             picker.deleted = null
         }
         LaunchedEffect(request.isDone) { if (request.isDone) leave() }
-        ConfirmDialog(
+        QuestionDialog(
+            Question.DELETE_SNIPPET,
             stringResource(R.string.snippet_delete_title),
             stringResource(R.string.delete),
             { request.start { parts.api.deleteSnippet(snippet.id) } },
             leave,
             isDestructive = true,
             isBusy = request.isRunning,
+            hasFailed = request.error != null,
         ) {
             Text(stringResource(R.string.snippet_delete_text, snippet.title))
             request.error?.let { RequestError(errorMessage(it)) }

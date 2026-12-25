@@ -6,14 +6,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ScheduledMessage
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.data.DraftStore
 import dev.ondt.zulix.data.ShownLogin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -28,8 +26,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.time.Instant
 import javax.inject.Inject
 
 class ShownScheduled(val message: ScheduledMessage, val content: MessageContent)
@@ -37,13 +33,6 @@ class ShownScheduled(val message: ScheduledMessage, val content: MessageContent)
 sealed interface ScheduledEffect {
     /** It's in its conversation's message box, once that opens. */
     class Open(val conversation: Conversation) : ScheduledEffect
-    class Deleted(val message: ScheduledMessage) : ScheduledEffect
-
-    /** It's scheduled again, with this new [id]. */
-    class Restored(val id: Int) : ScheduledEffect
-
-    /** Its time has passed, so instead of being scheduled again it's a draft. */
-    data object KeptAsDraft : ScheduledEffect
 
     /** With [isDraft], there's a draft of the message, whatever became of it at the server. */
     class Failed(val error: Throwable, val isDraft: Boolean) : ScheduledEffect
@@ -86,10 +75,10 @@ class ScheduledViewModel @Inject constructor(shown: ShownLogin) : ViewModel() {
 
     fun delete(message: ScheduledMessage) = takeBack(message) { draftId ->
         drafts.drop(draftId, message)
-        ScheduledEffect.Deleted(message)
+        null
     }
 
-    private fun takeBack(message: ScheduledMessage, onDone: (draftId: String) -> ScheduledEffect) {
+    private fun takeBack(message: ScheduledMessage, onDone: (draftId: String) -> ScheduledEffect?) {
         if (message.id in busy) return
         busy += message.id
         toTheEnd {
@@ -98,27 +87,8 @@ class ScheduledViewModel @Inject constructor(shown: ShownLogin) : ViewModel() {
             val error = taken.error
             when {
                 error != null -> _effects.send(ScheduledEffect.Failed(error, isDraft = taken.draftId != null))
-                taken.draftId != null -> _effects.send(onDone(taken.draftId))
+                taken.draftId != null -> onDone(taken.draftId)?.let { _effects.send(it) }
             }
-        }
-    }
-
-    /** Schedules [message] again, which was just deleted. If that doesn't work, it's a draft. */
-    fun restore(message: ScheduledMessage) = toTheEnd {
-        val draftId = drafts.keep(message)
-        if (message.at <= Instant.now()) {
-            _effects.send(ScheduledEffect.KeptAsDraft)
-            return@toTheEnd
-        }
-        try {
-            val selfUserId = checkNotNull(session.state.value).selfUserId
-            val id = session.api.scheduleMessage(message.conversation, message.content, message.at, selfUserId)
-            draftId?.let { drafts.drop(it, message) }
-            _effects.send(ScheduledEffect.Restored(id))
-        } catch (e: IOException) {
-            _effects.send(ScheduledEffect.Failed(e, isDraft = true))
-        } catch (e: ZulipException) {
-            _effects.send(ScheduledEffect.Failed(e, isDraft = true))
         }
     }
 

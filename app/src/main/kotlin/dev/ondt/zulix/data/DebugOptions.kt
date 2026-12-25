@@ -123,21 +123,8 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
 
     fun set(option: DebugOption, isOn: Boolean) = change { it[key(option)] = isOn }
 
-    /**
-     * Puts everything back to its default but the main switch, whatever is stored here, now or later.
-     * [onDone] gets what undoes it, apart from what was changed since.
-     */
-    fun reset(onDone: (undo: () -> Unit) -> Unit) {
-        lateinit var before: Map<Preferences.Key<*>, Any>
-        change { stored ->
-            before = stored.asMap() - MAIN
-            before.keys.forEach { stored -= it }
-            onDone { change { now -> before.forEach { (key, value) -> if (key !in now) now.putAny(key, value) } } }
-        }
-    }
-
-    @Suppress("UNCHECKED_CAST") // it came from the same key
-    private fun MutablePreferences.putAny(key: Preferences.Key<*>, value: Any) = set(key as Preferences.Key<Any>, value)
+    /** Puts everything back to its default but the main switch, whatever is stored here, now or later. */
+    fun reset() = change { stored -> (stored.asMap().keys - MAIN).forEach { stored -= it } }
 
     fun setSimulation(mode: Simulation) = change {
         it[SIMULATION] = mode.name

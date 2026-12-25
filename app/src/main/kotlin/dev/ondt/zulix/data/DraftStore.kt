@@ -380,8 +380,6 @@ class DraftStore internal constructor(
         for (draft in deleted) for ((_, id) in FileUploads.pendingIn(draft.text)) if (id !in used) uploads.forget(id)
     }
 
-    fun restore(deleted: List<Draft>) = change { deleted.fold(it, Drafts::with) }
-
     /** The draft chosen to go on with. */
     @Volatile private var opening: String? = null
 

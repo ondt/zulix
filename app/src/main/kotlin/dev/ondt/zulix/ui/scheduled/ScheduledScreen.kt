@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.scheduled
 
 import android.content.res.Resources
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -9,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -21,6 +23,8 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import kotlinx.coroutines.launch
@@ -43,18 +47,14 @@ fun ScheduledScreen(
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     val latestOnOpen by rememberUpdatedState(onOpen)
-    var restored by remember { mutableStateOf<Int?>(null) }
+    var toDelete by rememberSaveable { mutableStateOf<Int?>(null) }
     val place = LocalPlace.current
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             place?.untilShown()
-            fun say(text: String, onUndo: (() -> Unit)? = null) = scope.launch { snackbar.tell(text, resources, onUndo) }
             when (effect) {
                 is ScheduledEffect.Open -> latestOnOpen(effect.conversation)
-                is ScheduledEffect.Deleted -> say(resources.getString(R.string.scheduled_deleted)) { viewModel.restore(effect.message) }
-                is ScheduledEffect.Restored -> restored = effect.id
-                ScheduledEffect.KeptAsDraft -> say(resources.getString(R.string.scheduled_too_late))
-                is ScheduledEffect.Failed -> say(resources.scheduledError(effect.error, effect.isDraft))
+                is ScheduledEffect.Failed -> scope.launch { snackbar.tell(resources.scheduledError(effect.error, effect.isDraft)) }
             }
         }
     }
@@ -71,11 +71,24 @@ fun ScheduledScreen(
                 viewModel.open(message)
             }
         },
-        viewModel::delete,
+        onDelete = { toDelete = it.id },
         busy = viewModel.busy,
         snackbar,
-        restored,
     )
+    // None once it was sent meanwhile.
+    messages?.find { it.message.id == toDelete }?.let { shown ->
+        QuestionDialog(
+            Question.DELETE_SCHEDULED_MESSAGE,
+            stringResource(R.string.scheduled_delete_title),
+            stringResource(R.string.delete),
+            onConfirm = {
+                toDelete = null
+                viewModel.delete(shown.message)
+            },
+            onDismiss = { toDelete = null },
+            isDestructive = true,
+        ) { Text(stringResource(R.string.scheduled_delete_text)) }
+    }
 }
 
 /** Says why a scheduled message couldn't be changed, and if it [isDraft] by now. */
@@ -92,8 +105,6 @@ fun ScheduledContent(
     onDelete: (ScheduledMessage) -> Unit,
     busy: Set<Int> = emptySet(),
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
-    /** The ID of the one that was just scheduled again. */
-    restored: Int? = null,
 ) = LaterPage(
     stringResource(R.string.scheduled),
     messages,
@@ -102,7 +113,6 @@ fun ScheduledContent(
     status,
     onBack,
     snackbar,
-    restored,
     empty = {
         EmptyState(
             R.drawable.ic_symbol_calendar_month,

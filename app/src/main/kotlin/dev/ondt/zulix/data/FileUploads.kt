@@ -104,6 +104,8 @@ class AttachedFile internal constructor(
     state: UploadState,
     link: FileLink? = null,
     text: String? = null,
+    /** Taken for this message, so it's nowhere else on the phone. */
+    val isPhoto: Boolean = false,
 ) {
     /** What it's called on the phone. While it's only being read in, that may not be known yet. */
     var name by mutableStateOf(name)
@@ -173,6 +175,7 @@ private data class UploadInfo(
     val upload: String? = null,
     /** The file on the server. */
     val url: String? = null,
+    val isPhoto: Boolean = false,
 ) {
     /** Keeps names out of logs. */
     override fun toString() = "UploadInfo"
@@ -334,8 +337,9 @@ class FileUploads(
                 is FileSource.Text -> source.name to "text/plain"
                 is FileSource.Taken -> "IMG_${LocalDateTime.now().format(PHOTO_TIME)}.jpg" to "image/jpeg"
             }
-            val file = AttachedFile(id, type, name ?: context.getString(R.string.file_unnamed), UploadState.Waiting)
-            val upload = Upload(file, UploadInfo(account.name, file.name, type))
+            val isPhoto = source is FileSource.Taken
+            val file = AttachedFile(id, type, name ?: context.getString(R.string.file_unnamed), UploadState.Waiting, isPhoto = isPhoto)
+            val upload = Upload(file, UploadInfo(account.name, file.name, type, isPhoto = isPhoto))
             uploads[id] = upload
             upload.reading = scope.launch(io) { read(upload, id, source, limit) }
             start(file, limit)
@@ -524,7 +528,7 @@ class FileUploads(
             info.size < 0 -> UploadState.Failed(UploadProblem.Unreadable)
             else -> UploadState.Waiting
         }
-        val file = AttachedFile(id, info.type, info.name, state, link, info.text)
+        val file = AttachedFile(id, info.type, info.name, state, link, info.text, info.isPhoto)
         uploads[id] = Upload(file, info)
         scope.launch { loadThumbnail(file, info) }
         return file

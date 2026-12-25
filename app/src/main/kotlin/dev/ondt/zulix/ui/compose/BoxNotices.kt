@@ -245,12 +245,20 @@ private fun tooBigFiles(notice: BoxNotice.TooBig, limit: Int, onClose: () -> Uni
 @Composable
 private fun sizeText(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
 
-/** Says that files left [text], and for a while offers to put them back. Then their uploads are over. */
+/**
+ * Files left [text], so their uploads are over. A photo that was taken for it would be lost, so for a while this offers to
+ * put it back, with what left together with it.
+ */
 internal suspend fun SnackbarHostState.offerBack(text: MessageText, removed: RemovedFiles, resources: Resources): Unit = coroutineScope {
     val files = removed.files.values
     val turn = text.turn
     var isBack = false
     try {
+        if (files.none { it.isPhoto }) {
+            // A photo that goes right after them comes back without them.
+            if (text.removed === removed) text.removed = null
+            return@coroutineScope
+        }
         currentSnackbarData?.dismiss()
         // It's too late once the message is sent, and not needed once undoing in the text brought them back.
         val isOver = launch {

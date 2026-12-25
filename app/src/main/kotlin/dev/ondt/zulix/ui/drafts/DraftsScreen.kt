@@ -15,10 +15,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -39,6 +37,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +55,6 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
-import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -65,6 +63,8 @@ import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
@@ -114,24 +114,7 @@ fun DraftsScreen(
                 onOpen(conversation)
             }
         },
-        onDelete = { ids ->
-            val deleted = viewModel.delete(ids)
-            scope.launch {
-                var isBack = false
-                try {
-                    snackbar.currentSnackbarData?.dismiss()
-                    val result = snackbar.showSnackbar(
-                        resources.getQuantityString(R.plurals.drafts_deleted, deleted.size, deleted.size),
-                        actionLabel = resources.getString(R.string.undo),
-                        duration = SnackbarDuration.Long,
-                    )
-                    isBack = result == SnackbarResult.ActionPerformed
-                } finally {
-                    // Leaving the screen ends the offer too.
-                    if (isBack) viewModel.restore(deleted) else viewModel.forget(deleted)
-                }
-            }
-        },
+        onDelete = { viewModel.forget(viewModel.delete(it)) },
         onDeleteAll = { viewModel.forget(viewModel.delete(drafts.mapTo(HashSet()) { it.id })) },
         onCopied = { say(resources.getString(R.string.copied)) },
         snackbar = snackbar,
@@ -162,6 +145,7 @@ fun DraftsContent(
     // Without those that were sent or deleted meanwhile.
     val selected = remember(chosen, drafts) { drafts.map { it.id }.filterTo(LinkedHashSet()) { it in chosen } }
     var isConfirming by rememberSaveable { mutableStateOf(false) }
+    var toDelete by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val clear = { chosen = emptyList() }
     val selectAll = { chosen = drafts.map { it.id } }
     BackHandler(selected.isNotEmpty()) { clear() }
@@ -172,8 +156,7 @@ fun DraftsContent(
                 DraftsTopBar(onBack, hasDrafts = drafts.isNotEmpty(), selectAll, onDeleteAll = { isConfirming = true })
             } else {
                 SelectionTopBar(selected.size, clear, selectAll.takeIf { selected.size < drafts.size }) {
-                    onDelete(selected)
-                    clear()
+                    toDelete = selected.toList()
                 }
             }
         },
@@ -206,7 +189,7 @@ fun DraftsContent(
                             onClick = { if (selected.isEmpty()) onOpen(draft) else toggle() },
                             onLongClick = toggle,
                             onCopied = onCopied,
-                            onDelete = { onDelete(setOf(draft.id)) },
+                            onDelete = { toDelete = listOf(draft.id) },
                             modifier = modifier,
                         )
                     }
@@ -240,6 +223,20 @@ fun DraftsContent(
             isConfirming = false
             onDeleteAll()
         }
+    }
+    if (toDelete.isNotEmpty()) {
+        QuestionDialog(
+            Question.DELETE_DRAFTS,
+            pluralStringResource(R.plurals.drafts_delete_title, toDelete.size, toDelete.size),
+            stringResource(R.string.delete),
+            onConfirm = {
+                onDelete(toDelete.toSet())
+                toDelete = emptyList()
+                clear()
+            },
+            onDismiss = { toDelete = emptyList() },
+            isDestructive = true,
+        ) { Text(stringResource(R.string.drafts_delete_all_text)) }
     }
 }
 
@@ -326,7 +323,8 @@ private fun SelectionTopBar(count: Int, onCancel: () -> Unit, onSelectAll: (() -
 )
 
 @Composable
-private fun DeleteAllDialog(onDismiss: () -> Unit, onDelete: () -> Unit) = ConfirmDialog(
+private fun DeleteAllDialog(onDismiss: () -> Unit, onDelete: () -> Unit) = QuestionDialog(
+    Question.DELETE_ALL_DRAFTS,
     stringResource(R.string.drafts_delete_all_title),
     stringResource(R.string.delete),
     onDelete,

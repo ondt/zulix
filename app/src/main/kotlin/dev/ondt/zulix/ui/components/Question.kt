@@ -57,6 +57,28 @@ enum class Question(
     /** From the Inbox tab, also what's muted. */
     MARK_ALL_READ(isOffAtFirst = true),
     MARK_COMBINED_FEED_READ(isOffAtFirst = true),
+    RESOLVE_TOPIC(isOffAtFirst = true),
+
+    /** One that you can subscribe to again. */
+    LEAVE_CHANNEL(isOffAtFirst = true),
+    LEAVE_CHANNEL_FOR_GOOD(isOffAtFirst = false),
+    MUTE_PERSON(isOffAtFirst = true),
+    MENTION_CHANNEL(isOffAtFirst = false),
+    MENTION_TOPIC(isOffAtFirst = false),
+    CANCEL_EDIT(isOffAtFirst = false),
+    DELETE_MESSAGE(isOffAtFirst = false),
+    DELETE_SCHEDULED_MESSAGE(isOffAtFirst = false),
+    DELETE_REMINDER(isOffAtFirst = true),
+
+    /** Those that were selected, or a single one. */
+    DELETE_DRAFTS(isOffAtFirst = false),
+    DELETE_ALL_DRAFTS(isOffAtFirst = false),
+    DELETE_SNIPPET(isOffAtFirst = false),
+    CLEAR_RECENT_SEARCHES(isOffAtFirst = true),
+    LOG_OUT(isOffAtFirst = false),
+    RESET_SAVED_DATA(isOffAtFirst = false),
+    DELETE_CRASH_REPORT(isOffAtFirst = false),
+    DELETE_ALL_CRASH_REPORTS(isOffAtFirst = false),
 }
 
 /** The questions that were turned off. Kept on this phone, whichever account you use. */
@@ -127,6 +149,8 @@ fun QuestionDialog(
     onDismiss: () -> Unit,
     isDestructive: Boolean = false,
     isBusy: Boolean = false,
+    /** What was confirmed didn't work, which [text] says. It shows then even if the question is off. */
+    hasFailed: Boolean = false,
     text: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -135,10 +159,10 @@ fun QuestionDialog(
     // As it was when this opened, so that confirming doesn't count twice.
     val isOff = remember(question, off != null) { off?.contains(question) } ?: return
     if (isOff) {
-        LaunchedEffect(question) { onConfirm() }
-        return
+        LaunchedEffect(question) { if (!hasFailed) onConfirm() }
+        if (!hasFailed) return
     }
-    var isTicked by rememberSaveable(question) { mutableStateOf(question.isOffAtFirst) }
+    var isTicked by rememberSaveable(question) { mutableStateOf(isOff || question.isOffAtFirst) }
     ConfirmDialog(
         title,
         action,

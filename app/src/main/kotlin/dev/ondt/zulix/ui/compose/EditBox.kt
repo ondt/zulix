@@ -13,9 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,11 +38,15 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.compose.mentionOfEveryone
+import dev.ondt.zulix.core.compose.mentionsTopic
 import dev.ondt.zulix.core.session.MessageEdit
+import dev.ondt.zulix.core.session.MessageEdits
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
@@ -93,8 +100,13 @@ internal fun EditBox(
         val written = text.markdown
         // Those it notified already don't count again (message_edit.ts save_message_row_edit).
         val isNew = remember(edit.source) { mentionOfEveryone(edit.source.orEmpty()) == null }
+        val isTopicNew = remember(edit.source) { !mentionsTopic(edit.source.orEmpty()) }
         val obstacle = realm.obstacle(to, written, isKnownEmpty = false).takeIf { isNew && it == Obstacle.MAY_NOT_MENTION_EVERYONE }
         val isSendable = isLoaded && !edit.isSaving && !edit.isDeleted && timeLeft != Duration.ZERO
+
+        var asksToCancel by rememberSaveable { mutableStateOf(false) }
+
+        fun isChanged() = edit.source?.let { !MessageEdits.isSame(text.markdown, it) } == true
 
         /** From now on the text stays as it's saved, so nothing that changes it stays open or on its way. */
         fun save() {
@@ -115,10 +127,12 @@ internal fun EditBox(
                     },
                 ),
                 title = title,
-                isReadyTo = {
+                isReadyTo = { purpose ->
+                    val question = realm.everyoneQuestion(to, text.markdown, parts.checks, purpose)
+                        ?.takeIf { if (it.question == Question.MENTION_TOPIC) isTopicNew else isNew }
                     when {
                         obstacle != null -> text.closed -= obstacle
-                        isNew && realm.asksAboutEveryone(to, text.markdown) -> text.question = EveryoneQuestion(it)
+                        question != null -> text.question = question
                         else -> return@MessageBoxUse true
                     }
                     false
@@ -143,14 +157,26 @@ internal fun EditBox(
             realm,
             to,
             focus,
-            header = { EditBanner(edit, timeLeft, text, onCancel, onRetry) },
-            notices = notices + checkNotices(text, to, realm, parts.checks, obstacle) {
-                text.question = null
-                // It may have been changed since the question came.
-                if (!isSendable || !realm.isComplete(text)) return@checkNotices
-                save()
-            },
+            header = { EditBanner(edit, timeLeft, text, { if (isChanged()) asksToCancel = true else onCancel() }, onRetry) },
+            notices = notices + checkNotices(text, to, realm, parts.checks, obstacle),
         )
+        EveryoneDialog(text) {
+            // It may have been changed since the question came.
+            if (isSendable && realm.isComplete(text)) save()
+        }
+        if (asksToCancel) {
+            QuestionDialog(
+                Question.CANCEL_EDIT,
+                stringResource(R.string.edit_cancel_title),
+                stringResource(R.string.discard),
+                onConfirm = {
+                    asksToCancel = false
+                    onCancel()
+                },
+                onDismiss = { asksToCancel = false },
+                isDestructive = true,
+            )
+        }
     }
 }
 

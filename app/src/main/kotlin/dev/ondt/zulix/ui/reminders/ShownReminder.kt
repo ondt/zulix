@@ -10,9 +10,7 @@ import dev.ondt.zulix.core.content.plainText
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.User
-import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.Account
-import java.time.Instant
 
 /**
  * Your [note] if there is one, and in [content] a quote of the message. [text] is both as plain text. The message is in
@@ -51,7 +49,3 @@ private fun List<Block>.under(sender: String): List<Block> {
     val first = firstOrNull() as? Block.Paragraph ?: return listOf(Block.Paragraph(listOf(name))) + this
     return listOf(Block.Paragraph(listOf(name, Inline.LineBreak) + first.inlines)) + drop(1)
 }
-
-/** Sets [reminder] again after it was deleted, and returns its new ID, or null if its time has passed. */
-suspend fun ZulipSession.setAgain(reminder: Reminder): Int? =
-    if (reminder.at <= Instant.now()) null else api.createReminder(reminder.messageId, reminder.at, reminder.note)

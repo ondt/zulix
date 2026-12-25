@@ -58,6 +58,8 @@ import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.theme.monospaceStyle
 import kotlinx.coroutines.flow.StateFlow
@@ -153,7 +155,8 @@ fun CrashReportsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: 
         }
     }
     if (confirmDelete) {
-        ConfirmDialog(
+        QuestionDialog(
+            Question.DELETE_ALL_CRASH_REPORTS,
             stringResource(R.string.crash_reports_delete_all_title),
             stringResource(R.string.crash_reports_delete),
             {
@@ -181,7 +184,8 @@ fun CrashReportScreen(name: String, onBack: () -> Unit, viewModel: CrashReportsV
         onDelete = if (file != null) ({ confirmDelete = true }) else null,
     )
     if (confirmDelete && file != null) {
-        ConfirmDialog(
+        QuestionDialog(
+            Question.DELETE_CRASH_REPORT,
             stringResource(R.string.crash_report_delete_title),
             stringResource(R.string.crash_reports_delete),
             {

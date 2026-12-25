@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -20,6 +21,8 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.EmptyState
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.scheduled.LaterCard
@@ -46,31 +49,34 @@ fun RemindersScreen(
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     val latestOnNavigate by rememberUpdatedState(onNavigate)
-    var restored by remember { mutableStateOf<Int?>(null) }
+    var toDelete by rememberSaveable { mutableStateOf<Int?>(null) }
     val place = LocalPlace.current
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             place?.untilShown()
-            fun say(text: String, onUndo: (() -> Unit)? = null) = scope.launch { snackbar.tell(text, resources, onUndo) }
+            fun say(text: String) = scope.launch { snackbar.tell(text) }
             when (effect) {
                 is ReminderEffect.Open -> latestOnNavigate(effect.conversation.toScreen().copy(messageId = effect.messageId))
-
-                is ReminderEffect.Deleted -> say(
-                    resources.getString(R.string.reminder_deleted),
-                    onUndo = { viewModel.restore(effect.reminder) }.takeIf { effect.canUndo },
-                )
-
-                is ReminderEffect.Restored -> restored = effect.id
-
-                ReminderEffect.TooLate -> say(resources.getString(R.string.reminder_too_late))
-
                 ReminderEffect.MessageGone -> say(resources.getString(R.string.reminder_message_gone))
-
                 is ReminderEffect.Failed -> say(resources.errorMessage(effect.error))
             }
         }
     }
-    RemindersContent(reminders, realm, status, onBack, viewModel::open, viewModel::delete, viewModel.busy, snackbar, restored)
+    RemindersContent(reminders, realm, status, onBack, viewModel::open, { toDelete = it.id }, viewModel.busy, snackbar)
+    // None once it came meanwhile.
+    reminders?.find { it.reminder.id == toDelete }?.let { shown ->
+        QuestionDialog(
+            Question.DELETE_REMINDER,
+            stringResource(R.string.reminder_delete_title),
+            stringResource(R.string.delete),
+            onConfirm = {
+                toDelete = null
+                viewModel.delete(shown.reminder)
+            },
+            onDismiss = { toDelete = null },
+            isDestructive = true,
+        )
+    }
 }
 
 @Composable
@@ -83,8 +89,6 @@ fun RemindersContent(
     onDelete: (Reminder) -> Unit,
     busy: Set<Int> = emptySet(),
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
-    /** The ID of the one that was just set again. */
-    restored: Int? = null,
 ) = LaterPage(
     stringResource(R.string.reminders),
     reminders,
@@ -93,7 +97,6 @@ fun RemindersContent(
     status,
     onBack,
     snackbar,
-    restored,
     empty = {
         EmptyState(
             R.drawable.ic_symbol_alarm,

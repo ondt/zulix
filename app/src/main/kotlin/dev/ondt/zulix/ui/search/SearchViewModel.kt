@@ -112,10 +112,6 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch { recentSearches.remove(login.account, searches) }
     }
 
-    fun restore(searches: List<Search>) {
-        viewModelScope.launch { recentSearches.restore(login.account, searches) }
-    }
-
     /** Whom you wrote with last. */
     fun recentPeople(realm: RealmState): List<User> = realm.recentDirect.entries.sortedByDescending { it.value }.asSequence()
         .mapNotNull { (conversation, _) -> conversation.otherUserIds.singleOrNull()?.let { realm.users[it] } }

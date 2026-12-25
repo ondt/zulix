@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.compose
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -15,8 +16,10 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.compose.characterCount
 import dev.ondt.zulix.core.compose.mentionOfEveryone
 import dev.ondt.zulix.core.compose.mentions
+import dev.ondt.zulix.core.compose.mentionsTopic
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.allMembers
 import dev.ondt.zulix.core.session.RealmState
@@ -25,6 +28,8 @@ import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.session.canMentionMany
 import dev.ondt.zulix.core.session.canSubscribeOthers
 import dev.ondt.zulix.core.session.topicProblem
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
 import kotlinx.coroutines.CoroutineScope
@@ -59,8 +64,18 @@ internal data class GuestsSeen(val ids: Set<Int>)
 /** What a message is about to do. */
 enum class Purpose { SEND, SCHEDULE, SAVE }
 
-/** Whether to really mention that many people. [at] is when to send it, if that was chosen already. */
-internal class EveryoneQuestion(val purpose: Purpose, val at: Instant? = null)
+/**
+ * Whether to really notify the [count] people of a channel or topic, [place], with a [mention] such as "@all". [at] is when
+ * to send it, if that was chosen already.
+ */
+internal class EveryoneQuestion(
+    val purpose: Purpose,
+    val question: Question,
+    val mention: String,
+    val count: Int,
+    val place: String,
+    val at: Instant? = null,
+)
 
 /** What keeps a message from being sent, in the web app's order (compose_validate.ts validate_stream_message). */
 enum class Obstacle { NOT_SUBSCRIBED, TOPIC_REQUIRED, MAY_NOT_START_TOPIC, MAY_NOT_MENTION_EVERYONE }
@@ -88,9 +103,52 @@ internal fun RealmState.obstacle(to: Conversation?, text: String, isKnownEmpty: 
 /** Whether [text] mentions everyone in a [channel] with many people. */
 internal fun notifiesMany(channel: Channel, text: String) = (channel.subscriberCount ?: 0) > MANY && mentionOfEveryone(text) != null
 
-/** Whether sending [text] to [to] should be asked about first, because it notifies many people. */
-internal fun RealmState.asksAboutEveryone(to: Conversation?, text: String): Boolean =
-    (to as? Conversation.Topic)?.let { channel(it.channelId) }?.let { notifiesMany(it, text) } == true
+/** What to ask before sending [text] to [to], because it notifies many people. Null if it doesn't. */
+internal fun RealmState.everyoneQuestion(
+    to: Conversation?,
+    text: String,
+    checks: MessageChecks,
+    purpose: Purpose,
+    at: Instant? = null,
+): EveryoneQuestion? {
+    val topic = to as? Conversation.Topic ?: return null
+    val channel = channel(topic.channelId) ?: return null
+    val mention = mentionOfEveryone(text)
+    val subscribers = channel.subscriberCount ?: 0
+    if (mention != null && subscribers > MANY) {
+        return EveryoneQuestion(purpose, Question.MENTION_CHANNEL, "@$mention", subscribers, "#${channel.name}", at)
+    }
+    // The web app doesn't ask about these, but doesn't offer them in a large topic to whoever may not mention many.
+    if (!mentionsTopic(text)) return null
+    val participants = checks.participants(topic)
+    if (participants <= MANY) return null
+    return EveryoneQuestion(purpose, Question.MENTION_TOPIC, "@topic", participants, "#${channel.name} > ${topicName(topic.topic)}", at)
+}
+
+/** Asks [MessageText.question], if there is one. */
+@Composable
+internal fun EveryoneDialog(message: MessageText, onConfirm: (EveryoneQuestion) -> Unit) {
+    val question = message.question ?: return
+    QuestionDialog(
+        question.question,
+        pluralStringResource(R.plurals.everyone_title, question.count, question.count),
+        stringResource(
+            when (question.purpose) {
+                Purpose.SEND -> R.string.send
+                Purpose.SCHEDULE -> R.string.tool_schedule
+                Purpose.SAVE -> R.string.save
+            },
+        ),
+        onConfirm = {
+            message.question = null
+            onConfirm(question)
+        },
+        onDismiss = { message.question = null },
+    ) {
+        val text = if (question.question == Question.MENTION_TOPIC) R.string.everyone_topic_text else R.string.everyone_text
+        Text(stringResource(text, question.mention, question.place).withBold(question.mention))
+    }
+}
 
 /** The web app's wildcard_mention_threshold. */
 private const val MANY = 15
@@ -111,10 +169,19 @@ class MessageChecks(
     private val session: ZulipSession,
     /** Where the message goes at the moment. */
     private val conversation: () -> Conversation?,
+    /** Those that are loaded. */
+    private val messages: () -> List<Message>,
     private val scope: CoroutineScope,
     private val newRequest: (Int) -> ServerRequest,
 ) {
     private data class Offered(val message: MessageText, val key: Any)
+
+    /** How many wrote or reacted in [topic], as far as the phone knows (compose_validate.ts topic_participant_count_more_than_threshold). */
+    internal fun participants(topic: Conversation.Topic): Int {
+        val people = session.store.senders.value[topic].orEmpty().toHashSet()
+        for (message in messages()) if (message.conversation == topic) message.reactions.mapTo(people) { it.userId }
+        return people.size
+    }
 
     private val requests = mutableStateMapOf<Offered, ServerRequest>()
 
@@ -208,8 +275,6 @@ internal fun checkNotices(
     realm: RealmState,
     checks: MessageChecks,
     obstacle: Obstacle?,
-    /** The answer to [MessageText.question] is yes. */
-    onConfirm: (EveryoneQuestion) -> Unit,
 ): List<Notice> {
     val channel = (to as? Conversation.Topic)?.let { realm.channel(it.channelId) } ?: return emptyList()
     val text = message.markdown
@@ -222,22 +287,6 @@ internal fun checkNotices(
             R.drawable.ic_symbol_error,
             stringResource(R.string.everyone_not_allowed, mention).withBold(mention),
             onClose = { message.closed += obstacle },
-        )
-    }
-    val question = message.question
-    if (question != null && mention != null && notifiesMany(channel, text)) {
-        val (asked, yes) = when (question.purpose) {
-            Purpose.SEND -> R.plurals.everyone_send to R.string.everyone_yes_send
-            Purpose.SCHEDULE -> R.plurals.everyone_schedule to R.string.everyone_yes_schedule
-            Purpose.SAVE -> R.plurals.everyone_save to R.string.everyone_yes_save
-        }
-        val count = channel.subscriberCount ?: 0
-        notices += Notice(
-            "everyone",
-            Notice.Kind.WARNING,
-            R.drawable.ic_symbol_campaign,
-            pluralStringResource(asked, count, mention, count, "#${channel.name}").withBold(mention),
-            listOf(stringResource(yes) to { onConfirm(question) }),
         )
     }
     for (warning in message.warnings) {

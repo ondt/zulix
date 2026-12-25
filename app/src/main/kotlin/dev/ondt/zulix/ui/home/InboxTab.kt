@@ -22,14 +22,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,7 +36,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -59,7 +54,6 @@ import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelSheet
-import dev.ondt.zulix.ui.channel.ChannelSheetViewModel
 import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
@@ -85,7 +79,6 @@ import dev.ondt.zulix.ui.components.rowNameColor
 import dev.ondt.zulix.ui.feed.rememberRealmOfRows
 import dev.ondt.zulix.ui.feed.rememberWhileSame
 import dev.ondt.zulix.ui.toScreen
-import kotlinx.coroutines.launch
 
 // Everything unread, by channel. Its rows are flat and as wide as the screen, unlike the groups of the other lists.
 
@@ -118,12 +111,10 @@ internal fun InboxTab(
     lists: ChannelListState,
     listState: LazyListState,
     listPadding: PaddingValues,
-    snackbar: SnackbarHostState,
     onNavigate: (Screen) -> Unit,
     onOpenView: (HomeView) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
     indent: InboxIndentViewModel = hiltViewModel(),
-    actions: ChannelSheetViewModel = hiltViewModel(),
 ) {
     val isIndented by indent.isOn.collectAsStateWithLifecycle()
     val found by viewModel.foundInbox.collectAsStateWithLifecycle()
@@ -131,31 +122,12 @@ internal fun InboxTab(
     val inbox = found?.inbox ?: state.inbox
     val filter = viewModel.inboxFilter
     var menuFor by rememberSaveable { mutableStateOf<Int?>(null) }
-    var wasMuted by rememberSaveable { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
     menuFor?.let { id ->
         ChannelSheet(
             id,
             state.realm,
             onNavigate,
-            {
-                menuFor = null
-                val channel = state.realm.channel(id)
-                // The sheet covered it as it went away.
-                val shown = listOfNotNull(inbox, found?.byFilters, found?.byView)
-                if (channel?.isMuted == true && !wasMuted && shown.none { list -> list.channels.any { it.channel.id == id } }) {
-                    scope.launch {
-                        snackbar.currentSnackbarData?.dismiss()
-                        val result = snackbar.showSnackbar(
-                            resources.getString(R.string.channel_muted_note, channel.name),
-                            resources.getString(R.string.undo),
-                            duration = SnackbarDuration.Long,
-                        )
-                        if (result == SnackbarResult.ActionPerformed) actions.setMuted(id, false)
-                    }
-                }
-            },
+            { menuFor = null },
             ChannelTaps.views - lists.taps.inbox,
         )
     }
@@ -171,10 +143,7 @@ internal fun InboxTab(
             lists,
             isIndented,
             viewModel::markRead,
-            onMenu = {
-                wasMuted = it.channel.isMuted
-                menuFor = it.channel.id
-            },
+            onMenu = { menuFor = it.channel.id },
             onNavigate,
         )
         FilteredColumn(

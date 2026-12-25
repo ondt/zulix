@@ -224,6 +224,7 @@ internal fun ComposeBox(
     }
 
     fun isReadyTo(purpose: Purpose, at: Instant? = null): Boolean {
+        val question = realm.everyoneQuestion(to, text.markdown, parts.checks, purpose, at)
         when {
             // Or it would go twice.
             isScheduling -> Unit
@@ -232,7 +233,7 @@ internal fun ComposeBox(
 
             obstacle != null -> text.closed -= obstacle
 
-            realm.asksAboutEveryone(to, text.markdown) -> text.question = EveryoneQuestion(purpose, at)
+            question != null -> text.question = question
 
             else -> return true
         }
@@ -243,11 +244,11 @@ internal fun ComposeBox(
         if (realm.isComplete(text) && isReadyTo(Purpose.SCHEDULE, at)) schedule(at)
     }
 
-    val checked = checkNotices(text, to, realm, parts.checks, obstacle) { question ->
-        text.question = null
+    val checked = checkNotices(text, to, realm, parts.checks, obstacle)
+    EveryoneDialog(text) { question ->
         // It may have been changed since the question came.
-        if (isScheduling || !realm.isComplete(text)) return@checkNotices
-        if (question.purpose == Purpose.SCHEDULE) return@checkNotices schedule(question.at)
+        if (isScheduling || !realm.isComplete(text)) return@EveryoneDialog
+        if (question.purpose == Purpose.SCHEDULE) return@EveryoneDialog schedule(question.at)
         state.closeTray()
         send()
     }
