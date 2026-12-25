@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -264,6 +265,14 @@ fun GroupRow(
             content = content,
         )
     }
+}
+
+/** The color of a [GroupRow] with the same [takesEnter] and [container], for what's drawn on its picture. It fades with the row's. */
+@Composable
+fun groupRowColor(takesEnter: Boolean, container: Color = groupContainer()): Color {
+    val color = if (takesEnter) MaterialTheme.colorScheme.secondaryContainer else container
+    // The motion that Material's row has for its color.
+    return animateColorAsState(color, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "row").value
 }
 
 /** Turns something on and off, with a line on what it does if the name doesn't say. */

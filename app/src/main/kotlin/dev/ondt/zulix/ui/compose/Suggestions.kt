@@ -59,7 +59,8 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FoundList
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.PresenceDot
+import dev.ondt.zulix.ui.components.WithPresence
+import dev.ondt.zulix.ui.components.groupRowColor
 import dev.ondt.zulix.ui.components.isPlainEnter
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.topicNameText
@@ -326,8 +327,11 @@ private fun SuggestionRow(
                 onClick,
                 takesEnter,
                 below = suggestion.detail?.let { { Line(it.marked(typed)) } },
-                end = { PresenceDot(remember(user) { { presence.value?.of(user) } }, itemColor(takesEnter)) },
-                lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, PictureSize) },
+                lead = {
+                    WithPresence(remember(user) { { presence.value?.of(user) } }, groupRowColor(takesEnter, itemColor())) {
+                        Avatar(user.avatarUrl?.let { absoluteUrl(it) }, PictureSize)
+                    }
+                },
             ) {
                 PersonLine(user, typed, realm)
             }
@@ -419,7 +423,7 @@ internal fun EmojiRow(
     typed: String,
     realm: RealmState,
     takesEnter: Boolean,
-    container: Color = itemColor(isMarked = false),
+    container: Color = itemColor(),
     onClick: () -> Unit,
 ) = Item(onClick, takesEnter, container = container, lead = { EmojiView(emoji, realm, EmojiSize) }) {
     Line(emoji.name.marked(typed.trim().replace(' ', '_')))
@@ -446,7 +450,7 @@ private fun Item(
     below: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     lead: (@Composable () -> Unit)? = icon?.let { { ItemIcon(it) } },
-    container: Color = itemColor(isMarked = false),
+    container: Color = itemColor(),
     content: @Composable () -> Unit,
 ) = GroupRow(
     onClick = onClick,
@@ -470,9 +474,9 @@ private fun ItemIcon(@DrawableRes icon: Int) = Symbol { AppIcon(icon) }
 @Composable
 private fun ChannelSymbol(channel: Channel) = Symbol { ChannelIcon(channel, size = 20.dp) }
 
-/** Otherwise that of the field it belongs to. */
+/** That of the field it belongs to. */
 @Composable
-private fun itemColor(isMarked: Boolean) = if (isMarked) MaterialTheme.colorScheme.secondaryContainer else pillFieldColor(isActive = true)
+private fun itemColor() = pillFieldColor(isActive = true)
 
 private val ItemPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 

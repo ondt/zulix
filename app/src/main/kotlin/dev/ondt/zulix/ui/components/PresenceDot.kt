@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.PresenceStatus
@@ -44,7 +43,7 @@ fun WithPresence(status: () -> PresenceStatus?, background: Color, picture: @Com
  * Nothing is drawn while it's null.
  */
 @Composable
-fun PresenceDot(status: () -> PresenceStatus?, background: Color, modifier: Modifier = Modifier, size: Dp = DotSize) {
+private fun PresenceDot(status: () -> PresenceStatus?, background: Color, modifier: Modifier) {
     val current by remember(status) { derivedStateOf(status) }
     val shown = current ?: return
     val colors = ZulixTheme.colors
@@ -57,7 +56,7 @@ fun PresenceDot(status: () -> PresenceStatus?, background: Color, modifier: Modi
         },
     )
     // Whole pixels, so the dot's edges are the same on all sides.
-    val (dot, ring) = with(LocalDensity.current) { size.roundToPx() to RingWidth.roundToPx() }
+    val (dot, ring) = with(LocalDensity.current) { DotSize.roundToPx() to RingWidth.roundToPx() }
     val whole = with(LocalDensity.current) { (dot + ring * 2).toDp() }
     Canvas(modifier.size(whole).semantics { contentDescription = description }) {
         drawCircle(background)

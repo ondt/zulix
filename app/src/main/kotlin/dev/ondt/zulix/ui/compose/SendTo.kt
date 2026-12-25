@@ -94,13 +94,14 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
-import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.TopicCheckOutput
 import dev.ondt.zulix.ui.components.UnfinishedForms
+import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.formFieldColors
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.groupRowColor
 import dev.ondt.zulix.ui.components.pickFrom
 import dev.ondt.zulix.ui.components.putBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -498,14 +499,16 @@ private fun PersonRow(
     onClick: () -> Unit,
 ) {
     val presence = form.presence.collectAsStateWithLifecycle(null)
-    val background = with(MaterialTheme.colorScheme) { if (takesEnter) secondaryContainer else surfaceContainerHigh }
     GroupRow(
         onClick = onClick,
         shapes = shapes,
         takesEnter = takesEnter,
-        lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 32.dp) },
+        lead = {
+            WithPresence(remember(user) { { presence.value?.of(user) } }, groupRowColor(takesEnter)) {
+                Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 32.dp)
+            }
+        },
         below = if (form.isDirect) null else ({ Text(stringResource(R.string.send_to_direct)) }),
-        end = { PresenceDot(remember(user) { { presence.value?.of(user) } }, background) },
     ) { PersonLine(user, typed, realm) }
 }
 
