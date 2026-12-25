@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.core.api.ZulipException
-import dev.ondt.zulix.core.content.note
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.session.ConnectionStatus
@@ -135,9 +134,7 @@ class RemindersViewModel @Inject constructor(shown: ShownLogin) : ViewModel() {
     /** Sets [reminder] again, which was just deleted. */
     fun restore(reminder: Reminder) {
         toTheEnd {
-            if (reminder.at <= Instant.now()) return@toTheEnd ReminderEffect.TooLate
-            session.api.createReminder(reminder.messageId, reminder.at, reminder.note)
-            null
+            if (session.setAgain(reminder)) null else ReminderEffect.TooLate
         }
     }
 

@@ -60,6 +60,8 @@ import dev.ondt.zulix.ui.compose.RemovedFiles
 import dev.ondt.zulix.ui.compose.SendToForms
 import dev.ondt.zulix.ui.compose.emojiNames
 import dev.ondt.zulix.ui.content.FeedChanges
+import dev.ondt.zulix.ui.reminders.setAgain
+import dev.ondt.zulix.ui.reminders.shown
 import dev.ondt.zulix.ui.widget.WidgetHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -135,6 +137,12 @@ sealed interface FeedEffect {
     /** The message may still be sent as scheduled. With [isDraft], there's a draft of it, too. */
     data class UnscheduleFailed(val error: Throwable, val isDraft: Boolean) : FeedEffect
     data class ReminderScheduled(val at: Instant) : FeedEffect
+
+    /** With [canUndo], its time is still to come. */
+    data class ReminderDeleted(val reminder: Reminder, val canUndo: Boolean) : FeedEffect
+
+    /** Its time passed before it could be set again. */
+    data object ReminderTooLate : FeedEffect
 
     /** The launcher couldn't be asked to put a shortcut on the home screen. */
     data object CannotPin : FeedEffect
@@ -598,12 +606,28 @@ class FeedViewModel @AssistedInject constructor(
         _effects.send(FeedEffect.ReminderScheduled(at))
     }
 
-    suspend fun deleteReminder(reminder: Reminder) = session.api.deleteReminder(reminder.id)
+    /** Deletes [reminder], and says so with a way back. */
+    suspend fun deleteReminder(reminder: Reminder) {
+        session.api.deleteReminder(reminder.id)
+        _effects.send(FeedEffect.ReminderDeleted(reminder, canUndo = reminder.at > Instant.now()))
+    }
+
+    /** Sets [reminder] again, which was just deleted. */
+    fun restoreReminder(reminder: Reminder) {
+        val request = dialogRequest(R.string.unseen_remind)
+        request.close() // no dialog waits for it
+        request.start { if (!session.setAgain(reminder)) _effects.send(FeedEffect.ReminderTooLate) }
+    }
+
+    /** What a sheet shows of [reminder]. */
+    fun shown(reminder: Reminder) = reminder.shown(account, session.state.value?.users.orEmpty(), place = null)
 
     /** Opens one of the reminders under a message. */
     fun openReminder(reminder: Reminder) {
         val request = dialogRequest(R.string.unseen_delete_reminder)
-        actionDialog = { ReminderSheet(reminder, request, this, it) }
+        val message = openFeed.value.feed.state.value.messages.find { it.id == reminder.messageId }
+        val place = message?.conversation?.takeIf { conversation == null }
+        actionDialog = { ReminderSheet(reminder, place, request, this, it) }
     }
 
     /** [message] as the phone keeps it, or null if it doesn't. */

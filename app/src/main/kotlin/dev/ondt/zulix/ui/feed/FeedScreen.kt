@@ -162,6 +162,7 @@ import dev.ondt.zulix.ui.home.symbol
 import dev.ondt.zulix.ui.move.TellMoves
 import dev.ondt.zulix.ui.organizations.AboveWayBack
 import dev.ondt.zulix.ui.scheduled.scheduledError
+import dev.ondt.zulix.ui.scheduled.tell
 import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.searchHereAction
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -304,6 +305,13 @@ fun FeedScreen(
                 is FeedEffect.ReminderScheduled -> launch {
                     snackbar.showSnackbar(resources.getString(R.string.reminder_scheduled, resources.fullDateTime(effect.at, use24Hour)))
                 }
+
+                is FeedEffect.ReminderDeleted -> launch {
+                    val undo = { viewModel.restoreReminder(effect.reminder) }
+                    snackbar.tell(resources.getString(R.string.reminder_deleted), resources, undo.takeIf { effect.canUndo })
+                }
+
+                FeedEffect.ReminderTooLate -> launch { snackbar.tell(resources.getString(R.string.reminder_too_late), resources) }
 
                 FeedEffect.CannotPin -> launch { snackbar.showSnackbar(resources.getString(R.string.add_to_home_screen_failed)) }
 
