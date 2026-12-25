@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.PresenceStatus
@@ -40,10 +41,16 @@ fun WithPresence(status: () -> PresenceStatus?, background: Color, picture: @Com
 /**
  * The web app's presence circles, with a ring around them in the [background] color.
  * [status] is read in here, so a change redraws the dot and not the list it's in.
- * Nothing is drawn while it's null.
+ * Nothing is drawn while it's null. One that [isAlone], without a picture to find it by, stands out more.
  */
 @Composable
-private fun PresenceDot(status: () -> PresenceStatus?, background: Color, modifier: Modifier) {
+fun PresenceDot(
+    status: () -> PresenceStatus?,
+    background: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = DotSize,
+    isAlone: Boolean = false,
+) {
     val current by remember(status) { derivedStateOf(status) }
     val shown = current ?: return
     val colors = ZulixTheme.colors
@@ -56,25 +63,28 @@ private fun PresenceDot(status: () -> PresenceStatus?, background: Color, modifi
         },
     )
     // Whole pixels, so the dot's edges are the same on all sides.
-    val (dot, ring) = with(LocalDensity.current) { DotSize.roundToPx() to RingWidth.roundToPx() }
+    val (dot, ring) = with(LocalDensity.current) { size.roundToPx() to RingWidth.roundToPx() }
     val whole = with(LocalDensity.current) { (dot + ring * 2).toDp() }
     Canvas(modifier.size(whole).semantics { contentDescription = description }) {
         drawCircle(background)
-        drawPresence(shown, colors, background, radius = dot / 2f)
+        drawPresence(shown, colors, background, radius = dot / 2f, isAlone)
     }
 }
 
 /** Proportions and colors from user-circle-*.svg and user_circles.css, except offline's color, which is easier to see here. */
-private fun DrawScope.drawPresence(status: PresenceStatus, colors: ZulixColors, background: Color, radius: Float) {
+private fun DrawScope.drawPresence(status: PresenceStatus, colors: ZulixColors, background: Color, radius: Float, isAlone: Boolean) {
+    // The two that are too pale on light. The other two stand out as they are.
+    val active = colors.presenceActive.let { if (isAlone) colors.visible(it) else it }
+    val idle = colors.presenceIdle.let { if (isAlone) colors.visible(it) else it }
     fun ring(color: Color, width: Float) = drawCircle(color, radius - width / 2, style = Stroke(width))
     when (status) {
-        PresenceStatus.ACTIVE -> drawCircle(colors.presenceActive, radius)
+        PresenceStatus.ACTIVE -> drawCircle(active, radius)
 
         // Fades out to the right, so it looks half full.
         PresenceStatus.IDLE -> drawCircle(
             Brush.horizontalGradient(
-                0.05f to colors.presenceIdle,
-                0.25f to if (colors.isDark) colors.presenceIdle else colors.presenceIdle.copy(alpha = 0.789f).compositeOver(background),
+                0.05f to idle,
+                0.25f to if (colors.isDark || isAlone) idle else idle.copy(alpha = 0.789f).compositeOver(background),
                 1f to background,
                 startX = center.x - radius,
                 endX = center.x + radius,
@@ -82,7 +92,7 @@ private fun DrawScope.drawPresence(status: PresenceStatus, colors: ZulixColors, 
             radius,
         )
 
-        PresenceStatus.OFFLINE -> ring(colors.presenceOffline, radius * 0.15f)
+        PresenceStatus.OFFLINE -> ring(colors.presenceOffline, radius * if (isAlone) 0.227f else 0.15f)
 
         PresenceStatus.DEACTIVATED -> {
             val width = radius * 0.227f

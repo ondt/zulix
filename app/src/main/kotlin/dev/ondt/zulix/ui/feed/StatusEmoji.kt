@@ -23,9 +23,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
-import java.text.Collator
 
 /** The emoji of someone's status, ready to draw after their name. */
 @Immutable
@@ -68,8 +66,7 @@ data class NameWithStatus(val name: String, val status: StatusEmoji?, val note: 
 
 /**
  * Names joined with ", ", each followed by its status emoji as the web app's
- * users_with_status_icons.hbs draws them in recent conversations. For a Text's
- * text and inlineContent.
+ * users_with_status_icons.hbs draws them. For a Text's text and inlineContent.
  */
 @Composable
 fun namesWithStatus(
@@ -108,12 +105,3 @@ private fun InlineStatusEmoji(status: StatusEmoji) = BoxWithConstraints(Modifier
     val size = maxHeight
     EmojiView(status.emoji, status.imageUrls, size)
 }
-
-/**
- * The people of a direct conversation, as the web app's recent conversations name them
- * (recent_view_ui.ts): everyone else, or you alone in a conversation with
- * yourself, sorted by name, each with their status emoji.
- */
-fun RealmState.directNamesWithStatus(conversation: Conversation.Direct): List<NameWithStatus> = conversation.recipientIds(selfUserId)
-    .map { NameWithStatus(userName(it), statusEmojiOf(it)) }
-    .sortedWith(compareBy(Collator.getInstance()) { it.name })

@@ -141,8 +141,11 @@ data class ZulixColors(
      */
     fun channelIcon(channelColor: String): Color = channelIcons.getOrPut(channelColor to lightestBehindIcons) {
         val icon = webChannelIcon(channelColor)
-        if (isDark) lightenedUntilVisible(icon, lightestBehindIcons) else icon
+        if (isDark) shiftedUntilVisible(icon, lightestBehindIcons, isLighter = true) else icon
     }
+
+    /** A small shape's [color], lighter on dark or darker on light until it stands out from every row by [MIN_ICON_CONTRAST]. */
+    fun visible(color: Color): Color = visibleColors.getOrPut(color to unreadCard) { shiftedUntilVisible(color, unreadCard, isDark) }
 
     /** The web app's grey counter on [fill]. */
     fun countBadgeOn(fill: Color): Color = countBadge.compositeOver(fill)
@@ -156,20 +159,23 @@ private enum class ChannelShade(val dark: Float, val light: Float) {
 /** By the channel's color and the lightest background behind it, which differs by theme. Each is worked out once and kept. */
 private val channelIcons = ConcurrentHashMap<Pair<String, Color>, Color>()
 
+/** By the color and what it's on. */
+private val visibleColors = ConcurrentHashMap<Pair<Color, Color>, Color>()
+
 /**
  * On the lightest background. Just under the weakest color Zulip gives channels itself, #a47462 with 3.26:1, so that all
  * of those stay as they are and no other is harder to see. On the darker backgrounds, which most rows have, it's more.
  */
 private const val MIN_ICON_CONTRAST = 3.25f
 
-/** The color, lighter in small steps of HSL lightness, which keeps blue blue, until it reaches [MIN_ICON_CONTRAST] on [behind]. */
-private fun lightenedUntilVisible(color: Color, behind: Color): Color {
+/** The color, lighter or darker in small steps of HSL lightness, which keeps blue blue, until it reaches [MIN_ICON_CONTRAST] on [behind]. */
+private fun shiftedUntilVisible(color: Color, behind: Color, isLighter: Boolean): Color {
     if (contrast(color, behind) >= MIN_ICON_CONTRAST) return color
     for (step in 1..100) {
-        val candidate = darkenedHsl(color, -step / 100f)
+        val candidate = darkenedHsl(color, (if (isLighter) -step else step) / 100f)
         if (contrast(candidate, behind) >= MIN_ICON_CONTRAST) return candidate
     }
-    return Color.White
+    return if (isLighter) Color.White else Color.Black
 }
 
 private fun contrast(a: Color, b: Color): Float = contrast(a.luminance(), b.luminance())

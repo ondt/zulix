@@ -1,8 +1,10 @@
 package dev.ondt.zulix.ui.home
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
@@ -38,19 +38,31 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
@@ -60,12 +72,14 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.recent.LeftOut
 import dev.ondt.zulix.core.recent.MAX_AVATARS
 import dev.ondt.zulix.core.recent.RecentConversation
+import dev.ondt.zulix.core.recent.directNames
 import dev.ondt.zulix.core.recent.participants
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
@@ -77,17 +91,18 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.PathText
+import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
+import dev.ondt.zulix.ui.components.centeredOnLine
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isLargeFont
-import dev.ondt.zulix.ui.components.markSize
-import dev.ondt.zulix.ui.content.InlineText
-import dev.ondt.zulix.ui.feed.directNamesWithStatus
-import dev.ondt.zulix.ui.feed.namesWithStatus
+import dev.ondt.zulix.ui.components.topicNameText
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
@@ -291,20 +306,7 @@ private val LeftOut.label
 
 // endregion
 
-// region Menu
-
-// endregion
-
 // region Words
-
-/** [conversationName] with each person's status emoji after their name, as the web app's recent conversations show them. */
-@Composable
-private fun recentNameWithStatus(row: RecentConversation, realm: RealmState): Pair<AnnotatedString, Map<String, InlineTextContent>> {
-    val names = (row.conversation as? Conversation.Direct)
-        ?.takeIf { direct -> direct.recipientIds(realm.selfUserId).any { realm.statusEmoji(it) != null } }
-        ?.let { realm.directNamesWithStatus(it) }
-    return if (names != null) namesWithStatus(names) else conversationName(row.conversation, realm) to emptyMap()
-}
 
 /** "2 min" within the hour, then the time today, "Yesterday", the weekday and the date. */
 @Composable
@@ -323,17 +325,17 @@ internal fun recentTime(sentAt: Instant, now: Instant, use24Hour: Boolean): Stri
 
 // region Row
 
-/** The last message under each row, which desktop doesn't show. One switch, so either can ship. */
-private const val SHOW_PREVIEW = false
-
 private val AvatarSize = 20.dp
 private val AvatarGap = 2.dp
 
+/** Of the symbol a row starts with, and what's between it and the text. */
+private val SymbolSize = 20.sp
+private val SymbolGap = 8.dp
+
 /**
- * A Material list item: the channel's icon in its color (or the other person's picture), the topic
- * with its visibility icon, the channel under it, and at the end when it was, who wrote in it and
- * the @ and unread count. An unread one is bold, with a brighter time. [leftOut] is why it doesn't
- * show without text in the field, written after the channel and never cut short.
+ * The web app's row on two lines: "# channel > topic" or "DM > names" as one text that wraps, then who wrote in it, when it
+ * was, the @ and the unread count. One with unread messages has the background of unread topics, a bold name and a violet time.
+ * It's as tall once it's read. [leftOut] is why it doesn't show without text in the field.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -352,97 +354,140 @@ private fun RecentRow(
     val conversation = row.conversation
     val unread = row.unread > 0
     val haptics = LocalHapticFeedback.current
-    val hasMenu = conversation is Conversation.Topic || unread
-    val isLarge = isLargeFont()
+    val openMenu: (() -> Unit)? = if (conversation is Conversation.Topic || unread) {
+        {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onMenu()
+        }
+    } else {
+        null
+    }
+    val container = if (unread) ZulixTheme.colors.unreadCard else MaterialTheme.colorScheme.surfaceContainer
+    val markRead = stringResource(R.string.recent_mark_read)
     GroupRow(
-        modifier.heightIn(min = 64.dp),
-        onClick = onClick,
-        onLongClick = if (hasMenu) {
-            {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onMenu()
+        modifier.heightIn(min = 64.dp).semantics {
+            // The count is part of what the row says, so what a tap on it does is an action of the row.
+            if (unread) {
+                customActions = listOf(
+                    CustomAccessibilityAction(markRead) {
+                        onMarkRead()
+                        true
+                    },
+                )
             }
-        } else {
-            null
         },
+        onClick = onClick,
+        onLongClick = openMenu,
         onLongClickLabel = stringResource(R.string.recent_topic_menu),
         shapes = shapes,
-        // Less than Material's 10 above and below: the two lines are further apart, for the pictures in the second.
+        container = container,
+        // Less than Material's 10 above and below, so that two lines are 64 dp.
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = ListItemDefaults.verticalAlignment(),
-        lead = { Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) { Lead(conversation, realm, presenceOf) } },
     ) {
-        // With one other person, the picture at the start is them.
-        val pictures: (@Composable () -> Unit)? = if (conversation is Conversation.Direct && conversation.otherUserIds.size < 2) {
-            null
-        } else {
-            { Participants(row.senders, realm, if (leftOut == null) MAX_AVATARS else 2) }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (isLarge) {
-                Title(row, realm, onMenu, Modifier.fillMaxWidth(), maxLines = 2)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Place(conversation, realm, Modifier.weight(1f))
-                    Counts(row, onMarkRead)
-                }
-                if (leftOut != null) Quiet(stringResource(leftOut.label))
-                Row(Modifier.heightIn(min = AvatarSize), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { pictures?.invoke() }
-                    TimeText(time, unread)
-                }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Title(row, realm, onMenu, Modifier.weight(1f), maxLines = 1)
-                    TimeText(time, unread)
-                }
-                Row(Modifier.heightIn(min = AvatarSize), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Place(conversation, realm, Modifier.weight(1f, fill = false))
-                        if (leftOut != null) Quiet(" · " + stringResource(leftOut.label))
+        val density = LocalDensity.current
+        val symbol = with(density) { SymbolSize.toDp() }.coerceAtMost(28.dp)
+        val isLarge = isLargeFont()
+        Row(horizontalArrangement = Arrangement.spacedBy(SymbolGap)) {
+            Box(
+                Modifier.centeredOnLine(MaterialTheme.typography.bodyLarge.lineHeight).width(symbol),
+                contentAlignment = Alignment.Center,
+            ) { Symbol(conversation, realm, symbol, presenceOf, container) }
+            Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                Name(row, realm, onMenu, maxLines = if (isLarge) 6 else 3)
+                if (leftOut != null && isLarge) Quiet(stringResource(leftOut.label), Modifier.clearAndSetSemantics {})
+                val spoken = spokenDetails(row, realm, time, leftOut)
+                // The count is the tallest of these with large text. Its room stays when it goes.
+                val height = maxOf(AvatarSize, with(density) { 18.5.sp.toDp() })
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = height).clearAndSetSemantics { contentDescription = spoken },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        Participants(row, realm, if (leftOut == null && !isLarge) MAX_AVATARS else 2, onClick, openMenu)
                     }
-                    pictures?.invoke()
-                    Counts(row, onMarkRead)
+                    if (leftOut != null && !isLarge) Quiet(stringResource(leftOut.label), Modifier.padding(start = 8.dp))
+                    TimeText(time, unread)
+                    Counts(row, container, onMarkRead)
                 }
             }
-            if (SHOW_PREVIEW) Preview(row, realm)
         }
     }
 }
 
-/** The topic, or the names, cut short if need be, and right after it the visibility or the bot icon, which never is. */
+/** What the second line and the icons show, for TalkBack. */
 @Composable
-private fun Title(row: RecentConversation, realm: RealmState, onMenu: () -> Unit, modifier: Modifier, maxLines: Int) =
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        val colors = ZulixTheme.colors
-        val unread = row.unread > 0
-        val (name, statusEmoji) = recentNameWithStatus(row, realm)
-        Text(
-            name,
-            Modifier.weight(1f, fill = false),
+private fun spokenDetails(row: RecentConversation, realm: RealmState, time: String, leftOut: LeftOut?): String {
+    val topic = row.conversation as? Conversation.Topic
+    val people = if (topic == null && (row.conversation as Conversation.Direct).otherUserIds.size < 2) emptyList() else row.senders
+    val (shown, more) = participants(people)
+    val muted = stringResource(R.string.recent_muted_user)
+    return listOfNotNull(
+        row.visibility.takeIf { topic != null && it != TopicVisibility.INHERIT && !isArchived(topic, realm) }
+            ?.let { stringResource(it.description) },
+        if (row.unread > 0) pluralStringResource(R.plurals.unread_count, row.unread, row.unread) else null,
+        if (row.hasMention) stringResource(R.string.mentioned) else null,
+        leftOut?.let { stringResource(it.label) },
+        time,
+        if (shown.isEmpty()) {
+            null
+        } else {
+            stringResource(R.string.recent_written_by, shown.joinToString { if (it in realm.mutedUserIds) muted else realm.userName(it) })
+        },
+        if (more > 0) stringResource(R.string.recent_more_people, more) else null,
+    ).joinToString()
+}
+
+private fun isArchived(topic: Conversation.Topic, realm: RealmState) = realm.channel(topic.channelId)?.isArchived == true
+
+/** What names the conversation, with a topic's visibility right behind it, which opens the topic's menu. */
+@Composable
+private fun Name(row: RecentConversation, realm: RealmState, onMenu: () -> Unit, maxLines: Int) {
+    val unread = row.unread > 0
+    val color = if (unread) ZulixTheme.colors.textStrong else MaterialTheme.colorScheme.onSurface
+    val style = MaterialTheme.typography.bodyLarge.copy(color = color)
+    val weight = if (unread) FontWeight.Bold else FontWeight.Normal
+    val placeWeight = if (unread) FontWeight.Medium else FontWeight.Normal
+    val placeColor = with(MaterialTheme.colorScheme) { if (unread) onSurface else onSurfaceVariant }
+    when (val conversation = row.conversation) {
+        is Conversation.Topic -> PathText(
+            realm.channel(conversation.channelId),
+            topicNameText(conversation.topic, realm),
             maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyLarge,
-            fontStyle = row.conversation.nameStyle,
-            fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
-            inlineContent = statusEmoji,
+            style = style,
+            channelWeight = placeWeight,
+            channelColor = placeColor,
+            endWeight = weight,
+            endStyle = conversation.nameStyle,
+            hasSymbol = false,
+            isSteady = true,
+            mark = if (row.visibility == TopicVisibility.INHERIT || isArchived(conversation, realm)) {
+                null
+            } else {
+                { VisibilityMark(row.visibility, onMenu) }
+            },
         )
-        val isArchived = (row.conversation as? Conversation.Topic)?.let { realm.channels[it.channelId] }?.isArchived == true
-        if (!isArchived) VisibilityIcon(row, onMenu)
-        val person = (row.conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()
-        if (person != null && realm.users[person]?.isBot == true) {
-            AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, colors.botIcon, stringResource(R.string.bot))
+
+        is Conversation.Direct -> {
+            val you = if (conversation.otherUserIds.isEmpty()) stringResource(R.string.you_marker) else null
+            val note = SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Normal)
+            PathText(
+                stringResource(R.string.recent_dm),
+                // Without status emoji, as in the Inbox and unlike the web app.
+                buildAnnotatedString {
+                    append(realm.directNames(conversation).joinToString())
+                    if (you != null) withStyle(note) { append(" $you") }
+                },
+                stringResource(if (conversation.otherUserIds.size > 1) R.string.recent_group else R.string.recent_direct),
+                maxLines = maxLines,
+                style = style,
+                nameWeight = placeWeight,
+                nameColor = placeColor,
+                endWeight = weight,
+                isSteady = true,
+            )
         }
     }
-
-/** The channel, or which kind of direct conversation it is. */
-@Composable
-private fun Place(conversation: Conversation, realm: RealmState, modifier: Modifier) = Quiet(
-    when (conversation) {
-        is Conversation.Topic -> realm.channels[conversation.channelId]?.name ?: stringResource(R.string.unknown_channel)
-        is Conversation.Direct -> stringResource(if (conversation.otherUserIds.size > 1) R.string.recent_group else R.string.recent_direct)
-    },
-    modifier,
-)
+}
 
 @Composable
 private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(
@@ -451,7 +496,7 @@ private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
-    style = MaterialTheme.typography.bodyMedium,
+    style = MaterialTheme.typography.bodySmall,
 )
 
 @Composable
@@ -465,103 +510,120 @@ internal fun TimeText(time: String, unread: Boolean, modifier: Modifier = Modifi
 
 /** The @ and the unread count, which marks the conversation as read when tapped. Compose widens its touch target to 48dp. */
 @Composable
-private fun Counts(row: RecentConversation, onMarkRead: () -> Unit) {
-    val colors = ZulixTheme.colors
+private fun Counts(row: RecentConversation, background: Color, onMarkRead: () -> Unit) {
     if (row.hasMention) {
         MentionMark(Modifier.padding(start = 8.dp), onlyMuted = row.visibility == TopicVisibility.MUTED)
     }
     if (row.unread > 0) {
-        UnreadCount(row.unread, Modifier.padding(start = if (row.hasMention) 4.dp else 8.dp), onMarkRead = onMarkRead)
+        UnreadCount(row.unread, Modifier.padding(start = if (row.hasMention) 4.dp else 8.dp), background, onMarkRead = onMarkRead)
     }
 }
 
-/** What a row starts with: the channel's symbol in its color, the other person's picture, or a group's icon. */
+/** What a row starts with: the channel's symbol in its color, the other person's activity, or the icon of a group or a bot. */
 @Composable
-private fun Lead(conversation: Conversation, realm: RealmState, presenceOf: (User) -> PresenceStatus?) {
+private fun Symbol(conversation: Conversation, realm: RealmState, size: Dp, presenceOf: (User) -> PresenceStatus?, background: Color) {
     when (conversation) {
-        // In line with the pictures.
-        is Conversation.Topic -> Box(Modifier.size(32.dp), Alignment.Center) {
-            ChannelIcon(realm.channels[conversation.channelId], size = 20.dp)
+        is Conversation.Topic -> ChannelIcon(realm.channel(conversation.channelId), size = size)
+
+        is Conversation.Direct -> {
+            val person = realm.users[conversation.recipientIds(realm.selfUserId).singleOrNull()]
+            when {
+                conversation.otherUserIds.size > 1 -> AppIcon(
+                    R.drawable.ic_symbol_group,
+                    size = size,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                person == null -> Unit
+
+                // Without a name beside it, the usual color of bots would be too pale on light.
+                person.isBot -> AppIcon(
+                    R.drawable.ic_bot,
+                    size = size,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentDescription = stringResource(R.string.bot),
+                )
+
+                else -> PresenceDot(
+                    remember(presenceOf, person) { { presenceOf(person) } },
+                    background,
+                    size = size * 0.55f,
+                    isAlone = true,
+                )
+            }
         }
-
-        is Conversation.Direct -> DirectAvatar(
-            conversation,
-            realm,
-            size = 32,
-            presenceOf,
-            background = MaterialTheme.colorScheme.surfaceContainer,
-        )
     }
 }
 
-/** Follow, unmute or mute, as desktop marks them; tapping it opens the topic menu. Nothing for the default. */
+/** Follow, unmute or mute, as desktop marks them; tapping it opens the topic menu. TalkBack has it in [spokenDetails]. */
 @Composable
-private fun VisibilityIcon(row: RecentConversation, onMenu: () -> Unit) {
-    if (row.conversation !is Conversation.Topic || row.visibility == TopicVisibility.INHERIT) return
-    val description = when (row.visibility) {
-        TopicVisibility.FOLLOWED -> R.string.topic_followed
-        TopicVisibility.UNMUTED -> R.string.topic_unmuted
-        else -> R.string.topic_muted
-    }
+private fun VisibilityMark(visibility: TopicVisibility, onMenu: () -> Unit) = Mark(
+    visibility.symbol,
+    visibility.description,
     // Compose widens its touch target to 48dp.
-    Mark(
-        row.visibility.symbol,
-        description,
-        Modifier.padding(start = 6.dp).clip(MaterialTheme.shapes.extraSmall)
-            .clickable(onClickLabel = stringResource(R.string.recent_topic_menu), role = Role.Button, onClick = onMenu),
-    )
-}
+    Modifier.clearAndSetSemantics {}.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = onMenu),
+)
 
 /**
- * Who wrote in it, most recent first: up to [max] pictures and "+N", or all of one more. A muted user is
- * desktop's user icon; nobody known at all, a people icon.
+ * Who wrote in it, most recent first: up to [max] pictures and "+N", or all of one more. A muted user is desktop's user icon;
+ * nobody known at all, a people icon. What there's no room for is left out whole. As in the web app, a picture opens the
+ * person's card; the others and "+N" do what the row does.
  */
 @Composable
-private fun Participants(senders: List<Int>, realm: RealmState, max: Int = MAX_AVATARS) =
-    Row(horizontalArrangement = Arrangement.spacedBy(AvatarGap), verticalAlignment = Alignment.CenterVertically) {
-        val (shown, more) = participants(senders, max)
-        val faded = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-        if (shown.isEmpty()) {
-            Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) {
-                AppIcon(R.drawable.ic_symbol_group, size = 16.dp, tint = faded)
-            }
-        }
-        for (id in shown) {
-            if (id in realm.mutedUserIds) {
-                Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) {
-                    AppIcon(
-                        R.drawable.ic_symbol_person,
-                        size = 16.dp,
-                        tint = faded,
-                        contentDescription = stringResource(R.string.recent_muted_user),
-                    )
-                }
-            } else {
-                Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, AvatarSize)
-            }
-        }
-        if (more > 0) {
-            Text(
-                stringResource(R.string.recent_more_participants, more),
-                Modifier.padding(start = 2.dp),
-                maxLines = 1,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+private fun Participants(row: RecentConversation, realm: RealmState, max: Int, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+    val (shown, more) = participants(row.senders, max)
+    val openPerson = LocalContentEnvironment.current.onOpenPerson
+    // One area for all of them, which Compose widens to 48dp: beside or between two, the nearest is meant.
+    val touch = Modifier.pointerInput(row.conversation, shown, realm.mutedUserIds, openPerson, onClick, onLongClick) {
+        detectTapGestures(onLongPress = onLongClick?.let { { _ -> it() } }) { at ->
+            val index = ((at.x + AvatarGap.toPx() / 2) / (AvatarSize + AvatarGap).toPx()).toInt()
+            val person = if (index < shown.size || more == 0) shown.getOrNull(index.coerceAtMost(shown.lastIndex)) else null
+            if (person == null || person in realm.mutedUserIds) onClick() else openPerson(person, row.conversation)
         }
     }
+    val faded = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+    Layout(
+        content = {
+            if (shown.isEmpty()) PersonIcon(R.drawable.ic_symbol_group, faded)
+            for (id in shown) {
+                if (id in realm.mutedUserIds) {
+                    PersonIcon(R.drawable.ic_symbol_person, faded)
+                } else {
+                    Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, AvatarSize)
+                }
+            }
+            if (more > 0) {
+                Text(
+                    stringResource(R.string.recent_more_participants, more),
+                    Modifier.padding(start = 2.dp),
+                    maxLines = 1,
+                    softWrap = false,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        modifier = touch,
+    ) { measurables, constraints ->
+        val gap = AvatarGap.roundToPx()
+        var end = -gap
+        val fitting = measurables.map { it.measure(Constraints()) }.takeWhile { part ->
+            (end + gap + part.width <= constraints.maxWidth).also { if (it) end += gap + part.width }
+        }
+        val height = fitting.maxOfOrNull { it.height } ?: 0
+        layout(end.coerceAtLeast(0), height) {
+            var x = 0
+            for (part in fitting) {
+                part.place(x, (height - part.height) / 2)
+                x += part.width + gap
+            }
+        }
+    }
+}
 
 @Composable
-private fun Preview(row: RecentConversation, realm: RealmState) {
-    val message = row.lastMessage
-    InlineText(
-        messagePreview(message, realm),
-        Modifier.padding(top = 2.dp),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
-    )
-}
+private fun PersonIcon(@DrawableRes icon: Int, tint: Color) =
+    Box(Modifier.size(AvatarSize), contentAlignment = Alignment.Center) { AppIcon(icon, size = 16.dp, tint = tint) }
 
 // endregion

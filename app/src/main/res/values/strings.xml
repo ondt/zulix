@@ -197,6 +197,10 @@
     <string name="recent_include">Include</string>
     <string name="recent_include_what">Include: <xliff:g id="what">%s</xliff:g></string>
     <string name="recent_saved_only">Covers the messages saved on this phone</string>
+    <string name="recent_dm">DM</string>
+    <!-- Only spoken, after the time of the last message. The names are joined with commas. -->
+    <string name="recent_written_by">Written by <xliff:g id="names">%s</xliff:g></string>
+    <string name="recent_more_people"><xliff:g id="count">%d</xliff:g> more</string>
     <string name="recent_direct">Direct message</string>
     <string name="recent_group">Group message</string>
     <string name="recent_mark_read">Mark as read</string>
@@ -211,9 +215,7 @@
     <string name="recent_hours_ago"><xliff:g id="hours">%d</xliff:g> hours ago</string>
     <string name="recent_yesterday">Yesterday</string>
     <string name="recent_days_ago"><xliff:g id="days">%d</xliff:g> days ago</string>
-    <string name="topic_followed">You follow this topic.</string>
     <string name="topic_unmuted">You have unmuted this topic.</string>
-    <string name="topic_muted">You have muted this topic.</string>
     <string name="topic_visibility_mute">Mute</string>
     <string name="topic_visibility_default">Default</string>
     <string name="topic_visibility_unmute">Unmute</string>
