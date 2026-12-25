@@ -227,7 +227,12 @@ class SendToForm internal constructor(
             this.people = people.split(" ").mapNotNull(String::toIntOrNull)
             this.person.putBack(person)
         }
-        this.scope.launch(Dispatchers.Default) { recent = states.recentBase(login).filterNotNull().first().choices(except) }
+        this.scope.launch(Dispatchers.Default) {
+            val base = states.recentBase(login).filterNotNull()
+            recent = base.first().choices(except)
+            // Right after a login, there are none before the first messages.
+            if (recent.isEmpty()) recent = base.map { it.choices(except) }.first { it.isNotEmpty() }
+        }
         this.scope.launch { snapshotFlow { this@SendToForm.channelId }.collectLatest { if (it != null) followTopics(it) } }
     }
 
@@ -321,145 +326,153 @@ private sealed interface Offer {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SendToSheet(form: SendToForm, realm: RealmState, next: @Composable () -> Unit = {}, onDismiss: () -> Unit) {
+fun SendToSheet(form: SendToForm, realm: RealmState, next: @Composable () -> Unit = {}, onDismiss: () -> Unit) = AppBottomSheet(
+    {
+        form.close()
+        onDismiss()
+    },
+    rememberFullSheetState(),
+    title = stringResource(R.string.send_to_title),
+) { SendToContent(form, realm, next = next) }
+
+/** What's in the [SendToSheet], for another sheet that asks the same, with a [header] below the title. */
+@Composable
+internal fun SendToContent(
+    form: SendToForm,
+    realm: RealmState,
+    header: (@Composable () -> Unit)? = null,
+    next: @Composable () -> Unit = {},
+) {
     val keyboard = LocalSoftwareKeyboardController.current
     val channel = form.channelId?.let(realm::channel)
     val target = form.target(realm)
     val rows = if (form.isDirect) peopleRows(form, realm) else topicRows(form, channel, realm)
     val typed = (if (form.isDirect) form.person else form.topic).text.toString()
     val rest = form.topics?.takeIf { !form.isDirect && it.channelId == channel?.id && channel.isListed(realm) }?.rest
-    AppBottomSheet(
-        {
-            form.close()
-            onDismiss()
-        },
-        rememberFullSheetState(),
-        title = stringResource(R.string.send_to_title),
-    ) {
-        val close = rememberSheetCloser()
-        fun choose(conversation: Conversation?) {
-            if (conversation == null) return
-            keyboard?.hide()
-            form.choose(conversation)
-            if (!form.goesOn) close {}
-        }
-        LaunchedEffect(form.isOver) { if (form.isOver) close {} }
-        fun pick(row: Offer) = when (row) {
-            is Offer.Recent -> choose(row.conversation)
-
-            is Offer.NewTopic -> choose(target)
-
-            is Offer.InTopic -> choose(channel?.let { Conversation.Topic(it.id, row.name) })
-
-            is Offer.Person -> if (form.isDirect) {
-                form.people += row.user.id
-                form.person.clearText()
-            } else {
-                choose(Conversation.Direct.of(listOf(row.user.id), realm.selfUserId))
-            }
-
-            is Offer.People -> {
-                form.people += row.added
-                form.person.clearText()
-            }
-        }
-
-        val best = bestOf(rows, form, target, typed)
-        val mark = remember(typed, best) { EnterMark(best) }
-        val marked = rows.getOrNull(mark.index)
-        val list = rememberLazyListState()
-        // Below the title, the choice and the fields.
-        ShowMarked(mark, list, before = 3)
-        val keys = Modifier.takesEnter(rows, mark, ::pick)
-        val onEnter = { if (!mark.pickFrom(rows, ::pick)) choose(target) }
-        // As tall whatever there is to choose from, so that the fields stay where they are.
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
-            // The fields scroll too: beside the keyboard in landscape there's no room for them and the list.
-            LazyColumn(Modifier.weight(1f), list) {
-                item(key = "title") { SheetTitle(stringResource(R.string.send_to_title)) }
-                item(key = "kind") {
-                    ChoiceGroup(
-                        listOf(false to stringResource(R.string.send_to_channel), true to stringResource(R.string.send_to_direct)),
-                        form.isDirect,
-                        { form.isDirect = it },
-                        Modifier.padding(horizontal = GroupMargin).padding(bottom = 16.dp),
-                        icon = { if (it) R.drawable.ic_symbol_group else R.drawable.ic_hashtag },
-                    )
-                }
-                item(key = "fields ${form.isDirect}") {
-                    Box(Modifier.padding(horizontal = GroupMargin).padding(bottom = 16.dp)) {
-                        if (form.isDirect) {
-                            PeopleField(form, realm, keys, onEnter)
-                        } else {
-                            TopicFields(form, channel, realm, keys, onEnter)
-                        }
-                    }
-                }
-                groupItems(rows, key = { it.key }) { row, shapes ->
-                    val onClick = { pick(row) }
-                    val takesEnter = row === marked
-                    when (row) {
-                        is Offer.Recent -> GroupRow(onClick = onClick, shapes = shapes) { ConversationPath(row.conversation, realm) }
-
-                        is Offer.NewTopic -> GroupRow(
-                            onClick = onClick,
-                            shapes = shapes,
-                            takesEnter = takesEnter,
-                            lead = {
-                                if (rest == null) {
-                                    AppIcon(R.drawable.ic_symbol_add, tint = MaterialTheme.colorScheme.primary)
-                                } else {
-                                    AppIcon(R.drawable.ic_symbol_topic)
-                                }
-                            },
-                            // It may be one of those that aren't known yet.
-                            end = if (rest != null) {
-                                null
-                            } else {
-                                { Text(stringResource(R.string.send_to_new_topic), style = MaterialTheme.typography.labelMedium) }
-                            },
-                        ) { Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-
-                        is Offer.InTopic -> GroupRow(
-                            onClick = onClick,
-                            shapes = shapes,
-                            takesEnter = takesEnter,
-                            lead = { AppIcon(R.drawable.ic_symbol_topic) },
-                        ) {
-                            Text(
-                                topicNameText(row.name, realm).marked(if (typed == form.firstTopic) "" else typed),
-                                fontStyle = if (row.name.isEmpty()) FontStyle.Italic else null,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        is Offer.Person -> PersonRow(row.user, typed, realm, form, shapes, takesEnter, onClick)
-
-                        is Offer.People -> GroupRow(
-                            onClick = onClick,
-                            shapes = shapes,
-                            takesEnter = takesEnter,
-                            lead = { AppIcon(R.drawable.ic_symbol_group) },
-                            below = { Text(pluralStringResource(R.plurals.send_to_adds, row.added.size, row.added.size)) },
-                        ) { Line(row.name.marked(typed)) }
-                    }
-                }
-                if (rest != null) item(key = "rest") { LoadingMore(rest.text) }
-            }
-            Box(Modifier.fillMaxWidth().padding(horizontal = GroupMargin, vertical = 8.dp), Alignment.CenterEnd) {
-                val label = if (form.goesOn) R.string.tool_schedule else R.string.send_to_write
-                MainButton(stringResource(label), { choose(target) }, enabled = target != null)
-            }
-        }
-        if (form.choosesChannel) {
-            ChannelPicker(
-                remember(realm.channels) { realm.channels.values.filter { !it.isArchived }.sortedBy { it.name.lowercase() } },
-                onPick = { form.channelId = it.id },
-            ) { form.choosesChannel = false }
-        }
-        next()
+    val close = rememberSheetCloser()
+    fun choose(conversation: Conversation?) {
+        if (conversation == null) return
+        keyboard?.hide()
+        form.choose(conversation)
+        if (!form.goesOn) close {}
     }
+    LaunchedEffect(form.isOver) { if (form.isOver) close {} }
+    fun pick(row: Offer) = when (row) {
+        is Offer.Recent -> choose(row.conversation)
+
+        is Offer.NewTopic -> choose(target)
+
+        is Offer.InTopic -> choose(channel?.let { Conversation.Topic(it.id, row.name) })
+
+        is Offer.Person -> if (form.isDirect) {
+            form.people += row.user.id
+            form.person.clearText()
+        } else {
+            choose(Conversation.Direct.of(listOf(row.user.id), realm.selfUserId))
+        }
+
+        is Offer.People -> {
+            form.people += row.added
+            form.person.clearText()
+        }
+    }
+
+    val best = bestOf(rows, form, target, typed)
+    val mark = remember(typed, best) { EnterMark(best) }
+    val marked = rows.getOrNull(mark.index)
+    val list = rememberLazyListState()
+    // Below the title, the choice and the fields.
+    ShowMarked(mark, list, before = if (header == null) 3 else 4)
+    val keys = Modifier.takesEnter(rows, mark, ::pick)
+    val onEnter = { if (!mark.pickFrom(rows, ::pick)) choose(target) }
+    // As tall whatever there is to choose from, so that the fields stay where they are.
+    Column(Modifier.fillMaxWidth().fillMaxHeight(SEND_TO_HEIGHT)) {
+        // The fields scroll too: beside the keyboard in landscape there's no room for them and the list.
+        LazyColumn(Modifier.weight(1f), list) {
+            item(key = "title") { SheetTitle(stringResource(R.string.send_to_title)) }
+            if (header != null) item(key = "header") { header() }
+            item(key = "kind") {
+                ChoiceGroup(
+                    listOf(false to stringResource(R.string.send_to_channel), true to stringResource(R.string.send_to_direct)),
+                    form.isDirect,
+                    { form.isDirect = it },
+                    Modifier.padding(horizontal = GroupMargin).padding(bottom = 16.dp),
+                    icon = { if (it) R.drawable.ic_symbol_group else R.drawable.ic_hashtag },
+                )
+            }
+            item(key = "fields ${form.isDirect}") {
+                Box(Modifier.padding(horizontal = GroupMargin).padding(bottom = 16.dp)) {
+                    if (form.isDirect) {
+                        PeopleField(form, realm, keys, onEnter)
+                    } else {
+                        TopicFields(form, channel, realm, keys, onEnter)
+                    }
+                }
+            }
+            groupItems(rows, key = { it.key }) { row, shapes ->
+                val onClick = { pick(row) }
+                val takesEnter = row === marked
+                when (row) {
+                    is Offer.Recent -> GroupRow(onClick = onClick, shapes = shapes) { ConversationPath(row.conversation, realm) }
+
+                    is Offer.NewTopic -> GroupRow(
+                        onClick = onClick,
+                        shapes = shapes,
+                        takesEnter = takesEnter,
+                        lead = {
+                            if (rest == null) {
+                                AppIcon(R.drawable.ic_symbol_add, tint = MaterialTheme.colorScheme.primary)
+                            } else {
+                                AppIcon(R.drawable.ic_symbol_topic)
+                            }
+                        },
+                        // It may be one of those that aren't known yet.
+                        end = if (rest != null) {
+                            null
+                        } else {
+                            { Text(stringResource(R.string.send_to_new_topic), style = MaterialTheme.typography.labelMedium) }
+                        },
+                    ) { Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+
+                    is Offer.InTopic -> GroupRow(
+                        onClick = onClick,
+                        shapes = shapes,
+                        takesEnter = takesEnter,
+                        lead = { AppIcon(R.drawable.ic_symbol_topic) },
+                    ) {
+                        Text(
+                            topicNameText(row.name, realm).marked(if (typed == form.firstTopic) "" else typed),
+                            fontStyle = if (row.name.isEmpty()) FontStyle.Italic else null,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    is Offer.Person -> PersonRow(row.user, typed, realm, form, shapes, takesEnter, onClick)
+
+                    is Offer.People -> GroupRow(
+                        onClick = onClick,
+                        shapes = shapes,
+                        takesEnter = takesEnter,
+                        lead = { AppIcon(R.drawable.ic_symbol_group) },
+                        below = { Text(pluralStringResource(R.plurals.send_to_adds, row.added.size, row.added.size)) },
+                    ) { Line(row.name.marked(typed)) }
+                }
+            }
+            if (rest != null) item(key = "rest") { LoadingMore(rest.text) }
+        }
+        Box(Modifier.fillMaxWidth().padding(horizontal = GroupMargin, vertical = 8.dp), Alignment.CenterEnd) {
+            val label = if (form.goesOn) R.string.tool_schedule else R.string.send_to_write
+            MainButton(stringResource(label), { choose(target) }, enabled = target != null)
+        }
+    }
+    if (form.choosesChannel) {
+        ChannelPicker(
+            remember(realm.channels) { realm.channels.values.filter { !it.isArchived }.sortedBy { it.name.lowercase() } },
+            onPick = { form.channelId = it.id },
+        ) { form.choosesChannel = false }
+    }
+    next()
 }
 
 /**
@@ -692,6 +705,9 @@ private fun PersonChip(userId: Int, realm: RealmState, onRemove: () -> Unit) {
         trailingIcon = { AppIcon(R.drawable.ic_symbol_close, size = InputChipDefaults.IconSize) },
     )
 }
+
+/** Of the screen. */
+internal const val SEND_TO_HEIGHT = 0.92f
 
 /** Enough for where you usually write. */
 private const val MAX_RECENT = 12

@@ -1192,6 +1192,13 @@
     <string name="send_to_choose">Choose a conversation</string>
     <!-- Closes the sheet and opens the keyboard. -->
     <string name="send_to_write">Write</string>
+    <!-- Another app shares something with Zulix -->
+    <string name="share_log_in">Log in to send this</string>
+    <string name="share_nothing">There\'s nothing here that Zulix can send.</string>
+    <plurals name="share_left_out">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> file is left out.</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> files are left out.</item>
+    </plurals>
     <string name="topic_required">Topics are required in this channel.</string>
     <string name="topic_may_not_start">You may not start new topics here. Choose an existing one.</string>
 

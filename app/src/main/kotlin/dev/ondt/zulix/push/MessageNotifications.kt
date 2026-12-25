@@ -1164,6 +1164,10 @@ class MessageNotifications @Inject constructor(
         .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
         .also(owner::putInto)
 
+    /** Opens [conversation] with what another app shared, which back returns to. */
+    fun sharedIntent(owner: ShortcutOwner, conversation: Conversation): Intent =
+        openIntent(owner, conversation).putExtra(EXTRA_IS_SHARED, true)
+
     private fun openIntent(owner: ShortcutOwner, channelId: Int): Intent = openIntent()
         .setData(Uri.fromParts("channel", AndroidNames(owner.account).channelShortcut(channelId), null))
         .putExtra(EXTRA_CHANNEL, channelId)
@@ -1307,9 +1311,13 @@ class MessageNotifications @Inject constructor(
         private const val EXTRA_FAILED_TEXT = "failed_text"
         private const val EXTRA_CONVERSATION = "dev.ondt.zulix.CONVERSATION"
         private const val EXTRA_CHANNEL = "dev.ondt.zulix.CHANNEL"
+        private const val EXTRA_IS_SHARED = "dev.ondt.zulix.IS_SHARED"
 
         /** The conversation a tapped notification was for. */
         fun conversation(intent: Intent): Conversation? = intent.getStringExtra(EXTRA_CONVERSATION)?.let(::decodeConversation)
+
+        /** Whether it's a [sharedIntent]. */
+        fun isShared(intent: Intent): Boolean = intent.getBooleanExtra(EXTRA_IS_SHARED, false)
 
         /** The channel a shortcut on the home screen is for. */
         fun channelId(intent: Intent): Int? = intent.getIntExtra(EXTRA_CHANNEL, 0).takeIf { it > 0 }

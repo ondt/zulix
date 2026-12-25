@@ -184,7 +184,7 @@ class ZulixActivity : ComponentActivity() {
             // Without an account, there's no telling whose it is. With only that, it's to open the organization.
             owner == null -> null
 
-            else -> LaunchRequest(conversation, screen = channel, owner = owner)
+            else -> LaunchRequest(conversation, screen = channel, owner = owner, isShared = MessageNotifications.isShared(intent))
         }
     }
 

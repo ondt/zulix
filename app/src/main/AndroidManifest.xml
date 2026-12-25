@@ -114,6 +114,24 @@
             android:theme="@style/Theme.App"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- What other apps share: a sheet over them that asks where it goes. A task of its own, so that closing
+             the sheet leads back to them, and only one, so that the last share takes the place of one still open. -->
+        <activity
+            android:name=".ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.share"
+            android:theme="@style/Theme.App.Share"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".push.PushService"
             android:exported="false">

@@ -294,9 +294,10 @@ class DraftStore internal constructor(
     /**
      * Keeps [text] in the draft [id], or in a new one for [conversation], and returns its ID. As in
      * the web app (drafts.ts update_draft), a new draft needs more than two characters, one you
-     * have can get shorter, and one left empty is deleted. Without a [conversation], that's still to be chosen.
+     * have can get shorter, and one left empty is deleted. Without a [conversation], that's still to be chosen. The
+     * conversation opens with the draft that has the latest time, [at] for a new one.
      */
-    fun save(id: String?, conversation: Conversation?, text: String, evenShort: Boolean = false): String? {
+    fun save(id: String?, conversation: Conversation?, text: String, evenShort: Boolean = false, at: Instant = Instant.now()): String? {
         val newId = UUID.randomUUID().toString()
         var savedId: String? = null
         change { now ->
@@ -319,7 +320,7 @@ class DraftStore internal constructor(
 
                 else -> {
                     savedId = newId
-                    now.with(Draft(newId, conversation, text, Instant.now()))
+                    now.with(Draft(newId, conversation, text, at))
                 }
             }
         }

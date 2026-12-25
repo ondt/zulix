@@ -245,6 +245,8 @@ class FeedWriting(
     /** Goes on with the draft chosen among all drafts, if it's one for [conversation]. */
     private fun openChosenDraft(conversation: Conversation): Boolean {
         val chosen = drafts.takeOpening(conversation) ?: return false
+        // What's in the box is a draft already, unless it was too short for one.
+        if (draftId == null && isOpen) drafts.save(null, to, text.markdown, evenShort = true, at = chosen.updatedAt.minusMillis(1))
         elsewhere = Recipient(conversation).takeIf { conversation != home() }
         // The message it couldn't be sent as would otherwise stay, to be sent a second time.
         drafts.drafts.value.failedMessage(chosen.id)?.let(session::discardOutgoing)

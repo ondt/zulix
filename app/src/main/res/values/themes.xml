@@ -1,6 +1,13 @@
 <resources>
     <style name="Theme.App" parent="android:Theme.Material.Light.NoActionBar" />
 
+    <!-- Only a sheet over another app, with its own animation. -->
+    <style name="Theme.App.Share">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_z</item>

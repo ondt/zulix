@@ -4,6 +4,7 @@ import android.Manifest
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.ViewModelStoreProvider
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreProvider
@@ -128,6 +131,8 @@ data class LaunchRequest(
     val loginRedirect: Uri? = null,
     val screen: Screen? = null,
     val owner: ShortcutOwner? = null,
+    /** Another app shared something for [conversation], and back returns to that app. */
+    val isShared: Boolean = false,
 )
 
 /**
@@ -395,6 +400,9 @@ private fun LoggedInApp(
     }
     // Where in the stack what was asked for from outside is.
     var askedAt by rememberSaveable { mutableIntStateOf(1) }
+    // Back leads from there to the app that shared something, which is right behind this one.
+    var returnsToSharer by rememberSaveable { mutableStateOf(false) }
+    val activity = LocalActivity.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val transforms = remember { ContainerTransform() }
@@ -439,7 +447,16 @@ private fun LoggedInApp(
             navigate(target)
         }
         askedAt = backStack.lastIndex
+        returnsToSharer = request.isShared
         onRequestHandled()
+    }
+    if (returnsToSharer) {
+        LaunchedEffect(askedAt) {
+            snapshotFlow { backStack.lastIndex }.first { it < askedAt }
+            returnsToSharer = false
+        }
+        // Once you've left Zulix, what's behind it can be any app.
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) returnsToSharer = false }
     }
 
     LaunchedEffect(asksLogin) {
@@ -579,6 +596,9 @@ private fun LoggedInApp(
                                 AddOrganizationScreen(screen, organizations, redirect, onRequestHandled) { backStack.remove(screen) }
                             }
                             entry<Screen.Feed> { screen ->
+                                // Before the feed's own, which come first, such as to close the tray.
+                                val isShared = returnsToSharer && backStack.lastIndex == askedAt && backStack.last() == screen
+                                BackHandler(isShared) { activity?.moveTaskToBack(true) }
                                 WithWayBack(wayBack.takeIf { backStack.getOrNull(askedAt) == screen }) {
                                     val onReplace = { new: Screen ->
                                         val index = backStack.lastIndexOf(screen)
