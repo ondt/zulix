@@ -135,7 +135,6 @@ private fun UserSettings.waysOf(channel: Channel, hasPushes: Boolean): String {
         isOn(ChannelNotification.EMAIL),
         isOn(ChannelNotification.DESKTOP),
         isOn(ChannelNotification.SOUND),
-        isOn(ChannelNotification.WILDCARDS),
     )
 }
 

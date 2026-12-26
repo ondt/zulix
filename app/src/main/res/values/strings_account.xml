@@ -35,7 +35,6 @@
     <string name="notify_way_email">email</string>
     <string name="notify_way_desktop">desktop</string>
     <string name="notify_way_sound">desktop sound</string>
-    <string name="notify_way_wildcards">\@all</string>
     <string name="notify_way_none">Nothing</string>
     <string name="notify_silence_title">Disable notifications?</string>
     <string name="notify_silence_text">Nothing would notify you of direct messages, mentions and alert words anymore. You may miss messages that need you soon.</string>
@@ -43,14 +42,14 @@
     <string name="notify_phone_heading">On the phone</string>
     <string name="notify_topics_heading">Topics</string>
     <string name="notify_follow">Automatically follow topics</string>
-    <string name="notify_follow_mentioned">Automatically follow topics where I\'m mentioned</string>
+    <string name="notify_follow_mentioned">Automatically follow topics where you\'re mentioned</string>
     <string name="notify_unmute">Automatically unmute topics in muted channels</string>
     <string name="notify_follow_note">Topics set to both follow and unmute are followed.</string>
     <string name="notify_resolved_notices">Automatically mark resolved topic notices as read</string>
-    <string name="participation_any">That I participate in</string>
-    <string name="participation_send">That I send a message to</string>
-    <string name="participation_start">That I start</string>
-    <string name="resolved_notices_not_followed">Except in topics I\'m following</string>
+    <string name="participation_any">That you participate in</string>
+    <string name="participation_send">That you send a message to</string>
+    <string name="participation_start">That you start</string>
+    <string name="resolved_notices_not_followed">Except in topics you follow</string>
     <string name="notify_email_heading">Email</string>
     <string name="notify_email_delay">Delay before sending emails</string>
     <string name="delay_2_minutes">2 minutes</string>
@@ -69,8 +68,8 @@
     <string name="email_name_automatic">Automatic</string>
     <string name="notify_email_content">Include message content</string>
     <string name="notify_email_content_fixed">Your organization doesn\'t allow it.</string>
-    <string name="notify_email_logins">Email me about new logins to my account</string>
-    <string name="notify_email_digest">Send digest emails when I\'m away</string>
+    <string name="notify_email_logins">Send an email about new logins to your account</string>
+    <string name="notify_email_digest">Send digest emails when you\'re away</string>
 
     <!-- Lists -->
     <string name="configured_topics">Followed and muted topics</string>

@@ -1473,7 +1473,7 @@
     <!-- The web app's names for this group and this setting. -->
     <string name="settings_navigation">Navigation</string>
     <string name="settings_privacy">Privacy</string>
-    <string name="settings_pushes_while_online">Send mobile notifications even if I\'m online</string>
+    <string name="settings_pushes_while_online">Send mobile notifications even if you\'re online</string>
     <string name="settings_pushes_while_online_off">While this is off, notifications may be delayed by a few minutes after you leave Zulix.</string>
     <string name="settings_mark_read">Automatically mark messages as read</string>
     <string name="settings_mark_read_always">Always</string>

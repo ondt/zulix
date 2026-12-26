@@ -92,24 +92,22 @@ private fun AccountEditor.Triggers(exceptions: Int, onNavigate: (Screen) -> Unit
     opened?.let { NotifyingSheet(it) { opened = null } }
 }
 
-/** In which ways a kind of message notifies, in words. */
+/** In which ways a kind of message notifies, in words. Counting @all as a mention isn't one. */
 @Composable
 private fun AccountEditor.waysOf(kind: NotificationSettings): String = waysText(
     push = settings[kind.push] == true && rules.hasPushes,
     email = settings[kind.email] == true,
     desktop = settings[kind.desktop] == true,
     sound = settings[kind.sound] == true,
-    wildcards = kind.wildcards?.let { settings[it] } == true,
 )
 
 @Composable
-internal fun waysText(push: Boolean, email: Boolean, desktop: Boolean, sound: Boolean, wildcards: Boolean): String {
+internal fun waysText(push: Boolean, email: Boolean, desktop: Boolean, sound: Boolean): String {
     val ways = buildList {
         if (push) add(R.string.notify_way_push)
         if (email) add(R.string.notify_way_email)
         if (desktop) add(R.string.notify_way_desktop)
         if (sound) add(R.string.notify_way_sound)
-        if (wildcards) add(R.string.notify_way_wildcards)
     }
     if (ways.isEmpty()) return stringResource(R.string.notify_way_none)
     return ways.map { stringResource(it) }.joinToString().replaceFirstChar(Char::uppercase)
