@@ -9,6 +9,7 @@ import dev.ondt.zulix.core.api.GifApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.content.parseMessageContent
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
@@ -525,7 +526,7 @@ class FeedWriting(
 
     private fun setTheme(theme: ColorScheme) {
         tell(FeedEffect.ThemeChanged(theme))
-        attempt { session.setColorScheme(theme) }
+        attempt { session.change(AccountSettings.COLOR_SCHEME, theme.apiValue) }
     }
 
     private fun attempt(action: suspend () -> Unit) {
