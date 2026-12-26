@@ -19,10 +19,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -30,12 +33,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.OrganizationList
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.push.ShortcutOwner
+import dev.ondt.zulix.ui.LaunchRequest
+import dev.ondt.zulix.ui.LinkOpener
+import dev.ondt.zulix.ui.LinkTarget
+import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.TellUnseenFailures
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.EmptyState
@@ -51,9 +62,17 @@ import dev.ondt.zulix.ui.compose.SEND_TO_HEIGHT
 import dev.ondt.zulix.ui.compose.SendToContent
 import dev.ondt.zulix.ui.compose.uploadLimit
 import dev.ondt.zulix.ui.content.ContentEnvironment
+import dev.ondt.zulix.ui.content.FileTransferDialog
+import dev.ondt.zulix.ui.content.FileTransfers
+import dev.ondt.zulix.ui.content.HoldMenuSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.rememberContentDirectory
 import dev.ondt.zulix.ui.home.loadingSemantics
+import dev.ondt.zulix.ui.organizations.rememberLoginStores
+import dev.ondt.zulix.ui.person.LocalOwnSheets
+import dev.ondt.zulix.ui.person.OwnSheets
+import dev.ondt.zulix.ui.person.PersonCardViewModel
+import dev.ondt.zulix.ui.rememberOwnSheets
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -62,7 +81,7 @@ import dev.ondt.zulix.ui.use24HourTime
 /** Asks where what another app shared goes, and first which organization that's in, if there are several. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShareSheet(viewModel: ShareViewModel, onLogIn: () -> Unit, onDismiss: () -> Unit) {
+fun ShareSheet(viewModel: ShareViewModel, onLogIn: () -> Unit, onOpenInZulix: (LaunchRequest) -> Unit, onDismiss: () -> Unit) {
     // Until it's known, there's nothing to say.
     val organizations = viewModel.organizations.collectAsStateWithLifecycle().value ?: return
     val account by viewModel.account.collectAsStateWithLifecycle()
@@ -72,7 +91,12 @@ fun ShareSheet(viewModel: ShareViewModel, onLogIn: () -> Unit, onDismiss: () -> 
     val differences by hiltViewModel<DifferencesViewModel>().chosen.collectAsStateWithLifecycle()
     var choosesOrganization by rememberSaveable { mutableStateOf(false) }
     ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, isBouncy = isBouncy, differences = differences) {
-        CompositionLocalProvider(LocalContentEnvironment provides rememberEnvironment(account, realm)) {
+        val nobody = rememberEnvironment(account, realm)
+        val held = target?.let { rememberHeldParts(it.login, realm, nobody, onOpenInZulix) }
+        CompositionLocalProvider(
+            LocalContentEnvironment provides (held?.environment ?: nobody),
+            LocalOwnSheets provides (held?.sheets ?: LocalOwnSheets.current),
+        ) {
             val title = stringResource(R.string.send_to_title)
             AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
                 val shared = viewModel.shared
@@ -135,7 +159,66 @@ fun ShareSheet(viewModel: ShareViewModel, onLogIn: () -> Unit, onDismiss: () -> 
                     OrganizationPicker(organizations, account, viewModel::choose) { choosesOrganization = false }
                 }
             }
+            held?.Menus()
         }
+    }
+}
+
+/** What holding something in the form opens, and in [environment] what its sheets lead to. */
+private class HeldParts(
+    val environment: ContentEnvironment,
+    val sheets: OwnSheets,
+    private val people: PersonCardViewModel,
+    private val files: FileTransfers,
+) {
+    /** For links and files in those sheets, such as in a channel's description. */
+    @Composable
+    fun Menus() {
+        people.held?.let { HoldMenuSheet(it) { people.held = null } }
+        FileTransferDialog(files)
+    }
+}
+
+/** Screens open in the app, as there are none here. */
+@Composable
+private fun rememberHeldParts(
+    login: SessionState.LoggedIn,
+    realm: RealmState?,
+    environment: ContentEnvironment,
+    onOpenInZulix: (LaunchRequest) -> Unit,
+): HeldParts {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val realmNow by rememberUpdatedState(realm)
+    val open by rememberUpdatedState(onOpenInZulix)
+    val requestOf = { screen: Screen? -> LaunchRequest(screen = screen, owner = ShortcutOwner(login.account)) }
+    // The activity's own view models know no login.
+    val owner = rememberViewModelStoreOwner(rememberLoginStores(login))
+    val people = hiltViewModel<PersonCardViewModel>(owner)
+    val files = hiltViewModel<FileTransfers>(owner)
+    val sheets = rememberOwnSheets(login, { realmNow }, people, here = { null }) { open(requestOf(it)) }
+    val links = remember(login, context, scope) {
+        // Those to Zulix don't come here.
+        LinkOpener(context, scope, login.session.api, login.account.userId, {}, {}, {}, {}, newTask = true) { realmNow }
+    }
+    TellUnseenFailures(login.session)
+    return remember(environment, sheets, owner, people, files, links) {
+        HeldParts(
+            environment.copy(
+                onOpenLink = { link ->
+                    if (links.targetOf(link) == LinkTarget.Screen) open(requestOf(null).copy(link = link)) else links.open(link)
+                },
+                targetOf = links::targetOf,
+                onOpenVideo = links::openVideo,
+                onHold = { people.held = it },
+                onFile = files::start,
+            ),
+            { held, onDismiss ->
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { sheets(held, onDismiss) }
+            },
+            people,
+            files,
+        )
     }
 }
 

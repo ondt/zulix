@@ -12,9 +12,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.ondt.zulix.data.SessionManager
+import dev.ondt.zulix.data.ShownLogins
 import dev.ondt.zulix.data.UserInput
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.ui.AnimationSpeed
+import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.components.showNavigationButtonsPlainly
 import dev.ondt.zulix.ui.share.ShareSheet
 import dev.ondt.zulix.ui.share.ShareViewModel
@@ -31,6 +33,8 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class ShareActivity : ComponentActivity() {
     @Inject lateinit var sessions: SessionManager
+
+    @Inject lateinit var shown: ShownLogins
 
     @Inject lateinit var userInput: UserInput
 
@@ -57,7 +61,8 @@ class ShareActivity : ComponentActivity() {
         setContent(animationSpeed.recomposerFor(this)) {
             val opening = viewModel.opening
             LaunchedEffect(opening) { if (opening != null) open(opening) }
-            ShareSheet(viewModel, ::logIn) { if (viewModel.opening == null) finish() }
+            viewModel.target?.login?.let(shown::add)
+            ShareSheet(viewModel, ::logIn, ::openInZulix) { if (viewModel.opening == null) finish() }
         }
     }
 
@@ -69,6 +74,12 @@ class ShareActivity : ComponentActivity() {
             conversation.clipData = null
             startActivity(conversation)
         }
+        finish()
+    }
+
+    /** Where a sheet of something held leads to. */
+    private fun openInZulix(request: LaunchRequest) {
+        startActivity(InAppRequest.intent(this, request))
         finish()
     }
 

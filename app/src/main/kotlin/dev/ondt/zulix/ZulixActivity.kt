@@ -178,7 +178,7 @@ class ZulixActivity : ComponentActivity() {
     private fun read(intent: Intent): LaunchRequest? {
         // Reopening from the recent apps list repeats the original intent.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
-        if (intent.action == BubbleActivity.ACTION_FROM_BUBBLE) return BubbleHandoff.take()
+        if (intent.action == InAppRequest.ACTION) return InAppRequest.take()
         val redirect = intent.data?.takeIf(LoginRepository::isLoginRedirect)
         val conversation = MessageNotifications.conversation(intent)
         val channel = MessageNotifications.channelId(intent)?.let { Screen.ChannelTopics(it) }

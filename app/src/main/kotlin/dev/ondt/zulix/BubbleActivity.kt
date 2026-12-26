@@ -1,5 +1,6 @@
 package dev.ondt.zulix
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -80,12 +81,7 @@ class BubbleActivity : ComponentActivity() {
 
     /** Opens the full app there. Android collapses the bubble as it comes up. */
     private fun openInApp(request: LaunchRequest) {
-        BubbleHandoff.request = request
-        startActivity(Intent(this, ZulixActivity::class.java).setAction(ACTION_FROM_BUBBLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-
-    companion object {
-        const val ACTION_FROM_BUBBLE = "dev.ondt.zulix.FROM_BUBBLE"
+        startActivity(InAppRequest.intent(this, request))
     }
 }
 
@@ -101,9 +97,17 @@ class BubbleViewModel @Inject constructor(private val sessions: SessionManager) 
     }
 }
 
-/** What a bubble asks the full app for. Kept in memory, so no other app can ask for it. */
-internal object BubbleHandoff {
-    @Volatile var request: LaunchRequest? = null
+/** What a bubble or the share sheet asks the full app for. Kept in memory, so no other app can ask for it. */
+internal object InAppRequest {
+    const val ACTION = "dev.ondt.zulix.IN_APP_REQUEST"
+
+    @Volatile private var request: LaunchRequest? = null
+
+    /** Opens the full app with [request]. */
+    fun intent(context: Context, request: LaunchRequest): Intent {
+        this.request = request
+        return Intent(context, ZulixActivity::class.java).setAction(ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
 
     fun take(): LaunchRequest? = request.also { request = null }
 }

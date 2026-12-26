@@ -59,7 +59,6 @@ import dev.ondt.zulix.ui.bots.BotFormScreen
 import dev.ondt.zulix.ui.bots.BotsScreen
 import dev.ondt.zulix.ui.bots.IntegrationUrlScreen
 import dev.ondt.zulix.ui.channel.ChannelScreen
-import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.components.LocalReconnects
 import dev.ondt.zulix.ui.components.rememberReconnects
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
@@ -74,12 +73,8 @@ import dev.ondt.zulix.ui.content.rememberContentDirectory
 import dev.ondt.zulix.ui.content.viewerSource
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.feed.FeedScreen
-import dev.ondt.zulix.ui.feed.UserGroupSheet
 import dev.ondt.zulix.ui.history.EditHistoryScreen
-import dev.ondt.zulix.ui.home.ChannelTaps
-import dev.ondt.zulix.ui.home.ConversationSheet
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
-import dev.ondt.zulix.ui.home.HeldConversation
 import dev.ondt.zulix.ui.home.HomeListScreen
 import dev.ondt.zulix.ui.home.HomeScreen
 import dev.ondt.zulix.ui.home.HomeStates
@@ -110,7 +105,6 @@ import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.LocalOwnSheets
 import dev.ondt.zulix.ui.person.OpenCard
 import dev.ondt.zulix.ui.person.OpenSheet
-import dev.ondt.zulix.ui.person.OwnSheets
 import dev.ondt.zulix.ui.person.PersonCardSheet
 import dev.ondt.zulix.ui.person.PersonCardViewModel
 import dev.ondt.zulix.ui.person.ProfileListsScreen
@@ -164,13 +158,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * What the activity was asked to show, until it has been shown: a [conversation] from a
- * notification or shortcut, a [screen]: what a bubble sent here, or a channel's shortcut, or a [link]. All are in the account [owner].
+ * notification or shortcut, a [screen]: what a bubble or the share sheet sent here, or a channel's shortcut, or a [link]. All
+ * are in the account [owner].
  */
 data class LaunchRequest(
     val conversation: Conversation? = null,
     val loginRedirect: Uri? = null,
     val screen: Screen? = null,
-    /** To messages or a person, see [isZulipLink]. */
+    /** From another app, only one that [isZulipLink]. */
     val link: String? = null,
     val owner: ShortcutOwner? = null,
     /** Another app shared something for [conversation], or the [link], and back returns to that app. */
@@ -648,29 +643,7 @@ private fun LoggedInApp(
     fun here() = ((backStack.lastOrNull() as? Screen.Feed)?.narrow as? Narrow.InConversation)?.conversation
 
     // For those opened from a sheet, as a step in it.
-    val ownSheets: OwnSheets = remember(state) {
-        { shown, onDismiss ->
-            when (shown) {
-                is HasSheet.Person -> realmOfSheets?.let {
-                    val card = remember(shown) { OpenCard(state, shown.userId, shown.conversation) }
-                    PersonCardSheet(card, it, ::here, people, ::navigate, onDismiss)
-                }
-
-                is HasSheet.Group -> realmOfSheets?.let {
-                    UserGroupSheet(shown.groupId, shown.conversation, it, state.session.presence, onDismiss)
-                }
-
-                // These two go by what's unread.
-                is HasSheet.InChannel -> state.session.state.collectAsStateWithLifecycle().value?.let {
-                    ChannelSheet(shown.channelId, it, ::navigate, onDismiss, ChannelTaps.views)
-                }
-
-                is HasSheet.Talk -> state.session.state.collectAsStateWithLifecycle().value?.let {
-                    ConversationSheet(HeldConversation(shown.conversation, messageId = null), it, ::navigate, onDismiss)
-                }
-            }
-        }
-    }
+    val ownSheets = rememberOwnSheets(state, { realmOfSheets }, people, ::here, ::navigate)
 
     ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, counterLook, messageFont, isBouncy, differences) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
