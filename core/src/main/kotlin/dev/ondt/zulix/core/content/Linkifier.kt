@@ -16,9 +16,26 @@ data class Linkifier(val pattern: String, val urlTemplates: List<String>, val re
     private val compiled: Pattern? by lazy {
         try {
             // Around it as the server has it (prepare_linkifier_pattern).
-            Pattern.compile("(?:^|\\s|\\x{0085}|\\pZ|['\"(,:<])(?:$pattern)(?:$|[^\\pL\\pN])")
+            Pattern.compile("(?:^|\\s|\\x{0085}|\\pZ|['\"(,:<])($pattern)(?:$|[^\\pL\\pN])")
         } catch (_: PatternSyntaxException) {
             null
+        }
+    }
+
+    /** What it makes links of in the name of a [topic]. */
+    internal fun linksIn(topic: String): List<TopicLink> = buildList {
+        val pattern = compiled ?: return@buildList
+        val template = urlTemplates.firstOrNull() ?: return@buildList
+        var from = 0
+        while (from < topic.length) {
+            // Of the rest alone, as what's around one may also be around the next.
+            val match = pattern.matcher(topic.substring(from))
+            if (!match.find()) return@buildList
+            val start = from + match.start(1)
+            val end = from + match.end(1)
+            val values = pattern.namedGroups().keys.mapNotNull { name -> match.group(name)?.let { name to it } }.toMap()
+            if (end > start) add(TopicLink(start, end, expandUriTemplate(template, values)))
+            from = maxOf(end, from + 1)
         }
     }
 
