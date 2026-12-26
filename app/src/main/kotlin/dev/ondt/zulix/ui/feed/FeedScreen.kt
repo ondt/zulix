@@ -377,7 +377,7 @@ fun FeedScreen(
                 }
 
                 // No undo, as the other command does that.
-                is FeedEffect.ThemeChanged -> launch { snackbar.showSnackbar(resources.getString(effect.text)) }
+                is FeedEffect.ThemeAnswered -> launch { snackbar.showSnackbar(effect.answer.text(resources)) }
 
                 is FeedEffect.Pinged -> launch { snackbar.showSnackbar(resources.getString(R.string.pinged, effect.milliseconds)) }
 

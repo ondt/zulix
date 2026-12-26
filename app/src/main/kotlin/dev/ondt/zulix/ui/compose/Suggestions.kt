@@ -108,6 +108,7 @@ class SuggestionData(
     private val session: ZulipSession,
     /** Where the message goes at the moment. */
     private val conversation: () -> Conversation?,
+    private val isEditing: () -> Boolean,
     private val scope: CoroutineScope,
     private val recentSenders: () -> List<Int>,
 ) {
@@ -170,6 +171,7 @@ class SuggestionData(
         val conversation = conversation()
         return SuggestionSource(
             conversation,
+            isNew = !isEditing(),
             recentSenders = if (isMention) recentSenders() else emptyList(),
             subscribers = (conversation as? Conversation.Topic)?.let { subscribers[it.channelId] }.orEmpty(),
             topics = topics.toMap()::get,
@@ -265,6 +267,7 @@ internal fun isMissing(text: CharSequence, query: Query, best: Suggestion): Bool
         is Suggestion.Language -> query.text.isNotBlank() && (typed != best.insertion.trimEnd() || best.closing.isNotEmpty())
         is Suggestion.AnEmoji -> typed != best.insertion.trimEnd()
         Suggestion.Time -> !typed.endsWith('>')
+        is Suggestion.Do -> typed != best.insertion.trimEnd()
         else -> true
     }
 }
@@ -414,6 +417,9 @@ private fun SuggestionRow(
                 Command.ME -> R.drawable.ic_symbol_waving_hand to R.string.suggest_me
                 Command.POLL -> R.drawable.ic_symbol_bar_chart to R.string.suggest_poll
                 Command.TODO -> R.drawable.ic_symbol_checklist to R.string.suggest_todo
+                Command.DARK -> R.drawable.ic_symbol_dark_mode to R.string.suggest_dark
+                Command.LIGHT -> R.drawable.ic_symbol_light_mode to R.string.suggest_light
+                Command.AUTO -> R.drawable.ic_symbol_monitor to R.string.suggest_auto
             }
             Item(onClick, takesEnter, icon = icon, below = { Line(AnnotatedString(stringResource(about))) }) {
                 Line(AnnotatedString(suggestion.insertion))

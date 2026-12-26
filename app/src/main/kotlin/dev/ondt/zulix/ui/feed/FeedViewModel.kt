@@ -23,7 +23,6 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.content.topicLink
 import dev.ondt.zulix.core.model.AccountSettings
-import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.MarkReadOnScroll
@@ -65,6 +64,8 @@ import dev.ondt.zulix.ui.compose.SendToForms
 import dev.ondt.zulix.ui.compose.emojiNames
 import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.reminders.shown
+import dev.ondt.zulix.ui.theme.ThemeAnswer
+import dev.ondt.zulix.ui.theme.ThemeChoices
 import dev.ondt.zulix.ui.widget.WidgetHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -159,10 +160,8 @@ sealed interface FeedEffect {
     data class Scheduled(val at: Instant) : FeedEffect
     data class ReminderScheduled(val at: Instant) : FeedEffect
 
-    /** A command changed the theme to [to]. */
-    data class ThemeChanged(val to: ColorScheme) : FeedEffect {
-        val text get() = if (to == ColorScheme.DARK) R.string.theme_dark else R.string.theme_light
-    }
+    /** What came of a command for a theme. */
+    class ThemeAnswered(val answer: ThemeAnswer) : FeedEffect
 
     /** The server answered a command that only asks for that, after [milliseconds]. */
     data class Pinged(val milliseconds: Long) : FeedEffect
@@ -188,6 +187,7 @@ class FeedViewModel @AssistedInject constructor(
     private val composeSettings: ComposeSettings,
     private val sendToForms: SendToForms,
     private val gifs: GifApi,
+    private val themes: ThemeChoices,
     private val testNotification: TestNotification,
     private val unreadNote: UnreadNoteSetting,
     private val unseenFailures: UnseenFailures,
@@ -462,6 +462,7 @@ class FeedViewModel @AssistedInject constructor(
         sendToForms,
         forms,
         gifs,
+        themes,
         viewModelScope,
         home = { conversation },
         messages = { openFeed.value.feed.state.value.messages },

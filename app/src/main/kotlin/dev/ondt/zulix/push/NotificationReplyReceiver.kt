@@ -11,6 +11,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import dev.ondt.zulix.core.api.ZulipApi
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountKey
@@ -19,6 +20,9 @@ import dev.ondt.zulix.data.AppScope
 import dev.ondt.zulix.data.LiveSessions
 import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.debug.StartTimes
+import dev.ondt.zulix.ui.theme.ThemeChoices
+import dev.ondt.zulix.ui.theme.runCommand
+import dev.ondt.zulix.ui.theme.themeCommand
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -96,20 +100,22 @@ class NotificationReplies(
     private val accounts: AccountStore,
     private val httpClient: HttpClient,
     private val notifications: RepliedTo,
+    private val themes: ThemeChoices? = null,
     private val sessions: () -> LiveSessions,
 ) {
     @Inject constructor(
         accounts: AccountStore,
         httpClient: HttpClient,
         notifications: MessageNotifications,
+        themes: ThemeChoices,
         sessions: Lazy<SessionManager>,
     ) :
-        this(accounts, httpClient, notifications, { sessions.get().sessions })
+        this(accounts, httpClient, notifications, themes, { sessions.get().sessions })
 
     /**
      * Sends [text] to [conversation] with the login of [owner], whichever account is open, then marks the messages
      * the notification showed as read, as you just read them there. Zulip then removes the notification on every
-     * device. Without that login, nothing is sent, and the notification says so.
+     * device. Without that login, nothing is sent, and the notification says so. A command for a theme is done instead of sent.
      * Everything fits in the 10 seconds Android gives a foreground broadcast.
      */
     suspend fun send(owner: ShortcutOwner, conversation: Conversation, text: String) {
@@ -123,7 +129,16 @@ class NotificationReplies(
         // It takes a moment to open what's saved, so it's ready once the reply is sent.
         val sessions = sessions()
         val isSent = try {
-            withTimeout(SEND_TIMEOUT) { api.sendMessage(conversation, text, account.userId) }
+            withTimeout(SEND_TIMEOUT) {
+                val theme = themeCommand(text)
+                if (theme != null && themes != null) {
+                    themes.runCommand(theme, account = null) {
+                        api.updateSettings(AccountSettings.COLOR_SCHEME.name to theme.apiValue.toString())
+                    }
+                } else {
+                    api.sendMessage(conversation, text, account.userId)
+                }
+            }
             true
         } catch (e: TimeoutCancellationException) {
             Log.w(TAG, "A reply from a notification timed out")

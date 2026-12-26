@@ -122,6 +122,7 @@ import dev.ondt.zulix.ui.rememberPartsOfPlace
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.scheduled.tell
 import dev.ondt.zulix.ui.sliced
+import dev.ondt.zulix.ui.theme.ThemeChoices
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.channels.Channel.Factory.BUFFERED
 import kotlinx.coroutines.flow.collectLatest
@@ -141,6 +142,7 @@ class NewTopicViewModel @AssistedInject constructor(
     settings: ComposeSettings,
     private val sendToForms: SendToForms,
     gifs: GifApi,
+    themes: ThemeChoices,
     unseenFailures: UnseenFailures,
     unfinished: UnfinishedForms,
 ) : ViewModel() {
@@ -164,6 +166,7 @@ class NewTopicViewModel @AssistedInject constructor(
         sendToForms,
         forms,
         gifs,
+        themes,
         viewModelScope,
         home = { null },
         messages = { emptyList() },
@@ -321,7 +324,7 @@ fun NewTopicScreen(
 
                 is FeedEffect.FilesRemoved -> launch { snackbar.offerBack(effect.text, effect.removed, resources) }
 
-                is FeedEffect.ThemeChanged -> launch { snackbar.tell(resources.getString(effect.text)) }
+                is FeedEffect.ThemeAnswered -> launch { snackbar.tell(effect.answer.text(resources)) }
 
                 is FeedEffect.Pinged -> launch { snackbar.tell(resources.getString(R.string.pinged, effect.milliseconds)) }
 

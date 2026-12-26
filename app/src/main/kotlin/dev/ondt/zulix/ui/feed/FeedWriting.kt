@@ -10,7 +10,6 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.AccountSettings
-import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.TopicVisibility
@@ -38,6 +37,9 @@ import dev.ondt.zulix.ui.compose.SuggestionData
 import dev.ondt.zulix.ui.compose.emojiNames
 import dev.ondt.zulix.ui.compose.forwarded
 import dev.ondt.zulix.ui.compose.quoted
+import dev.ondt.zulix.ui.theme.ThemeChoices
+import dev.ondt.zulix.ui.theme.runCommand
+import dev.ondt.zulix.ui.theme.themeCommand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +101,7 @@ class FeedWriting(
     private val sendToForms: SendToForms,
     private val forms: UnfinishedForms.OfAccount,
     private val gifs: GifApi,
+    private val themes: ThemeChoices,
     private val scope: CoroutineScope,
     /** The feed's own conversation, or null for a feed of several. */
     private val home: () -> Conversation?,
@@ -171,7 +174,7 @@ class FeedWriting(
             account.key,
             boxState,
             settings,
-            SuggestionData(session, { if (isEditing()) home() else to }, scope) {
+            SuggestionData(session, { if (isEditing()) home() else to }, ::isEditing, scope) {
                 messages().asReversed().map { it.senderId }.distinct()
             },
             MessageChecks(session, { if (isEditing()) home() else to }, messages, scope, newRequest),
@@ -509,27 +512,25 @@ class FeedWriting(
         tell(FeedEffect.Sent(conversation, localId))
     }
 
-    /** Does what the web app's slash command [text] says, which is no message (zcommand.ts process). False if it isn't one. */
+    /** Does what the slash command [text] says, which is no message (zcommand.ts process). False if it isn't one. */
     fun runCommand(text: String): Boolean {
-        when (text) {
-            "/ping" -> attempt {
+        val theme = themeCommand(text)
+        when {
+            theme != null -> attempt {
+                themes.runCommand(theme, session.state.value?.settings?.colorScheme, { tell(FeedEffect.ThemeAnswered(it)) }) {
+                    session.change(AccountSettings.COLOR_SCHEME, theme.apiValue)
+                }
+            }
+
+            text == "/ping" -> attempt {
                 val (_, time) = measureTimedValue { session.api.ping() }
                 tell(FeedEffect.Pinged(time.inWholeMilliseconds))
             }
-
-            "/dark", "/night" -> setTheme(ColorScheme.DARK)
-
-            "/light", "/day" -> setTheme(ColorScheme.LIGHT)
 
             else -> return false
         }
         drop()
         return true
-    }
-
-    private fun setTheme(theme: ColorScheme) {
-        tell(FeedEffect.ThemeChanged(theme))
-        attempt { session.change(AccountSettings.COLOR_SCHEME, theme.apiValue) }
     }
 
     private fun attempt(action: suspend () -> Unit) {

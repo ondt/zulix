@@ -767,9 +767,19 @@
     <string name="feed_empty">Nothing here yet</string>
     <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
     <string name="channel_archived">This channel has been archived.</string>
-    <!-- After the commands /dark and /light -->
-    <string name="theme_dark">Dark theme on all your devices</string>
-    <string name="theme_light">Light theme on all your devices</string>
+    <!-- After the commands /dark, /light and /auto -->
+    <string name="theme_dark">Dark theme in your Zulip account</string>
+    <string name="theme_light">Light theme in your Zulip account</string>
+    <string name="theme_automatic">Automatic theme in your Zulip account</string>
+    <string name="theme_dark_here">Dark theme on this phone</string>
+    <string name="theme_light_here">Light theme on this phone</string>
+    <string name="theme_automatic_here">Zulix now follows the system theme</string>
+    <string name="theme_still_dark">The dark theme is already on</string>
+    <string name="theme_still_light">The light theme is already on</string>
+    <string name="theme_still_automatic">The automatic theme is already on</string>
+    <string name="theme_still_automatic_here">Zulix already follows the system theme</string>
+    <!-- What was done, such as "Dark theme on this phone", if the theme was automatic before. The word joiner keeps the slash with its word. -->
+    <string name="theme_way_back"><xliff:g id="done">%s</xliff:g>. To revert, type /\u2060auto</string>
     <!-- After the command /ping -->
     <string name="pinged">The server answered in <xliff:g id="time">%d</xliff:g> ms</string>
     <!-- For TalkBack, in place of three moving dots beside a message that its sender is typing an edit of -->
@@ -1225,6 +1235,9 @@
     <string name="suggest_me">Action message</string>
     <string name="suggest_poll">Create a poll</string>
     <string name="suggest_todo">Create a collaborative to-do list</string>
+    <string name="suggest_dark">Switch to the dark theme</string>
+    <string name="suggest_light">Switch to the light theme</string>
+    <string name="suggest_auto">Switch to the system theme</string>
     <string name="suggest_type_language">Type to find a language</string>
     <string name="suggest_no_highlighting">No highlighting</string>
     <string name="suggest_default">Default</string>

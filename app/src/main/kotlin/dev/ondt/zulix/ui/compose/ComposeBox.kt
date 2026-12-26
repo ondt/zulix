@@ -241,7 +241,8 @@ internal fun ComposeBox(
             // Or it would go twice.
             isScheduling -> Unit
 
-            purpose == Purpose.SEND && onCommand(text.markdown.trim()) -> Unit
+            // Also instead of scheduling it, as in the web app (compose.ts finish).
+            purpose != Purpose.SAVE && onCommand(text.markdown.trim()) -> Unit
 
             to == null && onIncomplete != null -> onIncomplete()
 

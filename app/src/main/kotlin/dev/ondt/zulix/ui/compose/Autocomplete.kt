@@ -50,8 +50,8 @@ sealed interface Suggestion {
     data class InTopic(val channel: Channel, val topic: String?, val isNew: Boolean, override val insertion: String) : Suggestion
     data class AnEmoji(val emoji: Emoji, override val insertion: String) : Suggestion
     data class Do(val command: Command) : Suggestion {
-        override val insertion get() = "/${command.word} ${command.hint}"
-        override val placeholder get() = command.hint
+        override val insertion get() = "/${command.word} ${command.hint.orEmpty()}"
+        override val placeholder get() = command.hint.orEmpty()
     }
 
     data class Language(val name: String, val isDefault: Boolean, override val insertion: String, override val closing: String) :
@@ -65,16 +65,29 @@ sealed interface Suggestion {
     }
 }
 
-/** What a message can start with to be something else. [hint] is what to write after it, in English like the web app's. */
+/**
+ * What a message can start with to be something else. [hint] is what to write after it, in English like the web app's, or null for
+ * what's the whole message.
+ */
 enum class Command(
     val word: String,
-    val hint: String,
+    val hint: String? = null,
     /** What has a form of its own instead. */
     val widget: Widget? = null,
+    /** Another word for it. */
+    val alias: String? = null,
 ) {
     ME("me", "is …"),
     POLL("poll", "Question", Widget.POLL),
     TODO("todo", DEFAULT_LIST_NAME, Widget.TODO_LIST),
+
+    // The web app suggests these two only to its developers.
+    DARK("dark", alias = "night"),
+    LIGHT("light", alias = "day"),
+    AUTO("auto"),
+    ;
+
+    internal fun matches(typed: String) = typed in word || alias?.startsWith(typed) == true
 }
 
 /** What's being typed, from [start] to the cursor at [end], such as "@aar". [text] is what to look for. */
@@ -186,6 +199,8 @@ private fun unescaped(name: String) = ENTITY.replace(name) { it.groupValues[1].t
 class SuggestionSource(
     /** Where the message goes. */
     val conversation: Conversation? = null,
+    /** Whether it's still to be sent, not one that's being edited. */
+    val isNew: Boolean = true,
     /** Who wrote there, the last first. */
     val recentSenders: List<Int> = emptyList(),
     /** Who is in its channel. Empty until that's known. */
@@ -210,8 +225,10 @@ fun RealmState.suggest(query: Query, source: SuggestionSource = SuggestionSource
 
     Query.Kind.EMOJI -> suggestEmoji(query, source)
 
-    Query.Kind.COMMAND -> Command.entries.filter { query.text.lowercase() in it.word }
-        .sortedBy { !it.word.startsWith(query.text.lowercase()) }.map(Suggestion::Do)
+    Query.Kind.COMMAND ->
+        Command.entries
+            .filter { it.matches(query.text.lowercase()) && (it.hint != null || (source.isNew && !query.hasMoreAfter)) }
+            .sortedBy { !it.word.startsWith(query.text.lowercase()) }.map(Suggestion::Do)
 
     Query.Kind.LANGUAGE -> {
         val custom = codePlaygrounds.map { it.pygmentsLanguage }
