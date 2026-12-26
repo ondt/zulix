@@ -40,6 +40,7 @@ import dev.ondt.zulix.core.model.IsKind
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.channel.ChannelTitle
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -108,9 +109,8 @@ private fun PickerSheet(
     title: String,
     onDismiss: () -> Unit,
     picture: (@Composable () -> Unit)? = null,
-    isReady: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
-) = AppBottomSheet(onDismiss, rememberFullSheetState(), title, isReady) {
+) = AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
     SheetTitle(AnnotatedString(title), maxLines = 2, start = picture)
     content()
 }
@@ -221,6 +221,7 @@ private fun WhatAboutPerson(person: Int, realm: RealmState, onPick: (List<Search
 }
 
 /** A tap on a channel takes all of it, and the arrow beside it opens its topics. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (List<SearchTerm>) -> Unit, onDismiss: () -> Unit) {
     var openedId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -254,8 +255,8 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
         }
         if (channel != null) {
             val topics by remember(channel.id) { viewModel.topics(channel.id) }.collectAsStateWithLifecycle(null)
-            val picture = @Composable { ChannelIcon(channel, size = 24.dp) }
-            PickerSheet(channel.name, { openedId = null }, picture, isReady = topics != null) {
+            AppBottomSheet({ openedId = null }, rememberFullSheetState(), channel.name, isReady = topics != null) {
+                ChannelTitle(channel)
                 Topics(channel, topics, realm) { onPick(listOf(SearchTerm.InChannel(channel.id), SearchTerm.Topic(it))) }
             }
         }
