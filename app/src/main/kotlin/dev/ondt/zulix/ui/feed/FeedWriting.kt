@@ -117,6 +117,9 @@ class FeedWriting(
     newRequest: (Int) -> ServerRequest,
     private val tell: (FeedEffect) -> Unit,
 ) {
+    /** Of the line that says where the text goes, in pixels, or 0 while there's none. Written while measuring, so it isn't state. */
+    var recipientHeight = 0
+
     private val session = login.session
     private val account = login.account
     private val drafts = login.drafts

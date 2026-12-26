@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation3.runtime.NavKey
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
@@ -229,6 +230,9 @@ sealed interface Screen : NavKey {
 )
 
 fun Conversation.toScreen(isFromList: Boolean = false) = Screen.Feed(Narrow.InConversation(this), isFromList = isFromList)
+
+/** The conversation on screen, if it's one. */
+internal val LocalHere = staticCompositionLocalOf<() -> Conversation?> { { null } }
 
 /** A view that isn't a tab opens as its own screen: a feed, or the same list the tab shows. */
 fun HomeView.toScreen(): Screen = when {

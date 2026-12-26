@@ -31,6 +31,7 @@ import dev.ondt.zulix.core.search.toLink
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.ui.LocalHere
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.channel.HomeShortcuts
@@ -39,10 +40,12 @@ import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
+import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.feed.GroupPeopleSheet
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.LocalOwnSheets
+import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -76,7 +79,7 @@ internal fun ConversationSheet(
     onDismiss: () -> Unit,
     viewModel: ConversationSheetViewModel = hiltViewModel(),
 ) = when (val conversation = held.conversation) {
-    is Conversation.Direct -> DirectSheet(conversation, realm, onDismiss, viewModel)
+    is Conversation.Direct -> DirectSheet(conversation, realm, onNavigate, onDismiss, viewModel)
 
     is Conversation.Topic -> TopicSheet(
         conversation,
@@ -99,6 +102,7 @@ internal fun ConversationSheet(
 internal fun DirectSheet(
     conversation: Conversation.Direct,
     realm: RealmState,
+    onNavigate: (Screen) -> Unit,
     onDismiss: () -> Unit,
     viewModel: ConversationSheetViewModel = hiltViewModel(),
 ) = HalfOpenSheet(onDismiss) {
@@ -115,6 +119,7 @@ internal fun DirectSheet(
             ConversationPath(conversation, realm, modifier, maxLines = Int.MAX_VALUE, style, names = conversationName(conversation, realm))
         }
         Column(Modifier.padding(bottom = 8.dp)) {
+            OpenConversationRow(conversation, onNavigate)
             if (hasUnread) {
                 PlainRow(
                     stringResource(R.string.mark_all_read),
@@ -151,6 +156,22 @@ internal fun DirectSheet(
         } else {
             LocalOwnSheets.current(HasSheet.Person(conversation.recipientIds(realm.selfUserId).single(), conversation), back)
         }
+    }
+}
+
+/** Leads to the [conversation] a sheet is about, unless that's already on screen. */
+@Composable
+internal fun OpenConversationRow(conversation: Conversation, onNavigate: (Screen) -> Unit) {
+    val close = rememberSheetCloser()
+    val here = LocalHere.current
+    // As it opened, or the row would go before the sheet does.
+    val isElsewhere = remember(conversation) { here() != conversation }
+    if (isElsewhere) {
+        PlainRow(
+            stringResource(R.string.action_open_conversation),
+            { close { onNavigate(conversation.toScreen()) } },
+            icon = R.drawable.ic_symbol_forum,
+        )
     }
 }
 

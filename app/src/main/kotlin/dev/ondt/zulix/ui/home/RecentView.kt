@@ -267,7 +267,7 @@ fun RecentList(
                 onDismiss,
             )
 
-            conversation is Conversation.Direct -> DirectSheet(conversation, ui.realm, onDismiss)
+            conversation is Conversation.Direct -> DirectSheet(conversation, ui.realm, onNavigate, onDismiss)
         }
     }
 }

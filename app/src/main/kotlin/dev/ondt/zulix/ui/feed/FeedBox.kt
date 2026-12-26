@@ -1,17 +1,22 @@
 package dev.ondt.zulix.ui.feed
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,13 +25,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
@@ -39,7 +45,7 @@ import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.BoxPage
 import dev.ondt.zulix.ui.compose.ComposeBox
@@ -50,6 +56,7 @@ import dev.ondt.zulix.ui.compose.obstacle
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.composeDirectNames
+import dev.ondt.zulix.ui.home.conversationName
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.organizations.LocalWayBack
 import dev.ondt.zulix.ui.person.HasSheet
@@ -112,9 +119,10 @@ internal fun FeedBox(
                 to,
                 realm,
                 onChange = { writing.chooseRecipient() },
-                onGo = go,
                 onClose = writing::close,
+                Modifier.onSizeChanged { writing.recipientHeight = it.height },
             )
+            DisposableEffect(writing) { onDispose { writing.recipientHeight = 0 } }
         }
     } else {
         null
@@ -183,37 +191,65 @@ internal fun FeedBox(
     }
 }
 
-/** Where the text goes, for a feed that doesn't say it (compose.hbs compose-recipient). Null [to] is still to be chosen. */
+/**
+ * Where the text goes, for a feed that doesn't say it (compose.hbs compose-recipient). Null [to] is still to be chosen. The gaps are
+ * those around the pill of the text below, up to the edge of the button and not of its touch area.
+ */
 @Composable
-private fun RecipientRow(to: Conversation?, realm: RealmState, onChange: () -> Unit, onGo: (() -> Unit)?, onClose: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(start = 12.dp, top = if (isLargeFont()) 8.dp else 0.dp, end = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    val colors = MaterialTheme.colorScheme
-    AssistChip(
-        onChange,
-        label = {
-            Box(Modifier.padding(vertical = 4.dp)) {
+private fun RecipientRow(to: Conversation?, realm: RealmState, onChange: () -> Unit, onClose: () -> Unit, modifier: Modifier) =
+    // Touches reach as far without it, only the layout doesn't.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        val colors = MaterialTheme.colorScheme
+        // The cross is right above the button that sends.
+        Row(
+            modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 16.dp),
+            Arrangement.SpaceBetween,
+            Alignment.CenterVertically,
+        ) {
+            val height = ButtonDefaults.MinHeight
+            OutlinedButton(
+                onChange,
+                // Not fully round: over several lines, that would cut into the text.
+                ButtonDefaults.shapes(MaterialTheme.shapes.largeIncreased),
+                Modifier.weight(1f, fill = false).opensHeld(to?.let(HasSheet::Talk)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (to == null) colors.primary else colors.onSurface),
+                // The default one is too faint to show where the button is.
+                border = ButtonDefaults.outlinedButtonBorder().copy(brush = SolidColor(colors.outline)),
+                contentPadding = ButtonDefaults.contentPaddingFor(height, hasEndIcon = true),
+            ) {
+                val iconSize = ButtonDefaults.iconSizeFor(height)
                 if (to == null) {
-                    Text(stringResource(R.string.send_to_choose))
+                    AppIcon(R.drawable.ic_symbol_forward, size = iconSize)
+                    Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+                    Text(stringResource(R.string.send_to_choose), Modifier.weight(1f, fill = false))
                 } else {
-                    // A second line only where large text leaves no room for the topic in the first.
-                    ConversationPath(to, realm, maxLines = if (isLargeFont()) 2 else 1, style = MaterialTheme.typography.labelLarge)
+                    Recipient(to, realm, Modifier.weight(1f, fill = false))
                 }
+                Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+                AppIcon(R.drawable.ic_symbol_arrow_drop_down, size = iconSize, tint = colors.onSurfaceVariant)
             }
-        },
-        Modifier.weight(1f, fill = false).opensHeld(to?.let(HasSheet::Talk)).semantics { onClick(null) { false } },
-        leadingIcon = if (to == null) ({ AppIcon(R.drawable.ic_symbol_forward, size = AssistChipDefaults.IconSize) }) else null,
-        trailingIcon = {
-            AppIcon(R.drawable.ic_symbol_arrow_drop_down, size = AssistChipDefaults.IconSize, tint = colors.onSurfaceVariant)
-        },
-    )
-    Spacer(Modifier.weight(0.01f))
-    if (onGo != null) {
-        AppIconButton(R.drawable.ic_symbol_arrow_forward, stringResource(R.string.compose_go), onGo, tint = colors.onSurfaceVariant)
+            Spacer(Modifier.width(8.dp))
+            AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.compose_close), onClose, tint = colors.onSurfaceVariant)
+        }
     }
-    AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.compose_close), onClose, tint = colors.onSurfaceVariant)
+
+/** A name of a few lines, with the icon of a group in its text as a channel's is. */
+@Composable
+private fun Recipient(to: Conversation, realm: RealmState, modifier: Modifier) {
+    // Only the topic or the names are as bold as the rest of a button.
+    val style = LocalTextStyle.current.copy(fontWeight = FontWeight.Normal)
+    val names = conversationName(to, realm)
+    if (to is Conversation.Direct && to.otherUserIds.size > 1) {
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        PathText("", names, spokenName = "", modifier, RECIPIENT_LINES, style, symbol = {
+            AppIcon(R.drawable.ic_symbol_group, size = it, tint = color)
+        })
+    } else {
+        ConversationPath(to, realm, modifier, RECIPIENT_LINES, style, names = names)
+    }
 }
+
+private const val RECIPIENT_LINES = 3
 
 /** In the web app's words. */
 private val DirectProblem.text: Int

@@ -10,7 +10,8 @@ import androidx.compose.ui.layout.RemeasurementModifier
  *
  * The feed is laid out from the bottom up, so by itself a taller message moves everything above it up. As in the web
  * app, it pushes down what's below it instead. Only where a message's own top is out of view does its bottom stay. At
- * the newest message the feed stays at its end, whatever grows.
+ * the newest message the feed stays at its end, whatever grows. The same goes for the line above the text box that says where the
+ * text goes, which covers more or less of the feed's bottom with another name.
  *
  * It's a modifier of the list itself.
  */
@@ -21,12 +22,15 @@ internal class SteadySizes(
     private val covered: () -> Int,
     /** Whether the feed still has the row with a key. */
     private val has: (key: Any) -> Boolean,
+    /** How high the line above the text box is, in pixels, or 0 without one. */
+    private val recipientHeight: () -> Int,
 ) : RemeasurementModifier {
     private var remeasurement: Remeasurement? = null
 
     /** The rows of the last layout, from the bottom up. */
     private var rows = emptyList<Row>()
     private var wasAtEnd = true
+    private var lastRecipientHeight = 0
 
     private class Row(val key: Any, val top: Int, val height: Int)
 
@@ -39,13 +43,17 @@ internal class SteadySizes(
         val info = list.layoutInfo
         val old = rows
         val staysAtEnd = wasAtEnd
+        val recipient = recipientHeight()
+        // It comes and goes with the box, which moves the feed as it should.
+        val recipientGrowth = if (recipient == 0 || lastRecipientHeight == 0) 0 else recipient - lastRecipientHeight
+        lastRecipientHeight = recipient
         remember()
         // A message that's opening or closing has its own place.
         if (staysAtEnd || viewport.isHolding) return
         val top = info.viewportEndOffset - covered()
         val heights = rows.associate { it.key to it.height }
         // How far everything above went up for them, which it comes back down.
-        var up = 0
+        var up = recipientGrowth
         for (row in old) {
             if (row.top > top) break
             // Only messages. The line for older ones, above the oldest, grows up.

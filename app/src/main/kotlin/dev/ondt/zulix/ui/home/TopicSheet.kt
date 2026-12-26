@@ -104,6 +104,7 @@ internal fun TopicSheet(
                 TopicStateChoice(realm.visibility(topic), channel) { onVisibility(topic, it) }
             }
             Column(Modifier.padding(top = 8.dp, bottom = 8.dp)) {
+                OpenConversationRow(topic, onNavigate)
                 TopicLinkRows(topic, realm)
                 if (hasUnread) {
                     PlainRow(

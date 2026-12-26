@@ -1216,7 +1216,9 @@ private fun MessageList(
     val viewport =
         remember(list, stuckBar, width) { FeedViewport(list, scope, feedChanges, shape, bar, { covered }, stuckBar?.interactions) }
     val shownItems by rememberUpdatedState(items)
-    val sizes = remember(viewport) { SteadySizes(list, viewport, { covered }, has = { key -> shownItems.any { it.key == key } }) }
+    val sizes = remember(viewport, writing) {
+        SteadySizes(list, viewport, { covered }, has = { key -> shownItems.any { it.key == key } }) { writing?.recipientHeight ?: 0 }
+    }
 
     // Back from the image viewer: at the message of the image it showed last, its end a third of
     // the way up, or further along where the image wouldn't be in view then.

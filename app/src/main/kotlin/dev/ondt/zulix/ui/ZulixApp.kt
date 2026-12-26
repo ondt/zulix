@@ -648,8 +648,10 @@ private fun LoggedInApp(
 
     fun here() = ((backStack.lastOrNull() as? Screen.Feed)?.narrow as? Narrow.InConversation)?.conversation
 
+    val hereNow = remember(backStack) { ::here }
+
     // For those opened from a sheet, as a step in it.
-    val ownSheets = rememberOwnSheets(state, { realmOfSheets }, people, ::here, ::navigate)
+    val ownSheets = rememberOwnSheets(state, { realmOfSheets }, people, hereNow, ::navigate)
 
     ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, counterLook, messageFont, isBouncy, differences) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
@@ -658,6 +660,7 @@ private fun LoggedInApp(
             LocalContentEnvironment provides environment,
             LocalReconnects provides rememberReconnects(state.session.status),
             LocalOwnSheets provides ownSheets,
+            LocalHere provides hereNow,
             LocalContainerTransform provides transforms,
             LocalSideSwipe provides side,
             LocalConversationTrail provides trail,
