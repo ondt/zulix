@@ -63,10 +63,13 @@ fun PlainRow(
     modifier: Modifier = Modifier,
     below: (@Composable () -> Unit)? = null,
     takesEnter: Boolean = false,
+    hold: Hold? = null,
     content: @Composable () -> Unit,
 ) = ListItem(
     onClick,
     modifier.semantics { role = Role.Button },
+    onLongClick = hold?.onHold,
+    onLongClickLabel = hold?.label,
     leadingContent = lead,
     trailingContent = if (takesEnter) endWithEnter(null) else null,
     supportingContent = below,

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.search.SearchSuggestion
 import dev.ondt.zulix.core.search.TypedSearch
@@ -50,6 +51,8 @@ import dev.ondt.zulix.ui.components.channelSymbols
 import dev.ondt.zulix.ui.components.fadingEnds
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.topicNameText
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.opensHeld
 
 // The row under the search field: the filters, or suggestions while you type.
 
@@ -167,7 +170,9 @@ internal fun SuggestionChips(
                 val operator = "${if (open.isNegated) "-" else ""}${open.operator}:"
                 TextChip(typedText(operator), { onPick(suggestion) }) { AppIcon(open.icon, size = ButtonDefaults.ExtraSmallIconSize) }
             } else {
-                TermsChip(suggestion.terms.filter { it !in typed }.ifEmpty { suggestion.terms }, realm) { onPick(suggestion) }
+                TermsChip(suggestion.terms.filter { it !in typed }.ifEmpty { suggestion.terms }, realm, suggestion.terms) {
+                    onPick(suggestion)
+                }
             }
         }
     }
@@ -205,10 +210,10 @@ internal fun RepairChips(term: TypedTerm, realm: RealmState, onReplace: (SearchT
 
 /**
  * A channel has its symbol in front of its name, and a topic with its channel has that after its own name, so that the topics
- * can be told apart. Nothing else needs an icon there.
+ * can be told apart. Nothing else needs an icon there. [all] of the search says which channel a topic alone is in.
  */
 @Composable
-private fun TermsChip(terms: List<SearchTerm>, realm: RealmState, onClick: () -> Unit) {
+private fun TermsChip(terms: List<SearchTerm>, realm: RealmState, all: List<SearchTerm> = terms, onClick: () -> Unit) {
     val channel = terms.firstNotNullOfOrNull { term -> (term as? SearchTerm.InChannel)?.takeIf { !it.isNegated } }
     val topic = terms.firstNotNullOfOrNull { it as? SearchTerm.Topic }
     val isTopic = topic != null && channel != null && terms.size == 2
@@ -224,6 +229,7 @@ private fun TermsChip(terms: List<SearchTerm>, realm: RealmState, onClick: () ->
             val archived = if (it.isArchived) " " + stringResource(R.string.archived_mark) else ""
             stringResource(R.string.search_suggested_topic_channel, "$CHANNEL_SYMBOL${it.name}$archived")
         },
+        held = remember(terms, all) { heldIn(terms, all, realm.selfUserId) },
         icon = if (channel != null) {
             null
         } else {
@@ -232,6 +238,23 @@ private fun TermsChip(terms: List<SearchTerm>, realm: RealmState, onClick: () ->
             }
         },
     )
+}
+
+/** What the [terms] of a chip are about, if it's one thing. [all] as in [TermsChip]. */
+private fun heldIn(terms: List<SearchTerm>, all: List<SearchTerm>, selfUserId: Int): HasSheet? {
+    val topic = terms.firstNotNullOfOrNull { it as? SearchTerm.Topic }
+    if (topic != null) {
+        val channel = all.filterIsInstance<SearchTerm.InChannel>().singleOrNull { !it.isNegated } ?: return null
+        return HasSheet.Talk(Conversation.Topic(channel.channelId, topic.topic)).takeIf { terms.all { it === topic || it == channel } }
+    }
+    return when (val term = terms.singleOrNull()) {
+        is SearchTerm.InChannel -> HasSheet.InChannel(term.channelId)
+        is SearchTerm.Sender -> HasSheet.Person(term.userId)
+        is SearchTerm.Mentions -> HasSheet.Person(term.userId)
+        is SearchTerm.DmIncluding -> term.userIds.singleOrNull()?.let { HasSheet.Person(it) }
+        is SearchTerm.Dm -> HasSheet.Talk(Conversation.Direct.of(term.userIds, selfUserId))
+        else -> null
+    }
 }
 
 /** As it's typed, but a channel and a topic as in the field's pills: `channel: mobile`. */
@@ -274,6 +297,7 @@ private fun TextChip(
     /** Those whose symbols are in the text or the [end]. */
     channels: List<Channel> = emptyList(),
     end: String? = null,
+    held: HasSheet? = null,
     icon: (@Composable () -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -281,7 +305,7 @@ private fun TextChip(
     OutlinedButton(
         onClick,
         ButtonDefaults.shapes(ButtonDefaults.squareShape, ButtonDefaults.extraSmallPressedShape),
-        Modifier.heightIn(min = height).widthIn(max = MostWidth),
+        Modifier.heightIn(min = height).widthIn(max = MostWidth).opensHeld(held),
         // As AppFilterChip's label.
         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
         contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = icon != null),

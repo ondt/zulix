@@ -122,6 +122,10 @@ import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.PickerChoices
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.opensHeld
+import dev.ondt.zulix.ui.person.rememberHold
+import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
 import kotlinx.coroutines.CoroutineScope
@@ -417,7 +421,9 @@ internal fun SendToContent(
                 val onClick = { pick(row) }
                 val takesEnter = row === marked
                 when (row) {
-                    is Offer.Recent -> GroupRow(onClick = onClick, shapes = shapes) { ConversationPath(row.conversation, realm) }
+                    is Offer.Recent -> GroupRow(onClick = onClick, hold = rememberHold(HasSheet.Talk(row.conversation)), shapes = shapes) {
+                        ConversationPath(row.conversation, realm)
+                    }
 
                     is Offer.NewTopic -> GroupRow(
                         onClick = onClick,
@@ -440,6 +446,7 @@ internal fun SendToContent(
 
                     is Offer.InTopic -> GroupRow(
                         onClick = onClick,
+                        hold = rememberHold(channel?.let { HasSheet.Talk(Conversation.Topic(it.id, row.name)) }),
                         shapes = shapes,
                         takesEnter = takesEnter,
                         lead = { AppIcon(R.drawable.ic_symbol_topic) },
@@ -456,6 +463,7 @@ internal fun SendToContent(
 
                     is Offer.People -> GroupRow(
                         onClick = onClick,
+                        hold = rememberHold(HasSheet.Group(row.group.id)),
                         shapes = shapes,
                         takesEnter = takesEnter,
                         lead = { AppIcon(R.drawable.ic_symbol_group) },
@@ -504,6 +512,7 @@ private fun PersonRow(
     val presence = form.presence.collectAsStateWithLifecycle(null)
     GroupRow(
         onClick = onClick,
+        hold = rememberHold(user.sheet()),
         shapes = shapes,
         takesEnter = takesEnter,
         lead = {
@@ -706,7 +715,7 @@ private fun PersonChip(userId: Int, realm: RealmState, onRemove: () -> Unit) {
         },
         shapes = InputChipDefaults.shapes(),
         // Not "selected" by a tap, but gone.
-        modifier = Modifier.semantics { onClick(remove, null) },
+        modifier = Modifier.opensHeld(HasSheet.Person(userId)).semantics { onClick(remove, null) },
         avatar = { Avatar(realm.users[userId]?.avatarUrl?.let { absoluteUrl(it) }, InputChipDefaults.AvatarSize) },
         trailingIcon = { AppIcon(R.drawable.ic_symbol_close, size = InputChipDefaults.IconSize) },
         colors = with(MaterialTheme.colorScheme) {

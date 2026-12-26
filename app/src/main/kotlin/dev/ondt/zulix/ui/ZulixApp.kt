@@ -29,6 +29,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -53,6 +55,7 @@ import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.channel.ChannelScreen
+import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.components.LocalReconnects
 import dev.ondt.zulix.ui.components.rememberReconnects
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
@@ -69,7 +72,10 @@ import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.UserGroupSheet
 import dev.ondt.zulix.ui.history.EditHistoryScreen
+import dev.ondt.zulix.ui.home.ChannelTaps
+import dev.ondt.zulix.ui.home.ConversationSheet
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
+import dev.ondt.zulix.ui.home.HeldConversation
 import dev.ondt.zulix.ui.home.HomeListScreen
 import dev.ondt.zulix.ui.home.HomeScreen
 import dev.ondt.zulix.ui.home.HomeStates
@@ -95,14 +101,13 @@ import dev.ondt.zulix.ui.organizations.SwitchNote
 import dev.ondt.zulix.ui.organizations.WayBack
 import dev.ondt.zulix.ui.organizations.rememberAccountScreens
 import dev.ondt.zulix.ui.organizations.rememberLoginStores
-import dev.ondt.zulix.ui.person.GroupSheets
-import dev.ondt.zulix.ui.person.LocalGroupSheets
-import dev.ondt.zulix.ui.person.LocalPersonCards
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.LocalOwnSheets
 import dev.ondt.zulix.ui.person.OpenCard
-import dev.ondt.zulix.ui.person.OpenGroup
+import dev.ondt.zulix.ui.person.OpenSheet
+import dev.ondt.zulix.ui.person.OwnSheets
 import dev.ondt.zulix.ui.person.PersonCardSheet
 import dev.ondt.zulix.ui.person.PersonCardViewModel
-import dev.ondt.zulix.ui.person.PersonCards
 import dev.ondt.zulix.ui.reminders.RemindersScreen
 import dev.ondt.zulix.ui.scheduled.ScheduledScreen
 import dev.ondt.zulix.ui.search.SearchScreen
@@ -551,6 +556,10 @@ private fun LoggedInApp(
         people.card = OpenCard(state, userId, conversation)
     }
 
+    fun open(sheet: HasSheet, hadKeyboard: Boolean = false) {
+        people.sheet = OpenSheet(state, sheet, backStack.lastOrNull(), hadKeyboard)
+    }
+
     // From a bubble, the browser and other apps open full screen.
     val links = remember(state) {
         LinkOpener(context, scope, state.session.api, state.account.userId, ::navigate, { openPerson(it) }, newTask = bubble != null) {
@@ -579,7 +588,8 @@ private fun LoggedInApp(
             onHold = { people.held = it },
             onFile = files::start,
             onOpenPerson = ::openPerson,
-            onOpenGroup = { groupId, conversation -> people.group = OpenGroup(state, groupId, conversation) },
+            onOpenGroup = { groupId, conversation -> open(HasSheet.Group(groupId, conversation)) },
+            onOpenHeld = ::open,
             onOpenVideo = links::openVideo,
             onPlayVideo = { navigate(Screen.VideoPlayer(it.originalUrl, it.title)) },
             onOpenImage = {
@@ -603,16 +613,27 @@ private fun LoggedInApp(
     fun here() = ((backStack.lastOrNull() as? Screen.Feed)?.narrow as? Narrow.InConversation)?.conversation
 
     // For those opened from a sheet, as a step in it.
-    val personCards: PersonCards = remember(state) {
-        { userId, conversation, onDismiss ->
-            val card = remember(userId, conversation) { OpenCard(state, userId, conversation) }
-            realmOfSheets?.let { PersonCardSheet(card, it, ::here, people, ::navigate, onDismiss) }
-        }
-    }
+    val ownSheets: OwnSheets = remember(state) {
+        { shown, onDismiss ->
+            when (shown) {
+                is HasSheet.Person -> realmOfSheets?.let {
+                    val card = remember(shown) { OpenCard(state, shown.userId, shown.conversation) }
+                    PersonCardSheet(card, it, ::here, people, ::navigate, onDismiss)
+                }
 
-    val groupSheets: GroupSheets = remember(state) {
-        { groupId, conversation, onDismiss ->
-            realmOfSheets?.let { UserGroupSheet(groupId, conversation, it, state.session.presence, onDismiss) }
+                is HasSheet.Group -> realmOfSheets?.let {
+                    UserGroupSheet(shown.groupId, shown.conversation, it, state.session.presence, onDismiss)
+                }
+
+                // These two go by what's unread.
+                is HasSheet.InChannel -> state.session.state.collectAsStateWithLifecycle().value?.let {
+                    ChannelSheet(shown.channelId, it, ::navigate, onDismiss, ChannelTaps.views)
+                }
+
+                is HasSheet.Talk -> state.session.state.collectAsStateWithLifecycle().value?.let {
+                    ConversationSheet(HeldConversation(shown.conversation, messageId = null), it, ::navigate, onDismiss)
+                }
+            }
         }
     }
 
@@ -622,8 +643,7 @@ private fun LoggedInApp(
         CompositionLocalProvider(
             LocalContentEnvironment provides environment,
             LocalReconnects provides rememberReconnects(state.session.status),
-            LocalPersonCards provides personCards,
-            LocalGroupSheets provides groupSheets,
+            LocalOwnSheets provides ownSheets,
             LocalContainerTransform provides transforms,
             LocalStartup provides startup,
             LocalDebugOptions provides debugOptions,
@@ -790,8 +810,8 @@ private fun LoggedInApp(
                 people.card?.takeIf { it.session === state.session }?.let { card ->
                     realmOfSheets?.let { PersonCardSheet(card, it, ::here, people, ::navigate) { people.card = null } }
                 }
-                people.group?.takeIf { it.login.session === state.session }?.let { group ->
-                    groupSheets(group.groupId, group.conversation) { people.group = null }
+                WithKeyboardAfter(people.sheet, { backStack.lastOrNull() }) { sheet ->
+                    if (sheet.login.session === state.session) ownSheets(sheet.open) { people.sheet = null }
                 }
                 people.held?.let { HoldMenuSheet(it) { people.held = null } }
                 FileTransferDialog(files)
@@ -812,6 +832,24 @@ private fun KeepLeftScreens(login: SessionState.LoggedIn, open: () -> List<Scree
     }
     LaunchedEffect(login) { snapshotFlow { now() }.collect { withContext(Dispatchers.Default) { keep(it) } } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { keep(now()) }
+}
+
+/** Shows the [sheet], and after it the keyboard again if that was open, but not where the sheet led to. */
+@Composable
+private fun WithKeyboardAfter(sheet: OpenSheet?, screen: () -> NavKey?, content: @Composable (OpenSheet) -> Unit) {
+    var last by remember { mutableStateOf<OpenSheet?>(null) }
+    if (sheet != null) {
+        content(sheet)
+        SideEffect { last = sheet }
+    }
+    val left = last?.takeIf { sheet == null && it.hadKeyboard } ?: return
+    val window = LocalWindowInfo.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(left) {
+        snapshotFlow { window.isWindowFocused }.first { it }
+        if (screen() == left.screen) keyboard?.show()
+        last = null
+    }
 }
 
 @Composable

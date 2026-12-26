@@ -25,13 +25,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -75,6 +73,9 @@ import dev.ondt.zulix.ui.feed.EmojiView
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.nameStyle
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.rememberHold
+import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -290,7 +291,6 @@ internal fun SuggestionList(
     realm: RealmState,
     data: SuggestionData,
     isAboveField: Boolean,
-    onHold: (Channel, topic: String?) -> Unit,
     onPick: (Suggestion) -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier) {
@@ -311,7 +311,7 @@ internal fun SuggestionList(
         pluralStringResource(R.plurals.suggestion_count, list.size, list.size),
         isAboveField,
         Modifier.weight(1f, fill = false),
-    ) { suggestion, takesEnter -> SuggestionRow(suggestion, query.text, realm, data, takesEnter, onHold) { onPick(suggestion) } }
+    ) { suggestion, takesEnter -> SuggestionRow(suggestion, query.text, realm, data, takesEnter) { onPick(suggestion) } }
     if (note != null && !isAboveField) ListNote(note, Modifier.padding(top = 8.dp))
 }
 
@@ -330,7 +330,6 @@ private fun SuggestionRow(
     realm: RealmState,
     data: SuggestionData,
     takesEnter: Boolean,
-    onHold: (Channel, topic: String?) -> Unit,
     onClick: () -> Unit,
 ) {
     when (suggestion) {
@@ -340,6 +339,7 @@ private fun SuggestionRow(
             Item(
                 onClick,
                 takesEnter,
+                held = user.sheet(),
                 below = suggestion.detail?.let { { Line(it.marked(typed)) } },
                 lead = {
                     WithPresence(remember(user) { { presence.value?.of(user) } }, groupRowColor(takesEnter, itemColor())) {
@@ -355,6 +355,7 @@ private fun SuggestionRow(
             onClick,
             takesEnter,
             icon = R.drawable.ic_symbol_group,
+            held = HasSheet.Group(suggestion.group.id),
             below = { Line(AnnotatedString(pluralStringResource(R.plurals.suggest_group, suggestion.size, suggestion.size))) },
         ) { Line(suggestion.name.marked(typed)) }
 
@@ -369,7 +370,7 @@ private fun SuggestionRow(
             }
         }
 
-        is Suggestion.InChannel -> ChannelItem(suggestion.channel, takesEnter, { onHold(suggestion.channel, null) }, onClick) {
+        is Suggestion.InChannel -> ChannelItem(suggestion.channel, takesEnter, HasSheet.InChannel(suggestion.channel.id), onClick) {
             ChannelName(suggestion.channel, name = suggestion.channel.name.marked(typed))
         }
 
@@ -378,9 +379,12 @@ private fun SuggestionRow(
             ChannelItem(
                 channel,
                 takesEnter,
-                { onHold(channel, topic) }.takeIf { !suggestion.isNew },
+                when {
+                    suggestion.isNew -> null
+                    topic == null -> HasSheet.InChannel(channel.id)
+                    else -> HasSheet.Talk(Conversation.Topic(channel.id, topic))
+                },
                 onClick,
-                holdLabel = if (topic == null) R.string.channel_menu else R.string.recent_topic_menu,
                 end = if (suggestion.isNew) ({ Note(stringResource(R.string.suggest_new)) }) else null,
             ) {
                 if (topic == null) {
@@ -439,28 +443,11 @@ private fun SuggestionRow(
 private fun ChannelItem(
     channel: Channel,
     takesEnter: Boolean,
-    onHold: (() -> Unit)?,
+    held: HasSheet?,
     onClick: () -> Unit,
-    @StringRes holdLabel: Int = R.string.channel_menu,
     end: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
-) {
-    val haptics = LocalHapticFeedback.current
-    Item(
-        onClick,
-        takesEnter,
-        onHold = onHold?.let {
-            {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                it()
-            }
-        },
-        holdLabel = stringResource(holdLabel).takeIf { onHold != null },
-        lead = { Symbol { ChannelIcon(channel, size = 20.dp) } },
-        end = end,
-        content = content,
-    )
-}
+) = Item(onClick, takesEnter, held = held, lead = { Symbol { ChannelIcon(channel, size = 20.dp) } }, end = end, content = content)
 
 /** An emoji with its name, which has [typed] in bold. */
 @Composable
@@ -497,13 +484,11 @@ private fun Item(
     end: (@Composable () -> Unit)? = null,
     lead: (@Composable () -> Unit)? = icon?.let { { ItemIcon(it) } },
     container: Color = itemColor(),
-    onHold: (() -> Unit)? = null,
-    holdLabel: String? = null,
+    held: HasSheet? = null,
     content: @Composable () -> Unit,
 ) = GroupRow(
     onClick = onClick,
-    onLongClick = onHold,
-    onLongClickLabel = holdLabel,
+    hold = rememberHold(held),
     container = container,
     // There's little room between the messages and the keyboard.
     contentPadding = ItemPadding,

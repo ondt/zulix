@@ -41,6 +41,7 @@ import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.PickerRow
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
+import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
 
@@ -116,7 +117,12 @@ fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, onDismiss:
             )
             LazyColumn(Modifier.fillMaxSize().sliced(rememberSlices(list, LocalBuiltInParts.current)), list) {
                 items(shown, key = { it.id }) { channel ->
-                    PickerRow(channel.name, { pick(channel) }, takesEnter = channel === shown.getOrNull(mark.index)) {
+                    PickerRow(
+                        channel.name,
+                        { pick(channel) },
+                        HasSheet.InChannel(channel.id),
+                        takesEnter = channel === shown.getOrNull(mark.index),
+                    ) {
                         ChannelIcon(channel, size = 20.dp)
                     }
                 }

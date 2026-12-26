@@ -97,6 +97,7 @@ import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.TapAreas
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.components.tapAreas
+import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.WebFont
@@ -130,6 +131,8 @@ data class ContentEnvironment(
     val onOpenPerson: (userId: Int, conversation: Conversation?) -> Unit = { _, _ -> },
     /** The same for a user group and its people. */
     val onOpenGroup: (groupId: Int, conversation: Conversation?) -> Unit = { _, _ -> },
+    /** Opens the sheet of what was held in a list, whose keyboard comes back after it if [hadKeyboard]. */
+    val onOpenHeld: (held: HasSheet, hadKeyboard: Boolean) -> Unit = { _, _ -> },
     val onOpenImage: (Image) -> Unit = {},
     /** Opens the image viewer at an image of a message, with the other images of the feed it's in. */
     val onOpenInGallery: (ViewerImage) -> Unit = {},

@@ -64,6 +64,7 @@ import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.connectedButtonColors
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.home.ChannelAction
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -157,6 +158,7 @@ private fun ChannelActions(
 ) {
     // The sheet goes first: what's done to a channel may move its row, which you'd miss behind the sheet.
     val close = rememberSheetCloser()
+    val leave = rememberStepCloser()
     val copy = rememberCopy(R.string.link_copied)
     val id = channel.id
     // Only looked up in a tap, or the rows would all be composed again with each color you try.
@@ -167,9 +169,9 @@ private fun ChannelActions(
     var isAsking by rememberSaveable { mutableStateOf(false) }
 
     fun act(deed: ChannelDeed) = when (deed) {
-        ChannelDeed.MARK_READ -> close { viewModel.markRead(id) }
+        ChannelDeed.MARK_READ -> leave { viewModel.markRead(id) }
 
-        ChannelDeed.MARK_UNREAD -> close { viewModel.markUnread(id) }
+        ChannelDeed.MARK_UNREAD -> leave { viewModel.markUnread(id) }
 
         ChannelDeed.FEED -> close { onNavigate(Screen.Feed(Narrow.InChannel(id))) }
 
@@ -177,12 +179,12 @@ private fun ChannelActions(
 
         ChannelDeed.COPY_LINK -> {
             viewModel.link(id)?.let(copy)
-            close {}
+            leave {}
         }
 
         ChannelDeed.COLOR -> showsColors = true
 
-        ChannelDeed.ADD_TO_HOME_SCREEN -> close { viewModel.addToHomeScreen(current) }
+        ChannelDeed.ADD_TO_HOME_SCREEN -> leave { viewModel.addToHomeScreen(current) }
 
         ChannelDeed.UNSUBSCRIBE -> isAsking = true
     }
@@ -191,7 +193,7 @@ private fun ChannelActions(
     if (offer.isYours) {
         MuteAndPin(channel.isMuted, channel.isPinned, { viewModel.setMuted(id, it) }, { viewModel.setPinned(id, it) }, beside)
     } else if (offer.canSubscribe) {
-        Button({ close { viewModel.subscribe(channel) } }, ButtonDefaults.shapes(), beside) {
+        Button({ leave { viewModel.subscribe(channel) } }, ButtonDefaults.shapes(), beside) {
             AppIcon(R.drawable.ic_symbol_add_circle, size = ButtonDefaults.IconSize)
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
             Text(stringResource(R.string.channels_subscribe))
@@ -205,7 +207,7 @@ private fun ChannelActions(
     if (isAsking) {
         UnsubscribeDialog(channel, realm, { isAsking = false }) {
             isAsking = false
-            close { viewModel.unsubscribe(channel) }
+            leave { viewModel.unsubscribe(channel) }
         }
     }
 }

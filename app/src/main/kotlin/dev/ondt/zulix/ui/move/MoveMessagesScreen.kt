@@ -112,6 +112,8 @@ import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.suggestTopics
 import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.home.ConversationPath
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.rememberPartsOfPlace
 
 /**
@@ -408,6 +410,7 @@ private fun TopicField(
                     suggestions.forEachIndexed { index, topic ->
                         DropdownMenuItem(
                             onClick = { pick(topic) },
+                            modifier = Modifier.opensHeld(HasSheet.Talk(Conversation.Topic(check.to.channelId, topic))),
                             text = { Text(topicNameText(topic, realm), fontStyle = if (topic.isEmpty()) FontStyle.Italic else null) },
                             shape = MenuDefaults.itemShape(index, suggestions.size).shape,
                             colors = with(MaterialTheme.colorScheme) {

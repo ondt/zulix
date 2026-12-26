@@ -422,6 +422,26 @@ fun rememberSheetCloser(): (then: () -> Unit) -> Unit {
     return remember(steps) { steps::close }
 }
 
+/**
+ * The same for what leaves the steps before as they are, such as copying a link: only this step goes. The sheet closes if it's
+ * the first one.
+ */
+@Composable
+fun rememberStepCloser(): (then: () -> Unit) -> Unit {
+    val steps = checkNotNull(LocalSheetSteps.current) { "Not in a sheet" }
+    val step = checkNotNull(LocalSheetStep.current) { "Not in a step" }
+    return remember(steps, step) {
+        { then ->
+            if (step === steps.first) {
+                steps.close(then)
+            } else if (steps.isTop(step)) {
+                step.onDismiss()
+                then()
+            }
+        }
+    }
+}
+
 /** For what's in a sheet: goes back to the step before this one, which closes the sheet if it's the first. */
 @Composable
 fun rememberStepBack(): () -> Unit {
@@ -449,6 +469,14 @@ fun isLastSheetStep(): Boolean = LocalSheetSteps.current?.top.let { it == null |
 fun rememberSheetArrival(): suspend () -> Unit {
     val steps = checkNotNull(LocalSheetSteps.current) { "Not in a sheet" }
     return remember(steps) { { snapshotFlow { steps.isMoving }.first { !it } } }
+}
+
+/** For what's in a sheet: waits until it's back at the step this is composed in. */
+@Composable
+internal fun rememberStepReturn(): suspend () -> Unit {
+    val steps = checkNotNull(LocalSheetSteps.current) { "Not in a sheet" }
+    val step = checkNotNull(LocalSheetStep.current) { "Not in a step" }
+    return remember(steps, step) { { snapshotFlow { steps.isTop(step) && !steps.isMoving }.first { it } } }
 }
 
 /** Grows smoothly as something comes in, but not before the sheet is at the step: then it goes to the right height at once. */
@@ -557,7 +585,7 @@ internal fun SheetContent(
                                     Modifier.windowInsetsPadding(BottomSheetDefaults.standardWindowInsets)
                                 }
                                 if (!step.isWaiting && step !== steps.first) LeaveFields()
-                                SheetPeople(steps, outside) { Column(Modifier.fillMaxWidth().then(insets), content = content) }
+                                SheetPeople(steps, outside) { Column(it.fillMaxWidth().then(insets), content = content) }
                             }
                         }
                         LaunchedEffect(step) { step.built.buildAndShow() }

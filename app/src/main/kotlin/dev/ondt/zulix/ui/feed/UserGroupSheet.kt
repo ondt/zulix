@@ -30,6 +30,7 @@ import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.person.rememberHold
 import kotlinx.coroutines.flow.Flow
 import java.text.Collator
 
@@ -96,7 +97,9 @@ internal fun UserGroupSheet(
                     }
                 }
                 items(subgroups, key = { "group ${it.id}" }) {
-                    PlainRow(directory.groupName(it), { environment.onOpenGroup(it.id, conversation) }, icon = R.drawable.ic_symbol_group)
+                    val open = { environment.onOpenGroup(it.id, conversation) }
+                    val hold = rememberHold(R.string.group_people, open)
+                    PlainRow(directory.groupName(it), open, icon = R.drawable.ic_symbol_group, hold = hold)
                 }
             },
         ) { environment.onOpenPerson(it, conversation) }

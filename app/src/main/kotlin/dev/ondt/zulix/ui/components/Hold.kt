@@ -50,7 +50,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * the finger lifts after that. TalkBack isn't told, which takes an action of its own.
  */
 @Composable
-internal fun Modifier.onHold(onLetGo: () -> Unit = {}, onHold: () -> Unit): Modifier {
+internal fun Modifier.onHold(onLetGo: () -> Unit = {}, hasHaptics: Boolean = true, onHold: () -> Unit): Modifier {
     val haptics = LocalHapticFeedback.current
     val hold by rememberUpdatedState(onHold)
     val letGo by rememberUpdatedState(onLetGo)
@@ -62,7 +62,7 @@ internal fun Modifier.onHold(onLetGo: () -> Unit = {}, onHold: () -> Unit): Modi
             try {
                 withTimeout(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation(pass) }
             } catch (_: PointerEventTimeoutCancellationException) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                if (hasHaptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 hold()
                 try {
                     do {

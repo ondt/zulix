@@ -46,6 +46,7 @@ import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.compose.mention
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.EmojiView
@@ -72,8 +73,8 @@ private fun rememberNotReal(name: String): () -> Unit {
     }
 }
 
-/** Something to do with someone: a tile. */
-private class PersonAction(val look: MessageAction.Look, val run: () -> Unit)
+/** Something to do with someone: a tile. [leads] if it shows something else on the screen. */
+private class PersonAction(val look: MessageAction.Look, val leads: Boolean, val run: () -> Unit)
 
 /**
  * A person's [card]: who they are and what you can do with them, as
@@ -108,9 +109,10 @@ fun PersonCardSheet(
     var asksToMute by rememberSaveable { mutableStateOf(false) }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = person?.name ?: stringResource(R.string.widget_unknown_user)) {
         val close = rememberSheetCloser()
+        val leave = rememberStepCloser()
         fun toggleMuted() {
             wasMuted = isMuted
-            close {}
+            leave {}
             viewModel.setMuted(card, !isMuted)
         }
         val openPerson = LocalContentEnvironment.current.onOpenPerson
@@ -127,7 +129,9 @@ fun PersonCardSheet(
             if (user != null && !user.isDeleted) Status(user.id, realm)
             if (actions.isNotEmpty()) {
                 Tiles(actions, Modifier.padding(horizontal = SheetMargin).padding(top = 16.dp)) { action, shift ->
-                    Tile(action.look, isDestructive = false, shift) { notReal?.invoke() ?: close(action.run) }
+                    Tile(action.look, isDestructive = false, shift) {
+                        notReal?.invoke() ?: (if (action.leads) close else leave)(action.run)
+                    }
                 }
             }
             if (user != null) {
@@ -254,7 +258,8 @@ private fun personActions(
     val isYou = card.userId == realm.selfUserId
     val direct = Conversation.Direct.of(listOf(card.userId), realm.selfUserId)
     return buildList {
-        fun add(label: Int, short: Int, icon: Int, run: () -> Unit) = add(PersonAction(MessageAction.Look(label, icon, short), run))
+        fun add(label: Int, short: Int, icon: Int, leads: Boolean = true, run: () -> Unit) =
+            add(PersonAction(MessageAction.Look(label, icon, short), leads, run))
         if (user != null) {
             // Only on screen does an empty conversation surely have no messages.
             if (!isYou && realm.canWriteIn(direct, isKnownEmpty = here() == direct)) {
@@ -277,7 +282,12 @@ private fun personActions(
             // In a feed of several conversations, it goes to the one the message is from.
             val target = (here() ?: card.conversation)?.takeIf { realm.canWriteIn(it, isKnownEmpty = here() == it) }
             if (target == null) {
-                add(R.string.person_copy_mention, R.string.person_copy_mention_short, R.drawable.ic_symbol_alternate_email) {
+                add(
+                    R.string.person_copy_mention,
+                    R.string.person_copy_mention_short,
+                    R.drawable.ic_symbol_alternate_email,
+                    leads = false,
+                ) {
                     copy(mention)
                 }
             } else {

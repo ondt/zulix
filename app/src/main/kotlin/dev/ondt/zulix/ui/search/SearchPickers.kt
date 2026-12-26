@@ -73,6 +73,9 @@ import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
 import dev.ondt.zulix.ui.newconversation.pickerChoices
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.rememberHold
+import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.use24HourTime
 import java.time.Instant
 import java.time.LocalDate
@@ -175,6 +178,7 @@ private fun PickPerson(realm: RealmState, viewModel: SearchViewModel, onPick: (L
         ) { user, shapes, takesEnter ->
             GroupRow(
                 onClick = { pickedId = user.id },
+                hold = rememberHold(user.sheet()),
                 shapes = shapes,
                 takesEnter = takesEnter,
                 lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp) },
@@ -240,6 +244,7 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
         ) { choice, shapes, takesEnter ->
             GroupRow(
                 onClick = { onPick(listOf(SearchTerm.InChannel(choice.id))) },
+                hold = rememberHold(HasSheet.InChannel(choice.id)),
                 shapes = shapes,
                 takesEnter = takesEnter,
                 lead = { ChannelIcon(choice, size = 20.dp) },
@@ -281,6 +286,7 @@ private fun Topics(channel: Channel, topics: SearchViewModel.TopicChoices?, real
         groupItems(shown, key = { it.name }) { topic, shapes ->
             GroupRow(
                 onClick = { onPick(topic.name) },
+                hold = rememberHold(HasSheet.Talk(Conversation.Topic(channel.id, topic.name))),
                 shapes = shapes,
                 takesEnter = topic === shown.getOrNull(mark.index),
                 end = topic.lastAt?.let { { Text(recentTime(it, now, use24Hour), style = MaterialTheme.typography.bodySmall) } },

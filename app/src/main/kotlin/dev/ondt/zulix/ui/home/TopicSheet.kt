@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -50,6 +49,7 @@ import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import kotlinx.coroutines.launch
@@ -73,21 +73,14 @@ internal fun TopicSheet(
     onDismiss: () -> Unit,
     viewModel: TopicSheetViewModel = hiltViewModel(),
 ) {
-    val scope = rememberCoroutineScope()
     val copy = rememberCopy(R.string.link_copied)
     val notYet = rememberNotYet()
-    fun close(then: suspend () -> Unit = {}) {
-        scope.launch {
-            then()
-            sheet.hide()
-            onDismiss()
-        }
-    }
     val channel = realm.channel(topic.channelId)
     val isOpen = channel?.isArchived == false
     // As it opened. The rows below would move as you go to touch them.
     val hasUnread = remember(topic) { realm.unreads.count(topic) > 0 }
     HalfOpenSheet(onDismiss, sheet) {
+        val leave = rememberStepCloser()
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             SheetTitle { modifier ->
                 ConversationPath(topic, realm, modifier, maxLines = Int.MAX_VALUE, MaterialTheme.typography.titleLarge)
@@ -115,13 +108,16 @@ internal fun TopicSheet(
                 if (hasUnread) {
                     PlainRow(
                         stringResource(R.string.mark_all_read),
-                        { close(then = { onMarkRead() }) },
+                        {
+                            onMarkRead()
+                            leave {}
+                        },
                         icon = R.drawable.ic_symbol_mark_chat_read,
                     )
                 }
                 TopicActions(topic, realm, link, viewModel, onNavigate, notYet) {
                     copy(it)
-                    close()
+                    leave {}
                 }
             }
         }

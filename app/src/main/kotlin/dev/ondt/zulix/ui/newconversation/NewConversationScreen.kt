@@ -79,6 +79,10 @@ import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.SectionTitle
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.opensHeld
+import dev.ondt.zulix.ui.person.rememberHold
+import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
 import kotlinx.coroutines.flow.StateFlow
@@ -280,7 +284,7 @@ private fun RecipientPicker(
                         },
                         shapes = InputChipDefaults.shapes(),
                         // Not "selected" by a tap, but gone.
-                        modifier = Modifier.semantics { onClick(remove, null) },
+                        modifier = Modifier.opensHeld(HasSheet.Person(id)).semantics { onClick(remove, null) },
                         trailingIcon = { AppIcon(R.drawable.ic_symbol_close, size = InputChipDefaults.IconSize) },
                     )
                 }
@@ -293,7 +297,7 @@ private fun RecipientPicker(
             item(key = "channels") { SectionTitle(stringResource(R.string.section_channels)) }
             items(shownChannels, key = { "c${it.value.id}" }) { choice ->
                 val channel = choice.value
-                PickerRow(channel.name, { onPickChannel(channel) }, takesEnter = channel === marked) {
+                PickerRow(channel.name, { onPickChannel(channel) }, HasSheet.InChannel(channel.id), takesEnter = channel === marked) {
                     // In line with the people's pictures.
                     Box(Modifier.size(28.dp), Alignment.Center) { ChannelIcon(channel, size = 20.dp) }
                 }
@@ -304,7 +308,7 @@ private fun RecipientPicker(
             item(key = "people") { SectionTitle(stringResource(R.string.new_conversation_people)) }
             items(people, key = { "u${it.value.id}" }) { choice ->
                 val user = choice.value
-                PickerRow(user.name, { pick(user) }, realm.statusEmojiOf(user.id), takesEnter = user === marked) {
+                PickerRow(user.name, { pick(user) }, user.sheet(), realm.statusEmojiOf(user.id), takesEnter = user === marked) {
                     Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
                 }
             }
@@ -338,10 +342,11 @@ internal fun <T> List<Choice<T>>.matching(words: List<String>): List<Choice<T>> 
 internal fun PickerRow(
     name: String,
     onClick: () -> Unit,
+    held: HasSheet,
     status: StatusEmoji? = null,
     takesEnter: Boolean = false,
     icon: @Composable () -> Unit,
-) = PlainRow(onClick, icon, takesEnter = takesEnter) {
+) = PlainRow(onClick, icon, takesEnter = takesEnter, hold = rememberHold(held)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // As in the web app's typeahead_list_item.hbs.

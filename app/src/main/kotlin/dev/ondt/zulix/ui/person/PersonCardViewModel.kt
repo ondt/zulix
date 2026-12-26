@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.navigation3.runtime.NavKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ProfileField
@@ -31,8 +32,15 @@ class OpenCard(
  */
 class MadeUpPerson(val user: User, val fields: List<ProfileField>)
 
-/** Which user group's people are open, and in which [login]. [conversation] as in [OpenCard]. */
-class OpenGroup(val login: SessionState.LoggedIn, val groupId: Int, val conversation: Conversation?)
+/** What has its sheet [open] over a screen, and in which [login]. */
+class OpenSheet(
+    val login: SessionState.LoggedIn,
+    val open: HasSheet,
+    /** The one it's over. */
+    val screen: NavKey?,
+    /** The keyboard was open, and comes back. */
+    val hadKeyboard: Boolean,
+)
 
 /** What cards do, and what a tap or a long press in a message has open, as the screen turns. */
 @HiltViewModel
@@ -40,8 +48,8 @@ class PersonCardViewModel @Inject constructor() : ViewModel() {
     /** Opened over a screen. One opened from a sheet is a step in that: see [SheetPeople]. */
     var card by mutableStateOf<OpenCard?>(null)
 
-    /** The user group whose people are shown over a screen. */
-    var group by mutableStateOf<OpenGroup?>(null)
+    /** The same for anything else, and for whatever was held in a list. */
+    var sheet by mutableStateOf<OpenSheet?>(null)
 
     /** What's held in a message, whose menu is open over a screen. */
     var held by mutableStateOf<Held?>(null)

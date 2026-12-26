@@ -274,7 +274,11 @@ private fun PersonFact(label: String, userIds: List<Int>, realm: RealmState, onO
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Box(Modifier.padding(horizontal = SheetMargin)) { Label(label) }
         userIds.forEach { id ->
-            PlainRow({ onOpen(id) }, lead = { Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, 28.dp) }) {
+            PlainRow(
+                { onOpen(id) },
+                lead = { Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, 28.dp) },
+                hold = rememberHold(R.string.person_open_short) { onOpen(id) },
+            ) {
                 Text(realm.userName(id))
             }
         }

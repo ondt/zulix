@@ -39,9 +39,10 @@ import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
-import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.feed.GroupPeopleSheet
-import dev.ondt.zulix.ui.person.LocalPersonCards
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.LocalOwnSheets
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -101,7 +102,7 @@ internal fun DirectSheet(
     onDismiss: () -> Unit,
     viewModel: ConversationSheetViewModel = hiltViewModel(),
 ) = HalfOpenSheet(onDismiss) {
-    val close = rememberSheetCloser()
+    val leave = rememberStepCloser()
     val copy = rememberCopy(R.string.link_copied)
     val isGroup = conversation.otherUserIds.size > 1
     // As it opened. The rows below would move as you go to touch them.
@@ -117,7 +118,7 @@ internal fun DirectSheet(
             if (hasUnread) {
                 PlainRow(
                     stringResource(R.string.mark_all_read),
-                    { close { viewModel.markRead(conversation) } },
+                    { leave { viewModel.markRead(conversation) } },
                     icon = R.drawable.ic_symbol_mark_chat_read,
                 )
             }
@@ -130,14 +131,14 @@ internal fun DirectSheet(
                 stringResource(R.string.copy_link_to_conversation),
                 {
                     viewModel.link(conversation)?.let(copy)
-                    close {}
+                    leave {}
                 },
                 icon = R.drawable.ic_symbol_link,
             )
             if (canAdd) {
                 PlainRow(
                     stringResource(R.string.add_to_home_screen),
-                    { close { viewModel.addToHomeScreen(conversation) } },
+                    { leave { viewModel.addToHomeScreen(conversation) } },
                     icon = R.drawable.ic_symbol_add_to_home_screen,
                 )
             }
@@ -148,7 +149,7 @@ internal fun DirectSheet(
         if (isGroup) {
             GroupPeopleSheet(conversation, realm, viewModel.presence, back)
         } else {
-            LocalPersonCards.current(conversation.recipientIds(realm.selfUserId).single(), conversation, back)
+            LocalOwnSheets.current(HasSheet.Person(conversation.recipientIds(realm.selfUserId).single(), conversation), back)
         }
     }
 }

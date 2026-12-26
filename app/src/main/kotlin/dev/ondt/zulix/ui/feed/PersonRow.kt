@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.feed
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -40,7 +39,9 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.WithPresence
+import dev.ondt.zulix.ui.components.holdable
 import dev.ondt.zulix.ui.components.markSize
+import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import java.text.Collator
 
@@ -59,7 +60,7 @@ internal object PersonRowSizes {
 /**
  * Someone in a sheet that lists people: their picture and name, with more [beside] or [below] the
  * name. With something below it, the picture is by the name's line, as in a message, not in the
- * middle of the row. A tap opens their card with [onOpen]. With [presenceOf], it also shows whether they're around, their
+ * middle of the row. A tap opens their card with [onOpen], and so does holding it. With [presenceOf], it also shows whether they're around, their
  * status emoji, and which one is you or a bot.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,7 +73,9 @@ internal fun PersonRow(
     beside: @Composable RowScope.() -> Unit = {},
     below: (@Composable ColumnScope.() -> Unit)? = null,
 ) = Row(
-    Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.person_open_short), onClick = onOpen)
+    rememberHold(R.string.person_open_short, onOpen).let {
+        Modifier.fillMaxWidth().holdable(it.label, it.onHold, onClickLabel = it.label, onClick = onOpen)
+    }
         .padding(
             horizontal = PersonRowSizes.SidePadding,
             vertical = if (below == null) PersonRowSizes.VerticalPadding else PersonRowSizes.TallVerticalPadding,

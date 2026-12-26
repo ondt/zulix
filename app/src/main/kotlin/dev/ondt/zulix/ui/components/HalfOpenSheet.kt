@@ -43,7 +43,7 @@ import kotlin.math.roundToInt
 /**
  * As [AppBottomSheet], for one that opens half way and leads to other steps, which open in full. Coming back from one, it's as
  * high as it was. Material's modal sheet can't have both, so this one is put together from Material's plain sheet and a scrim,
- * as the menu of a message is.
+ * as the menu of a message is. In another sheet, it's a step like any other.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,6 +52,7 @@ fun HalfOpenSheet(
     sheetState: SheetState = rememberHalfSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (LocalSheetSteps.current != null) return AppBottomSheet(onDismissRequest, rememberFullSheetState(), content = content)
     val steps = rememberMenuSteps(sheetState)
     SheetWindow({ steps.close {} }, shrinksOnBack = { steps.top === steps.first }) {
         // Android's part of opening a window nearly fills a frame, so the sheet comes to it in the next one. It's out of sight then.
