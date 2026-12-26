@@ -281,6 +281,7 @@ private fun DeleteQuestion(file: ApiAttachment, viewModel: UploadsViewModel, onD
     isBusy = viewModel.deleting.isRunning,
     hasFailed = viewModel.deleting.error != null,
 ) {
-    Text(stringResource(R.string.uploads_delete_text, file.name))
+    val text = if (file.messageIds.isEmpty()) R.string.uploads_delete_text_unused else R.string.uploads_delete_text
+    Text(stringResource(text, file.name))
     viewModel.deleting.error?.let { RequestError(errorMessage(it)) }
 }

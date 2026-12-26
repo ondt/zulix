@@ -332,12 +332,14 @@ internal fun TimeZoneSheet(zone: String, onDismiss: () -> Unit, onPick: (String)
         val close = rememberSheetCloser()
         val filter = rememberTextFieldState()
         val query = filter.text.toString()
-        val choices = remember { ZONES.map { Choice(it, zoneName(it).folded()) } }
+        // The one that's set may be an old name, such as Etc/GMT.
+        val zones = remember { if (zone.isEmpty() || zone in ZONES) ZONES else (ZONES + zone).sorted() }
+        val choices = remember { zones.map { Choice(it, zoneName(it).folded()) } }
         val shown = remember(query) { choices.matching(filterWords(query)).map { it.value } }
         val mark = rememberEnterMark(query)
         val list = rememberFilteredListState(query)
         ShowMarked(mark, list)
-        LaunchedEffect(Unit) { ZONES.indexOf(zone).takeIf { it > 0 }?.let { list.scrollToItem(it - 1) } }
+        LaunchedEffect(Unit) { zones.indexOf(zone).takeIf { it > 0 }?.let { list.scrollToItem(it - 1) } }
         val pick = { picked: String ->
             close { if (picked != zone) onPick(picked) }
         }

@@ -112,7 +112,7 @@ internal fun waysText(push: Boolean, email: Boolean, desktop: Boolean, sound: Bo
         if (wildcards) add(R.string.notify_way_wildcards)
     }
     if (ways.isEmpty()) return stringResource(R.string.notify_way_none)
-    return ways.map { stringResource(it) }.joinToString()
+    return ways.map { stringResource(it) }.joinToString().replaceFirstChar(Char::uppercase)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

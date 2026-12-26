@@ -266,11 +266,11 @@ private fun TimeZones(editor: AccountEditor, onChoose: () -> Unit) {
         Group {
             GroupRow(
                 stringResource(R.string.profile_time_zone_differs),
-                summary = stringResource(
-                    R.string.profile_time_zone_differs_text,
-                    zoneName(other),
-                    if (zone.isEmpty()) stringResource(R.string.profile_time_zone_none) else zoneName(zone),
-                ),
+                summary = if (zone.isEmpty()) {
+                    stringResource(R.string.profile_time_zone_unset_text, zoneName(other))
+                } else {
+                    stringResource(R.string.profile_time_zone_differs_text, zoneName(other), zoneName(zone))
+                },
                 buttons = { TextAction(stringResource(R.string.profile_time_zone_update), { editor.set(setting, other) }) },
             )
         }

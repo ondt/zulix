@@ -121,9 +121,8 @@ fun AlertWordsContent(
         // The event with the new word may come before the answer that empties the field.
         if (isKnown && !adding.isRunning) {
             item(key = "known") { GroupNote(stringResource(R.string.alert_words_known), color = MaterialTheme.colorScheme.error) }
-        } else if (problem != null) {
-            item(key = "problem") { ChangeError(problem) }
         }
+        if (problem != null) item(key = "problem") { ChangeError(problem) }
         groupItems(words, key = { it }, contentType = { "word" }, modifier = { Modifier.animateItem() }) { shown, shapes ->
             GroupRow(
                 shown,

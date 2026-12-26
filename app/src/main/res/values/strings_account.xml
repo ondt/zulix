@@ -31,10 +31,10 @@
     <string name="notify_wildcards_summary">So that @all, @everyone and the like notify you as if you were mentioned by name</string>
     <string name="notify_no_pushes">Mobile notifications aren\'t enabled on this server.</string>
     <!-- The same in a list of what is on -->
-    <string name="notify_way_push">Phone</string>
-    <string name="notify_way_email">Email</string>
-    <string name="notify_way_desktop">Desktop</string>
-    <string name="notify_way_sound">Desktop sound</string>
+    <string name="notify_way_push">phone</string>
+    <string name="notify_way_email">email</string>
+    <string name="notify_way_desktop">desktop</string>
+    <string name="notify_way_sound">desktop sound</string>
     <string name="notify_way_wildcards">\@all</string>
     <string name="notify_way_none">Nothing</string>
     <string name="notify_silence_title">Disable notifications?</string>
@@ -129,6 +129,7 @@
     <string name="profile_time_zone_offers">Offer to update to this phone\'s time zone</string>
     <string name="profile_time_zone_differs">This phone is in another time zone</string>
     <string name="profile_time_zone_differs_text">The phone has <xliff:g id="phone">%1$s</xliff:g>, your profile <xliff:g id="profile">%2$s</xliff:g>.</string>
+    <string name="profile_time_zone_unset_text">The phone has <xliff:g id="phone">%1$s</xliff:g>, your profile has none.</string>
     <string name="profile_time_zone_update">Update</string>
     <string name="unseen_profile">Couldn\'t change your profile: <xliff:g id="reason">%s</xliff:g></string>
 
@@ -256,6 +257,7 @@
     <string name="uploads_message_of">Go to message <xliff:g id="number">%1$d</xliff:g> of <xliff:g id="count">%2$d</xliff:g></string>
     <string name="uploads_delete_title">Delete this file?</string>
     <string name="uploads_delete_text">“<xliff:g id="name">%s</xliff:g>” disappears from the messages it\'s in. You can\'t undo this.</string>
+    <string name="uploads_delete_text_unused">“<xliff:g id="name">%s</xliff:g>” is in no message. You can\'t undo this.</string>
     <string name="unseen_upload_delete">Couldn\'t delete a file: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_upload_message">Couldn\'t open the message: <xliff:g id="reason">%s</xliff:g></string>
 </resources>
