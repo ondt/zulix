@@ -33,6 +33,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -61,6 +62,7 @@ import dev.ondt.zulix.ui.components.appendSymbol
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.channelSymbols
+import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -270,21 +272,26 @@ private fun <T> Place(
             topicOf(place),
         )
     val labelText = stringResource(label)
+    val archived = " " + stringResource(R.string.archived_mark)
+    val archivedStyle = SpanStyle(rowDetailsColor)
+    fun mark(place: T) = if (channelOf(place)?.isArchived == true) archived else ""
     val spoken = if (from == null) {
-        stringResource(R.string.edit_history_place, labelText, name(move.to))
+        stringResource(R.string.edit_history_place, labelText, name(move.to) + mark(move.to))
     } else {
-        stringResource(R.string.edit_history_place_from, labelText, name(move.to), name(from))
+        stringResource(R.string.edit_history_place_from, labelText, name(move.to) + mark(move.to), name(from) + mark(from))
     }
     Text(
         buildAnnotatedString {
             append("$labelText: ")
-            // Outside the colors, which are the names'.
+            // The symbol and the mark are outside the colors, which are the names'.
             channelOf(move.to)?.let(::appendSymbol)
             append(marked(move.to, Inline.Style.INSERTED))
+            withStyle(archivedStyle) { append(mark(move.to)) }
             if (from != null) {
                 append(" ")
                 channelOf(from)?.let(::appendSymbol)
                 append(marked(from, Inline.Style.DELETED))
+                withStyle(archivedStyle) { append(mark(from)) }
             }
         },
         Modifier.clearAndSetSemantics { contentDescription = spoken },
