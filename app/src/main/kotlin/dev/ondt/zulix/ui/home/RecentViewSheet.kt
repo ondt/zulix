@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.recent.FolderFilter
+import dev.ondt.zulix.core.recent.RecentSort
 import dev.ondt.zulix.core.recent.RecentSortBy
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.PlainSwitch
@@ -22,7 +23,11 @@ import dev.ondt.zulix.ui.components.ViewSheet
 @Composable
 internal fun RecentViewSheet(ui: RecentUiState, viewModel: RecentViewModel, onDismiss: () -> Unit) {
     val filters = ui.filters
-    ViewSheet(onDismiss, onReset = null) {
+    ViewSheet(
+        onDismiss,
+        isDefault = !filters.includeDms && !filters.showsMuted && ui.sort == RecentSort(),
+        onReset = viewModel::resetView,
+    ) {
         PlainSwitch(
             stringResource(R.string.section_direct),
             filters.includeDms,

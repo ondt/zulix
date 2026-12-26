@@ -36,7 +36,7 @@ class Finding {
 /**
  * The top bar of a list you find things in: a field with [hint], which filters the list under it as
  * you type, and in it View if there's an [onView]. A tap into it makes room for finding: its arrow, or
- * back, leaves that and clears the text.
+ * back, leaves that and clears the text. Return, or closing the keyboard, only leaves the field: the text goes on filtering.
  */
 @Composable
 internal fun FindTopBar(finding: Finding, hint: String, onBack: (() -> Unit)?, onView: (() -> Unit)? = null) {
@@ -47,6 +47,7 @@ internal fun FindTopBar(finding: Finding, hint: String, onBack: (() -> Unit)?, o
         focusManager.clearFocus()
     }
     BackHandler(isFinding, leave)
+    OnKeyboardClosed({ finding.isFieldFocused }, focusManager::clearFocus)
     DisposableEffect(finding) { onDispose { finding.isFieldFocused = false } }
     val hasBack = onBack != null && !isFinding
     FieldTopBar(
@@ -59,6 +60,7 @@ internal fun FindTopBar(finding: Finding, hint: String, onBack: (() -> Unit)?, o
             stringResource(R.string.recent_clear_filter),
             isFinding,
             Modifier.weight(1f).onFocusChanged { finding.isFieldFocused = it.isFocused },
+            onKeyboardAction = { focusManager.clearFocus() },
             end = onView?.let { open ->
                 {
                     AppIconButton(

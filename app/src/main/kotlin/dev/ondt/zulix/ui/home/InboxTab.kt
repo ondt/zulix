@@ -273,7 +273,6 @@ private fun LazyListScope.inboxRows(
 @Composable
 private fun InboxFilterStrip(view: InboxView, viewModel: HomeViewModel) {
     val filter = viewModel.inboxFilter
-    val done = filter.rememberDone()
     val mentions = stringResource(R.string.mentions)
     val followed = stringResource(R.string.recent_followed)
     val set = listOfNotNull(
@@ -287,10 +286,7 @@ private fun InboxFilterStrip(view: InboxView, viewModel: HomeViewModel) {
             AppFilterChip(
                 mentions,
                 view.mentions,
-                {
-                    viewModel.changeInboxView { it.copy(mentions = !it.mentions) }
-                    done()
-                },
+                { viewModel.changeInboxView { it.copy(mentions = !it.mentions) } },
                 icon = R.drawable.ic_symbol_alternate_email,
             )
         }
@@ -298,10 +294,7 @@ private fun InboxFilterStrip(view: InboxView, viewModel: HomeViewModel) {
             AppFilterChip(
                 followed,
                 view.followed,
-                {
-                    viewModel.changeInboxView { it.copy(followed = !it.followed) }
-                    done()
-                },
+                { viewModel.changeInboxView { it.copy(followed = !it.followed) } },
                 icon = R.drawable.ic_follow,
             )
         }
@@ -313,7 +306,12 @@ private fun InboxFilterStrip(view: InboxView, viewModel: HomeViewModel) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewModel: HomeViewModel, onDismiss: () -> Unit) {
-    ViewSheet(onDismiss, onReset = null) {
+    val groupsByFolder = state.realm.settings[AccountSettings.INBOX_FOLDERS] ?: true
+    val reset = {
+        viewModel.changeInboxView { it.copy(showsMuted = InboxView().showsMuted) }
+        if (!groupsByFolder) viewModel.setInboxFolders(true)
+    }
+    ViewSheet(onDismiss, isDefault = state.inboxView.showsMuted == InboxView().showsMuted && groupsByFolder, reset) {
         PlainSwitch(
             stringResource(R.string.muted_topics),
             state.inboxView.showsMuted,

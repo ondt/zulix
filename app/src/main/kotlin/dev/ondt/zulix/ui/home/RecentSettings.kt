@@ -54,6 +54,12 @@ class RecentSettings @Inject constructor(stores: ChoiceStores) {
     /** Takes back what narrows the list down, not what the list is. */
     fun resetFilters(account: Account) = change(account) { SavedRecentFilters(it.includeDms, it.showsMuted, it.sort) }
 
+    /** Takes back what the list is, not what narrows it down. */
+    fun resetView(account: Account) = change(account) {
+        val standard = SavedRecentFilters()
+        it.copy(includeDms = standard.includeDms, showsMuted = standard.showsMuted, sort = standard.sort)
+    }
+
     suspend fun delete(account: AccountKey) {
         store.change { saved -> Keys(account).all.forEach { saved.remove(it) } }
         store.save()

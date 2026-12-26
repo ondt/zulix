@@ -27,7 +27,7 @@ internal fun TopicViewSheet(view: TopicView, viewModel: ChannelTopicsViewModel, 
     val isDefault = view == TopicView() && viewModel.field.text.isEmpty()
     val sheet = rememberHalfSheetState()
     val scope = rememberCoroutineScope()
-    ViewSheet(onDismiss, onReset = if (isDefault) null else viewModel::resetView, sheet) {
+    ViewSheet(onDismiss, isDefault, viewModel::resetView, sheet) {
         FilterField(
             viewModel.field,
             stringResource(R.string.topics_filter),

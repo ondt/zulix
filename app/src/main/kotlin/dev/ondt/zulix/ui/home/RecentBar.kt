@@ -39,16 +39,12 @@ private val RecentFilters.count get() = listOf(unread, followed, participated, f
 @Composable
 internal fun RecentFilterStrip(ui: RecentUiState, viewModel: RecentViewModel) {
     val filters = ui.filters
-    val done = viewModel.filter.rememberDone()
     val choices = buildList<@Composable () -> Unit> {
         add {
             AppFilterChip(
                 stringResource(R.string.recent_unread),
                 filters.unread,
-                {
-                    viewModel.setUnread(!filters.unread)
-                    done()
-                },
+                { viewModel.setUnread(!filters.unread) },
                 icon = R.drawable.ic_symbol_mark_chat_unread,
             )
         }
@@ -56,10 +52,7 @@ internal fun RecentFilterStrip(ui: RecentUiState, viewModel: RecentViewModel) {
             AppFilterChip(
                 stringResource(R.string.recent_followed),
                 filters.followed,
-                {
-                    viewModel.setFollowed(!filters.followed)
-                    done()
-                },
+                { viewModel.setFollowed(!filters.followed) },
                 icon = R.drawable.ic_follow,
             )
         }
@@ -67,19 +60,13 @@ internal fun RecentFilterStrip(ui: RecentUiState, viewModel: RecentViewModel) {
             AppFilterChip(
                 stringResource(R.string.recent_took_part),
                 filters.participated,
-                {
-                    viewModel.setParticipated(!filters.participated)
-                    done()
-                },
+                { viewModel.setParticipated(!filters.participated) },
                 icon = R.drawable.ic_symbol_person_edit,
             )
         }
         if (ui.realm.hasFolders || filters.folder != FolderFilter.Any) {
             add {
-                FolderChip(ui.realm, filters.folder) {
-                    viewModel.setFolder(it)
-                    done()
-                }
+                FolderChip(ui.realm, filters.folder) { viewModel.setFolder(it) }
             }
         }
     }

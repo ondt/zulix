@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -102,8 +103,8 @@ class ListFilter {
 }
 
 /**
- * The top bar of a list. [below] is a line under the title, and [count] how many filters are on. The arrow, back, another tab or
- * whatever opens over the list ends the editing. The filters stay on.
+ * The top bar of a list. [below] is a line under the title, and [count] how many filters are on. The arrow, Return, closing the
+ * keyboard, another tab or another screen ends the editing. The filters stay on.
  */
 @Composable
 internal fun FilterTopBar(
@@ -139,14 +140,17 @@ private fun AnimatedContentTransitionScope<*>.crossfade(): ContentTransform = fa
 @Composable
 private fun FieldBar(filter: ListFilter, hint: String, onLeave: () -> Unit) {
     val focus = remember { FocusRequester() }
+    var isFocused by remember { mutableStateOf(false) }
     LaunchedEffect(focus) { focus.requestFocus() }
+    OnKeyboardClosed({ isFocused }, onLeave)
     FieldTopBar {
         PillField(
             filter.field,
             hint,
             stringResource(R.string.recent_clear_filter),
             isActive = true,
-            Modifier.weight(1f).focusRequester(focus),
+            Modifier.weight(1f).focusRequester(focus).onFocusChanged { isFocused = it.isFocused },
+            onKeyboardAction = { onLeave() },
         ) { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.filter_leave), onLeave) }
     }
 }
@@ -194,18 +198,12 @@ private fun TitleBar(title: String, below: String?, count: Int, onBack: (() -> U
     AppIconButton(R.drawable.ic_symbol_tune, stringResource(R.string.recent_view), onView, tint = quiet)
 }
 
-/** What a filter's chip does besides changing it: the keyboard closes, unless something is typed. */
-@Composable
-internal fun ListFilter.rememberDone(): () -> Unit {
-    val focusManager = LocalFocusManager.current
-    return remember(this, focusManager) { { if (text.isEmpty()) focusManager.clearFocus() } }
-}
-
 private enum class Strip { NONE, SET, ALL }
 
 /**
  * Under the bar: all the [choices] while editing, otherwise what's [set], with a way to take all of it back. It scrolls away with
  * the list ([rememberStripScroll]), but isn't a part of it, so that the choices also come up in the middle of the list.
+ * While editing, that way back always has its room, so that nothing moves with the first filter.
  * The choices come after the field and one in a frame, as all of it at once would take more than a frame's time to build.
  */
 @Composable
@@ -228,12 +226,16 @@ internal fun FilterStrip(filter: ListFilter, set: List<SetFilter>, onReset: () -
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            if (shown == Strip.ALL) return@FlowRow OneByOne(choices)
+            if (shown == Strip.ALL) return@FlowRow OneByOne(choices + { ResetFilters(onReset, set.isNotEmpty()) })
             for (one in set) RemovableChip(one)
-            if (set.size > 1) TextAction(stringResource(R.string.recent_reset), onReset)
+            ResetFilters(onReset)
         }
     }
 }
+
+@Composable
+private fun ResetFilters(onReset: () -> Unit, enabled: Boolean = true) =
+    TextAction(stringResource(R.string.recent_reset), onReset, enabled = enabled)
 
 @Composable
 private fun OneByOne(parts: List<@Composable () -> Unit>) {

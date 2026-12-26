@@ -202,7 +202,7 @@ private fun DirectViewSheet(viewModel: DirectViewModel, onOpenFeed: () -> Unit) 
     val sheet = rememberHalfSheetState()
     val scope = rememberCoroutineScope()
     val reset = { viewModel.isOnlyUnread = false }
-    ViewSheet({ viewModel.isViewOpen = false }, reset.takeIf { viewModel.isOnlyUnread }, sheet) {
+    ViewSheet({ viewModel.isViewOpen = false }, isDefault = !viewModel.isOnlyUnread, reset, sheet) {
         PlainSwitch(stringResource(R.string.recent_only_unread), viewModel.isOnlyUnread, { viewModel.isOnlyUnread = it })
         PlainRow(
             stringResource(R.string.direct_message_feed),

@@ -121,6 +121,8 @@ class RecentViewModel @Inject constructor(shown: ShownLogin, private val setting
         settings.resetFilters(login.account)
     }
 
+    fun resetView() = settings.resetView(login.account)
+
     fun setShowsMuted(on: Boolean) = settings.change(login.account) { it.copy(showsMuted = on) }
     fun setIncludeDms(on: Boolean) = settings.change(login.account) { it.copy(includeDms = on) }
     fun setSortBy(by: RecentSortBy) = settings.change(login.account) { it.copy(sort = it.sort.copy(by = by)) }

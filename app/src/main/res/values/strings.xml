@@ -169,6 +169,7 @@
     <string name="recent_only_unread">Only unread</string>
     <string name="recent_view">View</string>
     <string name="recent_reset">Reset</string>
+    <string name="view_reset">Reset to default</string>
     <string name="recent_followed">Followed</string>
     <string name="recent_not_muted">Not muted</string>
     <string name="recent_took_part">I took part</string>

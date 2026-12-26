@@ -43,18 +43,19 @@ import dev.ondt.zulix.ui.WithWidth
 // A list's View sheet: what the list shows and in which order, all in one place. Each choice counts at
 // once, on the list behind it. It opens at half the screen, so what changes often comes first.
 
-/** [onReset] puts everything back, or is null while nothing is changed. */
+/** [onReset] puts everything the sheet sets back, and stays in its place while all of it [isDefault]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ViewSheet(
     onDismiss: () -> Unit,
-    onReset: (() -> Unit)?,
+    isDefault: Boolean,
+    onReset: () -> Unit,
     sheet: SheetState = rememberHalfSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) = AppBottomSheet(onDismiss, sheet) {
     SheetTitle(
         AnnotatedString(stringResource(R.string.recent_view)),
-        end = onReset?.let { { TextAction(stringResource(R.string.recent_reset), it) } },
+        end = { TextAction(stringResource(R.string.view_reset), onReset, enabled = !isDefault) },
     )
     Column(
         Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
