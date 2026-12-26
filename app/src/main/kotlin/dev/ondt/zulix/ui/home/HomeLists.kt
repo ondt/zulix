@@ -207,14 +207,6 @@ fun String.hasWords(query: String): Boolean {
 
 private val WordEnds = Regex("[\\s:/_-]+")
 
-/** What you could subscribe to. */
-fun RealmState.availableChannels(): List<Channel> = otherChannels.values.filterNot { it.isArchived }.byName()
-
-/** Yours and others. */
-fun RealmState.archivedChannels(): List<Channel> = (channels.values + otherChannels.values).filter { it.isArchived }.byName()
-
-private fun List<Channel>.byName() = sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-
 /** Whether one of the people in it is who [query] names, yourself only in the one with yourself (pm_list_data.ts). */
 fun RealmState.isFound(conversation: Conversation.Direct, query: String): Boolean =
     directMatches(query, conversation.recipientIds(selfUserId).mapNotNull(users::get))

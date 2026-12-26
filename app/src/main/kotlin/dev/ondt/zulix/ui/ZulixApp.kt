@@ -75,6 +75,8 @@ import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.NextUnreadViewModel
 import dev.ondt.zulix.ui.history.EditHistoryScreen
+import dev.ondt.zulix.ui.home.ArchivedChannelsScreen
+import dev.ondt.zulix.ui.home.BrowseChannelsScreen
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
 import dev.ondt.zulix.ui.home.HomeListScreen
 import dev.ondt.zulix.ui.home.HomeScreen
@@ -828,6 +830,12 @@ private fun LoggedInApp(
                             entry<Screen.Search>(metadata = Kept.metadata, clazzContentKey = { "Search ${numberOf(it)}" }) {
                                 SearchScreen(it, ::back, ::navigate)
                             }
+                            // The same goes for what's typed here.
+                            entry<Screen.BrowseChannels>(
+                                metadata = Kept.metadata,
+                                clazzContentKey = { "BrowseChannels ${numberOf(it)}" },
+                            ) { BrowseChannelsScreen(it, ::back, ::navigate) }
+                            entry<Screen.ArchivedChannels>(metadata = Kept.metadata) { ArchivedChannelsScreen(::back, ::navigate) }
                             entry<Screen.Settings>(metadata = Kept.metadata) { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back, ::navigate) }
                             entry<Screen.EditProfile> { EditProfileScreen(::back) }

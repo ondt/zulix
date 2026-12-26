@@ -66,6 +66,11 @@ sealed interface Screen : NavKey {
         val feed get() = Feed(Narrow.InChannel(channelId), isFromList = true)
     }
 
+    /** The channels you aren't subscribed to. [text] is typed to find some. */
+    @Serializable data class BrowseChannels(val text: String = "") : Screen
+
+    @Serializable data object ArchivedChannels : Screen
+
     /** Everything about someone, from their card. A mention of them goes to the conversation that was opened [from]. */
     @Serializable data class Profile(val userId: Int, val from: Conversation? = null) : Screen
 

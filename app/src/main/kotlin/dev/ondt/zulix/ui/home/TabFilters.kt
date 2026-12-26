@@ -39,6 +39,16 @@ data class DirectFilters(val unread: Boolean = false, val mentions: Boolean = fa
     val count get() = listOf(unread, mentions, kind != DirectKind.ANY).count { it }
 }
 
+/** What the channels you aren't subscribed to are sorted by. The most come first (stream_settings_data.ts). */
+enum class BrowseSort(val key: String, val label: Int) {
+    TRAFFIC("traffic", R.string.channels_sort_traffic),
+    SUBSCRIBERS("subscribers", R.string.channels_sort_subscribers),
+    NAME("name", R.string.channels_sort_name),
+}
+
+/** How those channels are shown, [isGrouped] by their folders. */
+data class BrowseView(val sort: BrowseSort = BrowseSort.TRAFFIC, val isGrouped: Boolean = false)
+
 /** Kept on this phone for each account. */
 @Singleton
 class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
@@ -49,6 +59,9 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
 
     /** Null for a moment at startup. */
     fun direct(account: Account, scope: CoroutineScope): StateFlow<DirectFilters?> = state(scope) { direct(it, Keys(account.key)) }
+
+    /** Null for a moment at startup. */
+    fun browse(account: Account, scope: CoroutineScope): StateFlow<BrowseView?> = state(scope) { browse(it, Keys(account.key)) }
 
     private fun <T> state(scope: CoroutineScope, read: (Preferences) -> T): StateFlow<T?> =
         store.all.map { it?.let(read) }.stateIn(scope, SharingStarted.Eagerly, store.all.value?.let(read))
@@ -69,6 +82,13 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
         saved[keys.directKind] = filters.kind.key
     }
 
+    fun changeBrowse(account: Account, change: (BrowseView) -> BrowseView) = store.change { saved ->
+        val keys = Keys(account.key)
+        val view = change(browse(saved, keys))
+        saved[keys.browseSort] = view.sort.key
+        saved[keys.browseGrouped] = view.isGrouped
+    }
+
     suspend fun delete(account: AccountKey) {
         store.change { saved: MutablePreferences -> Keys(account).all.forEach { saved.remove(it) } }
         store.save()
@@ -86,6 +106,11 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
         DirectKind.entries.find { it.key == saved[keys.directKind] } ?: DirectKind.ANY,
     )
 
+    private fun browse(saved: Preferences, keys: Keys) = BrowseView(
+        BrowseSort.entries.find { it.key == saved[keys.browseSort] } ?: BrowseSort.TRAFFIC,
+        saved[keys.browseGrouped] ?: false,
+    )
+
     private class Keys(account: AccountKey) {
         val channelsUnread = booleanPreferencesKey("channels_unread ${account.name}")
         val channelsMentions = booleanPreferencesKey("channels_mentions ${account.name}")
@@ -94,7 +119,19 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
         val directMentions = booleanPreferencesKey("direct_mentions ${account.name}")
         val directKind = stringPreferencesKey("direct_kind ${account.name}")
 
-        val all = listOf(channelsUnread, channelsMentions, channelFolder, directUnread, directMentions, directKind)
+        val browseGrouped = booleanPreferencesKey("browse_grouped ${account.name}")
+        val browseSort = stringPreferencesKey("browse_sort ${account.name}")
+
+        val all = listOf(
+            channelsUnread,
+            channelsMentions,
+            channelFolder,
+            directUnread,
+            directMentions,
+            directKind,
+            browseGrouped,
+            browseSort,
+        )
     }
 }
 

@@ -81,7 +81,13 @@ private object WebAppPlaces {
             else -> null
         }
 
-        "channels", "streams" -> HomeView.CHANNELS.toScreen().takeIf { place.getOrNull(1).orEmpty() in CHANNEL_LISTS }
+        // Making a new one opens in the browser.
+        "channels", "streams" -> when (place.getOrNull(1)) {
+            null, "", "subscribed" -> HomeView.CHANNELS.toScreen()
+            "available", "all" -> Screen.BrowseChannels()
+            "archived" -> Screen.ArchivedChannels
+            else -> null
+        }
 
         else -> null
     }
@@ -92,9 +98,6 @@ private object WebAppPlaces {
     fun List<String>.id(index: Int) = getOrNull(index)?.substringBefore('-')?.toIntOrNull()
 
     private val CHANNEL = setOf("channel", "stream")
-
-    /** The tabs of the web app's channel settings with the channels you're subscribed to. The others open in the browser. */
-    private val CHANNEL_LISTS = setOf("", "subscribed")
 }
 
 /** Sends Zulip links to the right screen and everything else to the browser. */

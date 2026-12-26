@@ -53,8 +53,15 @@ class LeftScreens private constructor(private val left: List<Left>) {
          */
         fun of(open: List<Screen>, newest: (Conversation.Topic) -> Long?) = LeftScreens(
             open.takeWhile { it.canOpenAgain }.map { screen ->
-                // As it opens by itself, since the messages around may be others by then.
-                val plain = if (screen is Screen.Feed) Screen.Feed(screen.narrow) else screen
+                val plain = when (screen) {
+                    // As it opens by itself, since the messages around may be others by then.
+                    is Screen.Feed -> Screen.Feed(screen.narrow)
+
+                    // What's typed isn't saved.
+                    is Screen.BrowseChannels -> Screen.BrowseChannels()
+
+                    else -> screen
+                }
                 Left(plain, plain.topic?.let(newest))
             },
         )
@@ -80,11 +87,12 @@ class LeftScreens private constructor(private val left: List<Left>) {
             get() = when (this) {
                 is Screen.Feed -> narrow !is Narrow.Search
 
-                Screen.Home, is Screen.HomeList, is Screen.ChannelTopics, is Screen.Drafts, Screen.Scheduled, Screen.Reminders,
-                Screen.Settings, Screen.AccountSettings, Screen.EditProfile, Screen.Preferences, Screen.Privacy,
-                Screen.NotificationSettings, Screen.ChannelNotifications, Screen.ConfiguredTopics, Screen.MutedPeople, Screen.AlertWords,
-                Screen.LoginSettings, Screen.Uploads, Screen.Bots, Screen.AppSettings, Screen.CustomizeTabs, Screen.MessageMenuSettings,
-                Screen.GoingOnSettings, Screen.FormattingHelp, Screen.About, Screen.Licenses, is Screen.Profile, is Screen.ProfileList,
+                Screen.Home, is Screen.HomeList, is Screen.ChannelTopics, is Screen.BrowseChannels, Screen.ArchivedChannels,
+                is Screen.Drafts, Screen.Scheduled, Screen.Reminders, Screen.Settings, Screen.AccountSettings, Screen.EditProfile,
+                Screen.Preferences, Screen.Privacy, Screen.NotificationSettings, Screen.ChannelNotifications,
+                Screen.ConfiguredTopics, Screen.MutedPeople, Screen.AlertWords, Screen.LoginSettings, Screen.Uploads, Screen.Bots,
+                Screen.AppSettings, Screen.CustomizeTabs, Screen.MessageMenuSettings, Screen.GoingOnSettings, Screen.FormattingHelp,
+                Screen.About, Screen.Licenses, is Screen.Profile, is Screen.ProfileList,
                 -> true
 
                 is Screen.BotForm, is Screen.IntegrationUrl,

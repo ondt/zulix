@@ -103,9 +103,10 @@ class ListFilter {
 }
 
 /**
- * The top bar of a list. [below] is a line under the title, [count] how many filters are on, and [action] a button of its own, last
- * in the bar. Without anything to choose about what the list is, there's no [onView]. The arrow, Return, closing the
- * keyboard, another tab or another screen ends the editing. The filters stay on.
+ * The top bar of a list. [below] is a line under the title and [count] how many filters are on. Its own buttons are [firstAction],
+ * so that the filter button and View are in the same place in every list, and [action], last in the bar. Without anything to choose
+ * about what the list is, there's no [onView]. The arrow, Return, closing the keyboard, another tab or another screen ends the
+ * editing. The filters stay on.
  */
 @Composable
 internal fun FilterTopBar(
@@ -116,6 +117,7 @@ internal fun FilterTopBar(
     onBack: (() -> Unit)?,
     onView: (() -> Unit)?,
     below: String? = null,
+    firstAction: (@Composable () -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
@@ -134,13 +136,13 @@ internal fun FilterTopBar(
         if (isEditing) {
             FieldBar(filter, hint, leave)
         } else {
-            TitleBar(title, below, count, onBack, { filter.isEditing = true }, onView, action)
+            TitleBar(title, below, count, onBack, { filter.isEditing = true }, onView, firstAction, action)
         }
     }
 }
 
 /** The new one fades in where the old one was, and what's below moves to the new height. */
-private fun AnimatedContentTransitionScope<*>.crossfade(): ContentTransform = fadeIn(SteadyMotion.defaultEffectsSpec()) togetherWith
+internal fun AnimatedContentTransitionScope<*>.crossfade(): ContentTransform = fadeIn(SteadyMotion.defaultEffectsSpec()) togetherWith
     fadeOut(SteadyMotion.defaultEffectsSpec()) using SizeTransform { _, _ -> SteadyMotion.defaultSpatialSpec() }
 
 @Composable
@@ -170,6 +172,7 @@ private fun TitleBar(
     onBack: (() -> Unit)?,
     onFilter: () -> Unit,
     onView: (() -> Unit)?,
+    firstAction: (@Composable () -> Unit)?,
     action: (@Composable () -> Unit)?,
 ) = Row(
     // Material's bar, but it grows with large text, which can have several lines here.
@@ -196,6 +199,7 @@ private fun TitleBar(
             )
         }
     }
+    firstAction?.invoke()
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant // as the actions in Material's bars
     val label = if (count == 0) stringResource(R.string.filter) else pluralStringResource(R.plurals.filter_on, count, count)
     // A tap opens the filters and turns nothing off, so for TalkBack it isn't a switch.

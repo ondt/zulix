@@ -269,12 +269,40 @@
     <string name="channels_filters_nothing_named">No channel with these filters has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <string name="channels_nothing_filtered">No channels with these filters</string>
     <string name="channels_collapse_all">Collapse all sections</string>
+    <!-- The screen with the channels you aren't subscribed to -->
+    <string name="channels_browse">Browse channels</string>
+    <!-- Below the channels of yours that what's typed finds -->
+    <string name="channels_browse_named">Browse others with “<xliff:g id="text">%s</xliff:g>”</string>
+    <string name="channels_find">Find a channel</string>
+    <!-- Above the found channels. -->
+    <string name="channels_not_subscribed">Not subscribed</string>
+    <!-- Above all the channels you aren't subscribed to. -->
+    <string name="channels_not_subscribed_count">Not subscribed (<xliff:g id="count">%d</xliff:g>)</string>
+    <string name="channels_nothing_found">No channel matches “<xliff:g id="text">%s</xliff:g>”</string>
+    <string name="channels_group_by_folder">Group by folder</string>
+    <string name="channels_archived">Archived</string>
+    <string name="channels_archived_all">Archived channels</string>
+    <!-- How many messages a channel gets, beside an icon of a chart. -->
+    <string name="channels_weekly"><xliff:g id="count">%d</xliff:g> a week</string>
+    <plurals name="channels_weekly_spoken">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> message a week</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> messages a week</item>
+    </plurals>
+    <!-- In place of how many messages it gets, as it hasn't been there long enough to tell. -->
+    <string name="channels_new">New</string>
+    <!-- In place of the button to subscribe to a private channel. -->
+    <string name="channels_invite_only">Invite only</string>
+    <string name="channels_sort_name">A to Z</string>
+    <string name="channels_sort_subscribers">Most subscribers</string>
+    <string name="channels_sort_traffic">Most active</string>
     <string name="channels_available_empty">There are no other channels you can see</string>
     <string name="channels_archived_empty">No channel is archived</string>
     <string name="channels_subscribe">Subscribe</string>
-    <string name="channels_create">Create a channel</string>
-    <!-- Under a channel's name: "14 subscribers · What we are reading" -->
-    <string name="channels_about"><xliff:g id="subscribers">%1$s</xliff:g> · <xliff:g id="description">%2$s</xliff:g></string>
+    <!-- In place of the button, once you've subscribed -->
+    <string name="channels_subscribed">Subscribed</string>
+    <string name="channels_create">Create</string>
+    <!-- The same button for TalkBack. -->
+    <string name="channels_create_spoken">Create a channel</string>
     <string name="channels_empty">You aren\'t subscribed to any channels</string>
     <string name="section_direct">Direct messages</string>
     <string name="section_pinned">Pinned channels</string>
@@ -637,7 +665,7 @@
     <string name="channel_unsubscribe">Unsubscribe</string>
     <string name="channel_unsubscribe_title">Unsubscribe from <xliff:g id="channel">%s</xliff:g>?</string>
     <string name="channel_unsubscribe_text">Once you leave this channel, you will not be able to rejoin.</string>
-    <string name="channel_unsubscribe_rejoin_text">You won\'t get its messages anymore. You can subscribe again.</string>
+    <string name="channel_unsubscribe_rejoin_text">You won\'t get its messages anymore. You can subscribe again in Browse channels.</string>
     <string name="channel_unsubscribe_last_text">You are its last subscriber. Your organization will lose access to its messages, and nobody will be able to subscribe to it in the future.</string>
     <string name="channel_change_color">Change color</string>
     <!-- Read aloud, one for each color to choose from, in their order -->

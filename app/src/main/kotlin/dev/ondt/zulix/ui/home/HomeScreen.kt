@@ -500,7 +500,7 @@ private fun HomeList(
 @Composable
 private fun HomeTopBar(view: HomeView, state: HomeUiState?, onBack: (() -> Unit)?, onNavigate: (Screen) -> Unit) = when (view) {
     HomeView.RECENT -> RecentTopBar(onBack)
-    HomeView.CHANNELS -> ChannelsTopBar(state, onBack)
+    HomeView.CHANNELS -> ChannelsTopBar(state, onBack, onNavigate)
     HomeView.DIRECT -> DirectTopBar(onBack, onNavigate)
     else -> Unit
 }

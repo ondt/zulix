@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +33,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -54,6 +54,7 @@ import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelPresses
 import dev.ondt.zulix.ui.components.EmptyMessage
@@ -77,7 +78,7 @@ import dev.ondt.zulix.ui.feed.rememberWhileSame
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
-// The channels you're subscribed to, in their folders as in the web app's left sidebar. For the others, see OtherChannels.kt.
+// The channels you're subscribed to, in their folders as in the web app's left sidebar. For the others, see BrowseChannels.kt.
 
 @HiltViewModel
 class ChannelsViewModel @Inject constructor(
@@ -151,7 +152,12 @@ internal val ChannelSection.key
     }
 
 @Composable
-internal fun ChannelsTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: ChannelsViewModel = hiltViewModel()) {
+internal fun ChannelsTopBar(
+    state: HomeUiState?,
+    onBack: (() -> Unit)?,
+    onNavigate: (Screen) -> Unit,
+    viewModel: ChannelsViewModel = hiltViewModel(),
+) {
     val saved by viewModel.filters.collectAsStateWithLifecycle()
     val filters = saved ?: ChannelFilters()
     val folder = FolderFilter.of(filters.folder, state?.realm?.folders.orEmpty())
@@ -163,6 +169,14 @@ internal fun ChannelsTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewMode
         areOn.count { it },
         onBack,
         onView = { viewModel.isViewOpen = true },
+        firstAction = {
+            AppIconButton(
+                R.drawable.ic_symbol_add,
+                stringResource(R.string.channels_browse),
+                { onNavigate(Screen.BrowseChannels()) },
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
     )
 }
 
@@ -224,7 +238,12 @@ internal fun ChannelsTab(
 
                         filters != ChannelFilters() -> NothingFiltered(stringResource(R.string.channels_nothing_filtered))
 
-                        else -> NothingHere(R.drawable.ic_symbol_tag, R.string.channels_empty)
+                        else -> EmptyMessage(
+                            R.drawable.ic_symbol_tag,
+                            stringResource(R.string.channels_empty),
+                            action = stringResource(R.string.channels_browse),
+                            onAction = { open(Screen.BrowseChannels()) },
+                        )
                     }
                 }
             }
@@ -268,6 +287,11 @@ internal fun ChannelsTab(
                     contentType = { "channel" },
                     modifier = { animatedRow() },
                 ) { row, shapes -> Subscribed(row, shapes) }
+            }
+            if (query.isNotEmpty()) {
+                groupItems(listOf(query), key = { "browse" }, contentType = { "browse" }, modifier = { animatedRow() }) { text, shapes ->
+                    BrowseRow(text, shapes) { open(Screen.BrowseChannels(text)) }
+                }
             }
         }
     }
@@ -359,6 +383,7 @@ internal fun ChannelLine(
     shapes: ListItemShapes,
     presses: ChannelPresses,
     modifier: Modifier = Modifier,
+    isMarked: Boolean = false,
     lead: @Composable () -> Unit,
     content: @Composable RowScope.() -> Unit,
 ) = GroupRow(
@@ -368,7 +393,8 @@ internal fun ChannelLine(
     onLongClick = presses.onLongClick,
     onLongClickLabel = presses.longLabel,
     shapes = shapes,
-    verticalAlignment = ListItemDefaults.verticalAlignment(),
+    isMarked = isMarked,
+    verticalAlignment = Alignment.CenterVertically, // Material's is at the top from three lines on
     lead = { Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) { lead() } },
 ) { Row(verticalAlignment = Alignment.CenterVertically, content = content) }
 
@@ -424,6 +450,23 @@ private fun InactiveRow(count: Int, shapes: ListItemShapes, onExpand: () -> Unit
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyLarge,
     )
+}
+
+/** Goes on with the [text] in the channels that aren't yours. */
+@Composable
+private fun BrowseRow(text: String, shapes: ListItemShapes, onBrowse: () -> Unit) = ChannelLine(
+    shapes,
+    ChannelPresses(null, onBrowse),
+    lead = { AppIcon(R.drawable.ic_symbol_format_list_bulleted, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+) {
+    Text(
+        stringResource(R.string.channels_browse_named, text),
+        Modifier.weight(1f),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    AppIcon(R.drawable.ic_symbol_chevron_right, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** In place of the rows of a list that has something above them. */
