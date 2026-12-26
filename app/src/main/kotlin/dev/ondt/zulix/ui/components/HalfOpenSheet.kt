@@ -104,7 +104,7 @@ fun HalfOpenSheet(
                                 onDismissRequest,
                                 Modifier.onPlaced { steps.handleHeight = it.positionInParent().y.roundToInt() },
                             ) {
-                                Column(Modifier.windowInsetsPadding(BottomSheetDefaults.standardWindowInsets), content = content)
+                                Column(Modifier.windowInsetsPadding(sheetInsets(steps)), content = content)
                             }
                         }
                     }

@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -45,6 +44,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.LocalKeyboardTurn
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SmallSpinner
@@ -52,7 +52,6 @@ import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.isAtRest
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
 import kotlin.time.Duration
@@ -84,12 +83,13 @@ internal fun EditBox(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val window = LocalWindowInfo.current
+    val turn = LocalKeyboardTurn.current
     val place = LocalPlace.current
     LaunchedEffect(edit.id, edit.turn, isLoaded) {
         place?.untilShown()
         if (!isLoaded || !takeFocus()) return@LaunchedEffect
-        // The message's menu is a window of its own, and has the keyboard until it has closed.
-        snapshotFlow { window.isWindowFocused }.first { it }
+        // The message's menu is a window of its own, and has the keyboard until it closes.
+        turn.await(window)
         focus.requestFocus()
         keyboard?.show()
     }

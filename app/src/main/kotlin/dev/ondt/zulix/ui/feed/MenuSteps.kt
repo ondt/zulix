@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.ui.components.KeepStepCount
+import dev.ondt.zulix.ui.components.NoteKeyboard
 import dev.ondt.zulix.ui.components.SheetSteps
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberStepCount
@@ -103,6 +104,7 @@ internal fun rememberMenuSteps(first: SheetState = rememberHalfSheetState()): Me
     val count = rememberStepCount()
     val steps = remember(first, step) { MenuSteps(scope, first, step, count.intValue) }
     KeepStepCount(steps, count)
+    NoteKeyboard(steps)
     return steps
 }
 

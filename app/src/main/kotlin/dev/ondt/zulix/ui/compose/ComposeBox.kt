@@ -44,6 +44,7 @@ import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.LocalKeyboardTurn
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.TextAction
@@ -163,8 +164,11 @@ internal fun MessageBoxOrPreview(
     )
     if (goesOn) {
         val place = LocalPlace.current
+        val window = LocalWindowInfo.current
+        val turn = LocalKeyboardTurn.current
         LaunchedEffect(Unit) {
             place?.untilShown()
+            turn.await(window)
             focus.requestFocus()
             keyboard?.show()
             goesOn = false

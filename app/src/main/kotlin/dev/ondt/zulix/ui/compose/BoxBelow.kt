@@ -28,7 +28,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -46,9 +45,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.lerp
+import dev.ondt.zulix.ui.components.LocalKeyboardTurn
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.withSlowAnimations
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
@@ -135,9 +134,10 @@ fun rememberBoxOpening(isOpen: Boolean, onGone: () -> Unit): BoxOpening {
     val spec = SteadyMotion.slowSpatialSpec<Float>()
     val latestOnGone by rememberUpdatedState(onGone)
     val window = LocalWindowInfo.current
+    val turn = LocalKeyboardTurn.current
     LaunchedEffect(opening, isOpen) {
-        // A menu or sheet that just closed has the keyboard until its window is gone.
-        opening.follow(isOpen, spec, awaitWindow = { snapshotFlow { window.isWindowFocused }.first { it } }) { latestOnGone() }
+        // A menu or sheet has the keyboard until it closes.
+        opening.follow(isOpen, spec, awaitWindow = { turn.await(window) }) { latestOnGone() }
     }
     return opening
 }

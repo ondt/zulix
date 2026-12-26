@@ -21,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -45,6 +44,7 @@ import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.LocalKeyboardTurn
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.BoxPage
@@ -62,7 +62,6 @@ import dev.ondt.zulix.ui.organizations.LocalWayBack
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.toScreen
-import kotlinx.coroutines.flow.first
 
 /** The box below a feed: to write a message, or to edit one of yours. */
 @Composable
@@ -176,14 +175,15 @@ internal fun FeedBox(
         recipient = recipient,
         isQuoting = isQuoting,
     )
-    if (takesFocus && writing.sendTo == null) {
+    if (takesFocus && writing.sendTo?.goesOn != true) {
         val keyboard = LocalSoftwareKeyboardController.current
         val window = LocalWindowInfo.current
+        val turn = LocalKeyboardTurn.current
         val place = LocalPlace.current
         LaunchedEffect(Unit) {
             place?.untilShown()
-            // A card or sheet that just closed has the keyboard until its window is gone.
-            snapshotFlow { window.isWindowFocused }.first { it }
+            // A card or sheet has the keyboard until it closes.
+            turn.await(window)
             focus.requestFocus()
             keyboard?.show()
             onTakesFocus(false)

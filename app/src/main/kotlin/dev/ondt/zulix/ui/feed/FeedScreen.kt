@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1120,7 +1119,7 @@ private fun MessageList(
     val goingOnChoices by goingOn.choices.collectAsStateWithLifecycle()
     val memory = goingOn.memory
     val hasNextArrow = found == null && goingOnChoices.end == EndOfUnread.ARROW && NextUnread.after(narrow) != null
-    val keyboard = WindowInsets.ime
+    val keyboard = rememberKeyboardInsets()
     val isConversation = narrow is Narrow.InConversation && found == null
     // The button is above the note's card, also while that's out of view, so that it stays at one place.
     val cardHeight = remember(room.width, density) { mutableIntStateOf(0) }

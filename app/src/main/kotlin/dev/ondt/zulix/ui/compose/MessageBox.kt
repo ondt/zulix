@@ -79,6 +79,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -123,6 +124,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.BackBeforeKeyboard
 import dev.ondt.zulix.ui.components.DateTimePicker
 import dev.ondt.zulix.ui.components.LoadingSpinner
+import dev.ondt.zulix.ui.components.LocalKeyboardTurn
 import dev.ondt.zulix.ui.components.OnOffIconButton
 import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.SteadyMotion
@@ -216,6 +218,8 @@ fun MessageBox(
     val text = message.field
     val room = rememberKeyboardRoom(state, settings)
     val keyboard = LocalSoftwareKeyboardController.current
+    val keyboardTurn = LocalKeyboardTurn.current
+    val window = LocalWindowInfo.current
     val density = LocalDensity.current
     val isShort = isShortWindow()
     val navigationBar = with(LocalDensity.current) { room.navigationBar().toDp() }
@@ -327,7 +331,6 @@ fun MessageBox(
 
     fun openForm(widget: Widget) {
         if (state.form?.widget != widget) state.form = newForm(widget)
-        keyboard?.hide()
     }
 
     fun pickTime(query: Query?) {
@@ -874,7 +877,10 @@ fun MessageBox(
             onAdd = {
                 text.setTextAndPlaceCursorAtEnd(it)
                 state.closeTray(toKeyboard = true)
-                openKeyboard()
+                scope.launch {
+                    keyboardTurn.await(window)
+                    openKeyboard()
+                }
             },
         ) { state.form = null }
     }

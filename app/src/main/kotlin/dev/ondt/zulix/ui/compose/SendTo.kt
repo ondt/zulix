@@ -321,6 +321,7 @@ fun SendToSheet(form: SendToForm, realm: RealmState, next: @Composable () -> Uni
     },
     rememberFullSheetState(),
     title = stringResource(R.string.send_to_title),
+    keepsKeyboard = remember(form) { form.isDirect && form.people.isEmpty() },
 ) { SendToContent(form, realm, next = next) }
 
 /** What's in the [SendToSheet], for another sheet that asks the same, with a [header] below the title. */
@@ -340,7 +341,8 @@ internal fun SendToContent(
     val close = rememberSheetCloser()
     fun choose(conversation: Conversation?) {
         if (conversation == null) return
-        keyboard?.hide()
+        // The sheet does it by itself as it closes, unless the message box takes the keyboard.
+        if (form.goesOn) keyboard?.hide()
         form.choose(conversation)
         if (!form.goesOn) close {}
     }

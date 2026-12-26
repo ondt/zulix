@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.input.selectAll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -161,12 +162,11 @@ internal fun WidgetFormSheet(form: WidgetForm, onAdd: (String) -> Unit, onDismis
     val sheet = rememberFullSheetState()
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
-    fun end(then: () -> Unit = {}) {
+    fun end(first: () -> Unit = {}) {
+        if (sheet.targetValue == SheetValue.Hidden) return
         form.close(isDone = true)
-        scope.launch { sheet.hide() }.invokeOnCompletion {
-            onDismiss()
-            then()
-        }
+        first()
+        scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
     }
     AppBottomSheet(
         {
@@ -174,6 +174,7 @@ internal fun WidgetFormSheet(form: WidgetForm, onAdd: (String) -> Unit, onDismis
             onDismiss()
         },
         sheet,
+        keepsKeyboard = !form.wasShown,
     ) {
         // In here, because the field exists only once the sheet's own window has its content.
         LaunchedEffect(Unit) {

@@ -66,11 +66,14 @@ fun AppBottomSheet(
     sheetState: SheetState = rememberHalfSheetState(),
     title: String? = null,
     isReady: Boolean = true,
+    /** A field in it has the focus at once, so a keyboard that's open stays. */
+    keepsKeyboard: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     LocalSheetSteps.current?.let { return SheetStep(it, onDismissRequest, title, isReady, content) }
     val steps = rememberSheetSteps(sheetState)
     if (steps.hasLeft) return SideEffect(onDismissRequest)
+    steps.keyboard.isKept = keepsKeyboard
     val back = rememberWindowBack()
     // Before the sheet, so that it's disposed after the sheet's own handler has left it.
     DisposableEffect(back) { onDispose { back.dispose() } }
@@ -86,6 +89,7 @@ fun AppBottomSheet(
                     properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = !steps.isMoving),
                     // The sheet opens as soon as it has any height, so it has none before all of it is built.
                     dragHandle = { Box(Modifier.goneUnless { steps.first.built.isShown }) { BottomSheetDefaults.DragHandle() } },
+                    contentWindowInsets = { sheetInsets(steps, all = true) },
                 ) {
                     // In the sheet's own window.
                     val view = LocalView.current
@@ -95,7 +99,8 @@ fun AppBottomSheet(
                         onDispose { back.detach() }
                     }
                     GivesWay(steps)
-                    MotionTheme(motion) { SheetContent(steps, onDismissRequest, first = content) }
+                    if (keepsKeyboard) KeepKeyboard()
+                    MotionTheme(motion) { SheetContent(steps, onDismissRequest, below = sheetInsets(steps), first = content) }
                 }
             }
         }
@@ -133,6 +138,7 @@ fun SheetWindow(
     isOnBlack: () -> Boolean = { false },
     content: @Composable (backShrinking: () -> Float) -> Unit,
 ) = WhileShown {
+    val isKeyboardBelow = hasKeyboard()
     Dialog(
         onDismissRequest,
         // Back goes to the sheet's own handler.
@@ -162,7 +168,10 @@ fun SheetWindow(
             back.attach(view)
             onDispose { back.detach() }
         }
-        CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back) { content { back.shrinking } }
+        CompositionLocalProvider(
+            LocalNavigationEventDispatcherOwner provides back,
+            LocalKeyboardBelow provides isKeyboardBelow,
+        ) { content { back.shrinking } }
     }
 }
 

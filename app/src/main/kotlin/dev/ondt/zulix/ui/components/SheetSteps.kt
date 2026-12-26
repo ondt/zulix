@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
@@ -80,6 +79,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -134,6 +135,8 @@ internal open class SheetSteps(
         override fun hashCode() = id
         override fun equals(other: Any?) = this === other
     }
+
+    val keyboard = SheetKeyboard(isOpen = restored > 0 || firstState.isVisible)
 
     val first = Step(0, isWaiting = false, isBuilt = restored > 0 || firstState.isVisible) {}
     private val later = mutableStateListOf<Step>()
@@ -444,6 +447,7 @@ internal fun rememberSheetSteps(state: SheetState): SheetSteps {
     val scope = rememberCoroutineScope()
     val count = rememberStepCount()
     val steps = remember(state) { SheetSteps(scope, state, state, count.intValue) }
+    NoteKeyboard(steps)
     KeepStepCount(steps, count)
     return steps
 }
@@ -486,18 +490,39 @@ fun rememberSheetLeaver(): (navigate: () -> Unit) -> Unit {
 }
 
 /**
- * Lets the screen that comes in have back and the keyboard while the sheet is still on its way down. Touches stay with the
- * sheet: the second one of a double tap would open something on that screen. The status bar's icons already suit that screen. For
- * what's in the sheet's own window.
+ * Lets the screen that comes in have back and the keyboard while the sheet is still on its way down, and also the one below if
+ * something there waits for the keyboard. Touches stay with the sheet: the second one of a double tap would open something on
+ * that screen. The status bar's icons already suit a screen that comes in. For what's in the sheet's own window.
  */
 @Composable
 internal fun GivesWay(steps: SheetSteps) {
-    if (!steps.isGoing) return
+    val turn = LocalKeyboardTurn.current
     val view = LocalView.current
     val isDark = ZulixTheme.colors.isDark
+    LaunchedEffect(steps, turn, view) {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
+        snapshotFlow {
+            when {
+                steps.isGoing -> true
+
+                // Also once a finger has caught the sheet.
+                !steps.isClosing -> false
+
+                steps.isHiding && (turn.isAwaited || steps.keyboard.wasOpen) -> true
+
+                else -> null
+            }
+        }.filterNotNull().distinctUntilChanged().collect { gives ->
+            if (gives) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            }
+        }
+    }
+    if (!steps.isGoing) return
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         // The scrim they were light for fades out.
         WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isDark
     }
@@ -611,6 +636,8 @@ internal fun SheetContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     close: () -> Unit = { steps.close {} },
+    /** What the sheet will keep free below the content, but doesn't before that is built. */
+    below: WindowInsets? = null,
     first: @Composable ColumnScope.() -> Unit,
 ) {
     SideEffect { steps.first.onDismiss = onDismiss }
@@ -619,6 +646,7 @@ internal fun SheetContent(
     val focus = LocalFocusManager.current
     val motion = SteadyMotion.defaultSpatialSpec<Float>()
     val top = steps.top
+    FollowKeyboard(steps)
     LaunchedEffect(steps) { steps.restore() }
     LaunchedEffect(steps) { steps.awaitHidden() }
     LaunchedEffect(steps, top, steps.isRestoring, steps.isClosing) { steps.goTo(top) { focus.clearFocus() } }
@@ -663,7 +691,7 @@ internal fun SheetContent(
                                 val insets = if (step === steps.first) {
                                     Modifier
                                 } else {
-                                    Modifier.windowInsetsPadding(BottomSheetDefaults.standardWindowInsets)
+                                    Modifier.windowInsetsPadding(sheetInsets(steps))
                                 }
                                 if (!step.isWaiting && step !== steps.first) LeaveFields()
                                 SheetPeople(steps, outside) { Column(it.fillMaxWidth().then(insets), content = content) }
@@ -682,7 +710,8 @@ internal fun SheetContent(
         // Below the status bar, the sheet has as much more room as that is high, and loses it again on its way to the top. A step
         // that fills the sheet doesn't get it: a list scrolled to its end would lose its place.
         val spare = steps.edge.toInt().coerceIn(0, statusBar.getTop(this))
-        val loose = constraints.copy(minHeight = 0, maxHeight = (constraints.maxHeight - spare).coerceAtLeast(0))
+        val missing = if (steps.first.built.isShown) 0 else below?.getBottom(this) ?: 0
+        val loose = constraints.copy(minHeight = 0, maxHeight = (constraints.maxHeight - spare - missing).coerceAtLeast(0))
         val laidOut = measurables.mapNotNull { measurable ->
             val step = measurable.layoutId as SheetSteps.Step
             if (steps.isLaidOut(step)) {

@@ -82,6 +82,7 @@ import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.JoinedFields
+import dev.ondt.zulix.ui.components.LocalKeyboardTurn
 import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.UnfinishedForms
@@ -369,6 +370,7 @@ private fun NewTopicContent(
     next?.let { field ->
         val keyboard = LocalSoftwareKeyboardController.current
         val window = LocalWindowInfo.current
+        val turn = LocalKeyboardTurn.current
         val place = LocalPlace.current
         LaunchedEffect(field) {
             place?.untilShown()
@@ -377,8 +379,8 @@ private fun NewTopicContent(
                 next = null
                 return@LaunchedEffect
             }
-            // A sheet that just closed has the keyboard until its window is gone.
-            snapshotFlow { window.isWindowFocused }.first { it }
+            // A sheet has the keyboard until it closes.
+            turn.await(window)
             if (field == Field.TOPIC && hasTopics) snapshotFlow { isTopicThere }.first { it }
             // Without either, there's only a line that says why.
             if (hasTopics || channel == null || (channel.isGeneralChatOnly && realm.canPostIn(channel))) {

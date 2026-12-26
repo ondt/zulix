@@ -29,6 +29,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -59,6 +60,8 @@ import dev.ondt.zulix.ui.bots.BotFormScreen
 import dev.ondt.zulix.ui.bots.BotsScreen
 import dev.ondt.zulix.ui.bots.IntegrationUrlScreen
 import dev.ondt.zulix.ui.channel.ChannelScreen
+import dev.ondt.zulix.ui.components.KeyboardTurn
+import dev.ondt.zulix.ui.components.LocalKeyboardTurn
 import dev.ondt.zulix.ui.components.LocalReconnects
 import dev.ondt.zulix.ui.components.rememberReconnects
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
@@ -158,7 +161,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * What the activity was asked to show, until it has been shown: a [conversation] from a
@@ -465,10 +470,13 @@ private fun LoggedInApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val transforms = remember { ContainerTransform() }
+    val focus = LocalFocusManager.current
     fun navigate(screen: NavKey) {
         if (bubble != null && !bubble.keeps(screen, backStack.firstOrNull())) return bubble.openInApp(screen as Screen)
         if (backStack.lastOrNull() == screen) return
         transforms.willNavigate(screen, backStack)
+        // The keyboard goes down as the screen comes in, unless that has a field for it at once.
+        if (screen !is Screen.Search && screen !is Screen.NewConversation) focus.clearFocus(force = true)
         backStack.add(screen)
     }
     fun generalChatOnly(channelId: Int) = realm?.channels?.get(channelId)?.isGeneralChatOnly == true
@@ -476,7 +484,9 @@ private fun LoggedInApp(
     fun back() {
         // The home lists may be a moment old while they aren't shown: going back brings them up to date first.
         scope.launch { homeStates.freshen(state) }
-        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        if (backStack.size <= 1) return
+        focus.clearFocus(force = true)
+        backStack.removeAt(backStack.lastIndex)
     }
 
     /** To the message box of [conversation], which may be under this screen. */
@@ -679,6 +689,7 @@ private fun LoggedInApp(
             Surface(Modifier.fillMaxSize()) {
                 val places = rememberPlaces<Any>()
                 val changes = remember(places) { ScreenChanges(backStack, places) }
+                val turn = remember { KeyboardTurn() }
                 val systemBack = rememberScreenBack(backStack) {
                     homeStates.freshen(state)
                     places.wakeBelow()
@@ -690,6 +701,7 @@ private fun LoggedInApp(
                     LocalNavigationEventDispatcherOwner provides systemBack,
                     LocalScreenBack provides systemBack,
                     LocalScreenChanges provides changes,
+                    LocalKeyboardTurn provides turn,
                 ) {
                     ScreenStack(
                         backStack = backStack,
@@ -893,7 +905,11 @@ private fun LoggedInApp(
                     )
                 }
                 // Outside the screens, there would be only the view models of the activity, which know no login.
-                CompositionLocalProvider(LocalViewModelStoreOwner provides owner, LocalScreenChanges provides changes) {
+                CompositionLocalProvider(
+                    LocalViewModelStoreOwner provides owner,
+                    LocalScreenChanges provides changes,
+                    LocalKeyboardTurn provides turn,
+                ) {
                     people.card?.takeIf { it.session === state.session }?.let { card ->
                         realmOfSheets?.let {
                             PersonCardSheet(card, it, key(card) { rememberHere() }, people, ::navigate) { people.card = null }
@@ -924,20 +940,26 @@ private fun KeepLeftScreens(login: SessionState.LoggedIn, open: () -> List<Scree
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { keep(now()) }
 }
 
-/** Shows the [sheet], and after it the keyboard again if that was open, but not where the sheet led to. */
+/** Shows the [sheet], and as it goes the keyboard again if that was open, but not where the sheet led to. */
 @Composable
 private fun WithKeyboardAfter(sheet: OpenSheet?, screen: () -> NavKey?, content: @Composable (OpenSheet) -> Unit) {
     var last by remember { mutableStateOf<OpenSheet?>(null) }
+    var done by remember { mutableStateOf<OpenSheet?>(null) }
     if (sheet != null) {
         content(sheet)
-        SideEffect { last = sheet }
+        SideEffect { if (sheet !== done) last = sheet }
     }
-    val left = last?.takeIf { sheet == null && it.hadKeyboard } ?: return
+    val opened = last?.takeIf { it.hadKeyboard } ?: return
     val window = LocalWindowInfo.current
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(left) {
-        snapshotFlow { window.isWindowFocused }.first { it }
-        if (screen() == left.screen) keyboard?.show()
+    val turn = LocalKeyboardTurn.current
+    LaunchedEffect(opened) {
+        // The sheet's window takes the focus first.
+        withTimeoutOrNull(1.seconds) { snapshotFlow { window.isWindowFocused }.first { !it } }
+        turn.await(window)
+        if (screen() == opened.screen) keyboard?.show()
+        // It may still be on its way down.
+        done = opened
         last = null
     }
 }

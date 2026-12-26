@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -126,9 +127,10 @@ internal fun SnippetSheet(
             picker,
             realm.snippets.values,
             onPick = { snippet ->
-                scope.launch { sheet.hide() }.invokeOnCompletion {
-                    close()
+                if (sheet.targetValue != SheetValue.Hidden) {
+                    // First, so that the keyboard comes back as the sheet goes.
                     onPick(snippet.content)
+                    scope.launch { sheet.hide() }.invokeOnCompletion { close() }
                 }
             },
             onEdit = { picker.form = SnippetForm(parts.newRequest(R.string.unseen_snippet), it, it.content, parts.forms) },
