@@ -575,7 +575,7 @@ fun FeedContent(
 }
 
 /** The channel a feed is about, or null for one of all channels or of direct messages. */
-private val Narrow.channelId: Int?
+internal val Narrow.channelId: Int?
     get() = when (this) {
         is Narrow.InChannel -> channelId
         is Narrow.InConversation -> (conversation as? Conversation.Topic)?.channelId

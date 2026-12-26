@@ -30,6 +30,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.linksIn
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.isResolved
@@ -114,7 +115,10 @@ internal fun TopicSheet(
                         icon = R.drawable.ic_symbol_mark_chat_read,
                     )
                 }
-                TopicActions(topic, realm, link, viewModel, onNavigate, { showsLinked = true }.takeUnless { linked.isEmpty() }, notYet) {
+                // The server keeps no unread messages in channels you aren't subscribed to.
+                val canMarkUnread = !hasUnread && isOpen && topic.channelId in realm.channels
+                val onShowLinked = { showsLinked = true }.takeUnless { linked.isEmpty() }
+                TopicActions(topic, realm, link, canMarkUnread, viewModel, onNavigate, onShowLinked, notYet) {
                     copy(it)
                     leave {}
                 }
@@ -146,6 +150,7 @@ private fun TopicActions(
     topic: Conversation.Topic,
     realm: RealmState,
     link: String?,
+    canMarkUnread: Boolean,
     viewModel: TopicSheetViewModel,
     onNavigate: (Screen) -> Unit,
     /** Null if no other topic is linked. */
@@ -210,6 +215,14 @@ private fun TopicActions(
     if (onShowLinked != null) {
         PlainRow(stringResource(R.string.topic_linked_conversations), onShowLinked, icon = R.drawable.ic_symbol_dataset_linked)
     }
+    // Rarely wanted, and a slip would be a nuisance, so it isn't where marking as read is.
+    if (canMarkUnread) {
+        PlainRow(
+            stringResource(R.string.mark_all_unread),
+            { close { viewModel.markUnread(topic) } },
+            icon = R.drawable.ic_symbol_mark_chat_unread,
+        )
+    }
     if (realm.starred.isNotEmpty()) PlainRow(stringResource(R.string.topic_unstar_all), notYet, icon = R.drawable.ic_symbol_star)
 }
 
@@ -228,6 +241,12 @@ internal class TopicSheetViewModel @Inject constructor(shown: ShownLogin, privat
         val request = unseenFailures.request(viewModelScope, session, failure)
         request.close()
         request.start { session.moves.setResolved(topic, resolved) }
+    }
+
+    fun markUnread(topic: Conversation.Topic) {
+        val request = unseenFailures.request(viewModelScope, session, R.string.unseen_read)
+        request.close()
+        request.start { session.markAllUnread(Narrow.InConversation(topic)) }
     }
 
     /** The explanation [step] was read. If the server doesn't get to know, it shows once more. */

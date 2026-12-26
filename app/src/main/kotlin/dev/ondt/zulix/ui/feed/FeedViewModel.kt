@@ -466,6 +466,17 @@ class FeedViewModel @AssistedInject constructor(
     /** After "mark as unread", looking at the messages must not mark them read again. */
     private var isReadingPaused = false
 
+    init {
+        viewModelScope.launch { session.madeUnread.collect { if (overlaps(it)) isReadingPaused = true } }
+    }
+
+    /** Whether this feed may show messages of [other], a topic or a channel. */
+    private fun overlaps(other: Narrow): Boolean = when (val own = conversation) {
+        null -> narrow !is Narrow.InChannel || narrow.channelId == other.channelId
+        is Conversation.Topic -> other == Narrow.InConversation(own) || other == Narrow.InChannel(own.channelId)
+        is Conversation.Direct -> false
+    }
+
     /** Marks them read if Settings' "Automatically mark messages as read" allows it in this feed. */
     fun onSeen(messageIds: List<Long>) {
         if (!isReadingPaused) session.markSeen(narrow, messageIds)

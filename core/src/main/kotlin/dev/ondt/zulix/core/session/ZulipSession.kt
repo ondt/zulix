@@ -2195,12 +2195,18 @@ class ZulipSession(
         }
     }
 
+    private val _madeUnread = MutableSharedFlow<Narrow>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** What [markAllUnread] is about to mark, for a feed that shows it not to mark it read again at once. */
+    val madeUnread: SharedFlow<Narrow> = _madeUnread.asSharedFlow()
+
     /**
      * Marks everything in [narrow] unread, as the web app does. It isn't one of the [WaitingChanges], as only the server
      * knows which messages those are: they show as unread once it says so. Finishes even if the caller goes away.
      */
     suspend fun markAllUnread(narrow: Narrow) = withContext(confined + NonCancellable) {
         val self = _state.value?.selfUserId ?: return@withContext
+        _madeUnread.emit(narrow)
         var anchor: Long? = null
         do {
             anchor = api.markNarrow(narrow, self, anchor, isRead = false)
