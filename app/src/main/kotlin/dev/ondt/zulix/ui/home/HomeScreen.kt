@@ -133,6 +133,8 @@ import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.OrganizationsUi
+import dev.ondt.zulix.ui.person.rememberHold
+import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberPlaces
 import dev.ondt.zulix.ui.rememberTabSwitch
@@ -747,6 +749,7 @@ private fun YourRow(realm: RealmState) {
     val statusText = realm.statusText(self.id)
     GroupRow(
         onClick = { openPerson(self.id, null) },
+        hold = rememberHold(self.sheet()),
         verticalAlignment = ListItemDefaults.verticalAlignment(),
         lead = {
             WithPresence({ presence }, MaterialTheme.colorScheme.surfaceContainer) {

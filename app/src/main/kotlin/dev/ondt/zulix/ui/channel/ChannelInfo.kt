@@ -49,6 +49,8 @@ import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
+import dev.ondt.zulix.ui.person.opensHeld
+import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.theme.MessageFont
 import java.text.Collator
 import java.time.Instant
@@ -177,13 +179,14 @@ internal fun ChannelFacts(channel: Channel, realm: RealmState) = Column(
     if (posters != null) Fact(stringResource(R.string.channel_who_can_post), posters)
     channel.createdAt?.let {
         val date = Times.recentDate(Times.day(Instant.ofEpochSecond(it)), withYear = true)
-        val creator = channel.creatorId?.let(realm.users::get)?.name
+        val creator = channel.creatorId?.let(realm.users::get)
         Note(
             if (creator == null) {
                 stringResource(R.string.channel_created, date)
             } else {
-                stringResource(R.string.channel_created_by, creator, date)
+                stringResource(R.string.channel_created_by, creator.name, date)
             },
+            Modifier.opensHeld(creator?.sheet()),
         )
     }
 }
@@ -209,4 +212,5 @@ private fun Fact(label: String, text: String) = Column(Modifier.semantics(mergeD
 }
 
 @Composable
-private fun Note(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+private fun Note(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

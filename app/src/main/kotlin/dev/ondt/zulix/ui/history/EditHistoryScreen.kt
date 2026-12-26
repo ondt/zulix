@@ -67,6 +67,8 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.changedText
 import dev.ondt.zulix.ui.feed.topicBar
+import dev.ondt.zulix.ui.person.opensHeld
+import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
@@ -190,7 +192,7 @@ private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifie
     VersionHeader(
         version,
         realm,
-        Modifier.topicBar(),
+        Modifier.topicBar().opensHeld(realm.users[version.userId]?.sheet()),
     )
     CompositionLocalProvider(LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface)) {
         Column(

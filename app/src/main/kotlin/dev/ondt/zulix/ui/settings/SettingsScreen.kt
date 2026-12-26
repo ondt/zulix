@@ -61,6 +61,8 @@ import dev.ondt.zulix.ui.home.ChannelTapSettings
 import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.LogOutDialog
+import dev.ondt.zulix.ui.person.opensHeld
+import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberPartsOfPlace
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -298,6 +300,7 @@ fun SettingsContent(
 private fun You(account: Account, realm: RealmState?) {
     val self = realm?.users?.get(account.userId)
     GroupRow(
+        Modifier.opensHeld(self?.sheet()),
         lead = { Avatar(self?.avatarUrl?.let { absoluteUrl(it) }, 56.dp) },
         below = {
             Column {
