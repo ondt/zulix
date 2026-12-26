@@ -338,10 +338,10 @@ private const val SMALLEST_DRAWN = 0.01f
 /** The largest parts have a color each, by their place in the list, and the small ones are all grey. */
 @Composable
 private fun StorageReport.colors(): Map<StoragePart, Color> {
-    val colors = BarColors.current
+    val rest = BarColors.current.rest
     return parts.withIndex().associate { (index, usage) ->
         val isDrawn = usage.bytes >= total * SMALLEST_DRAWN
-        usage.part to (colors.parts.getOrNull(index)?.takeIf { isDrawn } ?: colors.rest)
+        usage.part to (BarColors.parts.getOrNull(index)?.takeIf { isDrawn } ?: rest)
     }
 }
 

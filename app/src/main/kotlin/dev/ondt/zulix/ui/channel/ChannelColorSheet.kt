@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /** The web app's colors for channels, in its rows (stream_color.ts stream_color_palette). Their names are in channel_color_names. */
-private val Palette = listOf(
+internal val ChannelPalette = listOf(
     listOf("#a47462", "#c2726a", "#e4523d", "#e7664d", "#ee7e4a", "#f4ae55"),
     listOf("#76ce90", "#53a063", "#94c849", "#bfd56f", "#fae589", "#f5ce6e"),
     listOf("#a6dcbf", "#addfe5", "#a6c7e5", "#4f8de4", "#95a5fd", "#b0a5fd"),
@@ -113,7 +113,7 @@ private fun Swatches(chosen: String, onChoose: (String) -> Unit, modifier: Modif
         modifier.verticalScroll(rememberScrollState()).selectableGroup()
             .padding(start = SheetMargin, end = SheetMargin, bottom = 12.dp),
     ) {
-        Palette.forEachIndexed { row, colors ->
+        ChannelPalette.forEachIndexed { row, colors ->
             Row(Modifier.fillMaxWidth()) {
                 colors.forEachIndexed { column, color ->
                     Box(Modifier.weight(1f).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
