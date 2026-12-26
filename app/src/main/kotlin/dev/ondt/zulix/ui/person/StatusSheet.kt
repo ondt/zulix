@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +50,7 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.FormField
+import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetHeading
@@ -190,10 +192,11 @@ private fun PlainRow(
     lead: @Composable () -> Unit,
     end: (@Composable () -> Unit)?,
     onClick: () -> Unit,
-) = if (status == null) {
-    PlainRow(onClick, lead) { Text(action) }
-} else {
-    PlainRow(onClick, lead, end = end, onClickLabel = action) {
+) {
+    // It begins where the rest of the card does.
+    val padding = PaddingValues(horizontal = GroupMargin, vertical = ListItemDefaults.ContentPadding.calculateTopPadding())
+    if (status == null) return PlainRow(onClick, lead, contentPadding = padding) { Text(action) }
+    PlainRow(onClick, lead, end = end, onClickLabel = action, contentPadding = padding) {
         if (isQuiet) {
             Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontStyle = FontStyle.Italic)
         } else {

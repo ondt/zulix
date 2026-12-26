@@ -41,8 +41,8 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.rememberCopy
@@ -151,7 +151,8 @@ fun PersonCardSheet(
             if (actions.isNotEmpty()) {
                 Tiles(
                     actions,
-                    Modifier.padding(horizontal = SheetMargin).padding(top = if (yours == null) 16.dp else 8.dp, bottom = 12.dp),
+                    Modifier.padding(horizontal = GroupMargin).padding(top = if (yours == null) 16.dp else 8.dp, bottom = 12.dp),
+                    isEven = true,
                 ) { action, shift ->
                     Tile(action.look, isDestructive = false, shift, isMain = action.isMain) {
                         notReal?.invoke() ?: (if (action.leads) close else leave)(action.run)
@@ -234,10 +235,10 @@ private fun ListSheet(
     }
 }
 
-/** Who someone is, on their card. */
+/** Who someone is, on their card. It begins where the groups of rows do, as everything there. */
 @Composable
 private fun PersonHeader(user: User?, activity: String?, presence: () -> PresenceStatus?, picture: @Composable () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(horizontal = SheetMargin),
+    Modifier.fillMaxWidth().padding(horizontal = GroupMargin),
     Arrangement.spacedBy(16.dp),
     Alignment.CenterVertically,
 ) {
@@ -285,8 +286,10 @@ private fun StatusLine(userId: Int, realm: RealmState) {
     val emoji = realm.statusEmoji(userId)
     if (text.isEmpty() && emoji == null) return
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(top = 12.dp).semantics(mergeDescendants = true) {},
+        // As far from the picture's dot, which hangs 4 dp below it, as from the buttons.
+        Modifier.fillMaxWidth().padding(horizontal = GroupMargin).padding(top = 20.dp).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
     ) {
         val colors = MaterialTheme.colorScheme
         val style = MaterialTheme.typography.bodyLarge

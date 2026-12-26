@@ -72,6 +72,7 @@ fun PlainRow(
     onClickLabel: String? = null,
     isEnabled: Boolean = true,
     end: (@Composable () -> Unit)? = null,
+    contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
     content: @Composable () -> Unit,
 ) = ListItem(
     onClick,
@@ -87,6 +88,7 @@ fun PlainRow(
     trailingContent = if (takesEnter) endWithEnter(end) else end,
     supportingContent = below,
     colors = if (takesEnter) markedColors() else plainColors(),
+    contentPadding = contentPadding,
     content = content,
 )
 

@@ -854,26 +854,26 @@ private val MaxReactionPlace = 56.dp
 
 /** Up to four [tiles] in a row, or in large text two, since four would have no room for whole words. See [TileRow]. */
 @Composable
-internal fun <T> Tiles(tiles: List<T>, modifier: Modifier, tile: @Composable (T, shift: () -> Int) -> Unit) =
+internal fun <T> Tiles(tiles: List<T>, modifier: Modifier, isEven: Boolean = false, tile: @Composable (T, shift: () -> Int) -> Unit) =
     Column(modifier, Arrangement.spacedBy(TileGap)) {
-        tiles.chunked(if (isLargeFont()) 2 else tiles.size).forEach { TileRow(it, tile) }
+        tiles.chunked(if (isLargeFont()) 2 else tiles.size).forEach { TileRow(it, isEven, tile) }
     }
 
 /**
  * [tiles] beside each other, all as wide and as tall. Their icons are in line, and so are the first
  * lines of their labels. [tile] gets how far down its content starts, in pixels: where the content
  * is centered, or if some labels take a line more than others, halfway between where the short and
- * the tall ones would be, so that neither look far off.
+ * the tall ones would be, so that neither look far off. If it [isEven], the tall ones have as much room below as above.
  */
 @Composable
-private fun <T> TileRow(tiles: List<T>, tile: @Composable (T, shift: () -> Int) -> Unit) {
+private fun <T> TileRow(tiles: List<T>, isEven: Boolean, tile: @Composable (T, shift: () -> Int) -> Unit) {
     var shift by remember { mutableIntStateOf(0) }
     Layout({ tiles.forEach { tile(it) { shift } } }, Modifier.fillMaxWidth()) { measurables, constraints ->
         val gap = TileGap.roundToPx()
         val width = ((constraints.maxWidth - gap * (measurables.size - 1)) / measurables.size).coerceAtLeast(0)
         val contents = measurables.map { it.minIntrinsicHeight(width) }
         val height = max(TileMinHeight.roundToPx(), contents.max() + 2 * TilePadding.roundToPx())
-        shift = (height - (contents.min() + contents.max()) / 2) / 2
+        shift = (height - (if (isEven) contents.max() else (contents.min() + contents.max()) / 2)) / 2
         val placeables = measurables.map { it.measure(Constraints.fixed(width, height)) }
         layout(constraints.maxWidth, height) {
             placeables.forEachIndexed { index, placeable -> placeable.placeRelative(index * (width + gap), 0) }
