@@ -123,7 +123,7 @@ fun PersonCardSheet(
     // Null until you change it, and the card closes.
     var wasMuted by remember { mutableStateOf<Boolean?>(null) }
     var asksToMute by rememberSaveable { mutableStateOf(false) }
-    var openList by rememberSaveable { mutableStateOf<ProfileList?>(null) }
+    var openList by rememberSaveable { mutableStateOf<ProfileListKind?>(null) }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = person?.name ?: stringResource(R.string.widget_unknown_user)) {
         val close = rememberSheetCloser()
         val leave = rememberStepCloser()
@@ -184,7 +184,7 @@ fun PersonCardSheet(
                 onOpen = { openPerson(it, card.conversation) },
             )
             if (user.isDeleted) return@Column
-            if (profile != null) ListRows(user, realm, profile) { openList = it }
+            if (profile != null) ProfileListRows(user, realm, profile) { openList = it }
             if (user.id != realm.selfUserId) {
                 MuteRow(user, wasMuted ?: isMuted) {
                     when {
@@ -211,79 +211,25 @@ fun PersonCardSheet(
     }
 }
 
-/** How many channels and groups [user] is in, each of which opens the list. */
-@Composable
-private fun ListRows(user: User, realm: RealmState, viewModel: ProfileViewModel, onOpen: (ProfileList) -> Unit) = Group {
-    val isYou = user.id == realm.selfUserId
-    val directory = LocalContentEnvironment.current.directory
-    val channels = rememberChannelsOf(user, realm, viewModel)
-    val groups = rememberGroupsOf(user, realm)
-    // Two lines whatever is known, so that nothing moves as the server answers.
-    ListRow(
-        R.drawable.ic_symbol_tag,
-        if (channels == null || channels.count == 0) stringResource(R.string.profile_channels) else channelCount(channels.count),
-        when {
-            !hasChannels(user) -> stringResource(R.string.profile_channels_deactivated)
-            channels == null && viewModel.channels.error != null -> stringResource(R.string.profile_channels_failed)
-            channels == null -> stringResource(R.string.person_loading)
-            channels.count == 0 -> stringResource(R.string.profile_none)
-            isYou -> someOf(channels.others.map { it.value.name })
-            channels.shared.isEmpty() -> stringResource(R.string.profile_share_none)
-            else -> stringResource(R.string.profile_share_count, channels.shared.size)
-        },
-    ) { onOpen(ProfileList.CHANNELS) }
-    ListRow(
-        R.drawable.ic_symbol_group,
-        if (groups.count == 0) stringResource(R.string.profile_groups) else groupCount(groups.count),
-        if (groups.count == 0) {
-            stringResource(R.string.profile_none)
-        } else {
-            someOf((groups.shared + groups.others).map { directory.groupName(it.value) })
-        },
-    ) { onOpen(ProfileList.GROUPS) }
-}
-
-@Composable
-private fun ListRow(icon: Int, title: String, summary: String, onClick: () -> Unit) =
-    GroupRow(title, icon = icon, summary = summary, onClick = onClick, end = { AppIcon(R.drawable.ic_symbol_chevron_right) })
-
-/** "garden, kitchen, 9 more". */
-@Composable
-private fun someOf(names: List<String>): String {
-    if (names.size <= SOME_NAMES + 1) return names.joinToString()
-    return stringResource(R.string.profile_and_more, names.take(SOME_NAMES).joinToString(), names.size - SOME_NAMES)
-}
-
-@Composable
-internal fun channelCount(count: Int) = pluralStringResource(R.plurals.profile_channel_count, count, count)
-
-@Composable
-internal fun groupCount(count: Int) = pluralStringResource(R.plurals.profile_group_count, count, count)
-
 /** One of the lists, as a step of the card. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ListSheet(
-    list: ProfileList,
+    kind: ProfileListKind,
     user: User,
     realm: RealmState,
     viewModel: ProfileViewModel,
     onNavigate: (Screen) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val isYou = user.id == realm.selfUserId
-    val title = when (list) {
-        ProfileList.CHANNELS ->
-            if (isYou) stringResource(R.string.profile_channels_you) else stringResource(R.string.profile_channels_of, user.name)
-
-        ProfileList.GROUPS ->
-            if (isYou) stringResource(R.string.profile_groups_you) else stringResource(R.string.profile_groups_of, user.name)
-    }
+    val title = profileListTitle(kind, user, realm)
+    // As high for every list that loads or has a field, so that neither moves anything.
+    val groups = rememberGroupsOf(user, realm)
+    val isHigh = rememberSaveable { kind == ProfileListKind.CHANNELS || groups.size > MANY }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
-        // As high for every list, so that typing in the field moves nothing.
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
+        Column(Modifier.fillMaxWidth().then(if (isHigh) Modifier.fillMaxHeight(0.9f) else Modifier)) {
             SheetTitle(title)
-            ProfileLists(user, realm, viewModel, setOf(list), onNavigate)
+            ProfileList(kind, user, realm, viewModel, onNavigate)
         }
     }
 }
@@ -371,5 +317,3 @@ internal inline fun User.shownPresence(presence: () -> PresenceStatus?): Presenc
     isBot -> null
     else -> presence()
 }
-
-private const val SOME_NAMES = 2

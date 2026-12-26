@@ -5,6 +5,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.StoragePart
 import dev.ondt.zulix.ui.home.HomeView
+import dev.ondt.zulix.ui.person.ProfileListKind
 import kotlinx.serialization.Serializable
 import dev.ondt.zulix.core.model.Search as MessageSearch
 
@@ -52,8 +53,8 @@ sealed interface Screen : NavKey {
     /** Everything about someone, from their card. A mention of them goes to the conversation that was opened [from]. */
     @Serializable data class Profile(val userId: Int, val from: Conversation? = null) : Screen
 
-    /** The channels and groups they're in, from their [Profile]. */
-    @Serializable data class ProfileLists(val userId: Int) : Screen
+    /** The channels or groups they're in, from their [Profile]. */
+    @Serializable data class ProfileList(val userId: Int, val kind: ProfileListKind) : Screen
 
     /** [isDirect]: only with people. */
 

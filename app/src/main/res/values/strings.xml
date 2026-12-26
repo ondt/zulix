@@ -357,8 +357,6 @@
     <string name="profile_enlarge">Enlarge</string>
     <string name="profile_copy_link">Copy link to profile</string>
     <string name="profile_channels">Channels</string>
-    <string name="profile_groups">Groups</string>
-    <string name="profile_channels_and_groups">Channels and groups</string>
     <plurals name="profile_channel_count">
         <item quantity="one">%d channel</item>
         <item quantity="other">%d channels</item>
@@ -367,13 +365,8 @@
         <item quantity="one">%d group</item>
         <item quantity="other">%d groups</item>
     </plurals>
-    <string name="profile_both"><xliff:g id="channels">%1$s</xliff:g> and <xliff:g id="groups">%2$s</xliff:g></string>
-    <string name="profile_all">All <xliff:g id="channels_and_groups">%s</xliff:g></string>
-    <string name="profile_you_share">You share</string>
-    <string name="profile_none">None</string>
-    <string name="profile_share_none">None shared with you</string>
-    <string name="profile_share_count"><xliff:g id="count">%d</xliff:g> shared with you</string>
-    <string name="profile_and_more"><xliff:g id="names">%1$s</xliff:g>, <xliff:g id="count">%2$d</xliff:g> more</string>
+    <string name="profile_channels_none">No channels</string>
+    <string name="profile_groups_none">No groups</string>
     <string name="profile_channels_you">Your channels</string>
     <string name="profile_channels_of">Channels of <xliff:g id="name">%s</xliff:g></string>
     <string name="profile_groups_you">Your groups</string>
@@ -385,11 +378,6 @@
     <string name="profile_copy_user_id">Copy user ID</string>
     <string name="profile_bot_type">Bot type</string>
     <string name="profile_filter_channels">Filter channels</string>
-    <string name="profile_filter_all">Filter channels and groups</string>
-    <string name="profile_channels_shared">Channels you share</string>
-    <string name="profile_groups_shared">Groups you share</string>
-    <string name="profile_other_channels">Other channels</string>
-    <string name="profile_other_groups">Other groups</string>
     <string name="profile_no_channels">No channel subscriptions</string>
     <string name="profile_no_channels_you">You aren\'t subscribed to any channels</string>
     <string name="profile_channels_deactivated">Channels aren\'t shown for deactivated users</string>

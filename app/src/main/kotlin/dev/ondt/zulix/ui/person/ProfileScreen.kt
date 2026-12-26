@@ -157,7 +157,7 @@ private fun Profile(
         if (status != null && !realm.isPresenceOff) Group { InvisibleSwitch(realm, status) }
         PersonFacts(user, realm, realm.profileFields, isWhole = true, copy) { environment.onOpenPerson(it, null) }
         if (!user.isDeleted) {
-            SharedGroup(user, realm, viewModel, onNavigate)
+            ProfileListRows(user, realm, viewModel) { onNavigate(Screen.ProfileList(user.id, it)) }
             PersonFootnotes(user, copy)
         }
     }
@@ -274,68 +274,11 @@ private fun ActionButton(look: MessageAction.Look, isMain: Boolean, modifier: Mo
     )
 }
 
-/** A few of the channels and groups you're both in, and the way to all of theirs. */
-@Composable
-private fun SharedGroup(user: User, realm: RealmState, viewModel: ProfileViewModel, onNavigate: (Screen) -> Unit) {
-    val groups = rememberGroupsOf(user, realm)
-    // A deactivated person has no channels and can't be added to anything.
-    if (!hasChannels(user) && groups.count == 0) return
-    val channels = rememberChannelsOf(user, realm, viewModel)
-    val openAll = { onNavigate(Screen.ProfileLists(user.id)) }
-    if (channels == null) {
-        // The groups wait for it: they'd move down as the channels come above them.
-        val hasFailed = viewModel.channels.error != null
-        Group {
-            if (hasFailed) {
-                GroupRow(
-                    stringResource(R.string.profile_channels_failed),
-                    icon = R.drawable.ic_symbol_error,
-                    summary = stringResource(R.string.retry),
-                    onClick = viewModel.channels::load,
-                )
-                if (groups.count > 0) AllRow(groupCount(groups.count), openAll)
-            } else {
-                GroupRow(
-                    stringResource(R.string.profile_channels),
-                    icon = R.drawable.ic_symbol_tag,
-                    summary = stringResource(R.string.person_loading),
-                )
-            }
-        }
-        return
-    }
-    val someChannels = channels.shared.take(FEW_CHANNELS)
-    val someGroups = groups.shared.take(FEW_GROUPS)
-    val shown = someChannels.size + someGroups.size
-    if (shown > 0) GroupHeading(stringResource(R.string.profile_you_share))
-    val counts = listOfNotNull(
-        channelCount(channels.count).takeIf { channels.count > 0 },
-        groupCount(groups.count).takeIf { groups.count > 0 },
-    )
-    val both = when (counts.size) {
-        2 -> stringResource(R.string.profile_both, counts[0], counts[1])
-
-        1 -> counts[0]
-
-        // They may still be added to some there.
-        else -> stringResource(R.string.profile_channels_and_groups)
-    }
-    Group {
-        someChannels.forEach { ChannelRow(it.value, groupShapes(), user, realm, viewModel, onNavigate, onLeave = null) }
-        someGroups.forEach { UserGroupRow(it.value, groupShapes(), user, realm, viewModel, onLeave = null) }
-        AllRow(if (shown in 1..<channels.count + groups.count) stringResource(R.string.profile_all, both) else both, openAll)
-    }
-}
-
-@Composable
-private fun AllRow(text: String, onClick: () -> Unit) =
-    GroupRow(text, onClick = onClick, end = { AppIcon(R.drawable.ic_symbol_chevron_right) })
-
-/** All the channels and groups someone is in, from their [ProfileScreen]. */
+/** All the channels or groups someone is in, from their [ProfileScreen]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileListsScreen(
-    screen: Screen.ProfileLists,
+fun ProfileListScreen(
+    screen: Screen.ProfileList,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     viewModel: ProfileViewModel = hiltViewModel<ProfileViewModel, ProfileViewModel.Factory> { it.create(screen.userId) },
@@ -345,7 +288,7 @@ fun ProfileListsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { PageTitle(stringResource(R.string.profile_channels_and_groups), isTab = false) },
+                title = { if (user != null) PageTitle(profileListTitle(screen.kind, user, realm), isTab = false) },
                 navigationIcon = { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
             )
         },
@@ -355,12 +298,9 @@ fun ProfileListsScreen(
         when {
             realm == null -> {}
             user == null -> EmptyState(R.drawable.ic_symbol_person_off, stringResource(R.string.person_not_found), page.fillMaxSize())
-            else -> ProfileLists(user, realm, viewModel, AllLists, onNavigate, page, padding.bottomBehind(bars))
+            else -> ProfileList(screen.kind, user, realm, viewModel, onNavigate, page, padding.bottomBehind(bars))
         }
     }
 }
 
-private val AllLists = ProfileList.entries.toSet()
 private val LargePicture = 128.dp
-private const val FEW_CHANNELS = 3
-private const val FEW_GROUPS = 2
