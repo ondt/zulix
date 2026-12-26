@@ -113,6 +113,13 @@ sealed interface Screen : NavKey {
     /** The channels that notify in another way than the rest, from [NotificationSettings]. */
     @Serializable data object ChannelNotifications : Screen
 
+    /** The topics you follow, muted or unmuted, from [AccountSettings]. */
+    @Serializable data object ConfiguredTopics : Screen
+
+    @Serializable data object MutedPeople : Screen
+
+    @Serializable data object AlertWords : Screen
+
     /** Settings kept only on this phone. */
     @Serializable data object AppSettings : Screen
 

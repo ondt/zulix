@@ -56,6 +56,10 @@ class AccountSettingsViewModel @Inject constructor(shown: ShownLogin) : ViewMode
         viewModelScope.launch { session.setChannelNotification(channelId, kind, isOn) }
     }
 
+    fun unmute(userId: Int) {
+        viewModelScope.launch { session.setUserMuted(userId, false) }
+    }
+
     fun resetChannel(channelId: Int) {
         viewModelScope.launch { session.resetChannelNotifications(channelId) }
     }

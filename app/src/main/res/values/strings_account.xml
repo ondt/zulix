@@ -71,4 +71,25 @@
     <string name="notify_email_content_fixed">Your organization doesn\'t allow it.</string>
     <string name="notify_email_logins">Email me about new logins to my account</string>
     <string name="notify_email_digest">Send digest emails when I\'m away</string>
+
+    <!-- Lists -->
+    <string name="configured_topics">Followed and muted topics</string>
+    <string name="configured_topics_filter">Filter topics</string>
+    <string name="configured_topics_none">You don\'t follow any topic, and you haven\'t muted or unmuted one.</string>
+    <string name="configured_topics_no_match">No topics match your filter.</string>
+    <string name="topics_unmuted">Unmuted</string>
+    <string name="muted_people">Muted people</string>
+    <string name="muted_people_filter">Filter people</string>
+    <string name="muted_people_none">You haven\'t muted anyone.</string>
+    <string name="muted_people_no_match">No muted people match your filter.</string>
+    <string name="muted_people_unmute">Unmute</string>
+    <string name="alert_words">Alert words</string>
+    <string name="alert_words_note">These notify you as if you were mentioned, wherever someone writes them. They can be phrases too, and capital letters don\'t matter.</string>
+    <string name="alert_words_new">Word or phrase</string>
+    <string name="alert_words_add">Add</string>
+    <string name="alert_words_known">You already have this alert word.</string>
+    <string name="alert_words_remove">Remove <xliff:g id="word">%s</xliff:g></string>
+    <string name="alert_words_none">You have no alert words.</string>
+    <string name="unseen_alert_word">Couldn\'t add the alert word: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_alert_word_remove">Couldn\'t remove the alert word: <xliff:g id="reason">%s</xliff:g></string>
 </resources>

@@ -628,6 +628,14 @@ class ZulipApi(
         call<JsonObject>(HttpMethod.Patch, "settings") { form(*settings) }
     }
 
+    suspend fun addAlertWord(word: String) {
+        call<JsonObject>(HttpMethod.Post, "users/me/alert_words") { form("alert_words" to jsonList(listOf(word))) }
+    }
+
+    suspend fun removeAlertWord(word: String) {
+        call<JsonObject>(HttpMethod.Delete, "users/me/alert_words") { form("alert_words" to jsonList(listOf(word))) }
+    }
+
     /** An explanation was read, and no Zulip app shows it again. */
     suspend fun markOnboardingStepRead(name: String) {
         call<JsonObject>(HttpMethod.Post, "users/me/onboarding_steps") { form("onboarding_step" to name) }

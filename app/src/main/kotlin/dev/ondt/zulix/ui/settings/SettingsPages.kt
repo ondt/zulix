@@ -127,6 +127,21 @@ fun AccountSettingsContent(
             summary = stringResource(R.string.account_notifications_summary),
             onClick = { onNavigate(Screen.NotificationSettings) },
         )
+        GroupRow(
+            stringResource(R.string.configured_topics),
+            icon = R.drawable.ic_symbol_topic,
+            onClick = { onNavigate(Screen.ConfiguredTopics) },
+        )
+        GroupRow(
+            stringResource(R.string.muted_people),
+            icon = R.drawable.ic_symbol_visibility_off,
+            onClick = { onNavigate(Screen.MutedPeople) },
+        )
+        GroupRow(
+            stringResource(R.string.alert_words),
+            icon = R.drawable.ic_symbol_campaign,
+            onClick = { onNavigate(Screen.AlertWords) },
+        )
     }
 
     GroupHeading(stringResource(R.string.settings_emojiset))

@@ -117,8 +117,10 @@ import dev.ondt.zulix.ui.search.SearchScreen
 import dev.ondt.zulix.ui.search.numberOf
 import dev.ondt.zulix.ui.settings.AboutScreen
 import dev.ondt.zulix.ui.settings.AccountSettingsScreen
+import dev.ondt.zulix.ui.settings.AlertWordsScreen
 import dev.ondt.zulix.ui.settings.AppSettingsScreen
 import dev.ondt.zulix.ui.settings.ChannelNotificationsScreen
+import dev.ondt.zulix.ui.settings.ConfiguredTopicsScreen
 import dev.ondt.zulix.ui.settings.ConnectionLogScreen
 import dev.ondt.zulix.ui.settings.CrashPrompt
 import dev.ondt.zulix.ui.settings.CrashReportScreen
@@ -129,6 +131,7 @@ import dev.ondt.zulix.ui.settings.LicenseTextScreen
 import dev.ondt.zulix.ui.settings.LicensesScreen
 import dev.ondt.zulix.ui.settings.MemoryScreen
 import dev.ondt.zulix.ui.settings.MessageMenuScreen
+import dev.ondt.zulix.ui.settings.MutedPeopleScreen
 import dev.ondt.zulix.ui.settings.NotificationSettingsScreen
 import dev.ondt.zulix.ui.settings.PushLogScreen
 import dev.ondt.zulix.ui.settings.SettingsScreen
@@ -810,6 +813,9 @@ private fun LoggedInApp(
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back, ::navigate) }
                             entry<Screen.NotificationSettings> { NotificationSettingsScreen(::back, ::navigate) }
                             entry<Screen.ChannelNotifications> { ChannelNotificationsScreen(::back, ::navigate) }
+                            entry<Screen.ConfiguredTopics> { ConfiguredTopicsScreen(::back, ::navigate) }
+                            entry<Screen.MutedPeople> { MutedPeopleScreen(::back) }
+                            entry<Screen.AlertWords> { AlertWordsScreen(::back) }
                             entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
                             entry<Screen.About> {
                                 AboutScreen(::back, onOpenLink = links::open) { navigate(Screen.Licenses) }
