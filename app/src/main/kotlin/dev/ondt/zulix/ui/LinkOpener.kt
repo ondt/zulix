@@ -115,6 +115,8 @@ class LinkOpener(
     private val onOpenGroup: (Int) -> Unit,
     /** Opens other apps in their own task, rather than inside this one (a bubble). */
     private val newTask: Boolean = false,
+    /** As chosen when a link is opened. */
+    private val browser: () -> LinkBrowser,
     /** Names in links to searches need it, and it knows who there is. */
     private val realm: () -> RealmState? = { null },
 ) {
@@ -226,10 +228,15 @@ class LinkOpener(
         // Messages are written by other people: don't let one start arbitrary apps.
         if (uri.scheme !in setOf("http", "https", "mailto", "tel")) return toast(context.getString(R.string.open_failed))
         try {
-            if (uri.scheme == "http" || uri.scheme == "https") {
-                CustomTabsIntent.Builder().setShowTitle(true).build().apply { intent.inTask() }.launchUrl(context, uri)
-            } else {
+            // Either way, an app that's made for the site goes first: Android looks for one with both.
+            if (uri.scheme != "http" && uri.scheme != "https") {
                 context.startActivity(Intent(Intent.ACTION_VIEW, uri).inTask())
+            } else if (browser() == LinkBrowser.APP) {
+                // Without a task of its own, the browser would open as a part of Zulix.
+                val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } else {
+                CustomTabsIntent.Builder().setShowTitle(true).build().apply { intent.inTask() }.launchUrl(context, uri)
             }
         } catch (_: ActivityNotFoundException) {
             toast(context.getString(R.string.open_failed))

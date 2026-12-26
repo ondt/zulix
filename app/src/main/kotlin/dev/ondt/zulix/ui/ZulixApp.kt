@@ -607,6 +607,7 @@ private fun LoggedInApp(
     val side = trail?.let { rememberConversationSwipe(backStack, it, nextUnread) }
 
     // From a bubble, the browser and other apps open full screen.
+    val browsers = hiltViewModel<LinkBrowserViewModel>()
     val links = remember(state) {
         LinkOpener(
             context, scope, state.session.api, state.account.userId, ::navigate,
@@ -614,6 +615,7 @@ private fun LoggedInApp(
             onOpenChannel = { open(HasSheet.InChannel(it)) },
             onOpenGroup = { open(HasSheet.Group(it)) },
             newTask = bubble != null,
+            browser = { browsers.chosen.value },
         ) { state.session.state.value }
     }
     LaunchedEffect(request, realm == null) {

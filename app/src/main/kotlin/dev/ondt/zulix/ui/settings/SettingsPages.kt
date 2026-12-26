@@ -30,6 +30,8 @@ import dev.ondt.zulix.data.LauncherIcon
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.push.PushVersion
 import dev.ondt.zulix.push.ShortcutNamesViewModel
+import dev.ondt.zulix.ui.LinkBrowser
+import dev.ondt.zulix.ui.LinkBrowserViewModel
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ResolvedCheck
 import dev.ondt.zulix.ui.channel.ResolvedCheckViewModel
@@ -140,9 +142,11 @@ fun AppSettingsScreen(
     questions: QuestionsViewModel = hiltViewModel(),
     openings: OpeningViewModel = hiltViewModel(),
     unreadNote: UnreadNoteViewModel = hiltViewModel(),
+    linkBrowsers: LinkBrowserViewModel = hiltViewModel(),
     reset: SettingsResetViewModel = hiltViewModel(),
 ) {
     val questionsOff by questions.off.collectAsStateWithLifecycle()
+    val linkBrowser by linkBrowsers.chosen.collectAsStateWithLifecycle()
     val opening by openings.choices.collectAsStateWithLifecycle()
     val hasUnreadNote by unreadNote.isOn.collectAsStateWithLifecycle()
     val hasBouncyAnimations by bouncyAnimations.isOn.collectAsStateWithLifecycle()
@@ -220,6 +224,8 @@ fun AppSettingsScreen(
         onChooseTheme = themes::choose,
         desktopTheme = desktopTheme,
         at = at,
+        linkBrowser = linkBrowser,
+        onChooseLinkBrowser = linkBrowsers::choose,
     )
 }
 
@@ -282,6 +288,8 @@ fun AppSettingsContent(
     /** The account's own, or null before Zulix has heard it. */
     desktopTheme: ColorScheme? = null,
     at: AppSetting? = null,
+    linkBrowser: LinkBrowser = LinkBrowser.TAB,
+    onChooseLinkBrowser: (LinkBrowser) -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack, at = at) {
     GroupNote(stringResource(R.string.settings_app_note))
 
@@ -345,6 +353,7 @@ fun AppSettingsContent(
     Group {
         StartRow(opening, onSetStart)
         if (onSetAfterSwitch != null) AfterSwitchRow(opening.opening.afterSwitch, onSetAfterSwitch)
+        LinkBrowserRow(linkBrowser, onChooseLinkBrowser)
         GroupRow(
             stringResource(R.string.going_on),
             icon = R.drawable.ic_symbol_keyboard_arrow_down,
@@ -534,6 +543,23 @@ private fun AfterSwitchRow(selected: AfterSwitch, onSelect: (AfterSwitch) -> Uni
     },
     onSelect,
     summary = { if (it == AfterSwitch.LAST) stringResource(R.string.settings_after_switch_last_summary) else null },
+)
+
+/** Where links to web pages open. */
+@Composable
+private fun LinkBrowserRow(selected: LinkBrowser, onSelect: (LinkBrowser) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_links),
+    selected,
+    LinkBrowser.entries,
+    name = {
+        stringResource(
+            when (it) {
+                LinkBrowser.TAB -> R.string.settings_links_tab
+                LinkBrowser.APP -> R.string.settings_links_app
+            },
+        )
+    },
+    onSelect,
 )
 
 /** What a tap on a channel does in one of the two lists of channels. */

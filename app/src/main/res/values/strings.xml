@@ -1680,6 +1680,9 @@
     <!-- What the account has now, after "Follows your Zulip account, now:" -->
     <string name="settings_theme_automatic">Automatic</string>
     <string name="settings_theme_desktop">Same as desktop</string>
+    <string name="settings_links">Open links in</string>
+    <string name="settings_links_tab">In-app browser tab</string>
+    <string name="settings_links_app">Browser app</string>
     <string name="settings_app_icon">App icon</string>
     <string name="settings_app_icon_octopus_peach">Octopus, peach</string>
     <string name="settings_app_icon_octopus_dark">Octopus, dark</string>

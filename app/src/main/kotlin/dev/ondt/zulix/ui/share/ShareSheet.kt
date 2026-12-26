@@ -42,6 +42,7 @@ import dev.ondt.zulix.data.OrganizationList
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.LaunchRequest
+import dev.ondt.zulix.ui.LinkBrowserViewModel
 import dev.ondt.zulix.ui.LinkOpener
 import dev.ondt.zulix.ui.LinkTarget
 import dev.ondt.zulix.ui.Screen
@@ -198,9 +199,14 @@ private fun rememberHeldParts(
     val people = hiltViewModel<PersonCardViewModel>(owner)
     val files = hiltViewModel<FileTransfers>(owner)
     val sheets = rememberOwnSheets(login, { realmNow }, people, here = { { null } }) { open(requestOf(it)) }
+    val browsers = hiltViewModel<LinkBrowserViewModel>()
     val links = remember(login, context, scope) {
         // Those to Zulix don't come here.
-        LinkOpener(context, scope, login.session.api, login.account.userId, {}, {}, {}, {}, newTask = true) { realmNow }
+        LinkOpener(
+            context, scope, login.session.api, login.account.userId, {}, {}, {}, {},
+            newTask = true,
+            browser = { browsers.chosen.value },
+        ) { realmNow }
     }
     TellUnseenFailures(login.session)
     return remember(environment, sheets, owner, people, files, links) {
