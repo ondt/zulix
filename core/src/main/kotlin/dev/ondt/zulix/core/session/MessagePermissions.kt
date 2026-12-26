@@ -153,11 +153,11 @@ fun RealmState.canPostIn(channel: Channel): Boolean = when {
 
 /**
  * Whether you may write in [conversation], as far as its channel's settings say (compose_closed_ui.ts
- * should_disable_compose_reply_button_for_stream), or [directProblem]. A channel that isn't known doesn't stop
- * you, as there.
+ * should_disable_compose_reply_button_for_stream), or [directProblem]. A channel that isn't known is one you lost
+ * access to.
  */
 fun RealmState.canWriteIn(conversation: Conversation, isKnownEmpty: Boolean = false): Boolean = when (conversation) {
-    is Conversation.Topic -> channel(conversation.channelId)?.let(::canPostIn) != false
+    is Conversation.Topic -> channel(conversation.channelId)?.let(::canPostIn) == true
     is Conversation.Direct -> directProblem(conversation, isKnownEmpty) == null
 }
 

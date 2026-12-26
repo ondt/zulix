@@ -80,6 +80,9 @@ data class Unreads(
         )
     }
 
+    fun withoutChannel(channelId: Int): Unreads =
+        remove(byConversation.filterKeys { (it as? Conversation.Topic)?.channelId == channelId }.values.flatten())
+
     fun move(messageIds: Collection<Long>, to: Conversation): Unreads {
         val unread = messageIds.filter { it in conversationOf }
         val mentioned = unread.filter { it in mentions }

@@ -430,6 +430,8 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.ChannelsDeleted -> copy(
         channels = event.channelIds.fold(channels) { channels, id -> channels.remove(id) },
         otherChannels = event.channelIds.fold(otherChannels) { others, id -> others.remove(id) },
+        // Nothing in them can be read any more.
+        unreads = event.channelIds.fold(unreads) { unreads, id -> unreads.withoutChannel(id) },
     )
 
     is Event.ChannelChanged -> channels[event.channelId]?.let {
