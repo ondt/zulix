@@ -533,7 +533,7 @@ private val InboxPicture = 24.dp
 
 private val InboxPictureGap = 8.dp
 
-/** Headings and rows alike, unless the text is large: Material's smallest target for a finger. */
-private val InboxRowHeight = 48.dp
+/** Headings and rows alike, unless the text is large: Material's smallest target for a finger. The topic bars of feeds are as high. */
+internal val InboxRowHeight = 48.dp
 
 private val InboxRowPadding = 5.dp

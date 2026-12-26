@@ -120,6 +120,7 @@ import dev.ondt.zulix.ui.content.rowFocus
 import dev.ondt.zulix.ui.content.spokenName
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
+import dev.ondt.zulix.ui.home.InboxRowHeight
 import dev.ondt.zulix.ui.home.menuLabel
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -765,15 +766,22 @@ fun OutgoingRow(
     }
 }
 
-/** The height of a [RecipientHeader], which grows with the text. Large text has two lines in every one of them. */
+/**
+ * Above a [RecipientHeader] in a feed. One in the color of what's between two groups of messages is all that's between them,
+ * with its text in the middle. The others have that color above them and lie right on their messages.
+ */
+internal val RecipientBarGap: Dp
+    @Composable get() = if (ZulixTheme.colors.topicBar == ZulixTheme.colors.feedBackground) 0.dp else 10.dp
+
+/**
+ * The height of a [RecipientHeader], also of the one stuck to the top. With the gap above it that's as high as a line in the
+ * Inbox. It grows with the text. Large text has two lines in every one of them.
+ */
 internal val RecipientBarHeight: Dp
     @Composable get() {
         val line = with(LocalDensity.current) { RecipientBarText.lineHeight.toDp() }
-        return if (isLargeFont()) line * 2 + 12.dp else maxOf(38.dp, line)
+        return if (isLargeFont()) line * 2 + 22.dp - RecipientBarGap else maxOf(InboxRowHeight - RecipientBarGap, line)
     }
-
-/** Above a [RecipientHeader] in a feed. */
-internal val RecipientBarGap = 10.dp
 
 /** How a [RecipientHeader] looks, and the bars like it above other messages. */
 @Composable
