@@ -25,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
@@ -179,8 +178,6 @@ private fun Header(user: User?, avatarUrl: String?, realm: RealmState, presence:
                 user?.name ?: stringResource(R.string.widget_unknown_user),
                 Modifier.weight(1f, fill = false),
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleLarge,
             )
             if (user?.isBot == true) AppIcon(R.drawable.ic_bot, size = 20.dp, tint = colors.botIcon)
