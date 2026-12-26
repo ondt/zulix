@@ -485,7 +485,9 @@ private fun LoggedInApp(
     TellUnseenFailures(state.session)
     // For crash reports: which screens were open, by name only.
     LaunchedEffect(backStack) {
-        snapshotFlow { backStack.joinToString(" > ") { it::class.simpleName ?: "?" } }.collect { CrashRecorder.screens = it }
+        // R8 drops InnerClasses attributes, and then a nested class's simple name still has its outer class: "Screen$Home".
+        snapshotFlow { backStack.joinToString(" > ") { it::class.simpleName?.substringAfterLast('$') ?: "?" } }
+            .collect { CrashRecorder.screens = it }
     }
     LaunchedEffect(request, realm == null) {
         val screen = request?.screen
