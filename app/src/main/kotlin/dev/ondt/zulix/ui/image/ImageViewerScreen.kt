@@ -124,7 +124,6 @@ import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toSize
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.BitmapImage
@@ -157,6 +156,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.SpotPlace
 import dev.ondt.zulix.ui.ViewerImage
+import dev.ondt.zulix.ui.components.hiddenBarsBehavior
 import dev.ondt.zulix.ui.content.FileAction
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.file
@@ -345,8 +345,8 @@ fun ImageViewerScreen(
     val bars = animateFloatAsState(if (barsHidden) 0f else 1f, motion.defaultSpatialSpec(), label = "bars")
     // The bars' room whether they show or not, so it doesn't change as the system's come and go.
     val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
-    DarkSystemBars()
-    // Back to the screen below with its system bars, already on the way there.
+    // Back to the screen below with its system bars and their colors, already on the way there.
+    if (!isClosing) DarkSystemBars()
     SystemBarsHidden(barsHidden && !isClosing)
 
     val snackbar = remember { SnackbarHostState() }
@@ -1295,16 +1295,16 @@ private fun EndPage(older: Boolean) = Box(Modifier.fillMaxSize().padding(32.dp),
 }
 
 /**
- * Hides the system bars while [hidden]; a swipe from the edge shows them for a moment. Leaving
- * the screen brings them back.
+ * Hides the system bars while [hidden], as [hiddenBarsBehavior] says. Leaving the screen brings them back.
  */
 @Composable
 private fun SystemBarsHidden(hidden: Boolean) {
     val view = LocalView.current
     val window = LocalActivity.current?.window ?: return
     val controller = remember(window, view) { WindowCompat.getInsetsController(window, view) }
-    LaunchedEffect(controller, hidden) {
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    val behavior = hiddenBarsBehavior()
+    LaunchedEffect(controller, hidden, behavior) {
+        controller.systemBarsBehavior = behavior
         if (hidden) {
             controller.hide(WindowInsetsCompat.Type.systemBars())
         } else {

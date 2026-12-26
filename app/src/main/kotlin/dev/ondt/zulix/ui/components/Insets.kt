@@ -1,13 +1,16 @@
 package dev.ondt.zulix.ui.components
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.tappableElementIgnoringVisibility
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.core.view.WindowInsetsControllerCompat
 
 /** Leaves the bottom to the caller, who has to fill it or the navigation buttons will cover something. */
 @Composable
@@ -25,6 +28,21 @@ fun PaddingValues.withoutBottom(): PaddingValues {
 fun PaddingValues.behindGestureBar(): PaddingValues {
     val hasButtons = WindowInsets.tappableElement.getBottom(LocalDensity.current) > 0
     return if (hasButtons) this else withoutBottom()
+}
+
+/**
+ * How a full screen has its hidden system bars. With navigation buttons, a swipe from the edge shows them for a moment. With
+ * gestures, that would make the first swipe back only show the bars, and just the second one go back.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun hiddenBarsBehavior(): Int {
+    val hasButtons = WindowInsets.tappableElementIgnoringVisibility.getBottom(LocalDensity.current) > 0
+    return if (hasButtons) {
+        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    } else {
+        WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+    }
 }
 
 /** The part of the bottom padding that [used] leaves out. */

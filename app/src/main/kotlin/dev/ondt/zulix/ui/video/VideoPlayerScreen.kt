@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -70,6 +69,7 @@ import dev.ondt.zulix.data.Media3
 import dev.ondt.zulix.data.MediaClient
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.FadeVisibility
+import dev.ondt.zulix.ui.components.hiddenBarsBehavior
 import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.image.ViewerButton
 import dev.ondt.zulix.ui.playerLength
@@ -268,8 +268,9 @@ private fun FullScreen(activity: Activity?, showsBars: Boolean, landscape: Boole
     val view = LocalView.current
     val window = activity?.window ?: return
     val controller = remember(window, view) { WindowCompat.getInsetsController(window, view) }
-    LaunchedEffect(showsBars) {
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    val behavior = hiddenBarsBehavior()
+    LaunchedEffect(showsBars, behavior) {
+        controller.systemBarsBehavior = behavior
         if (showsBars) {
             controller.show(WindowInsetsCompat.Type.systemBars())
         } else {
