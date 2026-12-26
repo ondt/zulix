@@ -241,7 +241,7 @@ private fun TermsChip(terms: List<SearchTerm>, realm: RealmState, all: List<Sear
 }
 
 /** What the [terms] of a chip are about, if it's one thing. [all] as in [TermsChip]. */
-private fun heldIn(terms: List<SearchTerm>, all: List<SearchTerm>, selfUserId: Int): HasSheet? {
+internal fun heldIn(terms: List<SearchTerm>, all: List<SearchTerm>, selfUserId: Int): HasSheet? {
     val topic = terms.firstNotNullOfOrNull { it as? SearchTerm.Topic }
     if (topic != null) {
         val channel = all.filterIsInstance<SearchTerm.InChannel>().singleOrNull { !it.isNegated } ?: return null

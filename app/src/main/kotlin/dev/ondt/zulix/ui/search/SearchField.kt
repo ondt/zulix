@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -99,6 +100,9 @@ import dev.ondt.zulix.ui.components.fadingEnds
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.topicNameText
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.opensHeld
+import dev.ondt.zulix.ui.person.rememberHold
 import kotlinx.coroutines.flow.drop
 import kotlinx.serialization.json.Json
 
@@ -253,6 +257,7 @@ internal fun SearchField(
                     Pill(
                         pill,
                         realm,
+                        held = remember(state.pills, pill) { heldIn(listOf(pill), state.pills, realm.selfUserId) },
                         isMarked = index == state.marked,
                         onMark = {
                             focus.requestFocus()
@@ -342,17 +347,26 @@ private fun Words(state: SearchFieldState, wrong: TypedTerm?, hint: String?, onS
 }
 
 /**
- * A finished operator, as `channel: mobile` in the web app. A tap marks it, and its cross removes it. Several people
- * each have a cross. All of the field's height belongs to the pill, for a finger.
+ * A finished operator, as `channel: mobile` in the web app. A tap marks it, its cross removes it, and holding it opens
+ * the sheet of what's [held]. Several people each have a cross, and without [held] a sheet too. All of the field's
+ * height belongs to the pill, for a finger.
  */
 @Composable
-private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark: () -> Unit, onRemove: (person: Int?) -> Unit) {
+private fun Pill(
+    pill: SearchTerm,
+    realm: RealmState,
+    held: HasSheet?,
+    isMarked: Boolean,
+    onMark: () -> Unit,
+    onRemove: (person: Int?) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val resources = LocalResources.current
     val inWords = remember(pill, realm, resources) { listOf(pill).inWords(resources, realm).whole }
     val style = MaterialTheme.typography.bodyLarge
     val height = with(LocalDensity.current) { style.lineHeight.toDp() } + 6.dp
     val people = pill.people
+    val hold = rememberHold(held)
     Box(Modifier.fillMaxHeight(), Alignment.CenterStart) {
         Box(
             Modifier.matchParentSize().padding(end = PillGap).wrapContentHeight().height(height).fillMaxWidth()
@@ -361,7 +375,14 @@ private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark:
         )
         Row(
             Modifier.fillMaxHeight()
-                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onMark)
+                // Unlike [opensHeld], it leaves holding the cross to that.
+                .combinedClickable(
+                    remember { MutableInteractionSource() },
+                    indication = null,
+                    onLongClickLabel = hold?.label,
+                    onLongClick = hold?.onHold,
+                    onClick = onMark,
+                )
                 .semantics {
                     contentDescription = inWords
                     selected = isMarked
@@ -392,9 +413,17 @@ private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark:
                 PillCross(inWords) { onRemove(null) }
             }
             for (id in people) {
-                Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, height - 6.dp)
-                PillText(AnnotatedString(realm.userName(id)), Modifier.padding(start = 6.dp))
-                PillCross(if (people.size == 1) inWords else realm.userName(id)) { onRemove(id) }
+                val name = realm.userName(id)
+                val own = if (held != null) {
+                    Modifier
+                } else {
+                    Modifier.opensHeld(HasSheet.Person(id)).semantics { contentDescription = name }
+                }
+                Row(own.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, height - 6.dp)
+                    PillText(AnnotatedString(name), Modifier.padding(start = 6.dp))
+                }
+                PillCross(if (people.size == 1) inWords else name) { onRemove(id) }
             }
         }
     }
