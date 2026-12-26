@@ -702,6 +702,11 @@
     <string name="feed_empty">Nothing here yet</string>
     <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
     <string name="channel_archived">This channel has been archived.</string>
+    <!-- Between two messages, where it happened -->
+    <string name="feed_subscribed">You subscribed to this channel</string>
+    <string name="feed_unsubscribed">You unsubscribed from this channel</string>
+    <string name="feed_not_subscribed">You aren\'t subscribed, so new messages and changes don\'t show here by themselves.</string>
+    <string name="feed_load_updates">Load updates</string>
     <!-- After an archived channel's name, as in "garden (archived) > planting plan" -->
     <string name="archived_mark">(archived)</string>
     <string name="cannot_post">You do not have permission to post in this channel.</string>

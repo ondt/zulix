@@ -43,6 +43,11 @@ data class FeedState(
     val isLoaded: Boolean = false,
     val hasOldest: Boolean = false,
     val hasNewest: Boolean = false,
+    /**
+     * Whether [messages] reached the newest one when the server was last asked. Unlike with [hasNewest], more may have
+     * come since: no events tell of a channel you aren't subscribed to.
+     */
+    val foundNewest: Boolean = false,
     val isLoadingOlder: Boolean = false,
     val isLoadingNewer: Boolean = false,
     /**
@@ -116,6 +121,9 @@ class MessageWindow internal constructor(
 
     /** Whether one of them reached the newest message, so events keep this window current. */
     private var liveProven = false
+
+    /** As of [FeedState.foundNewest]. */
+    private var foundNewest = false
 
     /** Messages events brought before the store had them, with the op that saves them. */
     private val arrived = HashMap<Long, Long>()
@@ -516,6 +524,13 @@ class MessageWindow internal constructor(
         fetchServer(Fetch.NEWER, Anchor.At(from), 0, PAGE, includeAnchor = false)
     }
 
+    override fun loadUpdates(): Job = scope.launch(session.confined) {
+        if (!opened || isSaved || fetch?.isActive == true) return@launch
+        val newest = ids.lastOrNull() ?: return@launch loadNewer().join()
+        _state.update { it.copy(isLoadingNewer = true, error = null) }
+        fetchServer(Fetch.NEWER, Anchor.At(newest), PAGE, PAGE, includeAnchor = true)
+    }
+
     /**
      * Asks the server quietly about what's below [uncheckedBelow], a page at a time, until what
      * it said reaches the oldest message shown: the messages shown there were only the store's,
@@ -679,6 +694,7 @@ class MessageWindow internal constructor(
                     proven = proven.add(fetched.proven)
                     if (fetched.proven.isLive) liveProven = true
                 }
+                if (kind != Fetch.OLDER) foundNewest = result.foundNewest
                 when (kind) {
                     Fetch.INITIAL -> {
                         isAtSavedEnd = false
@@ -1001,9 +1017,16 @@ class MessageWindow internal constructor(
             liveProven || isAtSavedEnd ||
                 (session.isStoreCurrent && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null)
             )
+        foundNewest = foundNewest || hasNewest
         val newestTopic = (messages.lastOrNull()?.conversation as? Conversation.Topic)?.topic
         _state.update {
-            change(it).copy(messages = messages, newestTopic = newestTopic, hasOldest = lo <= 0 && hi >= lo, hasNewest = hasNewest)
+            change(it).copy(
+                messages = messages,
+                newestTopic = newestTopic,
+                hasOldest = lo <= 0 && hi >= lo,
+                hasNewest = hasNewest,
+                foundNewest = foundNewest,
+            )
         }
     }
 

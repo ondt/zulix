@@ -12,6 +12,9 @@ object MessageFlag {
     const val STARRED = "starred"
     const val HAS_ALERT_WORD = "has_alert_word"
 
+    /** You weren't subscribed to its channel when it was sent. */
+    const val HISTORICAL = "historical"
+
     /** Shown as a one-line bar, by your choice. */
     const val COLLAPSED = "collapsed"
 
@@ -43,6 +46,7 @@ data class Message(
     val isStarred get() = MessageFlag.STARRED in flags
     val isCollapsed get() = MessageFlag.COLLAPSED in flags
     val hidesLinkPreviews get() = MessageFlag.HIDE_LINK_PREVIEWS in flags
+    val isHistorical get() = MessageFlag.HISTORICAL in flags
     val isMentioned get() = flags.any { it in MessageFlag.MENTIONS }
 
     /** One per emoji, in the web app's order, see [reactionGroups]. */

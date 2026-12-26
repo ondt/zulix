@@ -21,6 +21,12 @@ sealed interface FeedWindow {
     /** Returns the job that pages, which may leave a fetch running, shown by [FeedState.isLoadingNewer]. */
     fun loadNewer(): Job
 
+    /**
+     * Asks again about the newest messages shown, and for those after them. For a channel you aren't subscribed to,
+     * where no event tells what changed.
+     */
+    fun loadUpdates(): Job
+
     /** Tries again what failed. */
     fun retry()
 

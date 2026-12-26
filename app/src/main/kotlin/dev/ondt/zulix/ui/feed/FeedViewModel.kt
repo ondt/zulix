@@ -230,6 +230,7 @@ class FeedViewModel @AssistedInject constructor(
         saving: Set<Long>,
     ): FeedUiState {
         val (open, feed) = opened
+        val channelId = narrow.channelId
         val items = feedItems(
             messages = feed.messages.map(realm::withSender),
             outgoing = if (feed.isLoaded &&
@@ -243,6 +244,8 @@ class FeedViewModel @AssistedInject constructor(
             realm = realm,
             saving = saving,
             separate = screen.isFound && narrow.isPartial,
+            isOneChannel = channelId != null && !screen.isFound,
+            endsSubscribed = feed.hasNewest && realm.channels[channelId]?.isArchived == false,
         )
         lastItems = reuseUnchanged(lastItems, items)
         val shownTyping = if (realm.settings[AccountSettings.SHOWS_TYPING] == false) emptySet() else typing
@@ -429,7 +432,16 @@ class FeedViewModel @AssistedInject constructor(
 
     fun loadOlder() = openFeed.value.feed.loadOlder()
     fun loadNewer() = openFeed.value.feed.loadNewer()
+    fun loadUpdates() = openFeed.value.feed.loadUpdates()
     fun retry() = openFeed.value.feed.retry()
+
+    /** The feed shows it once the server says so in an event. */
+    fun subscribe() {
+        val channel = narrow.channelId?.let { session.state.value?.channel(it) } ?: return
+        val request = unseenFailures.request(viewModelScope, session, R.string.unseen_subscribe)
+        request.close()
+        request.start { session.api.subscribe(channel.name) }
+    }
 
     /** Opens the feed again at its end, when the newest messages aren't loaded. */
     fun jumpToNewest() = openFeed.update { old ->

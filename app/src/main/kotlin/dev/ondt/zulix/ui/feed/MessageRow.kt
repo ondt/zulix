@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -796,6 +797,23 @@ fun DateDivider(item: FeedItem.Date, onClick: () -> Unit) = Box {
         HorizontalDivider(Modifier.weight(1f))
     }
     UnreadStrip(isShown = item.followsUnread && !item.below.message.isRead)
+}
+
+/** Where you subscribed or unsubscribed, with the look of [DateDivider]. */
+@Composable
+internal fun SubscriptionDivider(isSubscribed: Boolean) = Row(
+    Modifier.fillMaxWidth().background(ZulixTheme.colors.messageBackground).padding(horizontal = Gutter),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    HorizontalDivider(Modifier.weight(1f))
+    Text(
+        stringResource(if (isSubscribed) R.string.feed_subscribed else R.string.feed_unsubscribed),
+        Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+        style = MessageTypography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+    HorizontalDivider(Modifier.weight(1f))
 }
 
 @Composable

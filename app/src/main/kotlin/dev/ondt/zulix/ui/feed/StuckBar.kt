@@ -100,6 +100,7 @@ internal class StuckBar(
         return when (below) {
             is FeedItem.Recipient -> Placed(Content(bar.conversation, below.date), below.firstMessageId, top)
             is FeedItem.Date -> Placed(Content(bar.conversation, below.date), below.firstMessageId, top)
+            is FeedItem.Subscription -> Placed(Content(bar.conversation, below.day), below.aboveId, top)
             is FeedItem.Posted -> Placed(Content(bar.conversation, Times.day(below.message.sentAt)), below.message.id, top)
             is FeedItem.Outgoing -> Placed(Content(bar.conversation, LocalDate.now()), null, top)
         }

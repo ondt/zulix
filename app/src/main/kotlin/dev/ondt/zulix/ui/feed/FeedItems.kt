@@ -59,6 +59,15 @@ sealed interface FeedItem {
     ) : FeedItem {
         override val key get() = message.id
     }
+
+    /**
+     * The line where you subscribed to the channel or unsubscribed from it, below the message [aboveId]. That's also its
+     * [key], so that it stays as it is when the first message after it comes.
+     */
+    data class Subscription(val isSubscribed: Boolean, val aboveId: Long, val day: LocalDate) : FeedItem {
+        override val key get() = "subscription$aboveId"
+    }
+
     data class Outgoing(val message: OutgoingMessage, val showSender: Boolean, val isBelowBar: Boolean = false) : FeedItem {
         override val key get() = message.localId
     }
@@ -67,6 +76,10 @@ sealed interface FeedItem {
 /**
  * Lays out messages the way the web app groups them, newest first because the
  * list is drawn from the bottom up. [showRecipients] is for feeds that mix conversations.
+ *
+ * In one channel's feed, a line shows where you subscribed or unsubscribed. As in the web app (message_list_view.ts
+ * get_possible_group_subscription_markers), the messages tell: each says whether you got it when it was sent. A moved one
+ * says that of where it was sent, so it's passed over.
  */
 fun feedItems(
     messages: List<Message>,
@@ -77,16 +90,24 @@ fun feedItems(
     saving: Set<Long> = emptySet(),
     /** For messages that leave out others between them: each says who sent it. */
     separate: Boolean = false,
+    /** Whether all messages are of one channel. */
+    isOneChannel: Boolean = false,
+    /** Whether you're subscribed to that channel by now, and [messages] go on to the newest. */
+    endsSubscribed: Boolean = false,
 ): List<FeedItem> {
     val items = ArrayList<FeedItem>(messages.size + outgoing.size + 8)
     var previous: Message? = null
+    // Whether you weren't subscribed as the last message that tells was sent.
+    var wasAway: Boolean? = null
     // Among the messages under the same bar.
     var followsUnread = false
     for (message in messages) {
         val day = Times.day(message.sentAt)
         val isNewDay = previous == null || Times.day(previous.sentAt) != day
         val isNewRecipient = showRecipients && previous?.conversation != message.conversation
-        val showSender = separate || isNewDay || isNewRecipient || previous?.senderId != message.senderId || previous.isMeMessage
+        val showSender = separate || isNewDay || isNewRecipient || previous?.senderId != message.senderId || previous.isMeMessage ||
+            // Also where you subscribed or unsubscribed, as in the web app.
+            previous.isHistorical != message.isHistorical
         val posted = FeedItem.Posted(
             message,
             showSender,
@@ -98,6 +119,12 @@ fun feedItems(
             isFromMuted = message.senderId in realm.mutedUserIds,
             hasLineAbove = separate && !isNewDay && !isNewRecipient,
         )
+        if (isOneChannel && !message.isMoved) {
+            if (wasAway != null && wasAway != message.isHistorical && previous != null) {
+                items += FeedItem.Subscription(wasAway, previous.id, Times.day(previous.sentAt))
+            }
+            wasAway = message.isHistorical
+        }
         if (isNewRecipient) followsUnread = false
         when {
             isNewRecipient -> items += FeedItem.Recipient(message.conversation, day, message.id)
@@ -106,6 +133,9 @@ fun feedItems(
         items += posted
         if (!message.isRead) followsUnread = true
         previous = message
+    }
+    if (isOneChannel && endsSubscribed && wasAway == true && previous != null) {
+        items += FeedItem.Subscription(true, previous.id, Times.day(previous.sentAt))
     }
     outgoing.forEachIndexed { index, message ->
         // The same rule as above, so nothing moves once the server confirms the message.

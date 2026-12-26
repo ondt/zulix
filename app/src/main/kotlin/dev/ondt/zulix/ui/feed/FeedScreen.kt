@@ -5,10 +5,12 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -27,7 +29,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -36,6 +40,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -99,6 +104,7 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.Unreads
 import dev.ondt.zulix.core.session.canPostIn
+import dev.ondt.zulix.core.session.canRead
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Screen
@@ -398,6 +404,8 @@ fun FeedScreen(
                     link = viewModel::link,
                     onTitle = { showsAbout = true },
                     onUnstarAll = { viewModel.asksToUnstarAll = true },
+                    loadUpdates = viewModel::loadUpdates,
+                    subscribe = viewModel::subscribe,
                     onHoldBar = { conversation, messageId -> held.value = HeldConversation(conversation, messageId) },
                 )
             },
@@ -531,6 +539,9 @@ class FeedActions(
     /** The name of a topic or of a group conversation in the top bar was tapped. */
     val onTitle: () -> Unit = {},
     val onUnstarAll: () -> Unit = {},
+    /** For a channel you aren't subscribed to. */
+    val loadUpdates: () -> Unit = {},
+    val subscribe: () -> Unit = {},
     /** The bar above a conversation's messages was held, with the ID of one of them. */
     val onHoldBar: (Conversation, messageId: Long?) -> Unit = { _, _ -> },
 )
@@ -940,8 +951,21 @@ private fun MessageList(
     // Without what changes with every message anywhere, which no row shows.
     val realm = rememberRealmOfRows(state.realm)
     val scope = rememberCoroutineScope()
-    // The rows before the newest message: the note that the channel is archived.
-    val noteRows = if (feed.hasNewest && narrow.channelId?.let(realm::channel)?.isArchived == true) 1 else 0
+    // The row before the newest message: a note about the channel.
+    val channel = narrow.channelId?.let(realm::channel)
+    val isUnsubscribed = channel != null && channel.id !in realm.channels
+    val isAtEnd = feed.hasNewest || (isUnsubscribed && feed.foundNewest)
+    val note = when {
+        channel == null || !isAtEnd -> null
+
+        channel.isArchived -> ARCHIVED_NOTE
+
+        // The web app says nothing where you can't subscribe.
+        isUnsubscribed && found == null && remember(realm, channel) { realm.canRead(channel) } -> UNSUBSCRIBED_NOTE
+
+        else -> null
+    }
+    val noteRows = if (note == null) 0 else 1
 
     // Who's typing shows below the newest message, in a line that's there all the time, so nothing moves for it.
     val hasTyping = writing != null && found == null && narrow is Narrow.InConversation
@@ -975,7 +999,9 @@ private fun MessageList(
         else -> bar
     }
     val newerError = feed.error?.takeIf { feed.isErrorNewer }
-    val rowsBefore = (if (feed.isLoadingNewer || newerError != null) 1 else 0) + noteRows
+    // The note on an unsubscribed channel tells itself that more load, so that no row comes and goes above it.
+    val isLoadingLine = feed.isLoadingNewer && note != UNSUBSCRIBED_NOTE
+    val rowsBefore = (if (isLoadingLine || newerError != null) 1 else 0) + noteRows
     // By the row above, as the date's isn't measured yet. If there is none, the feed starts there.
     val openingIndex = (dateIndex?.plus(if (dateTop != null) 1 else 0) ?: anchorIndex)?.plus(rowsBefore) ?: 0
     val openingOffset = when {
@@ -1122,8 +1148,11 @@ private fun MessageList(
             remember(topPadding, bottomPadding, endRoom) { MovingPadding(FeedPadding + topPadding) { endRoom + bottomPadding() } },
             reverseLayout = true,
         ) {
-            if (noteRows > 0) item(key = "archived") { ArchivedNote() }
-            if (feed.isLoadingNewer) {
+            when (note) {
+                ARCHIVED_NOTE -> item(key = note) { ArchivedNote() }
+                UNSUBSCRIBED_NOTE -> item(key = note) { UnsubscribedNote(feed.isLoadingNewer, actions) }
+            }
+            if (isLoadingLine) {
                 item(key = NEWER_ROW) { LoadingMore(R.string.loading_newer) }
             } else if (newerError != null) {
                 item(key = NEWER_ROW) {
@@ -1188,6 +1217,8 @@ private fun MessageList(
 
                         is FeedItem.Date -> DateDivider(item, onClick = { actions.onDate(item.date) })
 
+                        is FeedItem.Subscription -> SubscriptionDivider(item.isSubscribed)
+
                         is FeedItem.Recipient ->
                             feedBar(item.conversation, item.date, { item.firstMessageId }, Modifier.padding(top = RecipientBarGap))
                     }
@@ -1223,7 +1254,7 @@ private fun MessageList(
         StuckBarView(stuckBar, list) { bar -> feedBar(bar.conversation, bar.date, stuckBar::messageId, Modifier) }
     }
 
-    val isAwayFromNewest by remember(feed.hasNewest) { derivedStateOf { !feed.hasNewest || list.firstVisibleItemIndex > 3 } }
+    val isAwayFromNewest by remember(isAtEnd) { derivedStateOf { !isAtEnd || list.firstVisibleItemIndex > 3 } }
     FloatingButtonVisibility(
         isAwayFromNewest,
         Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset { IntOffset(0, -buttonPadding().roundToPx()) }
@@ -1234,7 +1265,7 @@ private fun MessageList(
         val label = stringResource(R.string.jump_to_newest)
         val name = rememberHeldName()
         SmallFloatingActionButton(
-            onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
+            onClick = { if (isAtEnd) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
             name.hold(),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = MaterialTheme.colorScheme.primary,
@@ -1322,7 +1353,7 @@ private fun List<FeedItem>.nearestConversation(from: Int): Conversation? {
         when (val item = this[index]) {
             is FeedItem.Posted -> return item.message.conversation
             is FeedItem.Outgoing -> return item.message.conversation
-            is FeedItem.Date, is FeedItem.Recipient -> Unit
+            is FeedItem.Date, is FeedItem.Recipient, is FeedItem.Subscription -> Unit
         }
     }
     return null
@@ -1424,11 +1455,38 @@ private fun ArchivedNote() = Text(
     textAlign = TextAlign.Center,
 )
 
+/** The same place in a channel you aren't subscribed to, whose changes don't come by themselves. */
+@Composable
+private fun UnsubscribedNote(isLoading: Boolean, actions: FeedActions) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+    Arrangement.spacedBy(8.dp),
+    Alignment.CenterHorizontally,
+) {
+    Text(
+        stringResource(R.string.feed_not_subscribed),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        TextButton(actions.loadUpdates, ButtonDefaults.shapes(), enabled = !isLoading) {
+            Text(stringResource(R.string.feed_load_updates))
+        }
+        FilledTonalButton(actions.subscribe, ButtonDefaults.shapes()) {
+            Text(stringResource(R.string.subscribe))
+        }
+    }
+}
+
+/** The keys of the rows below the newest message that say something about the channel. */
+private const val ARCHIVED_NOTE = "archived"
+private const val UNSUBSCRIBED_NOTE = "unsubscribed"
+
 /**
  * Keeps the rows on screen where they are when others come below them. The list does so itself,
  * but for two things: many rows at once, as after a time without a connection, since it looks
- * through only about 100 either way for the row it's held to; and the line below the newest message
- * while more load, which it would hold instead of that message. [before] is how many rows the list has before [items].
+ * through only about 100 either way for the row it's held to; and the line or note below the newest message,
+ * which it would hold instead of that message. [before] is how many rows the list has before [items].
  */
 @Composable
 private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int, viewport: FeedViewport) {
@@ -1441,8 +1499,8 @@ private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int, v
         if (viewport.holdAmong(items, before) || old === items) return@SideEffect
         val visible = list.layoutInfo.visibleItemsInfo
         val first = visible.firstOrNull { it.index == list.firstVisibleItemIndex } ?: return@SideEffect
-        // With the line for newer ones at the bottom, the message above it is the one to hold.
-        val isAboveLine = first.key == NEWER_ROW
+        // With the line for newer ones or the note at the bottom, the message above it is the one to hold.
+        val isAboveLine = first.key == NEWER_ROW || first.key == UNSUBSCRIBED_NOTE
         val row = if (isAboveLine) visible.firstOrNull { it.index == first.index + 1 } ?: return@SideEffect else first
         val index = row.index
         val key = row.key

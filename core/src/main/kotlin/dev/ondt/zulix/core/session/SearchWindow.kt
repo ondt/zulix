@@ -124,6 +124,8 @@ class SearchWindow internal constructor(
         if (opened && !hasOldest && fetch?.isActive != true) fetch(Page.OLDER)
     }
 
+    override fun loadUpdates(): Job = loadNewer()
+
     override fun loadNewer(): Job = scope.launch(session.confined) {
         if (opened && !hasNewest && fetch?.isActive != true) fetch(Page.NEWER)
     }
