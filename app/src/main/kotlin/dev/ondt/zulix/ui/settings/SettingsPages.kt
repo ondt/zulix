@@ -12,8 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -599,11 +599,14 @@ internal fun <T> DialogChoiceRow(
     val growing = Modifier.animateContentSize(SteadyMotion.defaultSpatialSpec())
     GroupRow(title, growing, summary = name(selected), onClick = { isChoosing = true }, isEnabled = isEnabled)
     if (!isChoosing) return
-    var chosen by rememberSaveable { mutableIntStateOf(choices.indexOf(selected)) }
-    ChoiceDialog(title, isChanged = choices[chosen] != selected, { onSelect(choices[chosen]) }, { isChoosing = false }) {
+    val saver = Saver<T, Int>({ choices.indexOf(it) }, { choices.getOrNull(it) })
+    var chosen by rememberSaveable(stateSaver = saver) { mutableStateOf(selected) }
+    // The choices can change while the dialog is open.
+    val shown = if (chosen in choices) choices else choices + chosen
+    ChoiceDialog(title, isChanged = chosen != selected, { onSelect(chosen) }, { isChoosing = false }) {
         Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-            choices.forEachIndexed { index, choice ->
-                PlainChoice(name(choice), index == chosen, { chosen = index }, summary = summary(choice), contentPadding = NoSidePadding)
+            for (choice in shown) {
+                PlainChoice(name(choice), choice == chosen, { chosen = choice }, summary = summary(choice), contentPadding = NoSidePadding)
             }
         }
     }
