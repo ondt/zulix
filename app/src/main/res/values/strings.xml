@@ -254,10 +254,6 @@
     <string name="topic_rename">Rename topic</string>
     <string name="channels_filter">Filter channels</string>
     <string name="channels_none_found">No channel has that in its name</string>
-    <string name="channels_which">Which channels to show</string>
-    <string name="channels_subscribed">Subscribed</string>
-    <string name="channels_available">Available</string>
-    <string name="channels_archived">Archived</string>
     <string name="channels_available_empty">There are no other channels you can see</string>
     <string name="channels_archived_empty">No channel is archived</string>
     <string name="channels_subscribe">Subscribe</string>
@@ -605,7 +601,7 @@
     <string name="channel_unsubscribe">Unsubscribe</string>
     <string name="channel_unsubscribe_title">Unsubscribe from <xliff:g id="channel">%s</xliff:g>?</string>
     <string name="channel_unsubscribe_text">Once you leave this channel, you will not be able to rejoin.</string>
-    <string name="channel_unsubscribe_rejoin_text">You won\'t get its messages anymore. You can subscribe again in Channels.</string>
+    <string name="channel_unsubscribe_rejoin_text">You won\'t get its messages anymore. You can subscribe again.</string>
     <string name="channel_unsubscribe_last_text">You are its last subscriber. Your organization will lose access to its messages, and nobody will be able to subscribe to it in the future.</string>
     <string name="channel_change_color">Change color</string>
     <!-- Read aloud, one for each color to choose from, in their order -->

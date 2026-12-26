@@ -219,7 +219,7 @@ class LinkOpener(
     private companion object {
         val CHANNEL = setOf("channel", "stream")
 
-        /** The tabs of the web app's channel settings, which list channels. */
-        val CHANNEL_LISTS = setOf("", "subscribed", "available", "all")
+        /** The tabs of the web app's channel settings with the channels you're subscribed to. The others open in the browser. */
+        val CHANNEL_LISTS = setOf("", "subscribed")
     }
 }
