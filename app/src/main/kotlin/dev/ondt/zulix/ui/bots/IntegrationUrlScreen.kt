@@ -49,10 +49,10 @@ import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupNote
+import dev.ondt.zulix.ui.components.GroupPick
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.PickOneSheet
-import dev.ondt.zulix.ui.components.PlainPick
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
@@ -337,8 +337,10 @@ private fun Events(all: List<String>, chosen: Set<String>?, onChoose: (Set<Strin
         TextAction(stringResource(R.string.integration_events_all), { onChoose(all.toSet()) })
         TextAction(stringResource(R.string.integration_events_none), { onChoose(emptySet()) })
     }
-    for (event in remember(all) { all.sorted() }) {
-        val isChosen = event in chosen
-        PlainPick(event, isChosen, { onChoose(if (isChosen) chosen - event else chosen + event) }, isOneOfMany = true, takesEnter = false)
+    Group {
+        for (event in remember(all) { all.sorted() }) {
+            val isChosen = event in chosen
+            GroupPick(event, isChosen, { onChoose(if (isChosen) chosen - event else chosen + event) }, isOneOfMany = true)
+        }
     }
 }

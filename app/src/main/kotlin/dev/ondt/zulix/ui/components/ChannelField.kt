@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
@@ -124,14 +123,15 @@ fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, onDismiss:
                 shown,
                 mark,
                 pick,
-                Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
+                Modifier.padding(horizontal = GroupMargin).padding(bottom = 8.dp),
             )
             LazyColumn(Modifier.fillMaxSize().sliced(rememberSlices(list, LocalBuiltInParts.current)), list) {
-                items(shown, key = { it.id }) { channel ->
+                groupItems(shown, key = { it.id }) { channel, shapes ->
                     PickerRow(
                         channel.name,
                         { pick(channel) },
                         HasSheet.InChannel(channel.id),
+                        shapes,
                         takesEnter = channel === shown.getOrNull(mark.index),
                         state = channel.shownVisibility,
                     ) {

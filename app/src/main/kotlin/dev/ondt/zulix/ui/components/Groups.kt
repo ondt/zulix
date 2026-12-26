@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
@@ -35,7 +36,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -328,4 +332,37 @@ fun GroupChoice(
     supportingContent = below,
     verticalAlignment = RowAlignment,
     colors = groupColors(),
+) { Text(title) }
+
+/**
+ * One of a filtered list that's [isChosen] or not, with a radio button, or with a checkbox if [isOneOfMany] can be. It's marked if it
+ * [takesEnter] from the field above.
+ */
+@Composable
+fun GroupPick(
+    title: String,
+    isChosen: Boolean,
+    onClick: () -> Unit,
+    isOneOfMany: Boolean,
+    shapes: ListItemShapes = groupShapes(),
+    takesEnter: Boolean = false,
+    summary: String? = null,
+    hold: Hold? = null,
+    picture: (@Composable () -> Unit)? = null,
+) = GroupRow(
+    Modifier.semantics {
+        role = if (isOneOfMany) Role.Checkbox else Role.RadioButton
+        if (isOneOfMany) toggleableState = ToggleableState(isChosen) else selected = isChosen
+    },
+    onClick,
+    hold = hold,
+    shapes = shapes,
+    takesEnter = takesEnter,
+    lead = {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (isOneOfMany) Checkbox(isChosen, onCheckedChange = null) else RadioButton(isChosen, onClick = null)
+            picture?.invoke()
+        }
+    },
+    below = summary?.let { { Text(it) } },
 ) { Text(title) }

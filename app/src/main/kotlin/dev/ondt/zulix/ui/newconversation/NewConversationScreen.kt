@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
@@ -22,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,14 +66,17 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.FormField
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PickField
-import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicCheckOutput
+import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
 import dev.ondt.zulix.ui.components.rememberTopicLimit
@@ -83,7 +86,6 @@ import dev.ondt.zulix.ui.feed.StatusEmoji
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.HomeStates
-import dev.ondt.zulix.ui.home.SectionTitle
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.rememberHold
@@ -221,7 +223,7 @@ private fun RecipientPicker(
     val list = rememberFilteredListState(query)
     ShowMarked(mark, list, before = if (sections[0].isNotEmpty() && mark.index >= sections[0].size) 2 else 1)
 
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(horizontal = GroupMargin, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PickField(
             field,
             stringResource(if (isDirect) R.string.search_filter_people else R.string.new_conversation_filter),
@@ -263,13 +265,14 @@ private fun RecipientPicker(
     LazyColumn(Modifier.fillMaxSize().sliced(rememberSlices(list)), list) {
         fun showChannels() {
             if (shownChannels.isEmpty()) return
-            item(key = "channels") { SectionTitle(stringResource(R.string.section_channels)) }
-            items(shownChannels, key = { "c${it.value.id}" }) { choice ->
+            item(key = "channels") { GroupHeading(stringResource(R.string.section_channels)) }
+            groupItems(shownChannels, key = { "c${it.value.id}" }) { choice, shapes ->
                 val channel = choice.value
                 PickerRow(
                     channel.name,
                     { onPickChannel(channel) },
                     HasSheet.InChannel(channel.id),
+                    shapes,
                     takesEnter = channel === marked,
                     state = channel.shownVisibility,
                 ) {
@@ -280,10 +283,10 @@ private fun RecipientPicker(
         }
         if (!isPeopleFirst) showChannels()
         if (people.isNotEmpty()) {
-            item(key = "people") { SectionTitle(stringResource(R.string.new_conversation_people)) }
-            items(people, key = { "u${it.value.id}" }) { choice ->
+            item(key = "people") { GroupHeading(stringResource(R.string.new_conversation_people)) }
+            groupItems(people, key = { "u${it.value.id}" }) { choice, shapes ->
                 val user = choice.value
-                PickerRow(user.name, { pick(user) }, user.sheet(), realm.statusEmojiOf(user.id), takesEnter = user === marked) {
+                PickerRow(user.name, { pick(user) }, user.sheet(), shapes, realm.statusEmojiOf(user.id), takesEnter = user === marked) {
                     Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
                 }
             }
@@ -318,12 +321,13 @@ internal fun PickerRow(
     name: String,
     onClick: () -> Unit,
     held: HasSheet,
+    shapes: ListItemShapes,
     status: StatusEmoji? = null,
     takesEnter: Boolean = false,
     /** Of a channel. */
     state: TopicVisibility? = null,
     icon: @Composable () -> Unit,
-) = PlainRow(onClick, icon, takesEnter = takesEnter, hold = rememberHold(held)) {
+) = GroupRow(onClick = onClick, hold = rememberHold(held), shapes = shapes, takesEnter = takesEnter, lead = icon) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         NameWithState(AnnotatedString(name), state, Modifier.weight(1f, fill = false))
         // As in the web app's typeahead_list_item.hbs.

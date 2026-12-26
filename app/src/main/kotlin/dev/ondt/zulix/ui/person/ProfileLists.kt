@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItemShapes
@@ -64,7 +63,6 @@ import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.ServerContentView
-import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelPresses
@@ -487,14 +485,15 @@ private fun GroupPicker(groups: List<UserGroup>, directory: ContentDirectory, on
                 shown,
                 mark,
                 pick,
-                Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
+                Modifier.padding(horizontal = GroupMargin).padding(bottom = 8.dp),
             )
             LazyColumn(Modifier.fillMaxSize(), list) {
-                items(shown, key = { it.id }) { group ->
+                groupItems(shown, key = { it.id }) { group, shapes ->
                     PickerRow(
                         directory.groupName(group),
                         { pick(group) },
                         HasSheet.Group(group.id),
+                        shapes,
                         takesEnter = group === shown.getOrNull(mark.index),
                     ) { AppIcon(R.drawable.ic_symbol_group) }
                 }

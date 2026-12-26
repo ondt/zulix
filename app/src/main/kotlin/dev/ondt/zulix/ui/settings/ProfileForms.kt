@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,12 +43,13 @@ import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FormField
+import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.GroupPick
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.NoSidePadding
 import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.PickOneSheet
 import dev.ondt.zulix.ui.components.PlainChoice
-import dev.ondt.zulix.ui.components.PlainPick
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
@@ -58,6 +58,7 @@ import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -284,15 +285,16 @@ private fun PeopleSheet(field: ProfileField, now: List<Int>, realm: RealmState, 
                 shown,
                 mark,
                 toggle,
-                Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
+                Modifier.padding(horizontal = GroupMargin).padding(bottom = 8.dp),
             )
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), list) {
-                items(shown, key = { it.id }) { user ->
-                    PlainPick(
+                groupItems(shown, key = { it.id }) { user, shapes ->
+                    GroupPick(
                         user.name,
                         user.id in chosen,
                         { toggle(user) },
                         isOneOfMany = true,
+                        shapes,
                         takesEnter = user === shown.getOrNull(mark.index),
                         hold = rememberHold(user.sheet()),
                     ) { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 32.dp) }

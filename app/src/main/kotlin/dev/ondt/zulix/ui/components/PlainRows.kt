@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -15,13 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 
 /** What a long press does, with what TalkBack calls it. */
@@ -54,20 +51,20 @@ fun PlainRow(
     verticalAlignment = RowAlignment,
     onLongClick = hold?.onHold,
     onLongClickLabel = hold?.label,
+    shapes = plainShapes(),
     colors = plainColors().let {
         val red = MaterialTheme.colorScheme.error
         if (isDestructive) it.copy(contentColor = red, leadingContentColor = red) else it
     },
 ) { Text(title) }
 
-/** Any other row that opens or picks something: [content] with something before it, such as a picture, [below] it and at its [end]. It's marked if it [takesEnter] from the field above. */
+/** Any other row that opens or picks something: [content] with something before it, such as a picture, [below] it and at its [end]. */
 @Composable
 fun PlainRow(
     onClick: () -> Unit,
     lead: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     below: (@Composable () -> Unit)? = null,
-    takesEnter: Boolean = false,
     hold: Hold? = null,
     onClickLabel: String? = null,
     isEnabled: Boolean = true,
@@ -85,9 +82,10 @@ fun PlainRow(
     onLongClick = hold?.onHold,
     onLongClickLabel = hold?.label,
     leadingContent = lead,
-    trailingContent = if (takesEnter) endWithEnter(end) else end,
+    trailingContent = end,
     supportingContent = below,
-    colors = if (takesEnter) markedColors() else plainColors(),
+    shapes = plainShapes(),
+    colors = plainColors(),
     contentPadding = contentPadding,
     content = content,
 )
@@ -110,6 +108,7 @@ fun PlainSwitch(
     trailingContent = { Switch(isOn, onCheckedChange = null, enabled = isEnabled) },
     supportingContent = summary?.let { { Text(it) } },
     verticalAlignment = RowAlignment,
+    shapes = plainShapes(),
     colors = plainColors(),
     contentPadding = contentPadding,
 ) { Text(title) }
@@ -141,54 +140,15 @@ fun PlainChoice(
     contentPadding = contentPadding,
 ) { Text(title) }
 
-/**
- * One of a filtered list that's [isChosen] or not, with a radio button, or with a checkbox if [isOneOfMany] can be. It's marked if it
- * [takesEnter] from the field above.
- */
-@Composable
-fun PlainPick(
-    title: String,
-    isChosen: Boolean,
-    onClick: () -> Unit,
-    isOneOfMany: Boolean,
-    takesEnter: Boolean,
-    summary: String? = null,
-    hold: Hold? = null,
-    picture: (@Composable () -> Unit)? = null,
-) = ListItem(
-    onClick,
-    Modifier.semantics {
-        role = if (isOneOfMany) Role.Checkbox else Role.RadioButton
-        if (isOneOfMany) toggleableState = ToggleableState(isChosen) else selected = isChosen
-    },
-    onLongClick = hold?.onHold,
-    onLongClickLabel = hold?.label,
-    leadingContent = {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (isOneOfMany) Checkbox(isChosen, onCheckedChange = null) else RadioButton(isChosen, onClick = null)
-            picture?.invoke()
-        }
-    },
-    trailingContent = if (takesEnter) endWithEnter(null) else null,
-    supportingContent = summary?.let { { Text(it) } },
-    verticalAlignment = RowAlignment,
-    colors = if (takesEnter) markedColors() else plainColors(),
-) { Text(title) }
-
 /** For rows in what has margins of its own, such as a dialog. */
 val NoSidePadding @Composable get() = PaddingValues(vertical = ListItemDefaults.ContentPadding.calculateTopPadding())
 
-/** The radio button or the checkbox says what's chosen; the row stays as it is. */
+/**
+ * Without Material's round corners, also while pressed, as the rows reach the edges of what they're in. The radio button or the
+ * checkbox says what's chosen.
+ */
 @Composable
-private fun plainShapes() = ListItemDefaults.shapes().let { it.copy(selectedShape = it.shape) }
-
-@Composable
-private fun markedColors() = plainColors().copy(
-    containerColor = MaterialTheme.colorScheme.primaryContainer,
-    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    leadingContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    supportingContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-)
+private fun plainShapes() = with(RectangleShape) { ListItemDefaults.shapes(this, this, this, this, this, this) }
 
 @Composable
 private fun plainColors() = ListItemDefaults.colors().let {

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,14 +45,15 @@ internal fun PickOneSheet(
     LaunchedEffect(Unit) { all.indexOf(chosen).takeIf { it > 0 }?.let { list.scrollToItem(it - 1) } }
     val pick = { picked: String -> close { if (picked != chosen) onPick(picked) } }
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
-        PickField(filter, hint, shown, mark, pick, Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp))
+        PickField(filter, hint, shown, mark, pick, Modifier.padding(horizontal = GroupMargin).padding(bottom = 8.dp))
         LazyColumn(Modifier.fillMaxSize().selectableGroup(), list) {
-            items(shown, key = { it }) { choice ->
-                PlainPick(
+            groupItems(shown, key = { it }) { choice, shapes ->
+                GroupPick(
                     name(choice),
                     choice == chosen,
                     { pick(choice) },
                     isOneOfMany = false,
+                    shapes,
                     takesEnter = choice == shown.getOrNull(mark.index),
                     summary = remember(choice) { summary(choice) },
                 )
