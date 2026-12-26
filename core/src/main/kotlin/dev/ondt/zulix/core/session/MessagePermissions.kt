@@ -296,6 +296,11 @@ fun RealmState.canMention(group: UserGroup): Boolean = allows(group.canMention)
 /** Whether you may mention everyone even where that's many people (compose_validate.ts user_can_mention_many_users). */
 val RealmState.canMentionMany: Boolean get() = allows(messageRules.canMentionMany)
 
+/** Whether you may create a channel of any kind (settings_data.ts user_can_create_public_streams and the ones like it). */
+val RealmState.canCreateChannels: Boolean
+    get() = allows(channelCreators.ofPublic, guests = false) || allows(channelCreators.ofPrivate, guests = false) ||
+        (channelCreators.allowsWebPublic && allows(channelCreators.ofWebPublic, guests = false))
+
 /** The types of bots you may create (settings_bots.ts). Embedded ones need a setting that only the server knows. */
 val RealmState.creatableBots: List<BotType>
     get() = when {

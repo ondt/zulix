@@ -6,6 +6,7 @@ import dev.ondt.zulix.core.model.AccountRules
 import dev.ondt.zulix.core.model.BotRules
 import dev.ondt.zulix.core.model.CallSettings
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.ChannelCreators
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
@@ -109,6 +110,7 @@ internal class SavedRealm(
     private val typingTimes: TypingTimes,
     private val accountRules: AccountRules,
     private val botRules: BotRules,
+    private val channelCreators: ChannelCreators,
     private val avatarSource: String,
 ) {
     @Serializable
@@ -178,6 +180,7 @@ internal class SavedRealm(
             typingTimes = typingTimes,
             accountRules = accountRules,
             botRules = botRules,
+            channelCreators = channelCreators,
             avatarSource = avatarSource,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
@@ -282,6 +285,7 @@ internal class SavedRealm(
                 typingTimes = typingTimes,
                 accountRules = accountRules,
                 botRules = botRules,
+                channelCreators = channelCreators,
                 avatarSource = avatarSource,
             )
         }

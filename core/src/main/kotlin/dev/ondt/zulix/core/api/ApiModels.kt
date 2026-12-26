@@ -7,6 +7,7 @@ import dev.ondt.zulix.core.model.AccountRules
 import dev.ondt.zulix.core.model.BotRules
 import dev.ondt.zulix.core.model.BotType
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.ChannelCreators
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.ChannelNotification
 import dev.ondt.zulix.core.model.ChannelRules
@@ -201,7 +202,20 @@ data class InitialSnapshot(
     @SerialName("realm_bot_domain") val botDomain: String = "",
     /** What the server knows of each of your phones for its pushes, by ID. Null if it's too old to say. */
     val devices: Map<Int, PushDeviceStatus>? = null,
+    @SerialName("realm_can_create_public_channel_group") val canCreatePublicChannels: JsonElement? = null,
+    @SerialName("realm_can_create_private_channel_group") val canCreatePrivateChannels: JsonElement? = null,
+    @SerialName("realm_can_create_web_public_channel_group") val canCreateWebPublicChannels: JsonElement? = null,
+    @SerialName("server_web_public_streams_enabled") val hasWebPublicChannels: Boolean = false,
+    @SerialName("realm_enable_spectator_access") val allowsSpectators: Boolean = false,
 ) {
+    fun channelCreators() = ChannelCreators(
+        GroupSetting.of(canCreatePublicChannels),
+        GroupSetting.of(canCreatePrivateChannels),
+        GroupSetting.of(canCreateWebPublicChannels),
+        hasWebPublicChannels,
+        allowsSpectators,
+    )
+
     fun botRules() = BotRules(GroupSetting.of(canCreateBots), GroupSetting.of(canCreateIncomingBots), botDomain)
 
     fun accountRules() = AccountRules(
@@ -467,6 +481,7 @@ data class ApiSubscription(
     @SerialName("date_created") val createdAt: Long? = null,
     /** Since feature level 394. */
     @SerialName("subscriber_count") val subscriberCount: Int? = null,
+    @SerialName("stream_weekly_traffic") val weeklyTraffic: Int? = null,
     // Null is as for all channels.
     @SerialName("push_notifications") val pushNotifications: Boolean? = null,
     @SerialName("email_notifications") val emailNotifications: Boolean? = null,
@@ -495,6 +510,7 @@ data class ApiSubscription(
         creatorId = creatorId,
         createdAt = createdAt,
         subscriberCount = subscriberCount,
+        weeklyTraffic = weeklyTraffic,
         notifications = buildMap {
             pushNotifications?.let { put(ChannelNotification.PUSH, it) }
             emailNotifications?.let { put(ChannelNotification.EMAIL, it) }

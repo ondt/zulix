@@ -143,6 +143,8 @@ data class Channel(
     val createdAt: Long? = null,
     /** Kept in step with events, so it may be slightly off, as in the web app. */
     val subscriberCount: Int? = null,
+    /** How many messages it gets in a week on average, as of register. Null for a new channel. */
+    val weeklyTraffic: Int? = null,
     /** What's set for this channel alone, unlike for the others. */
     val notifications: Map<ChannelNotification, Boolean> = emptyMap(),
 ) {

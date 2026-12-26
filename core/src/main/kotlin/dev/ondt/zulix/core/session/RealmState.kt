@@ -11,6 +11,7 @@ import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.BotRules
 import dev.ondt.zulix.core.model.CallSettings
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.ChannelCreators
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.ChannelNotification
 import dev.ondt.zulix.core.model.ColorScheme
@@ -152,6 +153,7 @@ data class RealmState(
     /** What you may do with your own account. */
     val accountRules: AccountRules = AccountRules(),
     val botRules: BotRules = BotRules(),
+    val channelCreators: ChannelCreators = ChannelCreators(),
     /** Where your picture is from: "U" for one of your own, "G" for Gravatar, and others the server makes up. */
     val avatarSource: String = "",
     /**
@@ -345,6 +347,7 @@ data class RealmState(
                 ),
                 accountRules = accountRules(),
                 botRules = botRules(),
+                channelCreators = channelCreators(),
                 avatarSource = avatarSource,
                 devices = devices,
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
@@ -780,6 +783,16 @@ private fun RealmState.withRealmSetting(name: String, value: JsonElement): Realm
     "jitsi_server_url" -> copy(calls = calls.copy(jitsiUrl = value.string))
 
     "can_create_bots_group" -> copy(botRules = botRules.copy(canCreate = GroupSetting.of(value)))
+
+    "can_create_public_channel_group" -> copy(channelCreators = channelCreators.copy(ofPublic = GroupSetting.of(value)))
+
+    "can_create_private_channel_group" -> copy(channelCreators = channelCreators.copy(ofPrivate = GroupSetting.of(value)))
+
+    "can_create_web_public_channel_group" -> copy(channelCreators = channelCreators.copy(ofWebPublic = GroupSetting.of(value)))
+
+    "enable_spectator_access" -> copy(
+        channelCreators = channelCreators.copy(allowsSpectators = value.boolean ?: channelCreators.allowsSpectators),
+    )
 
     "can_create_write_only_bots_group" -> copy(botRules = botRules.copy(canCreateIncoming = GroupSetting.of(value)))
 

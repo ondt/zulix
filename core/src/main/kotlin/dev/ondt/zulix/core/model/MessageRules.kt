@@ -112,6 +112,20 @@ data class MessageRules(
     }
 }
 
+/** Who may create channels. A web-public one also needs [allowsWebPublic]. */
+@Serializable
+data class ChannelCreators(
+    val ofPublic: GroupSetting = GroupSetting.NOBODY,
+    val ofPrivate: GroupSetting = GroupSetting.NOBODY,
+    val ofWebPublic: GroupSetting = GroupSetting.NOBODY,
+    /** The server's own switch. */
+    val hasWebPublic: Boolean = false,
+    /** The organization's. */
+    val allowsSpectators: Boolean = false,
+) {
+    val allowsWebPublic get() = hasWebPublic && allowsSpectators
+}
+
 /** A channel's own permissions, which add to the organization's [MessageRules]. */
 @Serializable
 data class ChannelRules(
