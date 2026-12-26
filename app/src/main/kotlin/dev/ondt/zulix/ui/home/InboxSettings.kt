@@ -45,10 +45,12 @@ class InboxSettings @Inject constructor(stores: ChoiceStores) {
     /** The same as they are now. */
     fun foldedNow(account: Account): Set<String> = store.all.value?.get(foldedKey(account.key)).orEmpty()
 
-    fun setFolded(account: Account, items: Set<String>, isFolded: Boolean) = store.change {
+    fun setFolded(account: Account, items: Set<String>, isFolded: Boolean) =
+        changeFolded(account) { if (isFolded) it + items else it - items }
+
+    fun changeFolded(account: Account, change: (Set<String>) -> Set<String>) = store.change {
         val key = foldedKey(account.key)
-        val folded = it[key].orEmpty()
-        it[key] = if (isFolded) folded + items else folded - items
+        it[key] = change(it[key].orEmpty())
     }
 
     suspend fun delete(account: AccountKey) {

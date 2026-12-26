@@ -18,10 +18,10 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.MenuAction
-import dev.ondt.zulix.ui.home.ChannelSection
+import dev.ondt.zulix.ui.home.ChannelGroup
 import dev.ondt.zulix.ui.home.InboxSettings
 import dev.ondt.zulix.ui.home.channelGroups
-import dev.ondt.zulix.ui.home.key
+import dev.ondt.zulix.ui.home.isFolded
 import dev.ondt.zulix.ui.toScreen
 import javax.inject.Inject
 
@@ -79,7 +79,7 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
         val here = (narrow as? Narrow.InConversation)?.conversation as? Conversation.Topic
         val newest = session.store.newest.value.orEmpty()
         val folded = inbox.foldedNow(login.account)
-        val topics = realm.unreadTopicsAfter(here, narrow.channelId, onlyFollowed, { it.key in folded }) { newest[it]?.id }
+        val topics = realm.unreadTopicsAfter(here, narrow.channelId, onlyFollowed, { it.isFolded(folded) }) { newest[it]?.id }
         return login.leftUnread.next(realm.unreads::ids, here, topics)
     }
 
@@ -103,7 +103,7 @@ private fun RealmState.unreadTopicsAfter(
     here: Conversation.Topic?,
     channelId: Int?,
     onlyFollowed: Boolean,
-    isFolded: (ChannelSection) -> Boolean,
+    isFolded: (ChannelGroup) -> Boolean,
     newest: (Conversation.Topic) -> Long?,
 ): List<Conversation.Topic> {
     fun newestOf(topic: Conversation.Topic) = maxOf(newest(topic) ?: 0, unreads.newest[topic] ?: 0)
@@ -117,7 +117,7 @@ private fun RealmState.unreadTopicsAfter(
         }
     }.groupBy { it.channelId }.mapValues { (_, topics) -> topics.sortedByDescending(::newestOf) }
 
-    val (folded, open) = channelGroups().partition { isFolded(it.section) }
+    val (folded, open) = channelGroups().partition(isFolded)
         .let { (folded, open) -> folded.flatMap { it.active + it.inactive } to open.flatMap { it.active + it.inactive } }
     val openIds = open.map { it.channel.id }
     val rest = here?.let { byChannel[it.channelId].orEmpty().partition { topic -> newestOf(topic) < newestOf(it) } }

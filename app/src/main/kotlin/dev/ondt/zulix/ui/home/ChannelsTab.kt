@@ -98,11 +98,26 @@ class ChannelsViewModel @Inject constructor(shown: ShownLogin, private val setti
 
     var kind by mutableStateOf(ChannelKind.SUBSCRIBED)
 
-    /** The folded sections, by their [key]. Null for a moment at startup. */
+    /** What [isFolded] goes by. Null for a moment at startup. */
     val folded: StateFlow<Set<String>?> = settings.folded(account, viewModelScope)
 
-    fun setFolded(section: ChannelSection, isFolded: Boolean) = settings.setFolded(account, setOf(section.key), isFolded)
+    fun setFolded(group: ChannelGroup, isFolded: Boolean) = settings.changeFolded(account) { all ->
+        val key = group.section.key
+        when {
+            !isFolded -> if (group.isDemoted) all - key + group.unfoldedKey else all - key
+            group.isDemoted -> all - group.unfoldedKey
+            else -> all + key
+        }
+    }
 }
+
+/**
+ * Whether it's folded in the list of channels, by the saved keys. As in the web app, a demoted folder is by itself
+ * (stream_list.ts sections_with_only_inactive_or_muted). Unlike there, it stays unfolded once you unfold it.
+ */
+internal fun ChannelGroup.isFolded(saved: Set<String>) = section.key in saved || (isDemoted && unfoldedKey !in saved)
+
+private val ChannelGroup.unfoldedKey get() = "${section.key} unfolded"
 
 /** Apart from the Inbox's own, which are kept in the same place. */
 internal val ChannelSection.key
@@ -164,7 +179,7 @@ internal fun ChannelsTab(
                 val key = group.section.key
                 val hasHeading = state.channels.size > 1
                 // What's found shows wherever it is.
-                val isFolded = hasHeading && query.isEmpty() && key in folded
+                val isFolded = hasHeading && query.isEmpty() && group.isFolded(folded)
                 if (hasHeading) {
                     item(key = key, contentType = "section") {
                         val rows = group.active + group.inactive
@@ -178,11 +193,15 @@ internal fun ChannelsTab(
                             mutedUnread = rows.filter { it.countsOnlyMuted }.sumOf { it.unread },
                             modifier = animatedRow().padding(horizontal = GroupMargin).clip(MaterialTheme.shapes.small),
                             hidesCount = hidesCounts,
-                        ) { viewModel.setFolded(group.section, !isFolded) }
+                        ) { viewModel.setFolded(group, !isFolded) }
                     }
                 }
                 if (!isFolded) {
-                    channels(group, isExpanded = key in expanded, onExpand = { expanded = expanded + key }) { next, shapes ->
+                    // A demoted folder was unfolded to see just those.
+                    channels(group, isExpanded = key in expanded || group.isDemoted, onExpand = { expanded = expanded + key }) {
+                            next,
+                            shapes,
+                        ->
                         val row = rememberWhileSame(next) { it }
                         SubscribedRow(row, tap, shapes, hidesCounts, open, onMenu) { reader.read(row.channel, row.counted) }
                     }

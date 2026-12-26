@@ -113,7 +113,10 @@ data class ChannelRow(
     val mentionsOnlyMuted: Boolean,
 )
 
-data class ChannelGroup(val section: ChannelSection, val active: List<ChannelRow>, val inactive: List<ChannelRow>)
+data class ChannelGroup(val section: ChannelSection, val active: List<ChannelRow>, val inactive: List<ChannelRow>) {
+    /** A folder with only muted and inactive channels, which goes below all others (stream_list_sort.ts demoted_folder_sections). */
+    val isDemoted = section is ChannelSection.Folder && active.all { it.channel.isMuted }
+}
 
 fun RealmState.channelGroups(): List<ChannelGroup> {
     val unreadTopics = unreads.byConversation.keys.filterIsInstance<Conversation.Topic>().groupBy { it.channelId }
@@ -149,8 +152,7 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
         }
         ChannelGroup(section, active, inactive)
     }
-    // Folders with only muted and inactive channels go below all others (stream_list_sort.ts demoted_folder_sections).
-    return groups.sortedBy { group -> group.section is ChannelSection.Folder && group.active.all { it.channel.isMuted } }
+    return groups.sortedBy { it.isDemoted }
 }
 
 /** Pinned first, then folders in their set order, then the rest. Muted channels sink within each. */
