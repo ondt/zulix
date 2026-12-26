@@ -146,6 +146,14 @@ data class ZulixColors(
         if (isDark) shiftedUntilVisible(icon, lightestBehindIcons, isLighter = true) else icon
     }
 
+    /**
+     * The same on [fill], a strong color of its own that sets it off from the list it's in, such as a pill's. It has to stand
+     * out a little more there, as that has a hue too.
+     */
+    fun channelIconOn(fill: Color, channelColor: String): Color = channelIcons.getOrPut(channelColor to fill) {
+        shiftedUntilVisible(webChannelIcon(channelColor), fill, isDark, MIN_ICON_CONTRAST_ON_FILL)
+    }
+
     /** A small shape's [color], lighter on dark or darker on light until it stands out from every row by [MIN_ICON_CONTRAST]. */
     fun visible(color: Color): Color = visibleColors.getOrPut(color to unreadCard) { shiftedUntilVisible(color, unreadCard, isDark) }
 
@@ -214,12 +222,14 @@ private val visibleColors = ConcurrentHashMap<Pair<Color, Color>, Color>()
  */
 private const val MIN_ICON_CONTRAST = 3.25f
 
-/** The color, lighter or darker in small steps of HSL lightness, which keeps blue blue, until it reaches [MIN_ICON_CONTRAST] on [behind]. */
-private fun shiftedUntilVisible(color: Color, behind: Color, isLighter: Boolean): Color {
-    if (contrast(color, behind) >= MIN_ICON_CONTRAST) return color
+private const val MIN_ICON_CONTRAST_ON_FILL = 3.9f
+
+/** The color, lighter or darker in small steps of HSL lightness, which keeps blue blue, until its contrast on [behind] is [enough]. */
+private fun shiftedUntilVisible(color: Color, behind: Color, isLighter: Boolean, enough: Float = MIN_ICON_CONTRAST): Color {
+    if (contrast(color, behind) >= enough) return color
     for (step in 1..100) {
         val candidate = darkenedHsl(color, (if (isLighter) -step else step) / 100f)
-        if (contrast(candidate, behind) >= MIN_ICON_CONTRAST) return candidate
+        if (contrast(candidate, behind) >= enough) return candidate
     }
     return if (isLighter) Color.White else Color.Black
 }

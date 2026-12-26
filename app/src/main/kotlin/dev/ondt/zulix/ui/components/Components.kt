@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -417,9 +418,9 @@ fun channelName(channel: Channel): AnnotatedString {
     }
 }
 
-/** Hash, lock or globe in the channel's color, or a box if it's archived. Gray in a muted row. */
+/** Hash, lock or globe in the channel's color, fitted to a [fill] behind it, or a box if it's archived. Gray in a muted row. */
 @Composable
-fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.dp) {
+fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.dp, fill: Color = Color.Unspecified) {
     val colors = ZulixTheme.colors
     AppIcon(
         id = if (channel?.isArchived == true) {
@@ -429,7 +430,11 @@ fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.
         },
         modifier = modifier,
         size = size,
-        tint = if (channel == null || isInMutedRow) rowDetailsColor else colors.channelIcon(channel.color),
+        tint = when {
+            channel == null || isInMutedRow -> rowDetailsColor
+            fill.isSpecified -> colors.channelIconOn(fill, channel.color)
+            else -> colors.channelIcon(channel.color)
+        },
     )
 }
 

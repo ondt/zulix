@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -78,6 +79,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Search
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.search.TypedTerm
@@ -89,7 +91,9 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BackspaceInterceptor
+import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.FadeWidth
+import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PillIconInset
 import dev.ondt.zulix.ui.components.fadingEnds
 import dev.ondt.zulix.ui.components.pillFieldColor
@@ -380,6 +384,8 @@ private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark:
                     is SearchTerm.Words -> AnnotatedString(pill.text)
                     else -> AnnotatedString(pill.toText(realm).substringAfter(':'))
                 }
+                val channel = (pill as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }
+                if (channel != null) PillChannelIcon(channel, style)
                 PillText(value)
                 PillCross(inWords) { onRemove(null) }
             }
@@ -390,6 +396,13 @@ private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark:
             }
         }
     }
+}
+
+/** In front of the channel's name, as big and as far from it as in a [PathText]. */
+@Composable
+private fun PillChannelIcon(channel: Channel, style: TextStyle) {
+    val em = with(LocalDensity.current) { style.fontSize.toDp() }
+    ChannelIcon(channel, Modifier.padding(end = em * 0.375f), em * 1.125f, fill = MaterialTheme.colorScheme.primaryContainer)
 }
 
 /** Longer ones end in an ellipsis, so that a pill is never wider than the field. */
