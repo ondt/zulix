@@ -259,7 +259,8 @@ sealed interface Event {
 
     /** Someone started or stopped typing an edit of a message. Since feature level 351. */
     @Serializable
-    data class TypingInEdit(val op: String, @SerialName("message_id") val messageId: Long) : Event
+    data class TypingInEdit(val op: String, @SerialName("sender_id") val senderId: Int, @SerialName("message_id") val messageId: Long) :
+        Event
 
     /** A vote, a new option, a task checked and so on, on a poll or to-do list: see [dev.ondt.zulix.core.widget.Widgets]. */
     @Serializable

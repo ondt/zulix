@@ -2019,6 +2019,7 @@ class ZulipSession(
     private val editExpiry = HashMap<Long, Job>()
 
     private fun applyTypingInEdit(event: Event.TypingInEdit, state: RealmState) {
+        if (event.senderId == state.selfUserId) return // it comes to the one who edits, too
         editExpiry.remove(event.messageId)?.cancel()
         if (event.op != "start") return _beingEdited.update { it - event.messageId }
         _beingEdited.update { it + event.messageId }
