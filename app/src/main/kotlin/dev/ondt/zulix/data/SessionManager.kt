@@ -34,10 +34,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
@@ -290,6 +292,14 @@ class SessionManager @Inject constructor(
         launch { channelLooks.keep(account.key, session) }
         launch { peopleNames.keep(account.key, session) { notifications.renameShortcuts(account.key) } }
         launch(Dispatchers.IO) { notifications.refreshShortcuts(session, account) }
+        launch {
+            // The server's first answer has them, so nothing of this holds up the start.
+            val known = session.state
+                .mapNotNull { state -> state?.devices?.let { it to state.accountRules.hasPushes } }
+                .distinctUntilChanged()
+            combine(isVisible, known) { isVisible, known -> known.takeIf { isVisible } }.filterNotNull()
+                .collectLatest { (devices, hasPushes) -> pushRegistrar.get().check(account.key, devices, hasPushes) }
+        }
         launch {
             debugLogs.whileOn {
                 launch {

@@ -1,6 +1,7 @@
 package dev.ondt.zulix.push
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
@@ -18,6 +19,7 @@ import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.ondt.zulix.core.api.PushDeviceStatus
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.session.Trouble
@@ -33,18 +35,24 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.io.encoding.Base64
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** Where the phone's push token comes from. Faked in tests. */
@@ -76,10 +84,14 @@ class PushRegistrar @Inject constructor(
     private val log: PushLog? = null,
 ) {
     private val replacingToken = Mutex()
+    private val network = Constraints(requiredNetworkType = NetworkType.CONNECTED)
+    private val isWeeklySure = AtomicBoolean()
+
+    /** When [check] last asked for a registration, since the phone started. */
+    private val lastAsked = ConcurrentHashMap<AccountKey, Duration>()
 
     /** Registers [account] in the background as soon as there's a network. A weekly look at all of them sees that they still hold. */
     fun requestRegistration(account: AccountKey) {
-        val network = Constraints(requiredNetworkType = NetworkType.CONNECTED)
         val now = OneTimeWorkRequestBuilder<PushRegistrationWorker>()
             .setConstraints(network)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
@@ -87,18 +99,60 @@ class PushRegistrar @Inject constructor(
                 workDataOf(PushRegistrationWorker.REALM_URL to account.realmUrl, PushRegistrationWorker.USER_ID to account.userId),
             )
             .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(workNow(account), ExistingWorkPolicy.REPLACE, now)
+        lookWeekly()
+    }
+
+    /** Asking again keeps the time of the next look. */
+    private fun lookWeekly() {
         val weekly = PeriodicWorkRequestBuilder<PushRegistrationWorker>(7, TimeUnit.DAYS)
             .setConstraints(network)
             .setInitialDelay(7, TimeUnit.DAYS)
             .build()
-        WorkManager.getInstance(context).apply {
-            enqueueUniqueWork(workNow(account), ExistingWorkPolicy.REPLACE, now)
-            enqueueUniquePeriodicWork(WORK_WEEKLY, ExistingPeriodicWorkPolicy.UPDATE, weekly)
-        }
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_WEEKLY, ExistingPeriodicWorkPolicy.UPDATE, weekly)
     }
 
     /** The same for every account, as after Google gave the phone another token, which they share. */
     suspend fun requestRegistrations() = accounts.all().filterNot { it.hasEnded }.forEach { requestRegistration(it.key) }
+
+    /**
+     * Registers the accounts again whose pushes may not come, whatever the reason: a token that changed unnoticed, a
+     * registration that gave up, work that Android dropped. For whenever Zulix comes on screen, as it asks no server unless
+     * something is wrong. [devices] is what the server of the [open] account said of its phones, and [hasPushes] whether it can
+     * send any. Of the others only the token is known.
+     */
+    suspend fun check(open: AccountKey, devices: Map<Int, PushDeviceStatus>, hasPushes: Boolean) {
+        // Once is enough in each run. It also starts WorkManager, which then takes up what a force stop ended.
+        if (isWeeklySure.compareAndSet(false, true)) lookWeekly()
+        val tokenId = try {
+            idOf(tokens.token())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return // Without a token there's nothing to tell a server.
+        }
+        for (account in accounts.all()) {
+            if (account.hasEnded) continue
+            val push = account.push
+            val isFine = push != null && push.confirmedTokenId == tokenId
+            val isRight = if (account.key == open && hasPushes) {
+                isFine && push.error == null && devices[push.deviceId]?.has(tokenId) == true
+            } else {
+                // What failed is tried again by its own work, or by the weekly look.
+                isFine || push?.error != null
+            }
+            if (!isRight) askAgain(account.key)
+        }
+    }
+
+    /** Not while it's under way, and at most once an hour, as a server may refuse every time. */
+    private suspend fun askAgain(account: AccountKey) {
+        if (progress(account).first() != RegistrationProgress.NONE) return
+        val now = SystemClock.elapsedRealtime().milliseconds
+        if (lastAsked[account]?.let { now - it < 1.hours } == true) return
+        lastAsked[account] = now
+        requestRegistration(account)
+    }
 
     fun progress(account: AccountKey): Flow<RegistrationProgress> =
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(workNow(account)).map { works ->

@@ -3,6 +3,7 @@ package dev.ondt.zulix.core.session
 import dev.ondt.zulix.core.api.ApiUserTopic
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.InitialSnapshot
+import dev.ondt.zulix.core.api.PushDeviceStatus
 import dev.ondt.zulix.core.content.CodePlayground
 import dev.ondt.zulix.core.content.Linkifier
 import dev.ondt.zulix.core.model.AccountRules
@@ -153,6 +154,11 @@ data class RealmState(
     val botRules: BotRules = BotRules(),
     /** Where your picture is from: "U" for one of your own, "G" for Gravatar, and others the server makes up. */
     val avatarSource: String = "",
+    /**
+     * What the server knows of each of your phones for its pushes, by ID. Null until this run's first answer: it isn't saved, as
+     * it only counts while it's current.
+     */
+    val devices: Map<Int, PushDeviceStatus>? = null,
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -340,6 +346,7 @@ data class RealmState(
                 accountRules = accountRules(),
                 botRules = botRules(),
                 avatarSource = avatarSource,
+                devices = devices,
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -585,6 +592,14 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.SnippetSaved -> copy(snippets = snippets.put(event.snippet.id, event.snippet.toSnippet()))
 
     is Event.SnippetRemoved -> copy(snippets = snippets.remove(event.id))
+
+    is Event.DeviceAdded -> copy(devices = devices?.plus(event.id to PushDeviceStatus()))
+
+    is Event.DeviceRemoved -> copy(devices = devices?.minus(event.id))
+
+    is Event.DeviceUpdated -> copy(
+        devices = devices?.mapValues { (id, status) -> if (id == event.id) status.with(event.changes) else status },
+    )
 
     is Event.ReminderRemoved -> copy(reminders = reminders.remove(event.id))
 

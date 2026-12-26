@@ -38,6 +38,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -198,6 +199,8 @@ data class InitialSnapshot(
     @SerialName("realm_can_create_bots_group") val canCreateBots: JsonElement? = null,
     @SerialName("realm_can_create_write_only_bots_group") val canCreateIncomingBots: JsonElement? = null,
     @SerialName("realm_bot_domain") val botDomain: String = "",
+    /** What the server knows of each of your phones for its pushes, by ID. Null if it's too old to say. */
+    val devices: Map<Int, PushDeviceStatus>? = null,
 ) {
     fun botRules() = BotRules(GroupSetting.of(canCreateBots), GroupSetting.of(canCreateIncomingBots), botDomain)
 
@@ -725,6 +728,20 @@ data class PushDeviceStatus(
 ) {
     /** Whether the server has no token to send to, and none on its way. */
     val isEmpty get() = tokenId == null && pendingTokenId == null && errorCode == null
+
+    /** Whether the server sends to the token with this ID, or is about to. */
+    fun has(token: String) = errorCode == null && (pendingTokenId ?: tokenId) == token
+
+    /** What a "device" event changes: only what it names, also to null. */
+    fun with(changes: JsonObject): PushDeviceStatus {
+        fun text(name: String, before: String?) = if (name in changes) changes[name]?.jsonPrimitive?.contentOrNull else before
+        return PushDeviceStatus(
+            tokenId = text("push_token_id", tokenId),
+            pendingTokenId = text("pending_push_token_id", pendingTokenId),
+            errorCode = text("push_registration_error_code", errorCode),
+            lastUpdated = text("push_token_last_updated_timestamp", lastUpdated?.toString())?.toLongOrNull(),
+        )
+    }
 }
 
 /** When one person was last around. */

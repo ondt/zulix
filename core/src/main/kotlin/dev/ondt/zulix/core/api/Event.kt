@@ -309,6 +309,17 @@ sealed interface Event {
     @Serializable
     data class SnippetRemoved(@SerialName("saved_snippet_id") val id: Int) : Event
 
+    /** One of your phones asked for an ID, which it needs for pushes. */
+    @Serializable
+    data class DeviceAdded(@SerialName("device_id") val id: Int) : Event
+
+    @Serializable
+    data class DeviceRemoved(@SerialName("device_id") val id: Int) : Event
+
+    /** The server's record of one of your phones changed: only what changed is in [changes], see [PushDeviceStatus.with]. */
+    @Serializable
+    data class DeviceUpdated(@SerialName("device_id") val id: Int, @Transient val changes: JsonObject = JsonObject(emptyMap())) : Event
+
     /** Anything this version doesn't handle, including heartbeats. */
     data class Ignored(val type: String, val error: IllegalArgumentException? = null) : Event
 
@@ -363,6 +374,9 @@ sealed interface Event {
                 "typing" to "start", "typing" to "stop" -> Typing.serializer()
                 "typing_edit_message" to "start", "typing_edit_message" to "stop" -> TypingInEdit.serializer()
                 "submessage" to null -> Submessage.serializer()
+                "device" to "add" -> DeviceAdded.serializer()
+                "device" to "remove" -> DeviceRemoved.serializer()
+                "device" to "update" -> DeviceUpdated.serializer()
                 else -> return Ignored(type)
             }
             return try {
@@ -370,6 +384,8 @@ sealed interface Event {
                 // Decoding doesn't tell null from a missing field.
                 if (parsed is UserUpdated && (event["person"] as? JsonObject)?.get("delivery_email") is JsonNull) {
                     parsed.copy(person = parsed.person.copy(hidesDeliveryEmail = true))
+                } else if (parsed is DeviceUpdated) {
+                    parsed.copy(changes = event)
                 } else {
                     parsed
                 }
