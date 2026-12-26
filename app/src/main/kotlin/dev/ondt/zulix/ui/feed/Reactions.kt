@@ -1,26 +1,25 @@
 package dev.ondt.zulix.ui.feed
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -40,7 +39,6 @@ import dev.ondt.zulix.core.session.reactionPills
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.tapArea
-import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -73,9 +71,6 @@ private val ReactionPillHeight = 27.5.dp
 /** 44px. */
 private val ReactionPillMinWidth = 50.5.dp
 
-/** 21px. One line's pill is lower than twice that, so its ends are half circles. */
-private val ReactionPillShape = RoundedCornerShape(24.dp)
-
 /** The pill's padding: 4px before the emoji, 5px after the count and 2.5px above and below. */
 private val ReactionPadding = PaddingValues(start = 4.5.dp, end = 5.5.dp, top = 3.dp, bottom = 3.dp)
 
@@ -84,7 +79,7 @@ private val ReactionItemMargin = 3.5.dp
 private val ReactionEmojiMarginVertical = 1.dp
 
 /** 4px between pills, across and down. */
-private val ReactionGap = 4.5.dp
+internal val ReactionGap = 4.5.dp
 
 /** The web app's pills, naming people while the message has few reactions (see [reactionPills]). */
 fun Message.reactionChips(realm: RealmState): List<ReactionChip> = realm.reactionPills(reactions).map { pill ->
@@ -110,37 +105,30 @@ fun reactorNamer(): (Reactor) -> String {
     }
 }
 
-/** Without [onToggle], as in an archived channel, they only show, and who reacted. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Without [onToggle], as in an archived channel, they only show, and who reacted. It has no height without [chips]. */
 @Composable
-fun ReactionRow(chips: List<ReactionChip>, onToggle: ((Emoji) -> Unit)?, onShowReactors: (Emoji) -> Unit) = FlowRow(
-    // As in the web app, the content's last margin s above them, and s below (reactions.css), which
-    // is the message's bottom padding here.
-    Modifier.padding(top = InterelementSpace),
-    horizontalArrangement = Arrangement.spacedBy(ReactionGap),
-    verticalArrangement = Arrangement.spacedBy(ReactionGap),
-) {
-    chips.forEach { chip -> ReactionChip(chip, onToggle?.let { { it(chip.emoji) } }, { onShowReactors(chip.emoji) }) }
+fun ReactionRow(chips: List<ReactionChip>, onToggle: ((Emoji) -> Unit)?, onShowReactors: (Emoji) -> Unit) {
+    val motion = rememberReactionMotion(chips)
+    if (motion.shown.isEmpty()) return
+    Layout(
+        content = {
+            motion.shown.forEach { chip ->
+                key(chip.emoji) { ReactionChip(chip, motion, onToggle?.let { { it(chip.emoji) } }, { onShowReactors(chip.emoji) }) }
+            }
+        },
+        modifier = with(motion) { Modifier.cutToHeight() },
+        measurePolicy = motion.measurePolicy,
+    )
 }
 
 @Composable
-private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReactors: () -> Unit) {
+private fun ReactionChip(chip: ReactionChip, motion: ReactionMotion, onToggle: (() -> Unit)?, onShowReactors: () -> Unit) {
     val colors = ZulixTheme.colors
     val presses = remember { MutableInteractionSource() }
-    val nameOf = reactorNamer()
-    // The web app's vote text: the names joined with ", " (comma_separated_usernames), or the count.
-    val label = chip.names?.joinToString(", ") { nameOf(it) } ?: "${chip.count}"
     val description = pluralStringResource(R.plurals.reaction_count, chip.count, chip.emoji.name, chip.count)
     val yours = stringResource(R.string.reaction_yours)
     Row(
-        Modifier
-            .clip(ReactionPillShape)
-            .background(if (chip.isYours) colors.reactionBackgroundYours else colors.reactionBackground)
-            .border(
-                if (chip.isYours) 1.5.dp else 1.dp,
-                if (chip.isYours) colors.reactionBorderYours else colors.reactionBorder,
-                ReactionPillShape,
-            )
+        with(motion) { Modifier.pill(chip.emoji, colors) }
             .tapArea(onToggle, presses)
             .combinedClickable(
                 interactionSource = presses,
@@ -172,23 +160,62 @@ private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReac
                 Modifier.padding(horizontal = ReactionItemMargin, vertical = ReactionEmojiMarginVertical),
             )
         }
-        // Names as wide as the screen allows: a pill that doesn't fit beside others goes to the next
-        // line, and the names in one wider than a whole line wrap.
-        Text(
-            label,
-            Modifier.padding(horizontal = ReactionItemMargin).clearAndSetSemantics {},
-            style = ZulixTheme.messageFont.reactionCount,
-            color = colors.reactionText,
-            fontWeight = when {
-                !chip.isYours -> FontWeight.Normal
-
-                // The web app's --font-weight-message-reaction. Roboto's nearest is SemiBold.
-                colors.isDark -> FontWeight(550)
-
-                else -> FontWeight.SemiBold
-            },
-        )
+        val change = motion.change
+        val before = change?.before(chip.emoji)?.takeIf { it.names != chip.names || it.count != chip.count || it.isYours != chip.isYours }
+        Box(Modifier.padding(horizontal = ReactionItemMargin).clearAndSetSemantics {}) {
+            if (change == null || before == null) {
+                ReactionLabel(chip)
+            } else {
+                // What both begin with, such as the names before one that's added, stays as it is.
+                val text = reactionText(chip)
+                val textBefore = reactionText(before)
+                val isSameWeight = chip.isYours == before.isYours
+                val staysNew = isSameWeight && textBefore.startsWith(text)
+                val staysOld = isSameWeight && text.startsWith(textBefore)
+                ReactionLabel(chip, Modifier.fades { if (staysNew) 1f else change.textPart() })
+                // It takes no room.
+                val old = Modifier.layout { label, constraints ->
+                    val placed = label.measure(constraints)
+                    layout(0, 0) { placed.placeRelative(0, 0) }
+                }
+                ReactionLabel(before, old.fades { if (staysOld) 1f else 1 - change.textPart() })
+            }
+        }
     }
+}
+
+private fun Modifier.fades(part: () -> Float) = graphicsLayer {
+    alpha = part()
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+}
+
+/**
+ * The web app's vote text: the names joined with ", " (comma_separated_usernames), or the count. Names are as wide as the
+ * screen allows: a pill that doesn't fit beside others goes to the next line, and the names in one wider than a whole line wrap.
+ */
+@Composable
+private fun ReactionLabel(chip: ReactionChip, modifier: Modifier = Modifier) {
+    val colors = ZulixTheme.colors
+    Text(
+        reactionText(chip),
+        modifier,
+        style = ZulixTheme.messageFont.reactionCount,
+        color = colors.reactionText,
+        fontWeight = when {
+            !chip.isYours -> FontWeight.Normal
+
+            // The web app's --font-weight-message-reaction. Roboto's nearest is SemiBold.
+            colors.isDark -> FontWeight(550)
+
+            else -> FontWeight.SemiBold
+        },
+    )
+}
+
+@Composable
+private fun reactionText(chip: ReactionChip): String {
+    val nameOf = reactorNamer()
+    return chip.names?.joinToString(", ") { nameOf(it) } ?: "${chip.count}"
 }
 
 /**

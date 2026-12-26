@@ -374,7 +374,7 @@ private fun MessageRowContent(
                     }
                 }
                 if (item.isFromMuted && !isHidden) HideAgainButton()
-                if (item.reactions.isNotEmpty() && !isHidden) ReactionRow(item.reactions, onReact.takeIf { canReact }, onShowReactors)
+                if (!isHidden) ReactionRow(item.reactions, onReact.takeIf { canReact }, onShowReactors)
                 if (item.reminders.isNotEmpty()) ReminderMarks(item.reminders, onOpenReminder, longPress)
             }
         }

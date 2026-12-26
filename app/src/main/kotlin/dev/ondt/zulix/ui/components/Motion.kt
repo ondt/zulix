@@ -32,7 +32,7 @@ import androidx.compose.ui.Modifier
  *
  * Compose's own defaults don't follow the scheme, so each animation names its spec. Only scrolling to a place keeps
  * them: a lazy list takes no spec for it. Between screens and tabs it's [dev.ondt.zulix.ui.ScreenMotion]. What's
- * drawn inside a message has the web app's durations.
+ * drawn inside a message has the web app's durations, but for its reactions, which move as anything else.
  *
  * Unless [dev.ondt.zulix.ui.theme.BouncyAnimations] is off, the theme's scheme goes past where it ends, by 1.5 % with
  * defaultSpatialSpec and by 9.5 % with fastSpatialSpec, and comes back. So it's only for what has room around it.
