@@ -168,7 +168,7 @@ fun PersonCardSheet(
                 PersonFacts(
                     user,
                     realm,
-                    card.madeUp?.fields ?: realm.profileFields,
+                    (card.madeUp?.fields ?: realm.profileFields).filter { it.isOnCard },
                     card.session.takeIf { card.madeUp == null },
                     presenceOf(user),
                     copy,

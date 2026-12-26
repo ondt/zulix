@@ -61,11 +61,11 @@ sealed interface ProfileEntry {
 }
 
 /**
- * What a card says about [user] of the organization's [fields], long texts last (user_profile.ts
+ * What a card or profile says about [user] of the organization's [fields], long texts last (user_profile.ts
  * get_custom_profile_field_data). A value that can't be read is left out.
  */
 fun profileEntries(user: User, fields: List<ProfileField>): List<ProfileEntry> =
-    fields.filter { it.isOnCard }.mapNotNull { field -> user.profile[field.id]?.let { entry(field, it) } }
+    fields.mapNotNull { field -> user.profile[field.id]?.let { entry(field, it) } }
         .sortedBy { it is ProfileEntry.LongText }
 
 private fun entry(field: ProfileField, value: ProfileValue): ProfileEntry? {
