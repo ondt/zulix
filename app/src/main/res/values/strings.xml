@@ -391,7 +391,6 @@
     <string name="profile_no_groups_you">You aren\'t a member of any groups</string>
     <string name="profile_group_through">Member through <xliff:g id="groups">%s</xliff:g></string>
     <string name="profile_add_to_group">Add to a group</string>
-    <string name="profile_find_group">Find a group</string>
     <string name="profile_choose_group">Choose a group</string>
     <string name="profile_remove">Remove</string>
     <string name="profile_remove_named">Remove from <xliff:g id="group">%s</xliff:g></string>
@@ -462,7 +461,7 @@
     <string name="search_picker_recent">Recent</string>
     <string name="search_picker_everyone">Everyone</string>
     <string name="search_picker_channels">All channels</string>
-    <string name="search_filter_people">Find a person</string>
+    <string name="search_filter_people">Filter people</string>
     <string name="search_person_sent">Messages they sent</string>
     <string name="search_person_direct">Direct messages with them</string>
     <string name="search_person_group">Direct and group messages with them</string>
@@ -470,8 +469,8 @@
     <string name="search_self_sent">Messages you sent</string>
     <string name="search_self_direct">Messages with yourself</string>
     <string name="search_self_mentioned">Messages that mention you</string>
-    <string name="search_filter_channels">Find a channel</string>
-    <string name="search_filter_topics">Find a topic</string>
+    <string name="search_filter_channels">Filter channels</string>
+    <string name="search_filter_topics">Filter topics</string>
     <string name="search_topics_in">Topics in <xliff:g id="channel">%s</xliff:g></string>
     <string name="search_has_link">A link</string>
     <string name="search_has_image">A picture</string>
@@ -885,7 +884,8 @@
     <string name="edit_history_place"><xliff:g id="kind">%1$s</xliff:g>: <xliff:g id="name">%2$s</xliff:g></string>
     <string name="edit_history_place_from"><xliff:g id="kind">%1$s</xliff:g>: <xliff:g id="name">%2$s</xliff:g>, before: <xliff:g id="old">%3$s</xliff:g></string>
     <string name="emoji_more">More emoji</string>
-    <string name="emoji_filter_label">Find an emoji</string>
+    <string name="emoji_filter_label">Filter emoji</string>
+    <string name="emoji_find">Find an emoji</string>
     <string name="emoji_none">No emoji with this name</string>
     <plurals name="emoji_found">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> emoji found</item>
@@ -1186,7 +1186,7 @@
 
     <!-- Text saved to write again -->
     <string name="snippets_title">Saved snippets</string>
-    <string name="snippets_find">Find a snippet</string>
+    <string name="snippets_filter">Filter snippets</string>
     <string name="snippets_empty">No saved snippets</string>
     <string name="snippets_none_found">No snippet has that in its name.</string>
     <string name="snippet_insert">Add to the message</string>
@@ -1246,7 +1246,7 @@
     <string name="move_to">To</string>
     <string name="move_channel">Channel</string>
     <string name="move_channel_choose">Select a channel</string>
-    <string name="move_channel_filter">Find a channel</string>
+    <string name="move_channel_filter">Filter channels</string>
     <string name="move_topic">Topic</string>
     <string name="move_new_name">New name</string>
     <string name="move_topic_hint">Enter a topic (skip for <xliff:g id="general_chat">%s</xliff:g>)</string>
@@ -1375,7 +1375,7 @@
     <string name="topic_may_not_start">You can\'t start topics here. Choose one.</string>
 
     <!-- New conversation -->
-    <string name="new_conversation_filter">Find a person or channel</string>
+    <string name="new_conversation_filter">Filter people and channels</string>
     <string name="new_conversation_people">People</string>
     <string name="new_conversation_topic">Topic</string>
     <string name="new_conversation_start">Start</string>

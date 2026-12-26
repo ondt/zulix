@@ -211,7 +211,7 @@ private fun SnippetList(
     if (snippets.isNotEmpty()) {
         PickField(
             picker.filter,
-            stringResource(R.string.snippets_find),
+            stringResource(R.string.snippets_filter),
             shown,
             mark,
             onPick,

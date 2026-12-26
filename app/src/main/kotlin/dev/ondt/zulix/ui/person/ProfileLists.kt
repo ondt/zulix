@@ -442,7 +442,7 @@ private fun GroupPicker(groups: List<UserGroup>, directory: ContentDirectory, on
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
             PickField(
                 field,
-                stringResource(R.string.profile_find_group),
+                stringResource(R.string.profile_filter_groups),
                 shown,
                 mark,
                 pick,

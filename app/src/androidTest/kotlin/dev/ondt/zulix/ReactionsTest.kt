@@ -176,7 +176,7 @@ class ReactionsTest {
         tap(hasContentDescription("More emoji"))
         listOf("Frequently used", "Smileys & Emotion", "People & Body", "Animals & Nature", "Food & Drink", "Objects", "Custom")
             .forEach { waitFor(hasContentDescription(it) and hasAnyAncestor(isDialog())) }
-        waitFor(hasSetTextAction() and hasText("Find an emoji"))
+        waitFor(hasSetTextAction() and hasText("Filter emoji"))
         shoot("picker_sections")
         tap(hasContentDescription("Custom"))
         waitFor(hasText("Custom"))

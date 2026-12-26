@@ -722,7 +722,7 @@ fun MessageBox(
                                 }
                                 if (text.text.isEmpty() && state.finding?.field?.text.isNullOrEmpty()) {
                                     Text(
-                                        if (isFinding) AnnotatedString(stringResource(R.string.emoji_filter_label)) else use.placeholder,
+                                        if (isFinding) AnnotatedString(stringResource(R.string.emoji_find)) else use.placeholder,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = typed,
                                         maxLines = 1,

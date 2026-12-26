@@ -163,7 +163,7 @@ internal fun EmojiFindField(
         }
     }
     val color = MaterialTheme.colorScheme.primary
-    val label = stringResource(R.string.emoji_filter_label)
+    val label = stringResource(R.string.emoji_find)
     Layout(
         {
             InterceptPlatformTextInput(remember(finding) { BackspaceInterceptor { finding.onBackspace() } }) {
