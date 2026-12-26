@@ -20,7 +20,11 @@ import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.hasMutedUnread
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.ui.newconversation.LastUse
 import dev.ondt.zulix.ui.newconversation.PickerChoices
+import dev.ondt.zulix.ui.newconversation.Recipients
+import dev.ondt.zulix.ui.newconversation.byLastUse
+import dev.ondt.zulix.ui.newconversation.lastUse
 import dev.ondt.zulix.ui.newconversation.pickerChoices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -75,8 +79,8 @@ data class RecentBase(
  * events every second. A screen that starts showing them gets the last ones on its first frame,
  * at most that old, and anything newer is worked out at once, in the few milliseconds before
  * the screen's transition fades it in. Going back asks for them first ([freshen]), so a back
- * gesture reveals them current. The recipient picker's choices only change with people
- * and channels, and are worked out at once.
+ * gesture reveals them current. The pickers' choices only change with people and channels, and
+ * are worked out at once. Their order in New conversation follows Recent.
  */
 @Singleton
 class HomeStates @Inject constructor(private val inboxSettings: InboxSettings, private val recentSettings: RecentSettings) {
@@ -117,6 +121,13 @@ class HomeStates @Inject constructor(private val inboxSettings: InboxSettings, p
             .flowOn(Dispatchers.Default)
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
+        private val lastUse = MutableStateFlow<LastUse?>(null)
+
+        val recipients: StateFlow<Recipients?> = combine(picker.filterNotNull(), lastUse.filterNotNull(), PickerChoices::byLastUse)
+            .conflate()
+            .flowOn(Dispatchers.Default)
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+
         init {
             val homeInputs = combine(session.state.filterNotNull(), session.store.newest, inboxSettings.view(login.account), ::HomeInputs)
             val recentInputs = combine(
@@ -137,6 +148,7 @@ class HomeStates @Inject constructor(private val inboxSettings: InboxSettings, p
                                 val base = it.build()
                                 recentBase.value = base
                                 recent.value = base.found("")
+                                if (it.newest != null) lastUse.value = it.realm.lastUse(it.newest, it.senders)
                             }
                         }
                     }
@@ -189,8 +201,11 @@ class HomeStates @Inject constructor(private val inboxSettings: InboxSettings, p
     /** Recent as it opens, with nothing in its field. Null until there's a state to show, saved or the server's. */
     fun recent(login: SessionState.LoggedIn): StateFlow<RecentUiState?> = lists(login).recent
 
-    /** Everyone and every channel New conversation lists, in its order. Null until there's a state to show, saved or the server's. */
+    /** Everyone and every channel to pick from. Null until there's a state to show, saved or the server's. */
     fun picker(login: SessionState.LoggedIn): StateFlow<PickerChoices?> = lists(login).picker
+
+    /** The same as New conversation lists them, the last used first. Null until it's known what was used. */
+    fun recipients(login: SessionState.LoggedIn): StateFlow<Recipients?> = lists(login).recipients
 
     /**
      * Works out at once whatever changed since the home lists and Recent were last worked out, and
@@ -207,7 +222,7 @@ class HomeStates @Inject constructor(private val inboxSettings: InboxSettings, p
         val lists = lists(login)
         lists.warm.update { it + 1 }
         try {
-            lists.picker.collect {}
+            lists.recipients.collect {}
         } finally {
             lists.warm.update { it - 1 }
         }

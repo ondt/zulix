@@ -53,6 +53,8 @@ import dev.ondt.zulix.ui.home.InboxIndentViewModel
 import dev.ondt.zulix.ui.home.OpeningChoices
 import dev.ondt.zulix.ui.home.OpeningViewModel
 import dev.ondt.zulix.ui.home.StartOn
+import dev.ondt.zulix.ui.newconversation.NewMessageLayout
+import dev.ondt.zulix.ui.newconversation.NewMessageLayoutViewModel
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.person.ProfileLook
 import dev.ondt.zulix.ui.person.ProfileLookViewModel
@@ -118,6 +120,7 @@ fun AppSettingsScreen(
     counterLooks: CounterLookViewModel = hiltViewModel(),
     switchMotions: SwitchMotionViewModel = hiltViewModel(),
     resolvedChecks: ResolvedCheckViewModel = hiltViewModel(),
+    newMessageLayouts: NewMessageLayoutViewModel = hiltViewModel(),
     searchLooks: SearchLookViewModel = hiltViewModel(),
     profileLooks: ProfileLookViewModel = hiltViewModel(),
     launcherIcons: LauncherIconViewModel = hiltViewModel(),
@@ -145,6 +148,7 @@ fun AppSettingsScreen(
     val channelTaps by viewModel.channelTaps.collectAsStateWithLifecycle()
     val switchMotion by switchMotions.chosen.collectAsStateWithLifecycle()
     val resolvedCheck by resolvedChecks.place.collectAsStateWithLifecycle()
+    val newMessageLayout by newMessageLayouts.chosen.collectAsStateWithLifecycle()
     val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
     val messageFont by messageFonts.chosen.collectAsStateWithLifecycle()
     val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
@@ -191,6 +195,8 @@ fun AppSettingsScreen(
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
         profileLook = profileLook,
         onChooseProfileLook = profileLooks::choose,
+        newMessageLayout = newMessageLayout,
+        onChooseNewMessageLayout = newMessageLayouts::choose,
         differences = differences,
         onChooseDifferences = webDifferences::choose,
         hasUnreadNote = hasUnreadNote,
@@ -242,6 +248,8 @@ fun AppSettingsContent(
     onSetEnterSends: (Boolean) -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
     onResetTools: (() -> Unit)? = null,
+    newMessageLayout: NewMessageLayout = NewMessageLayout.ONE_LIST,
+    onChooseNewMessageLayout: (NewMessageLayout) -> Unit = {},
     profileLook: ProfileLook = ProfileLook.PAGE,
     onChooseProfileLook: (ProfileLook) -> Unit = {},
     differences: Differences = Differences(),
@@ -295,6 +303,7 @@ fun AppSettingsContent(
         }
         SwitchMotionRow(switchMotion, onChooseSwitchMotion)
         ResolvedCheckRow(resolvedCheck, onSetResolvedCheck)
+        NewMessageLayoutRow(newMessageLayout, onChooseNewMessageLayout)
         SearchStartRow(searchStart, onChooseSearchStart)
         SearchResultsRow(searchResults, onChooseSearchResults)
         ProfileLookRow(profileLook, onChooseProfileLook)
@@ -555,6 +564,31 @@ private fun ResolvedCheckRow(selected: ResolvedCheck, onSelect: (ResolvedCheck) 
         )
     },
     onSelect,
+)
+
+/** The same for how New message lists channels and people. */
+@Composable
+private fun NewMessageLayoutRow(selected: NewMessageLayout, onSelect: (NewMessageLayout) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_new_message),
+    selected,
+    NewMessageLayout.entries,
+    name = {
+        stringResource(
+            when (it) {
+                NewMessageLayout.ONE_LIST -> R.string.settings_new_message_list
+                NewMessageLayout.SECTIONS -> R.string.settings_new_message_sections
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        stringResource(
+            when (it) {
+                NewMessageLayout.ONE_LIST -> R.string.settings_new_message_list_summary
+                NewMessageLayout.SECTIONS -> R.string.settings_new_message_sections_summary
+            },
+        )
+    },
 )
 
 /** The same for where everything about a person is. */

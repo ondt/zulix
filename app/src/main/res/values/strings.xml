@@ -1638,6 +1638,11 @@
     <string name="settings_switch_motion_full_summary">Never faster than at Android\'s scale of 1x</string>
     <string name="settings_switch_motion_small">Small slide and fade</string>
     <string name="settings_switch_motion_small_summary">Like opening a screen</string>
+    <string name="settings_new_message">New message</string>
+    <string name="settings_new_message_list">One list</string>
+    <string name="settings_new_message_list_summary">People and channels together, the last used first</string>
+    <string name="settings_new_message_sections">Sections</string>
+    <string name="settings_new_message_sections_summary">Channels and people apart, by name</string>
     <string name="settings_resolved_check">Check mark of resolved topics</string>
     <string name="settings_resolved_check_end">At the end of the row</string>
     <string name="settings_resolved_check_before">Before the name</string>

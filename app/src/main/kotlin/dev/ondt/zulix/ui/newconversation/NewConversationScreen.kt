@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
@@ -97,25 +98,68 @@ import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
+import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 @HiltViewModel
-class NewConversationViewModel @Inject constructor(shown: ShownLogin, states: HomeStates) : ViewModel() {
+class NewConversationViewModel @Inject constructor(shown: ShownLogin, states: HomeStates, layouts: NewMessageLayouts) : ViewModel() {
     private val login = shown.get()
     val realm = login.session.state
+    val layout = layouts.chosen.value
 
-    /** Worked out ahead by [HomeStates.keepWarm], so the picker has them from its first frame. */
-    val choices: StateFlow<PickerChoices?> = states.picker(login)
+    /**
+     * Everyone and every channel, in the parts and the order that the [layout] has. Worked out ahead by [HomeStates.keepWarm], so
+     * the picker has them from its first frame. The order stays as it was on opening, whatever arrives in the meantime.
+     */
+    val recipients: StateFlow<List<List<Choice<Any>>>?> = when (layout) {
+        NewMessageLayout.ONE_LIST -> {
+            val opened = states.recipients(login).value
+            flow {
+                val lastUse = opened?.lastUse ?: lastUseNow()
+                emitAll(states.picker(login).filterNotNull().map { listOf(it.byLastUse(lastUse).list) })
+            }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), opened?.let { listOf(it.list) })
+        }
+
+        NewMessageLayout.SECTIONS -> {
+            val choices = states.picker(login)
+            fun PickerChoices.sections() = listOf(channels, people)
+            choices.filterNotNull().map { it.sections() }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), choices.value?.sections())
+        }
+    }
+
+    private suspend fun lastUseNow(): LastUse {
+        val state = realm.filterNotNull().first()
+        val store = login.session.store
+        // Nobody waits longer for the saved messages: without them everyone is there all the same, only less well sorted.
+        val newest = withTimeoutOrNull(SAVED_WAIT) { store.newest.filterNotNull().first() }
+        return state.lastUse(newest.orEmpty(), store.senders.value)
+    }
 }
 
-/** A channel or person the picker lists, with the name the filter field matches. */
-class Choice<T>(val value: T, val folded: String)
+private val SAVED_WAIT = 300.milliseconds
 
-/** Everyone and every channel the recipient picker lists, in its order. */
-class PickerChoices(val channels: List<Choice<Channel>>, val people: List<Choice<User>>)
+/** A channel or person the picker lists, with the name the filter field matches. */
+class Choice<out T>(val value: T, val folded: String)
+
+/** Everyone and every channel the pickers list, by name. */
+class PickerChoices(val channels: List<Choice<Channel>>, val people: List<Choice<User>>) {
+    /** Both as one list, for those you haven't used yet: channels as the web app suggests them (typeahead_helper.ts compare_by_activity). */
+    val unused: List<Choice<Any>> =
+        channels.sortedWith(compareBy({ !it.value.isPinned }, { !it.value.isRecentlyActive }, { it.value.isMuted })) + people
+}
 
 /** Folding thousands of names and sorting them takes a while, so screens get these from [HomeStates.picker]. */
 fun RealmState.pickerChoices(): PickerChoices {
@@ -166,8 +210,8 @@ fun NewConversationScreen(
     viewModel: NewConversationViewModel = hiltViewModel(),
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
-    val choices by viewModel.choices.collectAsStateWithLifecycle()
-    realm?.let { NewConversationContent(it, choices, onBack, onStart, onPickChannel, isDirect) }
+    val recipients by viewModel.recipients.collectAsStateWithLifecycle()
+    realm?.let { NewConversationContent(it, viewModel.layout, recipients, onBack, onStart, onPickChannel, isDirect) }
 }
 
 /** Pick people to message them, or a channel for a topic in it. */
@@ -175,8 +219,9 @@ fun NewConversationScreen(
 @Composable
 fun NewConversationContent(
     realm: RealmState,
-    /** Null until worked out, and then they're worked out here. */
-    choices: PickerChoices?,
+    layout: NewMessageLayout,
+    /** The parts of the [layout]. Null until worked out. */
+    recipients: List<List<Choice<Any>>>?,
     onBack: () -> Unit,
     onStart: (Conversation) -> Unit,
     onPickChannel: (Int) -> Unit,
@@ -201,7 +246,8 @@ fun NewConversationContent(
                 realm,
                 pickedIds,
                 { pickedIds = it },
-                choices ?: remember(realm.users, realm.channels, realm.mutedUserIds) { realm.pickerChoices() },
+                layout,
+                recipients,
                 { onPickChannel(it.id) },
                 isDirect,
             )
@@ -214,7 +260,8 @@ private fun RecipientPicker(
     realm: RealmState,
     pickedIds: List<Int>,
     onPick: (List<Int>) -> Unit,
-    choices: PickerChoices,
+    layout: NewMessageLayout,
+    recipients: List<List<Choice<Any>>>?,
     onPickChannel: (Channel) -> Unit,
     isDirect: Boolean,
 ) {
@@ -228,16 +275,18 @@ private fun RecipientPicker(
     }
 
     val words = remember(query) { filterWords(query) }
-    val open = remember(choices, realm.channels, realm.userGroups) { choices.channels.filter { realm.canPostIn(it.value) } }
-    val channels = remember(open, words) { open.matching(words) }
-    val mayWriteTo = remember(realm.users, realm.userGroups, realm.messageRules, pickedIds) { realm.directCandidates(pickedIds) }
-    val people = remember(choices, words, pickedIds, mayWriteTo) {
-        choices.people.matching(words).filter { it.value.id !in pickedIds && mayWriteTo?.invoke(it.value.id) != false }
+    // Once you've picked someone, this is a direct message to them.
+    val hasChannels = pickedIds.isEmpty() && !isDirect
+    val offered = remember(recipients, realm.channels, realm.userGroups, hasChannels) {
+        recipients.orEmpty().map { part ->
+            part.filter { choice -> (choice.value as? Channel)?.let { hasChannels && realm.canPostIn(it) } ?: true }
+        }
     }
+    val mayWriteTo = remember(realm.users, realm.userGroups, realm.messageRules, pickedIds) { realm.directCandidates(pickedIds) }
 
     val directory = LocalContentEnvironment.current.directory
     val groups = remember(realm.userGroups, realm.users, realm.messageRules, words, pickedIds) {
-        realm.groupsToAdd(words, pickedIds, directory::groupName)
+        realm.groupsToAdd(words, pickedIds, directory::groupName).map { Choice(it, it.name.folded()) }
     }
 
     fun pick(ids: List<Int>) {
@@ -245,25 +294,22 @@ private fun RecipientPicker(
         field.clearText()
     }
 
-    // Once you've picked someone, this is a direct message to them.
-    val shownChannels = if (pickedIds.isEmpty() && !isDirect) channels else emptyList()
-
-    // The best match is at the top, whichever of them it's in.
-    fun fitOf(row: Any?): Int = when (row) {
-        is Channel -> fit(row.name.folded(), words)
-        is User -> fit(row.name.folded(), words)
-        is GroupToAdd -> fit(row.name.folded(), words)
-        else -> Int.MAX_VALUE
+    val hasTitles = layout == NewMessageLayout.SECTIONS
+    val sections = remember(offered, groups, hasTitles, words, pickedIds, mayWriteTo) {
+        fun mayAdd(value: Any) = value !is User || (value.id !in pickedIds && mayWriteTo?.invoke(value.id) != false)
+        val parts = if (hasTitles) offered + listOf(groups) else listOf(offered.flatten() + groups)
+        // The best match is at the top, whichever of them it's in. Those that match as well stay in their order.
+        parts.map { part -> part.matching(words).filter { mayAdd(it.value) } }.filter { it.isNotEmpty() }
+            .sortedBy { if (words.isEmpty()) 0 else fit(it.first().folded, words) }
+            .map { part -> part.map { it.value } }
     }
-    val inOrder = listOf(shownChannels.map { it.value }, people.map { it.value }, groups).filter { it.isNotEmpty() }
-    val sections = if (words.isEmpty()) inOrder else inOrder.sortedBy { fitOf(it.first()) }
-    val found = sections.flatten()
+    val found = remember(sections) { sections.flatten() }
     val mark = rememberEnterMark(query)
     val marked = found.getOrNull(mark.index)
     val list = rememberFilteredListState(query)
-    // The headings above it.
+    // The titles above it.
     val ends = sections.runningFold(0) { end, section -> end + section.size }.drop(1)
-    ShowMarked(mark, list, before = 1 + ends.dropLast(1).count { it <= mark.index })
+    ShowMarked(mark, list, before = if (hasTitles) 1 + ends.dropLast(1).count { it <= mark.index } else 0)
 
     Column(Modifier.padding(horizontal = GroupMargin, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PickField(
@@ -306,12 +352,14 @@ private fun RecipientPicker(
     }
     LazyColumn(Modifier.fillMaxSize().sliced(rememberSlices(list)), list) {
         for (section in sections) {
-            val title = when (section.first()) {
-                is Channel -> R.string.section_channels
-                is User -> R.string.new_conversation_people
-                else -> R.string.new_conversation_groups
+            if (hasTitles) {
+                val title = when (section.first()) {
+                    is Channel -> R.string.section_channels
+                    is User -> R.string.new_conversation_people
+                    else -> R.string.new_conversation_groups
+                }
+                item(key = title) { GroupHeading(stringResource(title)) }
             }
-            item(key = title) { GroupHeading(stringResource(title)) }
             groupItems(section, key = ::pickerKey, contentType = { it::class }) { row, shapes ->
                 val takesEnter = row === marked
                 when (row) {
@@ -327,9 +375,15 @@ private fun RecipientPicker(
                         Box(Modifier.size(28.dp), Alignment.Center) { ChannelIcon(row, size = 20.dp) }
                     }
 
-                    is User -> PickerRow(row.name, { pick(listOf(row.id)) }, row.sheet(), shapes, realm.statusEmojiOf(row.id), takesEnter) {
-                        Avatar(row.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
-                    }
+                    is User -> PickerRow(
+                        row.name,
+                        { pick(listOf(row.id)) },
+                        row.sheet(),
+                        shapes,
+                        realm.statusEmojiOf(row.id),
+                        takesEnter,
+                        isBot = row.isBot,
+                    ) { Avatar(row.avatarUrl?.let { absoluteUrl(it) }, 28.dp) }
 
                     is GroupToAdd -> GroupRow(
                         onClick = { pick(row.added) },
@@ -342,7 +396,7 @@ private fun RecipientPicker(
                 }
             }
         }
-        if (found.isEmpty()) {
+        if (found.isEmpty() && recipients != null) {
             item(key = "none") { NoMatches() }
         }
     }
@@ -371,7 +425,7 @@ private const val WITHIN = 2
 
 /** Those with all of [words] in their name, the best first, and otherwise in the order they were. */
 internal fun <T> List<Choice<T>>.matching(words: List<String>): List<Choice<T>> =
-    if (words.isEmpty()) this else filter { it.matches(words) }.sortedBy { fit(it.folded, words) }
+    if (words.isEmpty()) this else filter { it.matches(words) }.groupBy { fit(it.folded, words) }.toSortedMap().values.flatten()
 
 @Composable
 internal fun PickerRow(
@@ -383,11 +437,21 @@ internal fun PickerRow(
     takesEnter: Boolean = false,
     /** Of a channel. */
     state: TopicVisibility? = null,
+    isBot: Boolean = false,
     icon: @Composable () -> Unit,
 ) = GroupRow(onClick = onClick, hold = rememberHold(held), shapes = shapes, takesEnter = takesEnter, lead = icon) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         NameWithState(AnnotatedString(name), state, Modifier.weight(1f, fill = false))
         // As in the web app's typeahead_list_item.hbs.
         if (status != null) StatusEmojiView(status)
+        if (isBot) {
+            AppIcon(
+                R.drawable.ic_bot,
+                Modifier.padding(start = 6.dp),
+                16.dp,
+                ZulixTheme.colors.botIcon,
+                stringResource(R.string.bot),
+            )
+        }
     }
 }
