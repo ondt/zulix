@@ -99,7 +99,6 @@ import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
-import dev.ondt.zulix.ui.components.FloatingButtonSize
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
@@ -115,7 +114,6 @@ import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.onHold
-import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.LocalBarsAround
 import dev.ondt.zulix.ui.compose.goneBehindBox
@@ -130,7 +128,7 @@ import dev.ondt.zulix.ui.feed.NameWithStatus
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.namesWithStatus
 import dev.ondt.zulix.ui.feed.statusEmojiOf
-import dev.ondt.zulix.ui.morphSpot
+import dev.ondt.zulix.ui.newconversation.WithComposeMenu
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.OrganizationsUi
 import dev.ondt.zulix.ui.person.rememberHold
@@ -469,10 +467,10 @@ fun HomeListContent(
 private fun NewMessageButton(onNavigate: (Screen) -> Unit) {
     val spot = rememberMorphSpot("new message", fabLook())
     val label = stringResource(R.string.new_message)
-    val name = rememberHeldName()
-    FloatingActionButton(onClick = { spot.open { onNavigate(Screen.NewConversation()) } }, Modifier.morphSpot(spot).then(name.hold())) {
-        AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label)
-        name.Tooltip(label, FloatingButtonSize)
+    WithComposeMenu(spot, onNavigate) { modifier ->
+        FloatingActionButton(onClick = { spot.open { onNavigate(Screen.NewConversation()) } }, modifier) {
+            AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label)
+        }
     }
 }
 

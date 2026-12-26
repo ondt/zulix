@@ -67,7 +67,6 @@ import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FirstShown
-import dev.ondt.zulix.ui.components.FloatingButtonSize
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
@@ -82,7 +81,6 @@ import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
-import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.feed.rememberRealmWithoutChannels
@@ -90,7 +88,7 @@ import dev.ondt.zulix.ui.home.ConversationRow
 import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.countReader
 import dev.ondt.zulix.ui.home.key
-import dev.ondt.zulix.ui.morphSpot
+import dev.ondt.zulix.ui.newconversation.WithComposeMenu
 import dev.ondt.zulix.ui.orPlace
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberNow
@@ -486,13 +484,10 @@ private fun ChannelTopicsContent(
             if (canStart) {
                 val spot = rememberMorphSpot("new topic $channelId", fabLook())
                 val label = stringResource(R.string.new_topic)
-                val name = rememberHeldName()
-                FloatingActionButton(
-                    onClick = { spot.open { onNavigate(Screen.NewTopic(channelId)) } },
-                    Modifier.morphSpot(spot).then(name.hold()),
-                ) {
-                    AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label)
-                    name.Tooltip(label, FloatingButtonSize)
+                WithComposeMenu(spot, onNavigate, channelId) { modifier ->
+                    FloatingActionButton(onClick = { spot.open { onNavigate(Screen.NewTopic(channelId)) } }, modifier) {
+                        AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label)
+                    }
                 }
             }
         },

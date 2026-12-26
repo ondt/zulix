@@ -134,8 +134,8 @@ import kotlinx.coroutines.channels.Channel as EffectChannel
 @Stable
 @HiltViewModel(assistedFactory = NewTopicViewModel.Factory::class)
 class NewTopicViewModel @AssistedInject constructor(
-    /** The one it was opened in. Another can be chosen here. */
-    @Assisted private val firstChannelId: Int,
+    /** The one it was opened in, if any. Another can be chosen here. */
+    @Assisted private val firstChannelId: Int?,
     shown: ShownLogin,
     settings: ComposeSettings,
     private val sendToForms: SendToForms,
@@ -145,7 +145,7 @@ class NewTopicViewModel @AssistedInject constructor(
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
-        fun create(channelId: Int): NewTopicViewModel
+        fun create(channelId: Int?): NewTopicViewModel
     }
 
     private val login = shown.get()
@@ -226,6 +226,11 @@ class NewTopicViewModel @AssistedInject constructor(
     /** Where the cursor is, also after the screen turned. With a topic filled in, it starts in the message. */
     internal var inUse = if (chosen.topic.text.isBlank()) Field.TOPIC else Field.MESSAGE
 
+    /** Without a channel, choosing one comes first. */
+    private var startsWithChannel = chosen.channelId == null && chosen.topic.text.isBlank() && writing.text.field.text.isBlank()
+
+    fun takeStartsWithChannel(): Boolean = startsWithChannel.also { startsWithChannel = false }
+
     private fun typedTopic() = topicToSend(chosen.topic.text.toString())
 
     private fun fillIn(topic: Conversation.Topic) {
@@ -283,7 +288,7 @@ internal enum class Field { TOPIC, MESSAGE }
 /** Starts a topic with its first message. [onOpen] shows a conversation in place of this screen. */
 @Composable
 fun NewTopicScreen(
-    channelId: Int,
+    channelId: Int?,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     onOpen: (Screen) -> Unit,
@@ -363,6 +368,11 @@ private fun NewTopicContent(
         val place = LocalPlace.current
         LaunchedEffect(field) {
             place?.untilShown()
+            if (viewModel.takeStartsWithChannel()) {
+                viewModel.choosesChannel = true
+                next = null
+                return@LaunchedEffect
+            }
             // A sheet that just closed has the keyboard until its window is gone.
             snapshotFlow { window.isWindowFocused }.first { it }
             if (field == Field.TOPIC && hasTopics) snapshotFlow { isTopicThere }.first { it }
@@ -428,7 +438,7 @@ private fun NewTopicContent(
 }
 
 /** Whether the first message of a topic can go there. The only topic of some is always there already. */
-private fun RealmState.isForNewTopic(channel: Channel) = canPostIn(channel) && (canCreateTopics(channel) || channel.isGeneralChatOnly)
+internal fun RealmState.isForNewTopic(channel: Channel) = canPostIn(channel) && (canCreateTopics(channel) || channel.isGeneralChatOnly)
 
 @Composable
 private fun FirstMessage(

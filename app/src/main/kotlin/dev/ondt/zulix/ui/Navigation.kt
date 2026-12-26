@@ -54,7 +54,7 @@ sealed interface Screen : NavKey {
     // With isDirect, only people are offered, no channels.
     @Serializable data class NewConversation(val isDirect: Boolean = false) : Screen
 
-    @Serializable data class NewTopic(val channelId: Int) : Screen
+    @Serializable data class NewTopic(val channelId: Int?) : Screen
 
     /**
      * [images], in message order, starting at [index]. Opened from a [feed], it shows that feed's

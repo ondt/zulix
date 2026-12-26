@@ -158,6 +158,7 @@ import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.LocalPictureToShow
 import dev.ondt.zulix.ui.content.PictureToShow
 import dev.ondt.zulix.ui.content.viewerImages
+import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.ConversationSheet
 import dev.ondt.zulix.ui.home.HeldConversation
@@ -168,8 +169,10 @@ import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.rememberHeld
 import dev.ondt.zulix.ui.move.TellMoves
+import dev.ondt.zulix.ui.newconversation.WithComposeMenu
 import dev.ondt.zulix.ui.orPlace
 import dev.ondt.zulix.ui.organizations.AboveWayBack
+import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.scheduled.tell
 import dev.ondt.zulix.ui.search.SearchResults
@@ -741,7 +744,7 @@ private fun FeedScaffold(
                         val pushed = (opening.risen - bar.roundToPx()).coerceAtLeast(0)
                         IntOffset(0, pushed - (snackbarRoom + barBehind).roundToPx())
                     },
-                ) { WriteButton { writing?.open(narrow.channelId) } }
+                ) { WriteButton(narrow.channelId, onNavigate) { writing?.open(narrow.channelId) } }
                 // At the top of messages, as their bottom is where you read and write.
                 // A search that couldn't start says it itself.
                 if (found == null || feed?.isLoaded == true) {
@@ -1264,14 +1267,12 @@ private fun KeepInView(list: LazyListState, messageId: Long, room: () -> Int) {
     }
 }
 
-/** Opens the text box of a feed of several conversations. */
+/** Opens the text box of a feed of several conversations, which may all be in the channel with [channelId]. */
 @Composable
-private fun WriteButton(onClick: () -> Unit) {
+private fun WriteButton(channelId: Int?, onNavigate: (Screen) -> Unit, onClick: () -> Unit) {
     val label = stringResource(R.string.compose_write)
-    val name = rememberHeldName()
-    FloatingActionButton(onClick, name.hold()) {
-        AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label)
-        name.Tooltip(label, FloatingButtonSize)
+    WithComposeMenu(rememberMorphSpot("write", fabLook()), onNavigate, channelId) { modifier ->
+        FloatingActionButton(onClick, modifier) { AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label) }
     }
 }
 
