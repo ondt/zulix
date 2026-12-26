@@ -86,7 +86,15 @@ class LinkOpener(
 
         "settings" -> when (place.getOrNull(1)) {
             null, "" -> Screen.Settings
-            "preferences", "notifications", "account-and-privacy" -> Screen.AccountSettings
+            "profile" -> Screen.EditProfile
+            "account-and-privacy" -> Screen.AccountSettings
+            "preferences" -> Screen.Preferences
+            "notifications" -> Screen.NotificationSettings
+            "your-bots", "bots" -> Screen.Bots
+            "alert-words" -> Screen.AlertWords
+            "uploaded-files" -> Screen.Uploads
+            "topics" -> Screen.ConfiguredTopics
+            "muted-users" -> Screen.MutedPeople
             else -> null
         }
 

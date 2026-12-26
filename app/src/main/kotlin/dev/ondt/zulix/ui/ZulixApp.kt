@@ -109,7 +109,6 @@ import dev.ondt.zulix.ui.organizations.rememberLoginStores
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.LocalOwnSheets
 import dev.ondt.zulix.ui.person.OpenCard
-import dev.ondt.zulix.ui.person.OpenChannel
 import dev.ondt.zulix.ui.person.OpenSheet
 import dev.ondt.zulix.ui.person.OwnSheets
 import dev.ondt.zulix.ui.person.PersonCardSheet
@@ -588,8 +587,8 @@ private fun LoggedInApp(
         LinkOpener(
             context, scope, state.session.api, state.account.userId, ::navigate,
             onOpenPerson = { openPerson(it) },
-            onOpenChannel = { people.channel = OpenChannel(state, it) },
-            onOpenGroup = { people.group = OpenGroup(state, it, conversation = null) },
+            onOpenChannel = { open(HasSheet.InChannel(it)) },
+            onOpenGroup = { open(HasSheet.Group(it)) },
             newTask = bubble != null,
         ) { state.session.state.value }
     }
@@ -890,18 +889,6 @@ private fun LoggedInApp(
                     }
                     WithKeyboardAfter(people.sheet, { backStack.lastOrNull() }) { sheet ->
                         if (sheet.login.session === state.session) ownSheets(sheet.open) { people.sheet = null }
-                    }
-                }
-                people.channel?.takeIf { it.login.session === state.session }?.let { opened ->
-                    realmOfSheets?.let { realm ->
-                        ChannelSheet(
-                            opened.channelId,
-                            realm,
-                            ::navigate,
-                            { people.channel = null },
-                            ChannelTaps.views,
-                            hiltViewModel(owner),
-                        )
                     }
                 }
                 people.held?.let { HoldMenuSheet(it) { people.held = null } }
