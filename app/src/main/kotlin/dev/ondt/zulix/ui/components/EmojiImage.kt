@@ -120,7 +120,7 @@ private fun Picture(urls: List<String>, pixels: Int, fallback: String?, contentD
                     delay(PLACEHOLDER_AFTER)
                     isSlow = true
                 }
-                if (isSlow) Box(Modifier.fillMaxSize().padding(2.dp).background(ZulixTheme.colors.countBadge, RoundedCornerShape(30)))
+                if (isSlow) Box(Modifier.fillMaxSize().padding(2.dp).background(ZulixTheme.colors.emojiPlaceholder, RoundedCornerShape(30)))
             }
             AsyncImage(
                 request,

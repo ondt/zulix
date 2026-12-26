@@ -56,7 +56,7 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
-import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
@@ -286,16 +286,11 @@ private fun DirectRow(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium.copy(color = rowDetailsColor),
                 )
-                if (row.hasMention) MentionMark(Modifier.padding(start = 8.dp))
                 // 18.5sp, inside the preview's 20sp line, so it doesn't make the row taller.
                 if (isUnread) {
-                    UnreadCount(
-                        row.unread,
-                        Modifier.padding(start = 8.dp),
-                        rowContainer(isUnread),
-                        onMarkRead = onMarkRead,
-                        onHold = onHold,
-                    )
+                    MentionAndCount(row.hasMention, Modifier.padding(start = 8.dp)) {
+                        UnreadCount(row.unread, background = rowContainer(isUnread), isMuted = it, onMarkRead = onMarkRead, onHold = onHold)
+                    }
                 }
             }
         }

@@ -86,7 +86,7 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.Mark
-import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PresenceDot
@@ -411,8 +411,8 @@ private fun spokenDetails(row: RecentConversation, realm: RealmState, time: Stri
     val muted = stringResource(R.string.recent_muted_user)
     return listOfNotNull(
         topic?.let { shownVisibility(row, it, realm) }?.let { stringResource(it.description) },
-        if (row.unread > 0) pluralStringResource(R.plurals.unread_count, row.unread, row.unread) else null,
         if (row.hasMention) stringResource(R.string.mentioned) else null,
+        if (row.unread > 0) pluralStringResource(R.plurals.unread_count, row.unread, row.unread) else null,
         leftOut?.let { stringResource(it.label) },
         time,
         if (shown.isEmpty()) {
@@ -500,15 +500,10 @@ internal fun TimeText(time: String, unread: Boolean, modifier: Modifier = Modifi
 /** The @ and the unread count, which marks the conversation as read when tapped. Compose widens its touch target to 48dp. */
 @Composable
 private fun Counts(row: RecentConversation, background: Color, onMarkRead: () -> Unit, onHold: () -> Unit) {
-    if (row.hasMention) MentionMark(Modifier.padding(start = 8.dp))
     if (row.unread > 0) {
-        UnreadCount(
-            row.unread,
-            Modifier.padding(start = if (row.hasMention) 4.dp else 8.dp),
-            background,
-            onMarkRead = onMarkRead,
-            onHold = onHold,
-        )
+        MentionAndCount(row.hasMention, Modifier.padding(start = 8.dp)) {
+            UnreadCount(row.unread, background = background, isMuted = it, onMarkRead = onMarkRead, onHold = onHold)
+        }
     }
 }
 

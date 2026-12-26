@@ -63,7 +63,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.Mark
-import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
@@ -224,6 +224,7 @@ private fun LazyListScope.inboxRows(
                 unread,
                 hasMention = shown.any { it.hasMention },
                 mentionsOnlyMuted = shown.none { it.hasMention && !it.isMuted },
+                mutedUnread = shown.filter { it.isMuted }.sumOf { it.unread },
                 animatedRow(),
             ) { rows.lists.onFold(setOf(key), !isFolded) }
         }
@@ -409,14 +410,15 @@ private fun InboxChannelHeader(
         // TODO: Make the mark tappable, opening the channel's mute setting as on desktop. Parked until
         // muting and following are worked on as a feature.
         if (item.channel.isMuted) Mark(TopicVisibility.MUTED.symbol, TopicVisibility.MUTED.description)
-        if (item.hasMention) MentionMark(onlyMuted = item.mentionsOnlyMuted)
-        UnreadCount(
-            item.counted.sumOf { it.unread },
-            background = MaterialTheme.colorScheme.surface,
-            isMuted = item.countsOnlyMuted,
-            onMarkRead = onMarkRead,
-            onHold = onMenu,
-        )
+        MentionAndCount(item.hasMention, isMuted = item.countsOnlyMuted, onlyMuted = item.mentionsOnlyMuted) {
+            UnreadCount(
+                item.counted.sumOf { it.unread },
+                background = MaterialTheme.colorScheme.surface,
+                isMuted = it,
+                onMarkRead = onMarkRead,
+                onHold = onMenu,
+            )
+        }
     }
 }
 
@@ -516,8 +518,7 @@ private fun InboxRow(
             // muting and following are worked on as a feature.
             val visibility = if (row.isMuted) TopicVisibility.MUTED else row.visibility
             if (visibility != TopicVisibility.INHERIT) Mark(visibility.symbol, visibility.description)
-            if (row.hasMention) MentionMark()
-            UnreadCount(row.unread, onMarkRead = onMarkRead, onHold = onHold)
+            MentionAndCount(row.hasMention) { UnreadCount(row.unread, isMuted = it, onMarkRead = onMarkRead, onHold = onHold) }
         }
     }
 }

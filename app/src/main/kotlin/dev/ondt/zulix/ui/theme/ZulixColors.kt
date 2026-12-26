@@ -27,9 +27,12 @@ data class ZulixColors(
     val messageBackground: Color,
     /** In messages, for names and titles: a bit stronger than their text. */
     val textStrong: Color,
-    /** The web app's grey unread counter, see-through: [countBadgeOn]. */
-    val countBadge: Color,
-    val countBadgeText: Color,
+    /** The web app's grey unread counter. */
+    val counter: CounterColors,
+    /** The same, fainter, if it only counts what's muted. */
+    val mutedCounter: CounterColors,
+    /** In the place of an emoji that takes long to load. */
+    val emojiPlaceholder: Color,
     /**
      * The round counts on the tabs: the web app's counter grey, hsl(240 10% 50%), drawn solid, and
      * bluer on dark.
@@ -153,21 +156,30 @@ data class ZulixColors(
     /** A small shape's [color], lighter on dark or darker on light until it stands out from every row by [MIN_ICON_CONTRAST]. */
     fun visible(color: Color): Color = visibleColors.getOrPut(color to unreadCard) { shiftedUntilVisible(color, unreadCard, isDark) }
 
-    /** The web app's grey counter on [fill], fainter if it only counts what [isMuted]. */
-    fun countBadgeOn(fill: Color, isMuted: Boolean = false): Color = (if (isMuted) muted.countBadge else countBadge).compositeOver(fill)
+    fun counter(isMuted: Boolean): CounterColors = if (isMuted) mutedCounter else counter
 }
 
-/** Every color of a muted row. All are grays, so that it can't be taken for a row with something new in it. */
+/** An unread counter and the @ beside it, which belong together. */
+@Immutable
+data class CounterColors(
+    /** See-through, as rows differ. */
+    val fill: Color,
+    val digits: Color,
+    val mention: Color = digits,
+)
+
+/**
+ * Every color of a muted row but its counter's, [ZulixColors.mutedCounter]. All are grays, so that it can't be taken for a
+ * row with something new in it.
+ */
 @Immutable
 data class MutedColors(
     /** Behind it: the page's own color, so it looks like less than the rows around it. */
     val row: Color,
-    /** Of what it's called and of the digits of its counter: 4.6:1. */
+    /** Of what it's called: 4.6:1. */
     val name: Color,
     /** Of everything else: 3.1:1. */
     val details: Color,
-    /** Its counter, see-through as the usual one. */
-    val countBadge: Color,
     /** How much is left of a person's picture. */
     val pictureAlpha: Float,
 ) {
@@ -268,8 +280,9 @@ val LightColors = ZulixColors(
     isDark = false,
     messageBackground = LightRoles.surfaceContainer,
     textStrong = Color.Black,
-    countBadge = hsl(240, 10, 50, 20),
-    countBadgeText = hsl(0, 0, 0, 90),
+    counter = CounterColors(fill = hsl(240, 10, 50, 20), digits = hsl(0, 0, 0, 90)),
+    mutedCounter = CounterColors(fill = hsl(240, 10, 50, 12), digits = Color(0xFF757579)),
+    emojiPlaceholder = hsl(240, 10, 50, 20),
     tabBadge = hsl(240, 10, 50), // 4.6:1 with white
     tabBadgeText = Color.White,
     topicBar = LightRoles.surface,
@@ -280,7 +293,6 @@ val LightColors = ZulixColors(
         row = LightRoles.surface,
         name = Color(0xFF757579),
         details = Color(0xFF929296),
-        countBadge = hsl(240, 10, 50, 12),
         pictureAlpha = 0.45f,
     ),
     pickerPanel = LightRoles.surfaceContainerHigh,
@@ -333,8 +345,9 @@ val DarkColors = ZulixColors(
     isDark = true,
     messageBackground = DarkRoles.surfaceContainer,
     textStrong = Color.White,
-    countBadge = hsl(240, 10, 50, 35),
-    countBadgeText = hsl(0, 0, 100, 85),
+    counter = CounterColors(fill = hsl(240, 10, 50, 35), digits = hsl(0, 0, 100, 85)),
+    mutedCounter = CounterColors(fill = hsl(240, 10, 50, 22), digits = Color(0xFF7E7E82)),
+    emojiPlaceholder = hsl(240, 10, 50, 35),
     tabBadge = Color(0xFF6A6A98), // 3.6:1 on the bar, 5.0:1 with white
     tabBadgeText = Color.White,
     topicBar = DarkRoles.surface,
@@ -345,7 +358,6 @@ val DarkColors = ZulixColors(
         row = DarkRoles.surface,
         name = Color(0xFF7E7E82),
         details = Color(0xFF636367),
-        countBadge = hsl(240, 10, 50, 22),
         pictureAlpha = 0.4f,
     ),
     pickerPanel = Color(0xFF25252B), // surfaceContainerHigh is too near the box on it

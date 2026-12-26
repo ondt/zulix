@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -274,7 +275,7 @@ fun UnreadCount(
     val (height, padding, corner) = with(LocalDensity.current) {
         listOf(18.5.sp.toDp(), 4.sp.toDp(), 4.sp.toDp())
     }
-    val colors = ZulixTheme.colors
+    val colors = ZulixTheme.colors.counter(isMuted)
     val touch = if (onMarkRead == null) {
         Modifier
     } else {
@@ -285,7 +286,7 @@ fun UnreadCount(
         modifier
             .clip(RoundedCornerShape(corner))
             .then(touch)
-            .background(colors.countBadgeOn(background, isMuted))
+            .background(colors.fill.compositeOver(background))
             .defaultMinSize(minHeight = height)
             .padding(horizontal = padding)
             .clearAndSetSemantics { contentDescription = spoken },
@@ -293,7 +294,7 @@ fun UnreadCount(
     ) {
         Text(
             if (count > 999) "999+" else "$count",
-            color = if (isMuted) colors.muted.name else colors.countBadgeText,
+            color = colors.digits,
             style = UnreadCountStyle,
         )
     }

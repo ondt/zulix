@@ -19,7 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
@@ -36,6 +36,8 @@ internal fun SectionHeading(
     unread: Int,
     hasMention: Boolean,
     mentionsOnlyMuted: Boolean,
+    /** Counted quietly if a mention is all there is to show, so that its @ isn't alone. */
+    mutedUnread: Int,
     modifier: Modifier,
     onFold: () -> Unit,
 ) {
@@ -66,8 +68,10 @@ internal fun SectionHeading(
             }
         }
         if (isFolded) {
-            if (hasMention) MentionMark(Modifier.padding(end = 8.dp), mentionsOnlyMuted)
-            UnreadCount(unread, background = MaterialTheme.colorScheme.surface)
+            val isQuiet = unread == 0 && hasMention
+            MentionAndCount(hasMention, isMuted = isQuiet, onlyMuted = mentionsOnlyMuted) {
+                UnreadCount(if (isQuiet) mutedUnread else unread, background = MaterialTheme.colorScheme.surface, isMuted = it)
+            }
         }
     }
 }

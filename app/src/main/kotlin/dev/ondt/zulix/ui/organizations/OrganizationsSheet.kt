@@ -29,8 +29,8 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.NewsDot
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetTitle
@@ -111,7 +111,7 @@ private fun OrganizationRow(account: Account, isOpen: Boolean, email: String?, n
         }
         val end: (@Composable () -> Unit)? = when {
             isOpen -> ({ AppIcon(R.drawable.ic_symbol_check, tint = colors.onPrimaryContainer) })
-            account.news.isNotEmpty() -> ({ MentionMark() })
+            account.news.isNotEmpty() -> ({ NewsDot(R.string.organization_has_news) })
             else -> null
         }
         GroupRow(

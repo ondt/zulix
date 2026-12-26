@@ -42,8 +42,8 @@ data class InboxChannel(val channel: Channel, val unread: Int, val topics: List<
 
     val mentionsOnlyMuted get() = topics.none { it.hasMention && !it.isMuted }
 
-    /** Whether it's muted, and so is everything unread in it. */
-    val countsOnlyMuted get() = channel.isMuted && topics.all { it.isMuted }
+    /** Whether everything unread in it is muted. */
+    val countsOnlyMuted get() = topics.all { it.isMuted }
 
     /** The topics its bar counts. Of a muted one those are its followed and unmuted topics, if any are unread, as in the left sidebar. */
     val counted get() = if (!channel.isMuted || countsOnlyMuted) topics else topics.filterNot { it.isMuted }
@@ -118,9 +118,10 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
     val unreadTopics = unreads.byConversation.keys.filterIsInstance<Conversation.Topic>().groupBy { it.channelId }
     val rows = channels.values.filterNot { it.isArchived }.map { channel ->
         val topics = unreadTopics[channel.id].orEmpty()
-        // Muted topics don't count. Only a muted channel with nothing else unread counts them, but quietly.
+        // Muted topics don't count. With nothing else unread, a muted channel counts them quietly, and so does any other
+        // with a mention in them, as in the web app: its @ isn't shown without a count.
         val notMuted = topics.filterNot(::isMuted)
-        val countsOnlyMuted = channel.isMuted && notMuted.isEmpty()
+        val countsOnlyMuted = notMuted.isEmpty() && (channel.isMuted || topics.any(unreads::hasMention))
         val counted = if (countsOnlyMuted) topics else notMuted
         // Mentions count in muted topics too, as in the web app's left sidebar.
         val mentioned = topics.filter(unreads::hasMention)

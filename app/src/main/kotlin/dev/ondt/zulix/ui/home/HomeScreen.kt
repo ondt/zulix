@@ -57,7 +57,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -102,6 +101,7 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSquare
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.NewsDot
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.Question
@@ -587,7 +587,11 @@ private fun HomeNavigation(
                             icon = {
                                 BadgedBox(
                                     badge = {
-                                        if (isMore) NewsDot(organizations?.list?.hasNews == true) else CountBadge(state.unreadIn(tab))
+                                        if (!isMore) {
+                                            CountBadge(state.unreadIn(tab))
+                                        } else if (organizations?.list?.hasNews == true) {
+                                            NewsDot(R.string.organization_news)
+                                        }
                                     },
                                 ) {
                                     AppIcon(if (tab == selected) tab.selectedIcon else tab.icon)
@@ -616,14 +620,6 @@ private fun HomeNavigation(
             }
         }
     }
-}
-
-/** That there's a mention or direct message in another organization. */
-@Composable
-private fun NewsDot(isShown: Boolean) {
-    if (!isShown) return
-    val description = stringResource(R.string.organization_news)
-    Badge(Modifier.semantics { contentDescription = description }, containerColor = MaterialTheme.colorScheme.primary)
 }
 
 /** Added to a label's own width, so that it stays off its neighbors and the screen's edges. */
@@ -718,7 +714,7 @@ private fun OrganizationRow(organizations: OrganizationsUi) {
         },
         end = {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                NewsDot(organizations.list.hasNews)
+                if (organizations.list.hasNews) NewsDot(R.string.organization_news)
                 AppIcon(R.drawable.ic_symbol_unfold_more)
             }
         },

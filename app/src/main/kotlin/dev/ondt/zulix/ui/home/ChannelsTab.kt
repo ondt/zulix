@@ -60,7 +60,7 @@ import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
-import dev.ondt.zulix.ui.components.MentionMark
+import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.SteadyColumn
@@ -170,6 +170,7 @@ internal fun ChannelsTab(
                             unread = rows.filterNot { it.countsOnlyMuted }.sumOf { it.unread },
                             hasMention = rows.any { it.hasMention },
                             mentionsOnlyMuted = rows.none { it.hasMention && !it.mentionsOnlyMuted },
+                            mutedUnread = rows.filter { it.countsOnlyMuted }.sumOf { it.unread },
                             animatedRow().padding(horizontal = GroupMargin).clip(MaterialTheme.shapes.small),
                         ) { viewModel.setFolded(group.section, !isFolded) }
                     }
@@ -314,11 +315,16 @@ private fun SubscribedRow(
         lead = { ChannelIcon(channel, size = 20.dp) },
     ) {
         Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChannelName(channel.name, isUnread = row.unread > 0 && !channel.isMuted, Modifier.weight(1f, fill = false))
+            ChannelName(
+                channel.name,
+                isUnread = row.unread > 0 && !row.countsOnlyMuted && !channel.isMuted,
+                Modifier.weight(1f, fill = false),
+            )
             if (channel.isMuted) Mark(R.drawable.ic_mute, R.string.muted, Modifier.padding(start = 6.dp))
         }
-        if (row.hasMention) MentionMark(Modifier.padding(end = 8.dp), row.mentionsOnlyMuted)
-        UnreadCount(row.unread, isMuted = row.countsOnlyMuted, onMarkRead = onMarkRead) { onMenu(channel) }
+        MentionAndCount(row.hasMention, isMuted = row.countsOnlyMuted, onlyMuted = row.mentionsOnlyMuted) {
+            UnreadCount(row.unread, isMuted = it, onMarkRead = onMarkRead) { onMenu(channel) }
+        }
     }
 }
 
