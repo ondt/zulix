@@ -18,11 +18,13 @@ import dev.ondt.zulix.core.store.ConversationSender
 import dev.ondt.zulix.core.store.DbChanges
 import dev.ondt.zulix.core.store.HistoryMeta
 import dev.ondt.zulix.core.store.LIVE
+import dev.ondt.zulix.core.store.LinkingMessage
 import dev.ondt.zulix.core.store.ListedConversation
 import dev.ondt.zulix.core.store.ListedTopic
 import dev.ondt.zulix.core.store.MessageCodec
 import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.MessageFlags
+import dev.ondt.zulix.core.store.MessagePlace
 import dev.ondt.zulix.core.store.Move
 import dev.ondt.zulix.core.store.ReactedMessage
 import dev.ondt.zulix.core.store.RowFilter
@@ -594,7 +596,28 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
         override fun get(index: Int) = reactions[index]
     }
 
-    override fun linking(): List<StoredMessage> = messages("INDEXED BY message_linking WHERE $IS_LINKING ORDER BY id", emptyArray())
+    override fun linkingIds(): List<Long> =
+        ids("SELECT id FROM message INDEXED BY message_linking WHERE $IS_LINKING ORDER BY id DESC", emptyArray())
+
+    override fun linking(ids: Collection<Long>): List<LinkingMessage> = ids.distinct().chunked(CHUNK).flatMap { chunk ->
+        val sql = "SELECT id, channel_id, topic, sender_id, content FROM message INDEXED BY message_linking " +
+            "WHERE $IS_LINKING AND id IN (${marks(chunk.size)})"
+        db.rawQuery(sql, strings(chunk)).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val topic = Conversation.Topic(cursor.getInt(1), cursor.getString(2).orEmpty())
+                    add(LinkingMessage(cursor.getLong(0), topic, cursor.getInt(3), cursor.getString(4)))
+                }
+            }
+        }
+    }
+
+    override fun places(ids: Collection<Long>): List<MessagePlace> = ids.distinct().chunked(CHUNK).flatMap { chunk ->
+        val sql = "SELECT id, channel_id, topic, direct_users, sender_id FROM message WHERE id IN (${marks(chunk.size)})"
+        db.rawQuery(sql, strings(chunk)).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(MessagePlace(cursor.getLong(0), cursor.conversation(1), cursor.getInt(4))) }
+        }
+    }
 
     override fun senders(keys: Collection<String>?): List<ConversationSender> {
         // Only what the index has, so that no message is read. It gives a conversation's senders in a row.

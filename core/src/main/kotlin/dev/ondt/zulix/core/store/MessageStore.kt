@@ -212,6 +212,9 @@ class MessageStore(
 
     private var version = 0L
 
+    /** Which topics have links to which others, as far as the saved messages go. The server keeps no such list. */
+    val links = ConversationLinks(this, onError)
+
     /** Every narrow's spans, by [NarrowKey]. Only touched on the store's thread, and saved in the same transaction. */
     private var spanState: Map<String, Spans> = emptyMap()
     private val changedSpans = HashSet<String>()
@@ -244,6 +247,7 @@ class MessageStore(
         starredMissing = emptySet()
         missesWrites = false // everything is fetched anew
         wasReset.set(true)
+        links.startOver()
     }
 
     /** Runs [batch] in one transaction, then tells what changed. On the store's thread. */
@@ -293,6 +297,7 @@ class MessageStore(
     private fun commit(upTo: Long) {
         val changes = runCatching { db.takeChanges() }.onFailure(onError).getOrNull()
         publish(changes)
+        links.onChange(changes, db)
         if (starredMissing.isNotEmpty() && changes != null) starredMissing -= changes.inserted.keys
         starredHoles = starredMissing
         _spans.value = spanState
@@ -391,7 +396,7 @@ class MessageStore(
     private fun post(op: MessageDb.() -> Unit): Long = send(Op(writes = true, op))
 
     /** Runs [block] on the store after everything asked before it, and returns once its transaction is over. */
-    private suspend fun <T> read(writes: Boolean = false, runsAgain: Boolean = !writes, block: MessageDb.() -> T): T =
+    internal suspend fun <T> read(writes: Boolean = false, runsAgain: Boolean = !writes, block: MessageDb.() -> T): T =
         ask(writes, runsAgain, block).first
 
     /**
@@ -1657,14 +1662,6 @@ class MessageStore(
     suspend fun reactions(ids: Collection<Long>): Pair<List<ReactedMessage>, Set<Long>> = read {
         val from = meta?.from ?: Long.MAX_VALUE
         reacted(from) to ids.filter { it >= from }.chunked(500).flatMapTo(HashSet()) { chunk -> get(chunk).map { it.id } }
-    }
-
-    /** The topics that [topic] has links to or from, as far as the saved messages go. The server keeps no such list. */
-    suspend fun linkedConversations(topic: Conversation.Topic, realm: RealmState, realmUrl: String): LinkedConversations {
-        val messages = read { linking() }
-        val links = withContext(parsing) { ConversationLinks(messages, realm, realmUrl) }
-        val saved = read { get(links.targets) }
-        return withContext(parsing) { links.of(topic, saved.associateBy { it.id }) }
     }
 
     /** The saved message [id], or null if it isn't saved. */

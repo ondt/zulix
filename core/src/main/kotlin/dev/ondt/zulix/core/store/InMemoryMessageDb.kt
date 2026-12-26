@@ -192,7 +192,17 @@ class InMemoryMessageDb : MessageDb {
         ReactedMessage(it.id, it.conversation, it.reactions)
     }
 
-    @Synchronized override fun linking() = messages.values.filter { it.conversation is Conversation.Topic && "#narrow/" in it.content }
+    @Synchronized override fun linkingIds() = linking(messages.keys).map { it.id }.sortedDescending()
+
+    @Synchronized override fun linking(ids: Collection<Long>) = ids.mapNotNull(messages::get).mapNotNull { message ->
+        val topic = message.conversation as? Conversation.Topic
+        if (topic == null || "#narrow/" !in message.content) return@mapNotNull null
+        LinkingMessage(message.id, topic, message.senderId, message.content)
+    }
+
+    @Synchronized override fun places(ids: Collection<Long>) = ids.mapNotNull(messages::get).map {
+        MessagePlace(it.id, it.conversation, it.senderId)
+    }
 
     @Synchronized override fun senders(keys: Collection<String>?): List<ConversationSender> =
         (if (keys == null) byConversation.values else keys.mapNotNull(byConversation::get))

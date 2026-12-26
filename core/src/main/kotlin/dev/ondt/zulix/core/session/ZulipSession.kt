@@ -447,6 +447,11 @@ class ZulipSession(
         openSaved()
         coroutineScope {
             launch {
+                val self = _state.filterNotNull().first().selfUserId
+                delay(LINKS_DELAY)
+                store.links.start(this@ZulipSession.scope, dispatcher, api.credentials.realmUrl, self)
+            }
+            launch {
                 connectivity.isOnline.distinctUntilChanged().collect {
                     debugLog("Connection: the phone is ${if (it) "online" else "offline"}")
                     online.value = it
@@ -2518,6 +2523,9 @@ class ZulipSession(
 
         /** How long after connecting feeds start loading in the background. */
         val PRELOAD_DELAY = 3.seconds
+
+        /** How long after there's something to show the links between topics are collected, which reads the saved messages. */
+        val LINKS_DELAY = 1.seconds
 
         /** How many of the conversations opened last are kept ready. */
         const val OPENED_READY = 10

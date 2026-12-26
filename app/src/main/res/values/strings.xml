@@ -241,8 +241,6 @@
     <string name="topic_links_to">Links to</string>
     <string name="topic_linked_from">Linked from</string>
     <string name="topic_links_saved_only">From messages saved on this phone</string>
-    <string name="topic_links_none">Nothing links this topic to another one.</string>
-    <string name="topic_links_failed">The links couldn\'t be loaded</string>
     <!-- What's linked in a topic's name, such as an issue's number -->
     <string name="topic_open_link">Open <xliff:g id="link">%s</xliff:g></string>
     <string name="topic_unstar_all">Unstar all messages in topic</string>
