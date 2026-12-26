@@ -117,7 +117,7 @@ internal fun ScheduleSheet(form: ScheduleForm, last: Instant?, onDismiss: () -> 
                 }
                 val isRunning = form.isRunning && form.asked != again && suggestions.none { it.at == form.asked }
                 GroupRow(
-                    stringResource(R.string.schedule_own),
+                    stringResource(R.string.custom_time),
                     icon = R.drawable.ic_symbol_edit_calendar,
                     onClick = { form.own.step = TimeChoice.Step.DATE },
                     isEnabled = !form.isRunning && !form.isDone,

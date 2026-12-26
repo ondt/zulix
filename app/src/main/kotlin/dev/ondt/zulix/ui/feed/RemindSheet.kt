@@ -132,7 +132,7 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
                 SheetDivider()
             }
             val isCustomRunning = form.request.isRunning && suggestions.none { it.at == form.asked }
-            Choice(stringResource(R.string.remind_custom), canSchedule, isCustomRunning) { form.own.step = TimeChoice.Step.DATE }
+            Choice(stringResource(R.string.custom_time), canSchedule, isCustomRunning) { form.own.step = TimeChoice.Step.DATE }
         }
     }
     // As the web app, starts at an hour from now.

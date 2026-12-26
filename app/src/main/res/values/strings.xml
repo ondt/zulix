@@ -806,7 +806,7 @@
     <string name="remind_today">Today at <xliff:g id="time">%s</xliff:g></string>
     <string name="remind_tomorrow">Tomorrow at <xliff:g id="time">%s</xliff:g></string>
     <string name="remind_monday">Monday at <xliff:g id="time">%s</xliff:g></string>
-    <string name="remind_custom">Custom time</string>
+    <string name="custom_time">Custom time</string>
     <string name="remind_next">Next</string>
     <string name="remind_ok">OK</string>
     <string name="remind_too_soon">Pick a time at least <xliff:g id="minutes">%d</xliff:g> minutes from now.</string>
@@ -1171,7 +1171,6 @@
     <string name="scheduled_no_channel">You can\'t open this channel anymore.</string>
     <string name="schedule_title">Schedule message</string>
     <string name="schedule_last">The last time you chose</string>
-    <string name="schedule_own">Own date and time</string>
     <string name="schedule_too_soon">The earliest is <xliff:g id="minutes">%d</xliff:g> minutes from now.</string>
     <string name="schedule_failed">Failed: <xliff:g id="reason">%s</xliff:g></string>
     <string name="schedule_done">Scheduled for <xliff:g id="time">%s</xliff:g></string>
