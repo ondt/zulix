@@ -32,6 +32,7 @@ The values are in OKLCH steps, so change one only together with its neighbors.
 | violetSoft | what's on, and the pill of a person's name |
 | onViolet, onVioletFill | on violet; on violetFill and violetSoft |
 | violetTint | a message that mentions you |
+| pulse | violet at 20 percent, over what a link or the like led to, for a moment |
 | red, redTint | what deletes or has failed, and behind it |
 | amber, amberMark, amberTint | a warning; idle; behind warnings and found words |
 | star | starred messages |

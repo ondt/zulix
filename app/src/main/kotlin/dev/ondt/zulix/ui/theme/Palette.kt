@@ -92,6 +92,9 @@ internal class Palette(
     /** Your own reaction. */
     val strong = text.copy(alpha = 0.14f)
 
+    /** The violet over what was asked for, such as a message, whose background may be [violetTint]. */
+    val pulse = violet.copy(alpha = 0.2f)
+
     /** Other reactions, darker than the message on both themes. */
     val sunken = if (isDark) Color.Black.copy(alpha = 0.3f) else page
 }

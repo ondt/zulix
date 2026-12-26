@@ -49,6 +49,9 @@ class ZulixColors internal constructor(
     val directMentionBackground = palette.violetTint
     val groupMentionBackground = palette.tealTint
 
+    /** Over what a link or the like led to, for a moment. */
+    val pulse = palette.pulse
+
     /** Beside a message that's new. */
     val unreadStrip = palette.unreadMark
 
