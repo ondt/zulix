@@ -486,10 +486,10 @@ private fun FilePill(
     val state = file.state
     val colors = MaterialTheme.colorScheme
     val hasFailed = state is UploadState.Failed
-    val content = if (hasFailed) colors.onErrorContainer else colors.onSecondaryContainer
+    val content = if (hasFailed) colors.onErrorContainer else colors.onPrimaryContainer
     val shape = MaterialTheme.shapes.small
     Row(
-        modifier.clip(shape).background(if (hasFailed) colors.errorContainer else colors.secondaryContainer)
+        modifier.clip(shape).background(if (hasFailed) colors.errorContainer else colors.primaryContainer)
             .then(if (isMarked) Modifier.border(2.dp, colors.primary, shape) else Modifier)
             .indication(interactions, ripple())
             .padding(start = PillStart, end = PillEnd),

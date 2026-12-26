@@ -8,11 +8,16 @@ import androidx.compose.ui.graphics.Color
 // differences. A plain message is surfaceContainer, so that lists and feeds have the same blocks: on dark that role is only
 // 1.1:1 from the page, no lighter than a sheet, and what's above it is darker and more violet than Material's. The page is
 // white on light. And nothing gets a tint where it floats.
+//
+// What's chosen, switched on or marked has one of two violet fills. secondaryContainer is for the page, a sheet, and rows and
+// messages on them. Everything nearer to it in brightness needs primaryContainer: fields, the message box and its panel, menus,
+// dialogs, and a chosen row among others. Material's defaults there have to be changed to it, as secondaryContainer is only 1 to
+// 1.25:1 from those, which can't be seen.
 
 internal val DarkRoles = darkColorScheme(
     primary = Color(0xFFA096FD), // 7.3:1 on the page, and 4.7:1 or more on every other surface
     onPrimary = Color(0xFF131316),
-    primaryContainer = Color(0xFF4A4480), // Zulip's violet as a fill
+    primaryContainer = Color(0xFF4A4480), // Zulip's violet as a fill, 1.4:1 or more on every surface
     onPrimaryContainer = Color(0xFFE4DFFF), // 6.7:1
     inversePrimary = Color(0xFF5D3BC4),
     secondary = Color(0xFFA096FD),
@@ -51,8 +56,8 @@ internal val DarkRoles = darkColorScheme(
 internal val LightRoles = lightColorScheme(
     primary = Color(0xFF5D3BC4), // 7.3:1 on the page, and 5.4:1 or more on every other surface
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD0D1F7),
-    onPrimaryContainer = Color(0xFF33337D),
+    primaryContainer = Color(0xFFB9BAF4), // 1.3:1 or more on every surface
+    onPrimaryContainer = Color(0xFF33337D), // 6:1
     inversePrimary = Color(0xFFA096FD),
     secondary = Color(0xFF5D3BC4),
     onSecondary = Color.White,

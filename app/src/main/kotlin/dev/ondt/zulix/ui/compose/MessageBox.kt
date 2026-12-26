@@ -608,7 +608,7 @@ fun MessageBox(
         },
         field = {
             val primary = MaterialTheme.colorScheme.primary
-            val findingColor = MaterialTheme.colorScheme.onSecondaryContainer
+            val findingColor = MaterialTheme.colorScheme.onPrimaryContainer
             val selectionColor = LocalTextSelectionColors.current.backgroundColor
             var layout by remember { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
             var width by remember { mutableIntStateOf(0) }
@@ -758,6 +758,7 @@ fun MessageBox(
                 state.hasTray,
                 { toggleTray() },
                 enabled = !use.isReadOnly,
+                isInBox = true,
             )
             if (isExpanded) {
                 AppIconButton(
@@ -779,6 +780,7 @@ fun MessageBox(
                 isFinding,
                 { findEmoji() },
                 enabled = !use.isReadOnly,
+                isInBox = true,
             )
             if (isExpanded && !isShort && canUpload) PictureButton(R.drawable.ic_symbol_image, R.string.tool_photos) { use(Tool.PHOTOS) }
         },

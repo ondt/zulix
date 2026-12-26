@@ -100,7 +100,7 @@ private fun OrganizationRow(account: Account, isOpen: Boolean, email: String?, n
         val colors = MaterialTheme.colorScheme
         val content: @Composable () -> Unit = { Text(account.organization, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         val below: @Composable () -> Unit = {
-            val color = if (isOpen) colors.onSecondaryContainer else colors.onSurfaceVariant
+            val color = if (isOpen) colors.onPrimaryContainer else colors.onSurfaceVariant
             Column {
                 when {
                     account.hasEnded -> Text(stringResource(R.string.organization_logged_out), color = colors.error)
@@ -110,7 +110,7 @@ private fun OrganizationRow(account: Account, isOpen: Boolean, email: String?, n
             }
         }
         val end: (@Composable () -> Unit)? = when {
-            isOpen -> ({ AppIcon(R.drawable.ic_symbol_check, tint = colors.onSecondaryContainer) })
+            isOpen -> ({ AppIcon(R.drawable.ic_symbol_check, tint = colors.onPrimaryContainer) })
             account.news.isNotEmpty() -> ({ MentionMark() })
             else -> null
         }

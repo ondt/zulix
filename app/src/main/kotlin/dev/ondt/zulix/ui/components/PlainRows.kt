@@ -70,8 +70,15 @@ fun PlainRow(
     leadingContent = lead,
     trailingContent = if (takesEnter) endWithEnter(null) else null,
     supportingContent = below,
-    colors = with(MaterialTheme.colorScheme) {
-        plainColors().let { if (takesEnter) it.copy(containerColor = secondaryContainer, contentColor = onSecondaryContainer) else it }
+    colors = if (takesEnter) {
+        plainColors().copy(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            leadingContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            supportingContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    } else {
+        plainColors()
     },
     content = content,
 )

@@ -142,8 +142,11 @@ fun OnOffIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** On the page the weaker fill is enough. */
+    isInBox: Boolean = false,
 ) {
     val name = rememberHeldName()
+    val colors = MaterialTheme.colorScheme
     IconToggleButton(
         isOn,
         { onClick() },
@@ -151,9 +154,9 @@ fun OnOffIconButton(
         modifier.then(name.hold()),
         enabled,
         IconButtonDefaults.iconToggleButtonColors(
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            contentColor = colors.onSurfaceVariant,
+            checkedContainerColor = if (isInBox) colors.primaryContainer else colors.secondaryContainer,
+            checkedContentColor = if (isInBox) colors.onPrimaryContainer else colors.onSecondaryContainer,
         ),
     ) {
         AppIcon(id, contentDescription = contentDescription)

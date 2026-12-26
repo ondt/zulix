@@ -160,8 +160,8 @@ private fun IconCard(isSelected: Boolean, modifier: Modifier, onSelect: () -> Un
         onSelect,
         modifier.semantics { role = Role.RadioButton },
         shape = MaterialTheme.shapes.large,
-        color = if (isSelected) colors.secondaryContainer else Color.Transparent,
-        contentColor = if (isSelected) colors.onSecondaryContainer else colors.onSurface,
+        color = if (isSelected) colors.primaryContainer else Color.Transparent,
+        contentColor = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
         border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) scheme.primary else scheme.outline),
         content = content,
     )

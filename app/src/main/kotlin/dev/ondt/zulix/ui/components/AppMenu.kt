@@ -129,7 +129,12 @@ fun <T> ChoiceMenu(isOpen: Boolean, onDismiss: () -> Unit, options: List<Pair<T,
                     text = { Text(label) },
                     shapes = MenuDefaults.itemShape(index, options.size),
                     selectedLeadingIcon = { AppIcon(R.drawable.ic_symbol_check, size = MenuDefaults.LeadingIconSize) },
-                    colors = MenuDefaults.selectableItemColors(containerColor = menuColor),
+                    colors = MenuDefaults.selectableItemColors(
+                        containerColor = menuColor,
+                        selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
                 )
             }
         }

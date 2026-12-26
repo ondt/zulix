@@ -126,22 +126,23 @@ private fun groupContainer(): Color {
 }
 
 @Composable
-private fun groupColors(container: Color = groupContainer(), content: Color = MaterialTheme.colorScheme.onSurface): ListItemColors {
-    val details = rowDetailsColor
-    return ListItemDefaults.segmentedColors(
-        containerColor = container,
-        contentColor = content,
-        leadingContentColor = details,
-        trailingContentColor = details,
-        supportingContentColor = details,
-        disabledContainerColor = container,
-        selectedContainerColor = container,
-        selectedContentColor = content,
-        selectedLeadingContentColor = details,
-        selectedTrailingContentColor = details,
-        selectedSupportingContentColor = details,
-    )
-}
+private fun groupColors(
+    container: Color = groupContainer(),
+    content: Color = MaterialTheme.colorScheme.onSurface,
+    details: Color = rowDetailsColor,
+): ListItemColors = ListItemDefaults.segmentedColors(
+    containerColor = container,
+    contentColor = content,
+    leadingContentColor = details,
+    trailingContentColor = details,
+    supportingContentColor = details,
+    disabledContainerColor = container,
+    selectedContainerColor = container,
+    selectedContentColor = content,
+    selectedLeadingContentColor = details,
+    selectedTrailingContentColor = details,
+    selectedSupportingContentColor = details,
+)
 
 /**
  * For rows with icons, switches, radio buttons or only text. From three lines on, Material's own alignment is the top,
@@ -216,14 +217,11 @@ fun GroupRow(
     buttons: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val colors = with(MaterialTheme.colorScheme) {
-        if (takesEnter ||
-            isMarked
-        ) {
-            groupColors(secondaryContainer, onSecondaryContainer)
-        } else {
-            groupColors(container, color.takeOrElse { rowNameColor })
-        }
+    val colors = when {
+        // The usual gray is hard to read on it.
+        takesEnter || isMarked -> with(MaterialTheme.colorScheme) { groupColors(primaryContainer, onPrimaryContainer, onPrimaryContainer) }
+
+        else -> groupColors(container, color.takeOrElse { rowNameColor })
     }
     val padding = contentPadding ?: if (buttons == null) ListItemDefaults.ContentPadding else ButtonsPadding
     val leading = if (buttons == null || lead == null) lead else ({ Box(Modifier.padding(ButtonsContentPadding)) { lead() } })
@@ -279,7 +277,7 @@ fun GroupRow(
 /** The color of a [GroupRow] with the same [takesEnter] and [container], for what's drawn on its picture. It fades with the row's. */
 @Composable
 fun groupRowColor(takesEnter: Boolean, container: Color = groupContainer()): Color {
-    val color = if (takesEnter) MaterialTheme.colorScheme.secondaryContainer else container
+    val color = if (takesEnter) MaterialTheme.colorScheme.primaryContainer else container
     // The motion that Material's row has for its color.
     return animateColorAsState(color, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "row").value
 }

@@ -240,7 +240,7 @@ internal fun <T> FoundList(
 
 /** At the end of the row that Enter takes. */
 @Composable
-internal fun EnterIcon() = AppIcon(R.drawable.ic_symbol_keyboard_return, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+internal fun EnterIcon() = AppIcon(R.drawable.ic_symbol_keyboard_return, tint = MaterialTheme.colorScheme.onPrimaryContainer)
 
 /** The same after what the row has at its [end] anyway. */
 internal fun endWithEnter(end: (@Composable () -> Unit)?): @Composable () -> Unit = {

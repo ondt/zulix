@@ -412,7 +412,7 @@ private fun TopicField(
                             shape = MenuDefaults.itemShape(index, suggestions.size).shape,
                             colors = with(MaterialTheme.colorScheme) {
                                 if (index == mark.index) {
-                                    MenuDefaults.itemColors().copy(textColor = onSecondaryContainer, containerColor = secondaryContainer)
+                                    MenuDefaults.itemColors().copy(textColor = onPrimaryContainer, containerColor = primaryContainer)
                                 } else {
                                     MenuDefaults.itemColors()
                                 }

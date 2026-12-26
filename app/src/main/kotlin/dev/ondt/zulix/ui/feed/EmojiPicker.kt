@@ -401,7 +401,7 @@ private val LazyGridState.position get() = firstVisibleItemIndex to firstVisible
 /**
  * A tab for each section, sharing the width so all of them show at once, like in the web app.
  * Only where they would get too narrow, on a small screen or with large text, do they scroll.
- * The current one has the navigation bar's pill behind its icon, which also takes the ripple.
+ * The current one has a pill behind its icon, as in the navigation bar, which also takes the ripple.
  * A finger moving sideways over them selects each one it comes to.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -431,7 +431,7 @@ private fun EmojiTabs(categories: List<EmojiCategory>, width: Dp, selected: Int,
                     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     interactionSource = interactions,
                 ) {
-                    val pill = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                    val pill = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
                     val fading by animateColorAsState(
                         pill,
                         if (isDragging) snap() else MaterialTheme.motionScheme.defaultEffectsSpec(),

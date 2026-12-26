@@ -234,7 +234,7 @@ internal fun EmojiFindField(
 /** Behind the text of the message with the [layout], what's typed to find an emoji, so that it isn't taken for the message. */
 @Composable
 internal fun Modifier.markFinding(finding: EmojiFinding?, layout: () -> TextLayoutResult?, scroll: ScrollState): Modifier {
-    val color = MaterialTheme.colorScheme.secondaryContainer
+    val color = MaterialTheme.colorScheme.primaryContainer
     if (finding == null) return this
     return clipToBounds().drawBehind {
         val range = finding.range
