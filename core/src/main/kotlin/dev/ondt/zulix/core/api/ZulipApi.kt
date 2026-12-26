@@ -631,6 +631,26 @@ class ZulipApi(
         call<JsonObject>(HttpMethod.Patch, "settings") { form(*settings) }
     }
 
+    /** Sends a link to the new address, which changes it once it's opened. */
+    suspend fun changeEmail(email: String) = updateSettings("email" to email)
+
+    suspend fun changePassword(old: String, new: String) = updateSettings("old_password" to old, "new_password" to new)
+
+    /**
+     * Gives you a new API key, which it returns. From then on the server refuses the old one, which every app is logged in with,
+     * and forgets the phones it sent notifications to.
+     */
+    suspend fun regenerateApiKey(): String {
+        @Serializable
+        class Result(@SerialName("api_key") val apiKey: String)
+        return call<Result>(HttpMethod.Post, "users/me/api_key/regenerate").apiKey
+    }
+
+    /** Only an administrator can bring the account back. */
+    suspend fun deactivateSelf() {
+        call<JsonObject>(HttpMethod.Delete, "users/me")
+    }
+
     /** Changes your name. A server that doesn't allow it ignores this without a word. */
     suspend fun setName(name: String) = updateSettings("full_name" to name)
 

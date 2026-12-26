@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -242,6 +243,14 @@ class SessionManager @Inject constructor(
                 accounts.setRealmName(account, it)
             }
         }
+        scope.launch {
+            // The server takes only the current address. What was saved can still have an earlier one, so only a change counts.
+            var before: String? = null
+            session.state.mapNotNull { state -> state?.users?.get(account.userId)?.deliveryEmail }.distinctUntilChanged().collect { now ->
+                if (before == account.email && now.isNotEmpty()) accounts.setEmail(account, now)
+                before = now
+            }
+        }
         scope.launch { session.reportPresence(isVisible, userInput.happened) }
         scope.launch {
             // Another account can be in use too, but what follows is there once.
@@ -320,6 +329,19 @@ class SessionManager @Inject constructor(
     suspend fun logIn(account: Account) {
         accounts.add(account)
         pushRegistrar.get().requestRegistration(account.key)
+    }
+
+    /**
+     * Has the server make a new API key. This phone stays logged in with it, but its screens start over, as after a login. The
+     * other phones and tools are logged out.
+     */
+    suspend fun renewApiKey(login: SessionState.LoggedIn) {
+        val account = login.account
+        // The screen that asks for it ends with the old key.
+        appScope.async {
+            accounts.setApiKey(account, login.session.api.regenerateApiKey())
+            pushRegistrar.get().requestRegistration(account.key)
+        }.await()
     }
 
     /**

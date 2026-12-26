@@ -30,6 +30,8 @@ fun ConfirmDialog(
     isDestructive: Boolean = false,
     /** While the server does it. */
     isBusy: Boolean = false,
+    /** Whether it can be confirmed yet. */
+    isEnabled: Boolean = true,
     dismiss: String = stringResource(R.string.cancel),
     properties: DialogProperties = DialogProperties(),
     /** Under the text, and always in sight. */
@@ -59,7 +61,7 @@ fun ConfirmDialog(
         },
         confirmButton = {
             val color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-            RequestButton(action, isBusy, onConfirm, color = color)
+            RequestButton(action, isBusy, onConfirm, enabled = isEnabled, color = color)
         },
         dismissButton = { TextAction(dismiss, onDismiss, enabled = !isBusy) },
         properties = properties,

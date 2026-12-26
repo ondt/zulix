@@ -110,6 +110,9 @@ sealed interface Screen : NavKey {
     /** Your name, picture and what else others see about you. */
     @Serializable data object EditProfile : Screen
 
+    /** Your email address, password and API key, and the end of the account. */
+    @Serializable data object LoginSettings : Screen
+
     /** How Zulip looks and behaves for you, from [AccountSettings]. */
     @Serializable data object Preferences : Screen
 

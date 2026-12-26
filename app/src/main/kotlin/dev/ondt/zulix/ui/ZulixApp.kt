@@ -130,6 +130,7 @@ import dev.ondt.zulix.ui.settings.DebugViewModel
 import dev.ondt.zulix.ui.settings.EditProfileScreen
 import dev.ondt.zulix.ui.settings.LicenseTextScreen
 import dev.ondt.zulix.ui.settings.LicensesScreen
+import dev.ondt.zulix.ui.settings.LoginSettingsScreen
 import dev.ondt.zulix.ui.settings.MemoryScreen
 import dev.ondt.zulix.ui.settings.MessageMenuScreen
 import dev.ondt.zulix.ui.settings.MutedPeopleScreen
@@ -815,6 +816,7 @@ private fun LoggedInApp(
                             entry<Screen.Settings>(metadata = Kept.metadata) { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back, ::navigate) }
                             entry<Screen.EditProfile> { EditProfileScreen(::back) }
+                            entry<Screen.LoginSettings> { LoginSettingsScreen(::back) }
                             entry<Screen.Preferences> { PreferencesScreen(::back) }
                             entry<Screen.Privacy> { PrivacyScreen(::back) }
                             entry<Screen.NotificationSettings> { NotificationSettingsScreen(::back, ::navigate) }

@@ -83,7 +83,7 @@ class LeftScreens private constructor(private val left: List<Left>) {
                 Screen.Home, is Screen.HomeList, is Screen.ChannelTopics, is Screen.Drafts, Screen.Scheduled, Screen.Reminders,
                 Screen.Settings, Screen.AccountSettings, Screen.EditProfile, Screen.Preferences, Screen.Privacy,
                 Screen.NotificationSettings, Screen.ChannelNotifications, Screen.ConfiguredTopics, Screen.MutedPeople, Screen.AlertWords,
-                Screen.AppSettings, Screen.CustomizeTabs, Screen.MessageMenuSettings,
+                Screen.LoginSettings, Screen.AppSettings, Screen.CustomizeTabs, Screen.MessageMenuSettings,
                 Screen.FormattingHelp, Screen.About, Screen.Licenses, is Screen.Profile,
                 -> true
 

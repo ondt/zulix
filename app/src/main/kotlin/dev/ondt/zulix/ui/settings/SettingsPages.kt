@@ -75,6 +75,7 @@ fun AccountSettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit) =
         GroupNote(stringResource(R.string.settings_account_note))
         Group {
             PageRow(R.string.profile, R.drawable.ic_symbol_person_edit, R.string.profile_summary) { onNavigate(Screen.EditProfile) }
+            PageRow(R.string.login, R.drawable.ic_symbol_lock, R.string.login_summary) { onNavigate(Screen.LoginSettings) }
         }
         Group {
             PageRow(R.string.settings_notifications, R.drawable.ic_symbol_notifications, R.string.account_notifications_summary) {

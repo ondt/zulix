@@ -151,6 +151,12 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
 
     suspend fun setRealmName(account: Account, name: String) = change(account) { it.copy(realmName = name) }
 
+    /** The server gave the person another [apiKey], and forgot what it knew of the phone. */
+    suspend fun setApiKey(account: Account, apiKey: String) = change(account) { it.copy(apiKey = apiKey, push = null) }
+
+    /** The person has another address, which is half of the login. */
+    suspend fun setEmail(account: Account, email: String) = change(account) { it.copy(email = email) }
+
     /** The server doesn't accept the login of [account] any more. Does nothing if you logged in again meanwhile. */
     suspend fun end(account: Account) = change(account) { it.copy(apiKey = "", push = null, hasEnded = true, news = emptySet()) }
 

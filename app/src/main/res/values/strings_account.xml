@@ -196,4 +196,45 @@
     <string name="exports">Data export</string>
     <string name="allows_export">Let administrators export your private data</string>
     <string name="allows_export_always">This organization can export it without asking.</string>
+
+    <!-- Email, password and API key -->
+    <string name="login">Email and password</string>
+    <string name="login_summary">Also the API key and deactivating your account</string>
+    <string name="account_email">Email address</string>
+    <string name="login_email_fixed">Email address changes are disabled in this organization.</string>
+    <string name="login_email_new">New email address</string>
+    <string name="login_email_note">You\'ll get an email at the new address, with a link that confirms the change.</string>
+    <string name="login_email_send">Send link</string>
+    <string name="login_email_sent">Open the link sent to <xliff:g id="address">%s</xliff:g> to confirm it.</string>
+    <string name="account_password">Password</string>
+    <string name="login_password_change">Change your password</string>
+    <string name="login_password_old">Current password</string>
+    <string name="login_password_new">New password</string>
+    <plurals name="login_password_short">
+        <item quantity="one">At least <xliff:g id="count">%d</xliff:g> character</item>
+        <item quantity="other">At least <xliff:g id="count">%d</xliff:g> characters</item>
+    </plurals>
+    <plurals name="login_password_long">
+        <item quantity="one">At most <xliff:g id="count">%d</xliff:g> character</item>
+        <item quantity="other">At most <xliff:g id="count">%d</xliff:g> characters</item>
+    </plurals>
+    <string name="login_password_forgot">Forgot it?</string>
+    <string name="login_password_changed">Your password is changed.</string>
+    <string name="login_key">API key</string>
+    <string name="login_key_note">For tools that use Zulip in your name. Anyone who has it can read and send messages as you.</string>
+    <string name="login_key_show">Show your API key</string>
+    <string name="login_key_confirm">Enter your password to see it.</string>
+    <string name="login_key_show_action">Show</string>
+    <string name="login_key_copy">Copy key</string>
+    <string name="login_key_copy_file">Copy as zuliprc</string>
+    <string name="login_key_renew">Make a new API key</string>
+    <string name="login_key_renew_title">Make a new API key?</string>
+    <string name="login_key_renew_action">Make new</string>
+    <string name="login_key_renew_text">Your other phones are logged out, and tools with the old key stop working. This phone stays logged in, but Zulix starts over.</string>
+    <string name="login_deactivate">Deactivate your account</string>
+    <string name="login_deactivate_title">Deactivate your account?</string>
+    <string name="login_deactivate_action">Deactivate</string>
+    <string name="login_deactivate_text">You\'ll be logged out everywhere at once, and any bots you maintain are turned off. Only an administrator of <xliff:g id="organization">%s</xliff:g> can bring the account back.</string>
+    <string name="login_deactivate_sure">I want to deactivate my account</string>
+    <string name="unseen_login">Couldn\'t change your login: <xliff:g id="reason">%s</xliff:g></string>
 </resources>

@@ -89,6 +89,7 @@ enum class Question(
     SILENCE_DIRECT(isOffAtFirst = false),
     RESET_CHANNEL_NOTIFICATIONS(isOffAtFirst = true),
     REMOVE_PICTURE(isOffAtFirst = false),
+    RENEW_API_KEY(isOffAtFirst = false),
     RESET_SAVED_DATA(isOffAtFirst = false),
     DELETE_CRASH_REPORT(isOffAtFirst = false),
     DELETE_ALL_CRASH_REPORTS(isOffAtFirst = false),
