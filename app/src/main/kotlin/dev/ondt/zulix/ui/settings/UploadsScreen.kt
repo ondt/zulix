@@ -96,7 +96,12 @@ class UploadsViewModel @Inject constructor(shown: ShownLogin, private val failur
 
     fun find(messageId: Long) {
         val self = realm.value?.selfUserId ?: return
-        finding.start { found = Screen.Feed(Narrow.InConversation(session.api.message(messageId).conversation(self)), messageId) }
+        val asked = finding
+        asked.start {
+            val place = Screen.Feed(Narrow.InConversation(session.api.message(messageId).conversation(self)), messageId)
+            // Its sheet may be closed by now, and another file's open.
+            if (finding === asked) found = place
+        }
     }
 
     fun closeQuestion() {
