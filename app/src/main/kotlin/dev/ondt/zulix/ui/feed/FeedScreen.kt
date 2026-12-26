@@ -40,7 +40,6 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -51,7 +50,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -158,7 +156,6 @@ import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.onHold
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
-import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.rememberNameLinks
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
@@ -1395,26 +1392,16 @@ private fun MessageList(
         StuckBarView(stuckBar, list) { bar -> feedBar(bar.conversation, bar.date, stuckBar::messageId, Modifier) }
     }
 
-    val isAwayFromNewest by remember(isAtEnd) { derivedStateOf { !isAtEnd || list.firstVisibleItemIndex > 3 } }
-    FloatingButtonVisibility(
-        isAwayFromNewest,
+    JumpButton(
+        list,
+        narrow.takeIf { found == null },
+        isAtEnd,
+        onJump = { if (isAtEnd) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
+        onNavigate,
         Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset { IntOffset(0, -buttonPadding().roundToPx()) }
             // Centered over the button to write with, which a conversation doesn't have.
             .widthIn(min = if (isConversation) 0.dp else FloatingButtonSize).wrapContentWidth(),
-    ) {
-        // Quieter than the button to write with, which it may be above.
-        val label = stringResource(R.string.jump_to_newest)
-        val name = rememberHeldName()
-        SmallFloatingActionButton(
-            onClick = { if (isAtEnd) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
-            name.hold(),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.primary,
-        ) {
-            AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = label)
-            name.Tooltip(label, 40.dp)
-        }
-    }
+    )
 }
 
 /** The room a feed has, in pixels. */
@@ -1480,7 +1467,7 @@ private fun WriteButton(channelId: Int?, onNavigate: (Screen) -> Unit, onClick: 
 }
 
 /** Around a button over the messages. */
-private val FloatingMargin = 16.dp
+internal val FloatingMargin = 16.dp
 
 /** Between two of them. */
 private val ButtonGap = 12.dp

@@ -46,6 +46,7 @@ import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.compose.MessageBoxSettingsViewModel
 import dev.ondt.zulix.ui.compose.isReordered
 import dev.ondt.zulix.ui.feed.UnreadNoteViewModel
+import dev.ondt.zulix.ui.feed.GoingOnViewModel
 import dev.ondt.zulix.ui.home.AfterSwitch
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTaps
@@ -127,6 +128,7 @@ fun AppSettingsScreen(
     messageBox: MessageBoxSettingsViewModel = hiltViewModel(),
     shortcutNames: ShortcutNamesViewModel = hiltViewModel(),
     bouncyAnimations: BouncyAnimationsViewModel = hiltViewModel(),
+    goingOn: GoingOnViewModel = hiltViewModel(),
     webDifferences: DifferencesViewModel = hiltViewModel(),
     questions: QuestionsViewModel = hiltViewModel(),
     openings: OpeningViewModel = hiltViewModel(),
@@ -136,6 +138,7 @@ fun AppSettingsScreen(
     val questionsOff by questions.off.collectAsStateWithLifecycle()
     val opening by openings.choices.collectAsStateWithLifecycle()
     val hasUnreadNote by unreadNote.isOn.collectAsStateWithLifecycle()
+    val hasArrow by goingOn.hasArrow.collectAsStateWithLifecycle()
     val hasBouncyAnimations by bouncyAnimations.isOn.collectAsStateWithLifecycle()
     val differences by webDifferences.chosen.collectAsStateWithLifecycle()
     val hasShortNames by shortcutNames.areShort.collectAsStateWithLifecycle()
@@ -186,6 +189,8 @@ fun AppSettingsScreen(
         shortcutNames::setShort,
         hasBouncyAnimations,
         bouncyAnimations::set,
+        hasArrow,
+        goingOn::setArrow,
         opening,
         openings::setStart,
         openings::setAfterSwitch.takeIf { LocalOrganizations.current?.list?.hasSeveral == true },
@@ -240,6 +245,9 @@ fun AppSettingsContent(
     onSetShortNames: (Boolean) -> Unit = {},
     hasBouncyAnimations: Boolean = true,
     onSetBouncyAnimations: (Boolean) -> Unit = {},
+    /** From the newest message to the next unread conversation. */
+    hasArrow: Boolean = true,
+    onSetArrow: (Boolean) -> Unit = {},
     opening: OpeningChoices = OpeningChoices(),
     onSetStart: (StartOn) -> Unit = {},
     /** Null with a single organization. */
@@ -276,6 +284,16 @@ fun AppSettingsContent(
         GroupSwitch(stringResource(R.string.settings_unread_note), hasUnreadNote, onSetUnreadNote)
     }
     GroupNote(stringResource(R.string.settings_mark_read_note))
+
+    GroupHeading(stringResource(R.string.settings_reading))
+    Group {
+        GroupSwitch(
+            stringResource(R.string.settings_next_unread_arrow),
+            hasArrow,
+            onSetArrow,
+            summary = stringResource(R.string.settings_next_unread_arrow_summary),
+        )
+    }
 
     GroupHeading(stringResource(R.string.settings_look))
     Group {

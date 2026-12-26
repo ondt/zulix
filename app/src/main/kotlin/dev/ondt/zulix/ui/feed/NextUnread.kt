@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.feed
 
+import android.content.Context
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -23,13 +24,30 @@ import dev.ondt.zulix.ui.home.InboxSettings
 import dev.ondt.zulix.ui.home.channelGroups
 import dev.ondt.zulix.ui.home.isFolded
 import dev.ondt.zulix.ui.toScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 /** What to go on with once you've read a conversation: the web app's keys N, Shift+N and P. */
-private enum class NextUnread(@param:StringRes val label: Int, @param:DrawableRes val icon: Int, @param:StringRes val nothing: Int) {
+internal enum class NextUnread(@param:StringRes val label: Int, @param:DrawableRes val icon: Int, @param:StringRes val nothing: Int) {
     TOPIC(R.string.next_unread_topic, R.drawable.ic_symbol_arrow_forward, R.string.next_unread_topic_none),
     FOLLOWED_TOPIC(R.string.next_unread_followed, R.drawable.ic_follow, R.string.next_unread_followed_none),
     DIRECT(R.string.next_unread_direct, R.drawable.ic_symbol_arrow_forward, R.string.next_unread_direct_none),
+    ;
+
+    companion object {
+        /** What follows a feed of [narrow], or null for one of many channels (filter.ts can_show_next_unread_topic_conversation_button). */
+        fun after(narrow: Narrow): NextUnread? = when {
+            narrow == Narrow.AllDirect || (narrow as? Narrow.InConversation)?.conversation is Conversation.Direct -> DIRECT
+            narrow.channelId != null -> TOPIC
+            else -> null
+        }
+    }
 }
 
 /**
@@ -44,28 +62,41 @@ internal fun nextUnreadActions(
     viewModel: NextUnreadViewModel = hiltViewModel(),
 ): List<MenuAction> {
     val context = LocalContext.current
-    val isDirect = narrow == Narrow.AllDirect || (narrow as? Narrow.InConversation)?.conversation is Conversation.Direct
-    val hasFollowed = remember(narrow, isMenuOpen) { isMenuOpen && !isDirect && viewModel.hasFollowed(narrow) }
-    val kinds = when {
-        isDirect -> listOf(NextUnread.DIRECT)
-        narrow.channelId == null -> emptyList()
-        else -> listOfNotNull(NextUnread.TOPIC, NextUnread.FOLLOWED_TOPIC.takeIf { hasFollowed })
-    }
-    return kinds.map { kind ->
-        MenuAction(stringResource(kind.label), kind.icon) {
-            val next = when (kind) {
-                NextUnread.DIRECT -> viewModel.nextDirect(narrow)
-                else -> viewModel.nextTopic(narrow, onlyFollowed = kind == NextUnread.FOLLOWED_TOPIC)
-            }
-            if (next != null) onNavigate(next.toScreen()) else Toast.makeText(context, kind.nothing, Toast.LENGTH_SHORT).show()
-        }
+    val kind = NextUnread.after(narrow)
+    val hasFollowed = remember(narrow, isMenuOpen) { isMenuOpen && kind == NextUnread.TOPIC && viewModel.hasFollowed(narrow) }
+    return listOfNotNull(kind, NextUnread.FOLLOWED_TOPIC.takeIf { hasFollowed }).map {
+        MenuAction(stringResource(it.label), it.icon) { viewModel.goOn(it, narrow, context, onNavigate) }
     }
 }
 
 @HiltViewModel
-internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, private val inbox: InboxSettings) : ViewModel() {
+internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, private val inbox: InboxSettings, goingOn: GoingOn) :
+    ViewModel() {
     private val login = shown.get()
     private val session = login.session
+
+    val hasArrow: StateFlow<Boolean> = goingOn.hasArrow
+
+    /** Opens the next conversation of the [kind] after [narrow], or says that there's none. */
+    fun goOn(kind: NextUnread, narrow: Narrow, context: Context, onNavigate: (Screen) -> Unit) {
+        val next = when (kind) {
+            NextUnread.DIRECT -> nextDirect(narrow)
+            NextUnread.TOPIC, NextUnread.FOLLOWED_TOPIC -> nextTopic(narrow, onlyFollowed = kind == NextUnread.FOLLOWED_TOPIC)
+        }
+        if (next != null) onNavigate(next.toScreen()) else Toast.makeText(context, kind.nothing, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Whether there's a conversation to go on to from [narrow]. */
+    fun hasNext(narrow: Narrow): Flow<Boolean> = session.state.filterNotNull().map { realm ->
+        when (NextUnread.after(narrow)) {
+            NextUnread.DIRECT -> nextDirect(narrow, realm) != null
+
+            // Their order doesn't matter for that.
+            NextUnread.TOPIC -> realm.unreadTopicsAfter(narrow.topic, narrow.channelId, false, { false }) { null }.isNotEmpty()
+
+            else -> false
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     fun hasFollowed(narrow: Narrow): Boolean = session.state.value?.let { realm ->
         val here = (narrow as? Narrow.InConversation)?.conversation
@@ -76,7 +107,7 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
 
     fun nextTopic(narrow: Narrow, onlyFollowed: Boolean): Conversation.Topic? {
         val realm = session.state.value ?: return null
-        val here = (narrow as? Narrow.InConversation)?.conversation as? Conversation.Topic
+        val here = narrow.topic
         val newest = session.store.newest.value.orEmpty()
         val folded = inbox.foldedNow(login.account)
         val topics = realm.unreadTopicsAfter(here, narrow.channelId, onlyFollowed, { it.isFolded(folded) }) { newest[it]?.id }
@@ -84,14 +115,17 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
     }
 
     /** Those with the newest messages come first, and those before this one last (topic_generator.ts get_next_unread_pm_string). */
-    fun nextDirect(narrow: Narrow): Conversation.Direct? {
-        val realm = session.state.value ?: return null
+    fun nextDirect(narrow: Narrow): Conversation.Direct? = session.state.value?.let { nextDirect(narrow, it) }
+
+    private fun nextDirect(narrow: Narrow, realm: RealmState): Conversation.Direct? {
         val here = (narrow as? Narrow.InConversation)?.conversation
         val all = realm.recentDirect.entries.sortedByDescending { it.value }.map { it.key }
         val at = all.indexOf(here)
         return (all.drop(at + 1) + all.take(at.coerceAtLeast(0))).find { realm.unreads.count(it) > 0 && !realm.isMuted(it) }
     }
 }
+
+private val Narrow.topic get() = (this as? Narrow.InConversation)?.conversation as? Conversation.Topic
 
 /**
  * The topics with something unread but [here], in the order in which the web app goes to them (topic_generator.ts next_topic): the rest of the channel

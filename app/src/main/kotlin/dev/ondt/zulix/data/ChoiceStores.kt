@@ -60,6 +60,7 @@ enum class ChoiceFile(val fileName: String, val stays: (key: String) -> Boolean 
     MESSAGE_BOX("message_box", stays = { it.startsWith("keyboard_height_") }),
     MARK_READ("mark_read"),
     UNREAD_NOTE("unread_note"),
+    GOING_ON("going_on"),
     RECENT("recent_view"),
     INBOX("inbox_view"),
     TAB_FILTERS("tab_filters"),
