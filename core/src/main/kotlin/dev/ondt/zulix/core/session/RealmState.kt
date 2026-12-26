@@ -164,6 +164,17 @@ data class RealmState(
 
     fun visibility(topic: Conversation.Topic) = topicVisibility[topic] ?: TopicVisibility.INHERIT
 
+    /**
+     * What the icon behind the [topic]'s name tells, wherever it's shown: whether you follow, unmuted or muted it, or null for
+     * no icon. [withChannel]: it's muted also when only its channel is, and otherwise only its own setting counts, as in the web
+     * app. Like there, archived channels and those you aren't in have no icons.
+     */
+    fun shownVisibility(topic: Conversation.Topic, withChannel: Boolean): TopicVisibility? {
+        val channel = channels[topic.channelId]?.takeIf { !it.isArchived } ?: return null
+        val own = visibility(topic)
+        return if (own == TopicVisibility.INHERIT) channel.shownVisibility.takeIf { withChannel } else own
+    }
+
     /** Same rule as the web app: a topic's own setting wins over its channel's. */
     fun isMuted(conversation: Conversation): Boolean = when (conversation) {
         is Conversation.Topic -> when (visibility(conversation)) {
@@ -289,7 +300,7 @@ data class RealmState(
                 presenceInterval = presenceIntervalSeconds.seconds,
                 presenceOfflineAfter = presenceOfflineAfterSeconds.seconds,
                 mediaPreviewSize = mediaPreviewSize,
-                otherChannels = (unsubscribed + neverSubscribed).map { it.toChannel() }.associateBy { it.id }
+                otherChannels = (unsubscribed + neverSubscribed).map { it.toChannel().copy(isMuted = false) }.associateBy { it.id }
                     .toPersistentHashMap(),
                 guestIndicator = guestIndicator,
                 alertWords = sortedAlertWords(alertWords),
@@ -393,7 +404,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.SubscriptionsRemoved -> copy(
         channels = event.subscriptions.fold(channels) { channels, it -> channels.remove(it.id) },
         otherChannels = event.subscriptions.fold(otherChannels) { others, it ->
-            channels[it.id]?.let { left -> others.put(left.id, left.withSubscribers(-1)) } ?: others
+            channels[it.id]?.let { left -> others.put(left.id, left.withSubscribers(-1).copy(isMuted = false)) } ?: others
         },
     )
 
@@ -646,6 +657,9 @@ private fun Channel.with(event: Event.ChannelChanged): Channel = with(event.prop
             renderedDescription = if (event.property == "description") event.renderedDescription else it.renderedDescription,
         )
     }
+
+/** What the icon behind a channel's own name tells, where no topic follows: that you muted it, or null for no icon. */
+val Channel.shownVisibility: TopicVisibility? get() = TopicVisibility.MUTED.takeIf { isMuted && !isArchived }
 
 private fun Channel.withSubscribers(change: Int): Channel = copy(subscriberCount = subscriberCount?.let { (it + change).coerceAtLeast(0) })
 
