@@ -5,11 +5,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.tappableElementIgnoringVisibility
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntSize
 import androidx.core.view.WindowInsetsControllerCompat
 
 /** Leaves the bottom to the caller, who has to fill it or the navigation buttons will cover something. */
@@ -42,6 +46,24 @@ fun hiddenBarsBehavior(): Int {
         WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     } else {
         WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+    }
+}
+
+/**
+ * Tells whether a touch on a full screen is where one of the system's bars is. While they're hidden, a swipe from there is
+ * Android's and shows them, so it shouldn't do anything else.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun rememberBarEdges(): (at: Offset, screen: IntSize) -> Boolean {
+    val bars = WindowInsets.systemBarsIgnoringVisibility
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    return remember(bars, density, direction) {
+        { at, screen ->
+            at.y < bars.getTop(density) || at.y >= screen.height - bars.getBottom(density) ||
+                at.x < bars.getLeft(density, direction) || at.x >= screen.width - bars.getRight(density, direction)
+        }
     }
 }
 

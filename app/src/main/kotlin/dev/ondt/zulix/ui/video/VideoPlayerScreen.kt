@@ -8,6 +8,8 @@ import android.content.pm.ActivityInfo
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -70,6 +73,7 @@ import dev.ondt.zulix.data.MediaClient
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.hiddenBarsBehavior
+import dev.ondt.zulix.ui.components.rememberBarEdges
 import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.image.ViewerButton
 import dev.ondt.zulix.ui.playerLength
@@ -129,10 +133,22 @@ fun VideoPlayerScreen(
     LaunchedEffect(model.failed) { if (model.failed) controlsShown = true }
     FullScreen(activity, showsBars = controlsShown, landscape = model.landscape, keepsScreenOn = model.isPlaying)
 
+    val isOnBarEdge = rememberBarEdges()
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VideoSurface(model)
         Box(
-            Modifier.fillMaxSize().pointerInput(Unit) {
+            Modifier.fillMaxSize().pointerInput(isOnBarEdge) {
+                // Taps count also when the finger has moved, so a swipe that shows the hidden bars is taken from them.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (controlsShown || !isOnBarEdge(down.position, size)) return@awaitEachGesture
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val moved = event.changes.any { (it.position - down.position).getDistance() > viewConfiguration.touchSlop }
+                        if (moved) event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
+            }.pointerInput(Unit) {
                 detectTapGestures(
                     onTap = {
                         controlsShown = !controlsShown

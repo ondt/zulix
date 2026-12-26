@@ -157,6 +157,7 @@ import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.SpotPlace
 import dev.ondt.zulix.ui.ViewerImage
 import dev.ondt.zulix.ui.components.hiddenBarsBehavior
+import dev.ondt.zulix.ui.components.rememberBarEdges
 import dev.ondt.zulix.ui.content.FileAction
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.file
@@ -445,13 +446,14 @@ fun ImageViewerScreen(
         },
     )
 
+    val isOnBarEdge = rememberBarEdges()
     val gestures = ViewerGestures(
         isPaging = { pager.isScrollInProgress },
-        ownerOf = { pan ->
+        ownerOf = { from, pan ->
             val zoom = currentKey?.let(zooms::get) ?: Zoom()
             val place = currentKey?.let(places::get)
             when {
-                isLeaving || isClosing -> GestureOwner.NOBODY
+                isLeaving || isClosing || (barsHidden && isOnBarEdge(from, screenSize)) -> GestureOwner.NOBODY
 
                 abs(pan.x) > abs(pan.y) && (place == null || zoom.leavesSideways(place.room.toSize(), place.picture, pan)) ->
                     GestureOwner.PAGER
@@ -1043,7 +1045,7 @@ private enum class GestureOwner {
     /** Drags the picture to close the viewer. */
     CLOSE,
 
-    /** Nothing, such as a drag up or down while closing is not possible. */
+    /** Nothing, such as a drag up or down while closing is not possible, or one that shows Android's hidden bars. */
     NOBODY,
 }
 
@@ -1054,8 +1056,8 @@ private class PageZoom(val isZoomed: () -> Boolean, val onZoom: (centroid: Offse
 private class ViewerGestures(
     /** Whether the pager is moving, as it is while it settles on a page. */
     val isPaging: () -> Boolean,
-    /** Who takes a drag of one finger that has gone [pan] so far; never [GestureOwner.UNDECIDED]. */
-    val ownerOf: (pan: Offset) -> GestureOwner,
+    /** Who takes a drag of one finger that started at [from] and has gone [pan] so far; never [GestureOwner.UNDECIDED]. */
+    val ownerOf: (from: Offset, pan: Offset) -> GestureOwner,
     /** The zoom of the page shown, or null on a page without a picture. */
     val zoomer: () -> PageZoom?,
     val drag: DragToClose,
@@ -1104,7 +1106,7 @@ private suspend fun PointerInputScope.detectViewerGestures(gestures: () -> Viewe
                 panned += pan
                 if (panned.getDistance() > slop) {
                     val current = gestures()
-                    owner = current.ownerOf(panned)
+                    owner = current.ownerOf(down.position, panned)
                     if (owner == GestureOwner.ZOOM) {
                         zoom = current.zoomer()
                         isTransforming = true
