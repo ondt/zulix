@@ -213,7 +213,10 @@ class NewTopicViewModel @AssistedInject constructor(
         }
         if (!writing.isOpen) writing.aim(null)
         viewModelScope.launch {
-            realm.filterNotNull().collectLatest { realm -> snapshotFlow { chosen.target(realm) }.collect(writing::aim) }
+            realm.filterNotNull().collectLatest { realm ->
+                // With its name, as topics that differ only in case are equal.
+                snapshotFlow { chosen.target(realm)?.let { it to it.topic } }.collect { writing.aim(it?.first) }
+            }
         }
         viewModelScope.launch {
             login.drafts.topicMoves.collect { move -> if (realm.value?.let(chosen::target) == move.from) fillIn(move.to) }

@@ -359,7 +359,10 @@ class FeedWriting(
      */
     fun aim(conversation: Conversation?) {
         if (isClosing || sending != null) return
-        if (elsewhere != null && elsewhere?.conversation == conversation) return
+        val before = elsewhere?.conversation
+        // Topics that differ only in case are equal, but a new one gets the name as it's typed.
+        val isSameName = (before as? Conversation.Topic)?.topic == (conversation as? Conversation.Topic)?.topic
+        if (elsewhere != null && before == conversation && isSameName) return
         elsewhere = Recipient(conversation)
         draftId?.let { drafts.redirect(it, conversation) }
     }
