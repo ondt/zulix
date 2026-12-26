@@ -90,7 +90,7 @@ internal fun TopicSheet(
     HalfOpenSheet(onDismiss, sheet) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             SheetTitle { modifier ->
-                ConversationPath(topic, realm, modifier, maxLines = 5, MaterialTheme.typography.titleLarge)
+                ConversationPath(topic, realm, modifier, maxLines = Int.MAX_VALUE, MaterialTheme.typography.titleLarge)
             }
             // The web app's switcher; Unmute only where it means something, as there. Since Zulip 7.0.
             if (isOpen && topic.channelId in realm.channels && realm.featureLevel >= 170) {

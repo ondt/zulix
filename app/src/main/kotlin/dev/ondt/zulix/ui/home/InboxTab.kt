@@ -442,7 +442,7 @@ private fun InboxHeader(
             Modifier.weight(1f, fill = false).padding(vertical = InboxRowPadding).semantics { heading() },
             color = rowNameColor,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge,
         )
@@ -508,7 +508,7 @@ private fun InboxRow(
         Text(
             conversationNameText(row.conversation, realm),
             Modifier.weight(1f),
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge,
             fontStyle = row.conversation.nameStyle,
@@ -537,7 +537,7 @@ private val InboxPicture = 24.dp
 
 private val InboxPictureGap = 8.dp
 
-/** Headings and rows alike, unless a name wraps: Material's smallest target for a finger. */
+/** Headings and rows alike, unless the text is large: Material's smallest target for a finger. */
 private val InboxRowHeight = 48.dp
 
 private val InboxRowPadding = 5.dp

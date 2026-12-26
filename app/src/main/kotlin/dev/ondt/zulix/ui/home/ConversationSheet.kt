@@ -111,7 +111,7 @@ internal fun DirectSheet(
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
         SheetTitle { modifier ->
             val style = MaterialTheme.typography.titleLarge
-            ConversationPath(conversation, realm, modifier, maxLines = 5, style, names = conversationName(conversation, realm))
+            ConversationPath(conversation, realm, modifier, maxLines = Int.MAX_VALUE, style, names = conversationName(conversation, realm))
         }
         Column(Modifier.padding(bottom = 8.dp)) {
             if (hasUnread) {
