@@ -240,8 +240,16 @@ class MessageWindow internal constructor(
         }
         if (position != null && showAround(position, realm)) return
         fallback = position
-        fetchServer(Fetch.INITIAL, position?.takeIf { it != LIVE }?.let(Anchor::At) ?: anchor, BEFORE, AFTER, includeAnchor = true)
+        val at = when (position) {
+            null -> anchor
+            LIVE -> if (opensAtNewest) Anchor.Newest else anchor
+            else -> Anchor.At(position)
+        }
+        fetchServer(Fetch.INITIAL, at, BEFORE, AFTER, includeAnchor = true)
     }
+
+    /** The web app opens these at the newest message, read or not (filter.ts allow_use_first_unread_when_narrowing). */
+    private val opensAtNewest get() = narrow == Narrow.Starred || narrow == Narrow.Reactions || narrow is Narrow.SentBy
 
     /** Where the window opens, while the server is asked about it, for showing what's saved if it can't be reached. */
     private var fallback: Long? = null
@@ -256,10 +264,11 @@ class MessageWindow internal constructor(
     /**
      * The first unread message of the narrow, from the unread list register gave and events
      * keep current, as the server's first_unread would: in the narrows that list covers.
-     * Starred, reactions and what a person sent ask the store. Where the list left out older unread messages and
+     * Where the list left out older unread messages and
      * nothing is found, only the server knows.
      */
-    private suspend fun firstUnread(realm: RealmState): Long? {
+    private fun firstUnread(realm: RealmState): Long? {
+        if (opensAtNewest) return LIVE
         val unreads = realm.unreads
         val found = when (val narrow = narrow) {
             is Narrow.InConversation -> unreads.ids(narrow.conversation).minOrNull()
@@ -273,13 +282,7 @@ class MessageWindow internal constructor(
             Narrow.AllDirect ->
                 unreads.byConversation.filterKeys { it is Conversation.Direct && !realm.isMuted(it) }.values.flatten().minOrNull()
 
-            Narrow.Starred, Narrow.Reactions, is Narrow.SentBy, is Narrow.Search -> {
-                val filter = RowFilter.of(narrow, realm.selfUserId)
-                val spans = known(realm).list
-                session.store.readAt {
-                    spans.firstNotNullOfOrNull { ids(filter, it.first, it.last, false, 1, unreadOnly = true).firstOrNull() }
-                }.first
-            }
+            Narrow.Starred, Narrow.Reactions, is Narrow.SentBy, is Narrow.Search -> null
         }
         return found ?: if (realm.oldUnreadsMissing) null else LIVE
     }
@@ -761,7 +764,7 @@ class MessageWindow internal constructor(
 
     private fun openingAfterFetch(returned: List<Long>): Long? = when (anchor) {
         is Anchor.At -> anchor.messageId
-        Anchor.FirstUnread -> returned.firstOrNull { session.cache[it]?.isRead == false }
+        Anchor.FirstUnread -> if (opensAtNewest) null else returned.firstOrNull { session.cache[it]?.isRead == false }
         Anchor.Newest -> null
     }
 
