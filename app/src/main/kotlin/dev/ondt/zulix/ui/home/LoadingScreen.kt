@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.home
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ZulixActivity
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.FadeVisibility
@@ -57,6 +60,19 @@ fun StartContentShown() {
         withFrameNanos {} // the frame after the one it's first in
         StartTimes.contentShown()
         endLoading()
+    }
+}
+
+/**
+ * Put this in place of a list that's only being worked out from what's saved. The splash screen stays for that moment,
+ * rather than give way to a frame without the list.
+ */
+@Composable
+fun KeepSplashScreen() {
+    val activity = LocalActivity.current as? ZulixActivity ?: return
+    DisposableEffect(activity) {
+        activity.listsComing++
+        onDispose { activity.listsComing-- }
     }
 }
 

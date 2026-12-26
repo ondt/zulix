@@ -155,7 +155,7 @@ fun RecentList(
     }
     val reader = countReader()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val ui = state ?: return
+    val ui = state ?: return KeepSplashScreen()
     val realm = rememberRealmOfRows(ui.realm)
     val now by rememberNow()
     // Presence is only asked for while direct messages are shown.

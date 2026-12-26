@@ -490,15 +490,10 @@ private fun HomeList(
     onOpenView: (HomeView) -> Unit = { onNavigate(it.toScreen()) },
 ) {
     when {
-        // The lists are only being worked out from what's saved: a moment.
-        state == null -> Unit
-
+        state == null -> KeepSplashScreen()
         inboxList != null -> InboxTab(state, lists, inboxList, listPadding, onNavigate, onOpenView)
-
         view == HomeView.RECENT -> RecentList(listPadding, snackbar, onNavigate)
-
         view == HomeView.CHANNELS -> ChannelsTab(state, lists.taps.channels, listPadding, onNavigate)
-
         view == HomeView.DIRECT -> DirectTab(state, presence, listPadding, onNavigate)
     }
     if (state != null && view != HomeView.RECENT) StartContentShown() // Recent may come a moment later

@@ -64,6 +64,9 @@ class ZulixActivity : ComponentActivity() {
     /** A request whose account is being opened. */
     private var coming by mutableStateOf<LaunchRequest?>(null)
 
+    /** How many lists aren't there yet, see [dev.ondt.zulix.ui.home.KeepSplashScreen]. */
+    var listsComing = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         StartTimes.begin(this)
         val splash = installSplashScreen()
@@ -74,7 +77,7 @@ class ZulixActivity : ComponentActivity() {
         var hasShown = false
         // Until a frame has them. The state alone would let one with the old ones through.
         var hasLooks = choices.areRead
-        splash.setKeepOnScreenCondition { !hasLooks || sessions.state.value == SessionState.Loading || !hasShown }
+        splash.setKeepOnScreenCondition { !hasLooks || !hasShown || listsComing > 0 }
         // After a restart the saved screens already include whatever this intent asked for, if it came that far.
         if (savedInstanceState?.getBoolean(IS_REQUEST_OPEN) != false) read(intent)?.let(::handle)
         setContent(animationSpeed.recomposerFor(this)) {
@@ -87,7 +90,8 @@ class ZulixActivity : ComponentActivity() {
             }
             // It starts with what was asked for, rather than show another account first.
             if (!hasShown && coming != null) return@setContent
-            hasShown = true
+            // What's composed, as the state may change between that and the drawing.
+            hasShown = state != SessionState.Loading
             ZulixApp(state, request, onRequestHandled = { request = null })
         }
         StartTimes.watchFirstFrame(this)
