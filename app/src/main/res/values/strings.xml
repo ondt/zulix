@@ -677,6 +677,7 @@
     <string name="message_sent_at">Sent <xliff:g id="time">%s</xliff:g></string>
     <string name="time_everyone">Everyone sees this in their own time zone.</string>
     <string name="time_zone">Your time zone: <xliff:g id="zone">%s</xliff:g></string>
+    <string name="video_speed">Playback speed</string>
     <!-- Where there's nothing older. -->
     <string name="oldest">No older messages</string>
     <string name="oldest_direct">No older direct messages</string>

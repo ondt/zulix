@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -70,6 +73,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.data.Media3
 import dev.ondt.zulix.data.MediaClient
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.hiddenBarsBehavior
 import dev.ondt.zulix.ui.components.rememberBarEdges
@@ -110,10 +114,11 @@ fun VideoPlayerScreen(
     var touched by remember { mutableIntStateOf(0) }
     var position by remember { mutableIntStateOf(0) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var choosesSpeed by remember { mutableStateOf(false) }
 
     // Hides the controls a while after the last touch, while it plays.
-    LaunchedEffect(controlsShown, model.isPlaying, touched, dragging) {
-        if (controlsShown && model.isPlaying && dragging == null) {
+    LaunchedEffect(controlsShown, model.isPlaying, touched, dragging, choosesSpeed) {
+        if (controlsShown && model.isPlaying && dragging == null && !choosesSpeed) {
             delay(3000)
             controlsShown = false
         }
@@ -240,6 +245,7 @@ fun VideoPlayerScreen(
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
                     Text(if (duration > 0) playerLength(duration) else "-:--", color = OnPicture.text, fontSize = 12.sp)
+                    SpeedButton(model.speed, model::playAt, choosesSpeed) { choosesSpeed = it }
                     ViewerButton(
                         R.drawable.ic_symbol_screen_rotation,
                         stringResource(R.string.rotate_video),
@@ -253,6 +259,20 @@ fun VideoPlayerScreen(
         }
     }
 }
+
+/** How fast the video plays, and the choice of it. */
+@Composable
+private fun SpeedButton(speed: Float, onChoose: (Float) -> Unit, isOpen: Boolean, onOpen: (Boolean) -> Unit) = Box {
+    val label = stringResource(R.string.video_speed)
+    TextButton({ onOpen(true) }, Modifier.semantics { contentDescription = label }) {
+        Text(speedText(speed), color = OnPicture.text, maxLines = 1)
+    }
+    ChoiceMenu(isOpen, { onOpen(false) }, Speeds.map { it to speedText(it) }, speed, onChoose)
+}
+
+private val Speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+
+private fun speedText(speed: Float) = "${speed.toString().removeSuffix(".0")}×"
 
 /** The picture, the whole video centered in the screen, or filling it when [VideoPlayerModel.fills]. */
 @Composable
@@ -332,6 +352,14 @@ class VideoPlayerModel(context: Context, client: OkHttpClient, url: String) : Vi
         private set
     var fills by mutableStateOf(false)
     var landscape by mutableStateOf(false)
+
+    var speed by mutableFloatStateOf(1f)
+        private set
+
+    fun playAt(speed: Float) {
+        this.speed = speed
+        player.setPlaybackSpeed(speed)
+    }
 
     val position: Int get() = if (isPrepared) player.currentPosition.toInt() else 0
 
