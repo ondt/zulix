@@ -74,6 +74,8 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.TopicProblem
 import dev.ondt.zulix.core.session.canCreateTopics
 import dev.ondt.zulix.core.session.canPostIn
+import dev.ondt.zulix.core.session.canWriteIn
+import dev.ondt.zulix.core.session.directCandidates
 import dev.ondt.zulix.core.session.topicProblem
 import dev.ondt.zulix.core.session.topicToSend
 import dev.ondt.zulix.data.SessionState
@@ -512,7 +514,8 @@ private fun topicRows(form: SendToForm, channel: Channel?, realm: RealmState): L
     // Until you type, all of them.
     val query = if (typed == form.firstTopic.trim()) "" else typed
     val topics = form.topics?.takeIf { it.channelId == channel.id }
-    return remember(topics, query, choices, realm.emptyTopicName) {
+    val mayWriteTo = rememberCandidates(realm, emptyList())
+    return remember(topics, query, choices, realm.emptyTopicName, mayWriteTo) {
         val words = filterWords(query)
         val names = topics?.names.orEmpty()
         val isNew = topicToSend(query).isNotEmpty() && names.none { it.value.equals(query, ignoreCase = true) }
@@ -520,7 +523,7 @@ private fun topicRows(form: SendToForm, channel: Channel?, realm: RealmState): L
             if (isNew && topics != null && (!topics.isComplete || realm.canCreateTopics(channel))) add(Offer.NewTopic(query))
             names.matching(words).mapTo(this) { Offer.InTopic(it.value) }
             if (words.isNotEmpty()) {
-                choices?.people.orEmpty().matching(words).take(MAX_PEOPLE).mapTo(this) {
+                choices?.people.orEmpty().matching(words).filter { mayWriteTo(it.value) }.take(MAX_PEOPLE).mapTo(this) {
                     Offer.Person(it.value)
                 }
             }
@@ -533,7 +536,8 @@ private fun peopleRows(form: SendToForm, realm: RealmState): List<Offer> {
     val choices by form.choices.collectAsStateWithLifecycle()
     val directory = LocalContentEnvironment.current.directory
     val query = form.person.text.toString()
-    return remember(choices, query, form.people, form.recent, realm.userGroups) {
+    val mayWriteTo = rememberCandidates(realm, form.people)
+    return remember(choices, query, form.people, form.recent, realm.userGroups, mayWriteTo) {
         val words = filterWords(query)
         buildList {
             if (words.isEmpty() && form.people.isEmpty()) {
@@ -541,7 +545,8 @@ private fun peopleRows(form: SendToForm, realm: RealmState): List<Offer> {
                     Offer.Recent(it)
                 }
             }
-            choices?.people.orEmpty().matching(words).filter { it.value.id !in form.people }.mapTo(this) { Offer.Person(it.value) }
+            choices?.people.orEmpty().matching(words).filter { it.value.id !in form.people && mayWriteTo(it.value) }
+                .mapTo(this) { Offer.Person(it.value) }
             if (words.isNotEmpty()) {
                 for (group in realm.userGroups.values) {
                     if (group.isDeactivated || group.isSystemGroup) continue
@@ -549,12 +554,22 @@ private fun peopleRows(form: SendToForm, realm: RealmState): List<Offer> {
                     if (words.any { it !in name.folded() }) continue
                     val members = allMembers(realm.userGroups, group).filter { realm.users[it]?.isActive == true }
                     val added = members - form.people.toSet()
-                    if (members.size <= MAX_GROUP && added.isNotEmpty()) add(Offer.People(group, name, added))
+                    if (members.size > MAX_GROUP || added.isEmpty()) continue
+                    // One of them you may write to is enough, as when picking them one by one.
+                    val together = Conversation.Direct.of(form.people + added, realm.selfUserId)
+                    if (realm.canWriteIn(together)) add(Offer.People(group, name, added))
                 }
             }
         }
     }
 }
+
+/** Whether you can write to someone together with those [picked]. */
+@Composable
+private fun rememberCandidates(realm: RealmState, picked: List<Int>): (User) -> Boolean =
+    remember(realm.users, realm.userGroups, realm.messageRules, picked) {
+        realm.directCandidates(picked)?.let { mayWriteTo -> { user -> mayWriteTo(user.id) } } ?: { true }
+    }
 
 /** The channel, and the topic in it. */
 @Composable

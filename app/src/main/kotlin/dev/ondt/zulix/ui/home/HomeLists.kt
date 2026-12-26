@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.recent.directMatches
 import dev.ondt.zulix.core.recent.matches
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.directCandidates
 import dev.ondt.zulix.core.session.inboxConversations
 import dev.ondt.zulix.ui.compose.folded
 import java.time.Instant
@@ -219,7 +220,11 @@ fun RealmState.isFound(conversation: Conversation.Direct, query: String): Boolea
     directMatches(query, conversation.recipientIds(selfUserId).mapNotNull(users::get))
 
 /** The people [query] names that you have no conversation with yet, in their order in New conversation. */
-fun RealmState.peopleToWriteTo(query: String): List<User> = users.values.filter { user ->
+fun RealmState.peopleToWriteTo(query: String): List<User> {
+    val mayWriteTo = directCandidates(emptyList())
+    return users.values.filter { user ->
     user.id != selfUserId && user.isActive && !user.isBot && user.id !in mutedUserIds &&
-        Conversation.Direct.of(listOf(user.id), selfUserId) !in recentDirect && directMatches(query, listOf(user))
+        Conversation.Direct.of(listOf(user.id), selfUserId) !in recentDirect && directMatches(query, listOf(user)) &&
+        mayWriteTo?.invoke(user.id) != false
 }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+}

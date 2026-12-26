@@ -200,6 +200,17 @@ fun RealmState.directProblem(conversation: Conversation.Direct, isKnownEmpty: Bo
     }
 }
 
+/**
+ * Whom you can write to together with those [picked], or null for everyone: where the organization restricts direct messages, only
+ * with somebody it allows them to (message_util.ts make_check_message_permission_for_dm_candidate).
+ */
+fun RealmState.directCandidates(picked: Collection<Int>): ((userId: Int) -> Boolean)? {
+    val permission = messageRules.directMessagePermission ?: return null
+    val people = picked.filter { it != selfUserId && users[it]?.isBot != true }
+    if (allows(permission) || people.any { includes(permission, it) }) return null
+    return { id -> (people.isEmpty() && (id == selfUserId || users[id]?.isBot == true)) || includes(permission, id) }
+}
+
 /** Whether you may read [channel], subscribed or not (stream_data.ts has_content_access). */
 fun RealmState.canRead(channel: Channel): Boolean = channel.isWebPublic || channel.id in channels ||
     (users[selfUserId]?.isGuest != true && (!channel.isPrivate || canJoinPrivate(channel)))

@@ -55,6 +55,7 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
+import dev.ondt.zulix.core.session.directCandidates
 import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.core.session.topicToSend
 import dev.ondt.zulix.data.ShownLogin
@@ -197,7 +198,10 @@ private fun RecipientPicker(
     val words = remember(query) { filterWords(query) }
     val open = remember(choices, realm.channels, realm.userGroups) { choices.channels.filter { realm.canPostIn(it.value) } }
     val channels = remember(open, words) { open.matching(words) }
-    val people = remember(choices, words, pickedIds) { choices.people.matching(words).filter { it.value.id !in pickedIds } }
+    val mayWriteTo = remember(realm.users, realm.userGroups, realm.messageRules, pickedIds) { realm.directCandidates(pickedIds) }
+    val people = remember(choices, words, pickedIds, mayWriteTo) {
+        choices.people.matching(words).filter { it.value.id !in pickedIds && mayWriteTo?.invoke(it.value.id) != false }
+    }
 
     fun pick(user: User) {
         onPick(pickedIds + user.id)
