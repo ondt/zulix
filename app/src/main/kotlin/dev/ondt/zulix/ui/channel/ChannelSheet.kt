@@ -55,15 +55,12 @@ import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.WithWidth
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ButtonPadding
-import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.HalfOpenSheet
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
-import dev.ondt.zulix.ui.components.SheetTitle
-import dev.ondt.zulix.ui.components.channelName
 import dev.ondt.zulix.ui.components.connectedButtonColors
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberSheetCloser
@@ -94,7 +91,7 @@ internal fun ChannelSheet(
     }
     HalfOpenSheet(onDismiss) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            SheetTitle(channelName(channel), start = { ChannelIcon(channel, size = 24.dp) })
+            ChannelTitle(channel)
             ChannelSummary(channel)
             ChannelActions(channel, realm, views, viewModel, onNavigate)
             SheetDivider()

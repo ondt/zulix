@@ -59,14 +59,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -405,17 +401,6 @@ fun channelSymbol(isPrivate: Boolean, isWebPublic: Boolean): Int = when {
     isWebPublic -> R.drawable.ic_globe
     isPrivate -> R.drawable.ic_lock
     else -> R.drawable.ic_hashtag
-}
-
-/** The name, with "(archived)" after it as in [PathText] if the channel is. */
-@Composable
-fun channelName(channel: Channel): AnnotatedString {
-    val mark = if (channel.isArchived) stringResource(R.string.archived_mark) else null
-    val markColor = MaterialTheme.colorScheme.onSurfaceVariant
-    return buildAnnotatedString {
-        append(channel.name)
-        if (mark != null) withStyle(SpanStyle(markColor)) { append(" $mark") }
-    }
 }
 
 /** Hash, lock or globe in the channel's color, fitted to a [fill] behind it, or a box if it's archived. Gray in a muted row. */

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,13 +38,12 @@ import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.LocalTapAreas
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TapAreas
-import dev.ondt.zulix.ui.components.channelName
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.content.InlineText
@@ -117,12 +117,18 @@ private fun MessageContent.start(): List<Inline> = blocks.takeWhile { it is Bloc
     listOfNotNull(Inline.Text(" ").takeIf { index > 0 }) + (block as Block.Paragraph).inlines.filter { it !is Inline.Picture }
 }
 
+/** Of a channel's sheet. Its symbol is a character of the name, as in top bars. */
+@Composable
+internal fun ChannelTitle(channel: Channel) = SheetTitle { modifier ->
+    PathText(channel, end = null, modifier, style = MaterialTheme.typography.titleLarge, channelColor = LocalContentColor.current)
+}
+
 /** All of the description. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DescriptionSheet(channel: Channel, content: MessageContent?, onDismiss: () -> Unit) =
     AppBottomSheet(onDismiss, rememberFullSheetState(), channel.name) {
-        SheetTitle(channelName(channel), start = { ChannelIcon(channel, size = 24.dp) })
+        ChannelTitle(channel)
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
                 .padding(horizontal = SheetMargin).padding(bottom = 12.dp),
