@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Transient
@@ -70,6 +72,11 @@ data class Account(
      * the pushes, as its session may not have heard of those yet when another one opens.
      */
     val news: Set<Long> = emptySet(),
+    /**
+     * The addresses you asked to have instead of [email] and may not have confirmed yet, the last one at the end. Once you
+     * confirm one, which can be in a browser, the server takes only that one with the key.
+     */
+    val requestedEmails: List<String> = emptyList(),
 ) {
     @Transient val key = AccountKey(realmUrl, userId)
 
@@ -111,7 +118,13 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
     companion object {
         /** Where it's kept. */
         fun file(context: Context): File = context.dataStoreFile("account.bin")
+
+        /** Each one costs a request once the login is refused. */
+        private const val MOST_REQUESTED = 3
     }
+
+    /** Held while the server is asked for another key, or whether a login still works. */
+    private val changingLogin = Mutex()
 
     /** Those logged in and those whose login has ended, in the order they were added. */
     val all: Flow<List<Account>> = store.data.map { it.accounts }.distinctUntilChanged()
@@ -151,11 +164,34 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
 
     suspend fun setRealmName(account: Account, name: String) = change(account) { it.copy(realmName = name) }
 
-    /** The server gave the person another [apiKey], and forgot what it knew of the phone. */
-    suspend fun setApiKey(account: Account, apiKey: String) = change(account) { it.copy(apiKey = apiKey, push = null) }
+    /**
+     * Has the server make another API key with [renew], which also makes it forget what it knew of the phone. The server
+     * refuses the old key from then on, so [onRefused] waits until the new one is here.
+     */
+    suspend fun renewApiKey(account: Account, renew: suspend () -> String) = changingLogin.withLock {
+        val apiKey = renew()
+        // The address may have changed meanwhile.
+        changeIf({ it.key == account.key && it.apiKey == account.apiKey }) { it.copy(apiKey = apiKey, push = null) }
+    }
 
-    /** The person has another address, which is half of the login. */
-    suspend fun setEmail(account: Account, email: String) = change(account) { it.copy(email = email) }
+    /** Remembers [email] as one that the server may take from now on, see [Account.requestedEmails]. */
+    suspend fun addRequestedEmail(account: Account, email: String) =
+        change(account) { it.copy(requestedEmails = (it.requestedEmails - email + email).takeLast(MOST_REQUESTED)) }
+
+    /** The person has another address, which is half of the login. The key may have changed meanwhile. */
+    suspend fun setEmail(account: Account, email: String) = changeIf({ it.key == account.key && !it.hasEnded }) {
+        it.copy(email = email, requestedEmails = emptyList())
+    }
+
+    /**
+     * The server refused the login of [refused]. It gets the address you asked for if the login [works] with that one, and
+     * ends if none does. Does nothing if it has changed already. Throws what [works] does, and then nothing is known yet.
+     */
+    suspend fun onRefused(refused: Account, works: suspend (Credentials) -> Boolean) = changingLogin.withLock {
+        val account = all().find { it.key == refused.key }?.takeIf { it.credentials == refused.credentials } ?: return@withLock
+        val email = account.requestedEmails.asReversed().find { works(account.credentials.copy(email = it)) }
+        if (email != null) setEmail(account, email) else end(account)
+    }
 
     /** The server doesn't accept the login of [account] any more. Does nothing if you logged in again meanwhile. */
     suspend fun end(account: Account) = change(account) { it.copy(apiKey = "", push = null, hasEnded = true, news = emptySet()) }
@@ -193,12 +229,12 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
         if (all().any { it.key == account.key && it.news.isNotEmpty() }) change(account) { it.copy(news = it.news - messageIds.toSet()) }
     }
 
-    private suspend fun change(account: Account, change: (Account) -> Account) {
-        store.updateData { it.changing(account, change) }
-    }
+    private suspend fun change(account: Account, change: (Account) -> Account) =
+        changeIf({ it.key == account.key && it.credentials == account.credentials }, change)
 
-    private fun StoredState.changing(account: Account, change: (Account) -> Account) =
-        copy(accounts = accounts.map { if (it.key == account.key && it.credentials == account.credentials) change(it) else it })
+    private suspend fun changeIf(isMeant: (Account) -> Boolean, change: (Account) -> Account) {
+        store.updateData { state -> state.copy(accounts = state.accounts.map { if (isMeant(it)) change(it) else it }) }
+    }
 }
 
 class StoredStateSerializer(private val cipher: ByteCipher) : Serializer<StoredState> {

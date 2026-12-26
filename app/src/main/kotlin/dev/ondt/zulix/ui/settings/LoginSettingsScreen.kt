@@ -66,8 +66,13 @@ fun LoginSettingsScreen(onBack: () -> Unit, viewModel: LoginSettingsViewModel = 
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     var form by rememberSaveable { mutableStateOf<LoginForm?>(null) }
     var note by rememberSaveable { mutableStateOf<String?>(null) }
-    LoginSettingsContent(realm, note, onBack) {
+    // The new address, until it's confirmed.
+    var sentTo by rememberSaveable { mutableStateOf<String?>(null) }
+    val email = realm?.let { it.users[it.selfUserId]?.deliveryEmail }
+    val sent = sentTo?.takeIf { !it.equals(email, ignoreCase = true) }?.let { stringResource(R.string.login_email_sent, it) }
+    LoginSettingsContent(realm, note ?: sent, onBack) {
         note = null
+        sentTo = null
         form = it
     }
     val state = realm ?: return
@@ -94,7 +99,7 @@ fun LoginSettingsScreen(onBack: () -> Unit, viewModel: LoginSettingsViewModel = 
         }
     }
     when (form) {
-        LoginForm.EMAIL -> EmailDialog(viewModel, { note = it }, close)
+        LoginForm.EMAIL -> EmailDialog(viewModel, { sentTo = it }, close)
         LoginForm.PASSWORD -> PasswordDialog(state.accountRules, viewModel, close)
         LoginForm.KEY -> KeyDialog(state.accountRules.hasPasswords, viewModel, close)
         LoginForm.NEW_KEY -> NewKeyQuestion(viewModel, close)
@@ -156,11 +161,10 @@ private fun EmailDialog(viewModel: LoginSettingsViewModel, onSent: (String) -> U
     val focus = remember { FocusRequester() }
     val request = viewModel.request
     val email = field.text.trim().toString()
-    val sent = stringResource(R.string.login_email_sent, email)
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(request.isDone) {
         if (request.isDone) {
-            onSent(sent)
+            onSent(email)
             onDismiss()
         }
     }

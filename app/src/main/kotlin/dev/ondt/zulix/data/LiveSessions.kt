@@ -51,6 +51,8 @@ class LiveSessions(
     private val files: Files,
     /** Whether the app is on screen, whichever account it shows. */
     private val isAppVisible: Flow<Boolean>,
+    /** The server refused the login: ends it, or changes it to one that works. Throws if that can't be told now. */
+    private val onRefused: suspend (Account) -> Unit = accounts::end,
 ) {
     /** What an account has on the phone. */
     interface Files {
@@ -148,11 +150,28 @@ class LiveSessions(
         private suspend fun connect(login: SessionState.LoggedIn) = isOnScreen.collectLatest { isOnScreen ->
             if (!isOnScreen) return@collectLatest
             files.onScreen()
-            try {
-                login.session.run()
-            } catch (_: ZulipException) { // only thrown when the login no longer works
-                accounts.end(login.account)
+            var pause = MOMENT
+            while (true) {
+                try {
+                    login.session.run()
+                } catch (_: ZulipException) { // only thrown when the login no longer works
+                    if (isSettled(login.account)) return@collectLatest
+                }
+                delay(pause)
+                pause = (pause * 2).coerceAtMost(LONGEST_PAUSE)
             }
+        }
+
+        /** False if the server couldn't be asked what became of the login. */
+        private suspend fun isSettled(account: Account) = try {
+            onRefused(account)
+            true
+        } catch (e: IOException) {
+            Log.w(TAG, "Couldn't ask about a refused login: ${e::class.simpleName}")
+            false
+        } catch (e: ZulipException) {
+            Log.w(TAG, "Couldn't ask about a refused login: ${e.httpStatus}")
+            false
         }
     }
 
@@ -311,6 +330,9 @@ class LiveSessions(
         val MOMENT = 1.seconds
         const val TAG = "LiveSessions"
         val LINGER = 20.seconds
+
+        /** Between two tries to find out about a refused login. */
+        val LONGEST_PAUSE = 60.seconds
 
         /** They only tell whether there's anything. */
         const val MOST_NEWS = 500

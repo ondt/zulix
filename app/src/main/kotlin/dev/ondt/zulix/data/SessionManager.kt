@@ -105,7 +105,7 @@ class SessionManager @Inject constructor(
     private val audio: Lazy<AudioPlayback>,
     @AppScope private val appScope: CoroutineScope,
 ) {
-    val sessions = LiveSessions(accounts, appScope, Files(), isVisible())
+    val sessions = LiveSessions(accounts, appScope, Files(), isVisible()) { accounts.onRefused(it, httpClient) }
 
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
 
@@ -331,6 +331,13 @@ class SessionManager @Inject constructor(
         pushRegistrar.get().requestRegistration(account.key)
     }
 
+    /** Has the server send a link to the new address, which is yours once you open it. That can be long after this, and on another device. */
+    suspend fun changeEmail(login: SessionState.LoggedIn, email: String) {
+        // First, as the server can have it even if its answer gets lost.
+        accounts.addRequestedEmail(login.account, email)
+        login.session.api.changeEmail(email)
+    }
+
     /**
      * Has the server make a new API key. This phone stays logged in with it, but its screens start over, as after a login. The
      * other phones and tools are logged out.
@@ -339,7 +346,7 @@ class SessionManager @Inject constructor(
         val account = login.account
         // The screen that asks for it ends with the old key.
         appScope.async {
-            accounts.setApiKey(account, login.session.api.regenerateApiKey())
+            accounts.renewApiKey(account) { login.session.api.regenerateApiKey() }
             pushRegistrar.get().requestRegistration(account.key)
         }.await()
     }

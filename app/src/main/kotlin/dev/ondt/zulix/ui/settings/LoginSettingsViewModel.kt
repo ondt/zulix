@@ -54,7 +54,7 @@ class LoginSettingsViewModel @Inject constructor(
         shownKey = null
     }
 
-    fun changeEmail(email: String) = request.start { api.changeEmail(email) }
+    fun changeEmail(email: String) = request.start { sessions.changeEmail(login, email) }
 
     fun changePassword() {
         val old = password.text.toString()

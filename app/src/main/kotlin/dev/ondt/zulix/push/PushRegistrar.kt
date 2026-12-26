@@ -29,6 +29,7 @@ import dev.ondt.zulix.data.PushRegistration
 import dev.ondt.zulix.data.debug.PushEntry
 import dev.ondt.zulix.data.debug.PushLog
 import dev.ondt.zulix.data.debug.StartTimes
+import dev.ondt.zulix.data.onRefused
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -156,7 +157,9 @@ class PushRegistrar @Inject constructor(
                 else -> log?.add(PushEntry.What.REGISTRATION_FAILED, Trouble.of(e))
             }
             if (e is ZulipException && e.isLoginRefused) {
-                accounts.end(account)
+                accounts.onRefused(account, httpClient)
+                // It's there only if it has changed.
+                if (accounts.loggedIn(key) != null) return register(key)
             } else {
                 accounts.updatePush(account) { it?.copy(error = e.message ?: e.toString()) }
             }

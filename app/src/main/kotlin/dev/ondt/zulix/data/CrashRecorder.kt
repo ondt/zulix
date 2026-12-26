@@ -36,7 +36,10 @@ object CrashRecorder {
     /** Keeps what tells of these [accounts] and their logins out of reports, also once they're logged out, as the log may still have it. */
     @Synchronized
     fun keepOut(accounts: List<Account>) {
-        secrets = (secrets + accounts.flatMap { listOfNotNull(it.apiKey, it.email, it.push?.key) }).filter { it.isNotEmpty() }.distinct()
+        secrets =
+            (secrets + accounts.flatMap { listOfNotNull(it.apiKey, it.email, it.push?.key) + it.requestedEmails }).filter {
+                it.isNotEmpty()
+            }.distinct()
     }
 
     fun folder(context: Context) = File(context.noBackupFilesDir, "crashes")
