@@ -98,6 +98,7 @@ import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isInMutedRow
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
+import dev.ondt.zulix.ui.components.onHold
 import dev.ondt.zulix.ui.components.quietTaps
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberVibrating
@@ -531,13 +532,13 @@ private fun DirectSymbol(
     }
 }
 
-/** Follow, unmute or mute, as desktop marks them; tapping it opens the topic menu. TalkBack has it in [spokenDetails]. */
+/** Follow, unmute or mute, as desktop marks them; tapping or holding it opens the topic menu. TalkBack has it in [spokenDetails]. */
 @Composable
 private fun VisibilityMark(visibility: TopicVisibility, onMenu: () -> Unit) = Mark(
     visibility.symbol,
     visibility.description,
     // Compose widens its touch target to 48dp.
-    Modifier.clearAndSetSemantics {}.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = onMenu),
+    Modifier.clearAndSetSemantics {}.clip(MaterialTheme.shapes.extraSmall).onHold(onHold = onMenu).clickable(onClick = onMenu),
 )
 
 /**
