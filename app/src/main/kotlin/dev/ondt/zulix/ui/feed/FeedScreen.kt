@@ -120,6 +120,8 @@ import dev.ondt.zulix.ui.components.LocalNameLinks
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTitle
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.TextAction
@@ -345,6 +347,19 @@ fun FeedScreen(
             onDismiss = close,
         )
     }
+    if (viewModel.asksToUnstarAll) {
+        val close = { viewModel.asksToUnstarAll = false }
+        QuestionDialog(
+            Question.UNSTAR_ALL,
+            stringResource(R.string.unstar_all_title),
+            stringResource(R.string.action_unstar),
+            {
+                close()
+                viewModel.unstarAll()
+            },
+            close,
+        ) { Text(stringResource(R.string.unstar_all_text)) }
+    }
     if (page != null) SideEffect { page.onMarkAllRead = viewModel::markAllRead }
     val activity = LocalActivity.current as? ZulixActivity
     LifecycleResumeEffect(viewModel, activity) {
@@ -382,6 +397,7 @@ fun FeedScreen(
                     homeScreenRequest = viewModel::homeScreenRequest,
                     link = viewModel::link,
                     onTitle = { showsAbout = true },
+                    onUnstarAll = { viewModel.asksToUnstarAll = true },
                     onHoldBar = { conversation, messageId -> held.value = HeldConversation(conversation, messageId) },
                 )
             },
@@ -514,6 +530,7 @@ class FeedActions(
     val link: () -> String? = { null },
     /** The name of a topic or of a group conversation in the top bar was tapped. */
     val onTitle: () -> Unit = {},
+    val onUnstarAll: () -> Unit = {},
     /** The bar above a conversation's messages was held, with the ID of one of them. */
     val onHoldBar: (Conversation, messageId: Long?) -> Unit = { _, _ -> },
 )
@@ -628,6 +645,7 @@ private fun FeedScaffold(
                     }
                 },
                 actions = {
+                    if (narrow == Narrow.Starred && state?.realm?.starred?.isNotEmpty() == true) StarredMenu(actions.onUnstarAll)
                     FeedMenu(narrow, channel, actions, onNavigate, onShowInfo = { showsInfo = true }.takeIf { channel != null })
                 },
             )
@@ -845,6 +863,17 @@ internal fun ConversationTitle(conversation: Conversation, realm: RealmState, mo
 @Composable
 fun addToHomeScreenAction(onClick: () -> Unit) =
     MenuAction(stringResource(R.string.add_to_home_screen), R.drawable.ic_symbol_add_to_home_screen, onClick = onClick)
+
+@Composable
+private fun StarredMenu(onUnstarAll: () -> Unit) = Box {
+    var isOpen by remember { mutableStateOf(false) }
+    AppIconButton(R.drawable.ic_symbol_more_vert, stringResource(R.string.more_options), { isOpen = true })
+    AppMenu(
+        isOpen,
+        { isOpen = false },
+        listOf(MenuAction(stringResource(R.string.unstar_all), R.drawable.ic_symbol_star, onClick = onUnstarAll)),
+    )
+}
 
 @Composable
 private fun FeedMenu(narrow: Narrow, channel: Channel?, actions: FeedActions, onNavigate: (Screen) -> Unit, onShowInfo: (() -> Unit)?) {

@@ -59,6 +59,7 @@ enum class Question(
     MARK_DIRECT_MESSAGES_READ(isOffAtFirst = true),
     RESOLVE_TOPIC(isOffAtFirst = true),
     UNSTAR_TOPIC(isOffAtFirst = false),
+    UNSTAR_ALL(isOffAtFirst = false),
 
     /** One that you can subscribe to again. */
     LEAVE_CHANNEL(isOffAtFirst = true),

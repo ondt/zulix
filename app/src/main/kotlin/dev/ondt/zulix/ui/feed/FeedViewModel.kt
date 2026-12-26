@@ -544,6 +544,11 @@ class FeedViewModel @AssistedInject constructor(
 
     fun markRead() = attempt { session.markAllRead(narrow) }
 
+    /** Whether the question before every message is unstarred is open. */
+    var asksToUnstarAll by mutableStateOf(false)
+
+    fun unstarAll() = attempt { session.unstarAll() }
+
     /** Whether the combined feed or that of all direct messages has anything unread, as far as that's known. */
     private fun mayHaveUnread() = session.state.value?.let { realm ->
         realm.oldUnreadsMissing || realm.unreads.byConversation.keys.any {

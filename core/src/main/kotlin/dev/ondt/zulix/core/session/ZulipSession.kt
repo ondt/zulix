@@ -2281,9 +2281,14 @@ class ZulipSession(
         val saved = store.senders(realm.starred).keys
         val others = realm.starred.filter { it !in saved }.chunked(ID_BATCH_SIZE)
             .flatMap { batch -> api.messages(batch, Narrow.InConversation(topic), realm.selfUserId).map { it.id } }
-        val ids = starredIn(topic) + others
-        waiting.makeAndWait { waiting.set(ids.map { ChangeKey.Flag(it, MessageFlag.STARRED) }, OFF) { ON } }
+        unstar(starredIn(topic) + others)
     }
+
+    /** Takes the star off every message you starred. */
+    suspend fun unstarAll() = unstar(_state.value?.starred.orEmpty())
+
+    private suspend fun unstar(ids: Collection<Long>) =
+        waiting.makeAndWait { waiting.set(ids.map { ChangeKey.Flag(it, MessageFlag.STARRED) }, OFF) { ON } }
 
     /** Collapses a message to a bar, or shows it again, as [setFlag] does. */
     suspend fun setCollapsed(messageId: Long, collapsed: Boolean) = setFlag(messageId, MessageFlag.COLLAPSED, collapsed)

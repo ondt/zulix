@@ -243,6 +243,9 @@
     <string name="topic_links_saved_only">From messages saved on this phone</string>
     <!-- What's linked in a topic's name, such as an issue's number -->
     <string name="topic_open_link">Open <xliff:g id="link">%s</xliff:g></string>
+    <string name="unstar_all">Unstar all messages</string>
+    <string name="unstar_all_title">Unstar all messages?</string>
+    <string name="unstar_all_text">This takes the star off all your starred messages. It can\'t be undone.</string>
     <string name="topic_unstar_all">Unstar all messages in topic</string>
     <string name="topic_unstar_title">Unstar messages in topic?</string>
     <string name="topic_unstar_text">This takes the star off all messages in this topic. It can\'t be undone.</string>
