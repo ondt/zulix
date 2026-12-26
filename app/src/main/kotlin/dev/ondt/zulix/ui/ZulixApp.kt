@@ -118,6 +118,7 @@ import dev.ondt.zulix.ui.search.numberOf
 import dev.ondt.zulix.ui.settings.AboutScreen
 import dev.ondt.zulix.ui.settings.AccountSettingsScreen
 import dev.ondt.zulix.ui.settings.AppSettingsScreen
+import dev.ondt.zulix.ui.settings.ChannelNotificationsScreen
 import dev.ondt.zulix.ui.settings.ConnectionLogScreen
 import dev.ondt.zulix.ui.settings.CrashPrompt
 import dev.ondt.zulix.ui.settings.CrashReportScreen
@@ -128,6 +129,7 @@ import dev.ondt.zulix.ui.settings.LicenseTextScreen
 import dev.ondt.zulix.ui.settings.LicensesScreen
 import dev.ondt.zulix.ui.settings.MemoryScreen
 import dev.ondt.zulix.ui.settings.MessageMenuScreen
+import dev.ondt.zulix.ui.settings.NotificationSettingsScreen
 import dev.ondt.zulix.ui.settings.PushLogScreen
 import dev.ondt.zulix.ui.settings.SettingsScreen
 import dev.ondt.zulix.ui.settings.StartTimesScreen
@@ -805,7 +807,9 @@ private fun LoggedInApp(
                                 SearchScreen(it, ::back, ::navigate)
                             }
                             entry<Screen.Settings>(metadata = Kept.metadata) { SettingsScreen(::back, ::navigate) }
-                            entry<Screen.AccountSettings> { AccountSettingsScreen(::back) }
+                            entry<Screen.AccountSettings> { AccountSettingsScreen(::back, ::navigate) }
+                            entry<Screen.NotificationSettings> { NotificationSettingsScreen(::back, ::navigate) }
+                            entry<Screen.ChannelNotifications> { ChannelNotificationsScreen(::back, ::navigate) }
                             entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
                             entry<Screen.About> {
                                 AboutScreen(::back, onOpenLink = links::open) { navigate(Screen.Licenses) }

@@ -4,6 +4,7 @@ import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.widget.Submessage
 import dev.ondt.zulix.core.widget.Widgets
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 
 object MessageFlag {
@@ -138,6 +139,8 @@ data class Channel(
     val createdAt: Long? = null,
     /** Kept in step with events, so it may be slightly off, as in the web app. */
     val subscriberCount: Int? = null,
+    /** What's set for this channel alone, unlike for the others. */
+    val notifications: Map<ChannelNotification, Boolean> = emptyMap(),
 ) {
     /** Whether the channel has no topics, only the general chat. The organization's own policy is never that. */
     val isGeneralChatOnly get() = topicsPolicy == TopicsPolicy.ONLY_EMPTY
@@ -194,7 +197,12 @@ data class UserSettings(
     val sendsTypingInChannels: Boolean = true,
     /** The language the account has Zulip in, such as "en" or "pt-br". */
     val language: String = "en",
-)
+    /** What the server has for each of the [AccountSettings] it knows. */
+    val values: Map<String, JsonPrimitive> = emptyMap(),
+) {
+    /** Null if the server has no such setting. */
+    operator fun <T : Any> get(setting: AccountSetting<T>): T? = values[setting.name]?.let(setting.read)
+}
 
 enum class ColorScheme(val apiValue: Int) { AUTOMATIC(1), DARK(2), LIGHT(3) }
 

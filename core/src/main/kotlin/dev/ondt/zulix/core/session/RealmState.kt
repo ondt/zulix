@@ -5,9 +5,12 @@ import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.InitialSnapshot
 import dev.ondt.zulix.core.content.CodePlayground
 import dev.ondt.zulix.core.content.Linkifier
+import dev.ondt.zulix.core.model.AccountRules
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.CallSettings
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
+import dev.ondt.zulix.core.model.ChannelNotification
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
@@ -144,6 +147,8 @@ data class RealmState(
     val realmName: String = "",
     /** As of register. */
     val typingTimes: TypingTimes = TypingTimes(),
+    /** What you may do with your own account. */
+    val accountRules: AccountRules = AccountRules(),
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -328,6 +333,7 @@ data class RealmState(
                     typingStopMilliseconds.milliseconds,
                     typingExpiryMilliseconds.milliseconds,
                 ),
+                accountRules = accountRules(),
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -678,41 +684,76 @@ private fun Channel.withSubscribers(change: Int): Channel = copy(subscriberCount
 
 private fun Channel.with(property: String, value: JsonElement): Channel = when (property) {
     "name" -> copy(name = value.string ?: name)
+
     "description" -> copy(description = value.string ?: description)
+
     "color" -> copy(color = value.string ?: color)
+
     "is_muted" -> copy(isMuted = value.boolean ?: isMuted)
+
     "pin_to_top" -> copy(isPinned = value.boolean ?: isPinned)
+
     "invite_only" -> copy(isPrivate = value.boolean ?: isPrivate)
+
     "is_archived" -> copy(isArchived = value.boolean ?: isArchived)
+
     "is_recently_active" -> copy(isRecentlyActive = value.boolean ?: isRecentlyActive)
+
     "folder_id" -> copy(folderId = (value as? JsonPrimitive)?.intOrNull)
+
     "topics_policy" -> copy(topicsPolicy = TopicsPolicy.of(value.string) ?: topicsPolicy)
+
     "can_administer_channel_group" -> copy(rules = rules.copy(canAdminister = GroupSetting.of(value)))
+
     "can_move_messages_within_channel_group" -> copy(rules = rules.copy(canMoveWithin = GroupSetting.of(value)))
+
     "can_move_messages_out_of_channel_group" -> copy(rules = rules.copy(canMoveOut = GroupSetting.of(value)))
+
     "can_delete_own_message_group" -> copy(rules = rules.copy(canDeleteOwn = GroupSetting.of(value)))
+
     "can_delete_any_message_group" -> copy(rules = rules.copy(canDeleteAny = GroupSetting.of(value)))
+
     "can_create_topic_group" -> copy(rules = rules.copy(canCreateTopic = GroupSetting.of(value)))
+
     "can_send_message_group" -> copy(rules = rules.copy(canSend = GroupSetting.of(value)))
+
     "can_subscribe_group" -> copy(rules = rules.copy(canSubscribe = GroupSetting.of(value)))
+
     "can_add_subscribers_group" -> copy(rules = rules.copy(canAddSubscribers = GroupSetting.of(value)))
+
     "can_remove_subscribers_group" -> copy(rules = rules.copy(canRemoveSubscribers = GroupSetting.of(value)))
+
     "can_resolve_topics_group" -> copy(rules = rules.copy(canResolveTopics = GroupSetting.of(value)))
-    else -> this
+
+    else -> ChannelNotification.of(property)?.let { kind ->
+        copy(notifications = value.boolean?.let { notifications + (kind to it) } ?: (notifications - kind))
+    } ?: this
 }
 
 /** Organization settings Zulix keeps, by their names in register (without "realm_") and in events. */
 private fun RealmState.withRealmSetting(name: String, value: JsonElement): RealmState = when (name) {
     "name" -> copy(realmName = value.string.orEmpty())
+
     "enable_guest_user_indicator" -> value.boolean?.let { copy(guestIndicator = it) } ?: this
+
     "enable_guest_user_dm_warning" -> value.boolean?.let { copy(guestWarning = it) } ?: this
+
     "default_code_block_language" -> copy(defaultCodeLanguage = value.string.orEmpty())
+
     "max_file_upload_size_mib" -> copy(maxUploadSize = value.int ?: maxUploadSize)
+
     "media_preview_size" -> copy(mediaPreviewSize = value.int ?: mediaPreviewSize)
+
     "gif_rating_policy" -> copy(gifs = gifs.copy(policy = value.int ?: gifs.policy))
+
     "video_chat_provider" -> copy(calls = calls.copy(providerId = value.int ?: calls.providerId))
+
     "jitsi_server_url" -> copy(calls = calls.copy(jitsiUrl = value.string))
-    else -> messageRules.with(name, value).let { if (it === messageRules) this else copy(messageRules = it) }
+
+    else -> copy(
+        messageRules = messageRules.with(name, value),
+        accountRules = value.boolean?.let { accountRules.with(name, it) } ?: accountRules,
+    )
 }
 
 private fun MessageRules.with(name: String, value: JsonElement): MessageRules = when (name) {
@@ -758,7 +799,15 @@ private fun MessageRules.with(name: String, value: JsonElement): MessageRules = 
     else -> this
 }
 
-private fun UserSettings.with(name: String, value: JsonElement): UserSettings = when (name) {
+private fun UserSettings.with(name: String, value: JsonElement): UserSettings = if (value is JsonPrimitive &&
+    name in AccountSettings.names
+) {
+    withKnown(name, value).copy(values = values + (name to value))
+} else {
+    withKnown(name, value)
+}
+
+private fun UserSettings.withKnown(name: String, value: JsonElement): UserSettings = when (name) {
     "color_scheme" -> copy(colorScheme = ColorScheme.entries.find { it.apiValue == value.int } ?: colorScheme)
 
     "twenty_four_hour_time" -> copy(use24HourTime = value.boolean)

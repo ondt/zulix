@@ -6,6 +6,8 @@ import dev.ondt.zulix.core.api.Progress
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.api.ZulipJson
+import dev.ondt.zulix.core.model.AccountSetting
+import dev.ondt.zulix.core.model.ChannelNotification
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiPick
@@ -2431,6 +2433,28 @@ class ZulipSession(
     /** Changes a setting of the account, as one of the [WaitingChanges]. Returns once the server has it, or throws why it refused. */
     private suspend fun changeSetting(name: String, value: JsonPrimitive, current: (UserSettings) -> JsonPrimitive) =
         waiting.makeAndWait { waiting.set(listOf(ChangeKey.Setting(name)), value) { _state.value?.settings?.let(current) ?: value } }
+
+    /** Changes one of the account's settings, on every device of yours, as [changeSetting] does. */
+    suspend fun <T : Any> change(setting: AccountSetting<T>, value: T) = setting.write(value).let { wanted ->
+        changeSetting(setting.name, wanted) { it.values[setting.name] ?: wanted }
+    }
+
+    /** Whether one channel notifies in some way, whatever is set for all channels, as [setChannelMuted] does. */
+    suspend fun setChannelNotification(channelId: Int, kind: ChannelNotification, isOn: Boolean) =
+        setForChannel(channelId, kind.property, onOrOff(isOn))
+
+    /**
+     * Makes a channel notify as all channels do, and unmutes it, as the web app does. The server can't forget that something was
+     * set for the channel, so it's set to the same as for all.
+     */
+    suspend fun resetChannelNotifications(channelId: Int) {
+        setChannelMuted(channelId, false)
+        val state = _state.value ?: return
+        val channel = state.channels[channelId] ?: return
+        for (kind in channel.notifications.keys) {
+            state.settings[kind.general]?.let { setChannelNotification(channelId, kind, it) }
+        }
+    }
 
     private var emojiNames: Map<String, List<String>>? = null
 

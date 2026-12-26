@@ -2,6 +2,7 @@ package dev.ondt.zulix.core.session
 
 import dev.ondt.zulix.core.content.CodePlayground
 import dev.ondt.zulix.core.content.Linkifier
+import dev.ondt.zulix.core.model.AccountRules
 import dev.ondt.zulix.core.model.CallSettings
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
@@ -105,6 +106,7 @@ internal class SavedRealm(
     private val calls: CallSettings,
     private val realmName: String,
     private val typingTimes: TypingTimes,
+    private val accountRules: AccountRules,
 ) {
     @Serializable
     class SavedVisibility(val channelId: Int, val topic: String, val visibility: TopicVisibility)
@@ -171,6 +173,7 @@ internal class SavedRealm(
             calls = calls,
             realmName = realmName,
             typingTimes = typingTimes,
+            accountRules = accountRules,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
 
@@ -272,6 +275,7 @@ internal class SavedRealm(
                 calls = calls,
                 realmName = realmName,
                 typingTimes = typingTimes,
+                accountRules = accountRules,
             )
         }
     }

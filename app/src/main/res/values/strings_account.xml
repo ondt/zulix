@@ -1,0 +1,74 @@
+<!-- The pages of Settings with what the Zulip account keeps -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="setting_error">Couldn\'t change it: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="always">Always</string>
+    <string name="never">Never</string>
+
+    <!-- Notifications -->
+    <string name="account_notifications_summary">What notifies you, emails, following topics</string>
+    <string name="notify_heading">What notifies you</string>
+    <string name="notify_direct">Direct messages, mentions and alert words</string>
+    <string name="notify_followed">Followed topics</string>
+    <string name="notify_channels">Channels</string>
+    <string name="notify_exceptions">Channels with their own settings</string>
+    <string name="notify_exceptions_none">None</string>
+    <plurals name="notify_exceptions_count">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> channel</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> channels</item>
+    </plurals>
+    <string name="notify_exceptions_note">These notify you in another way than the rest of your channels.</string>
+    <string name="notify_exceptions_add">Customize a channel</string>
+    <string name="notify_exception_reset">Same as other channels</string>
+    <string name="notify_exception_reset_title">Reset to default notifications?</string>
+    <string name="notify_exception_reset_text">#<xliff:g id="channel">%s</xliff:g> will notify you like your other channels.</string>
+    <string name="notify_exception_reset_muted">#<xliff:g id="channel">%s</xliff:g> will be unmuted and notify you like your other channels.</string>
+    <!-- Switches -->
+    <string name="notify_push">Notify on the phone</string>
+    <string name="notify_email">Send an email</string>
+    <string name="notify_desktop">Notify on desktop</string>
+    <string name="notify_sound">Play a sound on desktop</string>
+    <string name="notify_wildcards">Count @all as a mention</string>
+    <string name="notify_wildcards_summary">So that @all, @everyone and the like notify you as if you were mentioned by name</string>
+    <string name="notify_no_pushes">Mobile notifications aren\'t enabled on this server.</string>
+    <!-- The same in a list of what is on -->
+    <string name="notify_way_push">Phone</string>
+    <string name="notify_way_email">Email</string>
+    <string name="notify_way_desktop">Desktop</string>
+    <string name="notify_way_sound">Desktop sound</string>
+    <string name="notify_way_wildcards">\@all</string>
+    <string name="notify_way_none">Nothing</string>
+    <string name="notify_silence_title">Disable notifications?</string>
+    <string name="notify_silence_text">Nothing would notify you of direct messages, mentions and alert words anymore. You may miss messages that need you soon.</string>
+    <string name="notify_silence_confirm">Disable</string>
+    <string name="notify_phone_heading">On the phone</string>
+    <string name="notify_topics_heading">Topics</string>
+    <string name="notify_follow">Automatically follow topics</string>
+    <string name="notify_follow_mentioned">Automatically follow topics where I\'m mentioned</string>
+    <string name="notify_unmute">Automatically unmute topics in muted channels</string>
+    <string name="notify_follow_note">Topics set to both follow and unmute are followed.</string>
+    <string name="notify_resolved_notices">Automatically mark resolved topic notices as read</string>
+    <string name="participation_any">That I participate in</string>
+    <string name="participation_send">That I send a message to</string>
+    <string name="participation_start">That I start</string>
+    <string name="resolved_notices_not_followed">Except in topics I\'m following</string>
+    <string name="notify_email_heading">Email</string>
+    <string name="notify_email_delay">Delay before sending emails</string>
+    <string name="delay_2_minutes">2 minutes</string>
+    <string name="delay_5_minutes">5 minutes</string>
+    <string name="delay_10_minutes">10 minutes</string>
+    <string name="delay_30_minutes">30 minutes</string>
+    <string name="delay_1_hour">1 hour</string>
+    <string name="delay_6_hours">6 hours</string>
+    <string name="delay_1_day">1 day</string>
+    <string name="delay_1_week">1 week</string>
+    <plurals name="delay_minutes">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> minute</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> minutes</item>
+    </plurals>
+    <string name="notify_email_name">“<xliff:g id="organization">%s</xliff:g>” in the subject</string>
+    <string name="email_name_automatic">Automatic</string>
+    <string name="notify_email_content">Include message content</string>
+    <string name="notify_email_content_fixed">Your organization doesn\'t allow it.</string>
+    <string name="notify_email_logins">Email me about new logins to my account</string>
+    <string name="notify_email_digest">Send digest emails when I\'m away</string>
+</resources>

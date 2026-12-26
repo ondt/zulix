@@ -3,8 +3,10 @@ package dev.ondt.zulix.core.api
 import dev.ondt.zulix.core.content.CodePlayground
 import dev.ondt.zulix.core.content.Linkifier
 import dev.ondt.zulix.core.content.parseMessageContent
+import dev.ondt.zulix.core.model.AccountRules
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
+import dev.ondt.zulix.core.model.ChannelNotification
 import dev.ondt.zulix.core.model.ChannelRules
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
@@ -176,7 +178,38 @@ data class InitialSnapshot(
     @SerialName("server_jitsi_server_url") val serverJitsiUrl: String? = null,
     @SerialName("server_report_message_types") val reportTypes: List<ApiReportType> = emptyList(),
     @SerialName("max_reminder_note_length") val maxReminderNoteLength: Int = 0,
+    @SerialName("realm_name_changes_disabled") val realmFixesNames: Boolean = false,
+    @SerialName("server_name_changes_disabled") val serverFixesNames: Boolean = false,
+    @SerialName("realm_avatar_changes_disabled") val realmFixesAvatars: Boolean = false,
+    @SerialName("server_avatar_changes_disabled") val serverFixesAvatars: Boolean = false,
+    @SerialName("realm_email_changes_disabled") val fixesEmails: Boolean = false,
+    @SerialName("realm_password_auth_enabled") val hasPasswords: Boolean = false,
+    @SerialName("password_min_length") val minPasswordLength: Int = 0,
+    @SerialName("password_max_length") val maxPasswordLength: Int = Int.MAX_VALUE,
+    @SerialName("max_avatar_file_size_mib") val maxAvatarSize: Int = 5,
+    @SerialName("realm_push_notifications_enabled") val hasPushes: Boolean = true,
+    @SerialName("realm_digest_emails_enabled") val hasDigests: Boolean = false,
+    @SerialName("realm_message_content_allowed_in_email_notifications") val allowsEmailContent: Boolean = true,
+    @SerialName("realm_upload_quota_mib") val uploadQuota: Int? = null,
+    @SerialName("realm_owner_full_content_access") val canOwnersReadAll: Boolean = false,
 ) {
+    fun accountRules() = AccountRules(
+        realmFixesNames = realmFixesNames,
+        serverFixesNames = serverFixesNames,
+        realmFixesAvatars = realmFixesAvatars,
+        serverFixesAvatars = serverFixesAvatars,
+        areEmailsFixed = fixesEmails,
+        hasPasswords = hasPasswords,
+        minPasswordLength = minPasswordLength,
+        maxPasswordLength = maxPasswordLength,
+        maxAvatarSize = maxAvatarSize,
+        hasPushes = hasPushes,
+        hasDigests = hasDigests,
+        allowsEmailContent = allowsEmailContent,
+        uploadQuota = uploadQuota,
+        canOwnersReadAll = canOwnersReadAll,
+    )
+
     fun gifSettings() = GifSettings(
         mapOf(GifProvider.TENOR to tenorKey, GifProvider.KLIPY to klipyKey, GifProvider.GIPHY to giphyKey).filterValues { it.isNotEmpty() },
         gifPolicy,
@@ -416,6 +449,12 @@ data class ApiSubscription(
     @SerialName("date_created") val createdAt: Long? = null,
     /** Since feature level 394. */
     @SerialName("subscriber_count") val subscriberCount: Int? = null,
+    // Null is as for all channels.
+    @SerialName("push_notifications") val pushNotifications: Boolean? = null,
+    @SerialName("email_notifications") val emailNotifications: Boolean? = null,
+    @SerialName("desktop_notifications") val desktopNotifications: Boolean? = null,
+    @SerialName("audible_notifications") val audibleNotifications: Boolean? = null,
+    @SerialName("wildcard_mentions_notify") val wildcardMentionsNotify: Boolean? = null,
 ) {
     fun toChannel() = Channel(
         id, name, description, color, inviteOnly, isWebPublic, isMuted,
@@ -438,6 +477,13 @@ data class ApiSubscription(
         creatorId = creatorId,
         createdAt = createdAt,
         subscriberCount = subscriberCount,
+        notifications = buildMap {
+            pushNotifications?.let { put(ChannelNotification.PUSH, it) }
+            emailNotifications?.let { put(ChannelNotification.EMAIL, it) }
+            desktopNotifications?.let { put(ChannelNotification.DESKTOP, it) }
+            audibleNotifications?.let { put(ChannelNotification.SOUND, it) }
+            wildcardMentionsNotify?.let { put(ChannelNotification.WILDCARDS, it) }
+        },
     )
 }
 

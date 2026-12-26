@@ -82,19 +82,17 @@ import dev.ondt.zulix.ui.theme.MessageFontViewModel
 
 /** Settings saved in the Zulip account: changing one here changes it in every Zulip app. */
 @Composable
-fun AccountSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun AccountSettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val emojisetError by viewModel.emojisetError.collectAsStateWithLifecycle()
-    val pushesWhileOnlineError by viewModel.pushesWhileOnlineError.collectAsStateWithLifecycle()
     val goesToSentError by viewModel.goesToSentError.collectAsStateWithLifecycle()
     val typingError by viewModel.typingError.collectAsStateWithLifecycle()
     AccountSettingsContent(
         realm,
         onBack,
+        onNavigate,
         emojisetError = emojisetError,
         onSetEmojiset = viewModel::setEmojiset,
-        pushesWhileOnlineError = pushesWhileOnlineError,
-        onSetPushesWhileOnline = viewModel::setPushesWhileOnline,
         goesToSentError = goesToSentError,
         onSetGoesToSent = viewModel::setGoesToSentMessage,
         typingError = typingError,
@@ -107,10 +105,9 @@ fun AccountSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
 fun AccountSettingsContent(
     realm: RealmState?,
     onBack: () -> Unit,
+    onNavigate: (Screen) -> Unit,
     emojisetError: Throwable? = null,
     onSetEmojiset: (String) -> Unit = {},
-    pushesWhileOnlineError: Throwable? = null,
-    onSetPushesWhileOnline: (Boolean) -> Unit = {},
     goesToSentError: Throwable? = null,
     onSetGoesToSent: (Boolean) -> Unit = {},
     typingError: Throwable? = null,
@@ -123,15 +120,18 @@ fun AccountSettingsContent(
         return@SettingsPage
     }
 
+    Group {
+        GroupRow(
+            stringResource(R.string.settings_notifications),
+            icon = R.drawable.ic_symbol_notifications,
+            summary = stringResource(R.string.account_notifications_summary),
+            onClick = { onNavigate(Screen.NotificationSettings) },
+        )
+    }
+
     GroupHeading(stringResource(R.string.settings_emojiset))
     EmojisetChoices(realm, onSetEmojiset)
     ErrorNote(emojisetError, R.string.settings_emojiset_error)
-
-    GroupHeading(stringResource(R.string.settings_notifications))
-    val isOn = realm.settings.pushesWhileOnline
-    Group { GroupSwitch(stringResource(R.string.settings_pushes_while_online), isOn, onSetPushesWhileOnline) }
-    ErrorNote(pushesWhileOnlineError, R.string.settings_pushes_while_online_error)
-    PartVisibility(!isOn) { GroupNote(stringResource(R.string.settings_pushes_while_online_off)) }
 
     GroupHeading(stringResource(R.string.settings_navigation))
     Group { GroupSwitch(stringResource(R.string.settings_goes_to_sent), realm.settings.goesToSentMessage, onSetGoesToSent) }
@@ -675,18 +675,19 @@ private fun SearchResultsRow(selected: SearchResults, onSelect: (SearchResults) 
 
 /** A row that shows what's [selected] and opens a dialog with the [choices]. */
 @Composable
-private fun <T> DialogChoiceRow(
+internal fun <T> DialogChoiceRow(
     title: String,
     selected: T,
     choices: List<T>,
     name: @Composable (T) -> String,
     onSelect: (T) -> Unit,
     summary: @Composable (T) -> String? = { null },
+    isEnabled: Boolean = true,
 ) {
     var isChoosing by rememberSaveable { mutableStateOf(false) }
     // A longer name may take another line.
     val growing = Modifier.animateContentSize(SteadyMotion.defaultSpatialSpec())
-    GroupRow(title, growing, summary = name(selected), onClick = { isChoosing = true })
+    GroupRow(title, growing, summary = name(selected), onClick = { isChoosing = true }, isEnabled = isEnabled)
     if (!isChoosing) return
     var chosen by rememberSaveable { mutableIntStateOf(choices.indexOf(selected)) }
     ChoiceDialog(title, isChanged = choices[chosen] != selected, { onSelect(choices[chosen]) }, { isChoosing = false }) {

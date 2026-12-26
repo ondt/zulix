@@ -107,6 +107,12 @@ sealed interface Screen : NavKey {
     /** Settings saved in the Zulip account, which other Zulip apps share. */
     @Serializable data object AccountSettings : Screen
 
+    /** What notifies you, from [AccountSettings]. */
+    @Serializable data object NotificationSettings : Screen
+
+    /** The channels that notify in another way than the rest, from [NotificationSettings]. */
+    @Serializable data object ChannelNotifications : Screen
+
     /** Settings kept only on this phone. */
     @Serializable data object AppSettings : Screen
 

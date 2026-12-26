@@ -108,9 +108,6 @@ class SettingsViewModel @Inject constructor(
     /** Why the last emoji set change failed, if it did. */
     val emojisetError = MutableStateFlow<Throwable?>(null)
 
-    /** Why the last change to notifications while online failed, if it did. */
-    val pushesWhileOnlineError = MutableStateFlow<Throwable?>(null)
-
     /** Why the last change to where sending leads failed, if it did. */
     val goesToSentError = MutableStateFlow<Throwable?>(null)
 
@@ -120,8 +117,6 @@ class SettingsViewModel @Inject constructor(
     fun setSendsTypingInDirect(enabled: Boolean) = set(typingError) { setSendsTypingInDirect(enabled) }
 
     fun setSendsTypingInChannels(enabled: Boolean) = set(typingError) { setSendsTypingInChannels(enabled) }
-
-    fun setPushesWhileOnline(enabled: Boolean) = set(pushesWhileOnlineError) { setPushesWhileOnline(enabled) }
 
     fun setGoesToSentMessage(enabled: Boolean) = set(goesToSentError) { setGoesToSentMessage(enabled) }
 

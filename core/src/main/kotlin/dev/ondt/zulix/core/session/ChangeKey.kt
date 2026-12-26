@@ -4,6 +4,7 @@ import dev.ondt.zulix.core.api.ApiMutedUser
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.ChannelNotification
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.MessageFlag
@@ -12,6 +13,7 @@ import dev.ondt.zulix.core.model.UserStatus
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
@@ -43,7 +45,7 @@ internal sealed interface ChangeKey {
             const val MUTED = "is_muted"
             const val PINNED = "pin_to_top"
             const val COLOR = "color"
-            val PROPERTIES = setOf(MUTED, PINNED, COLOR)
+            val PROPERTIES = setOf(MUTED, PINNED, COLOR) + ChannelNotification.entries.map { it.property }
         }
     }
 
@@ -90,9 +92,13 @@ internal fun statusOf(value: JsonElement): UserStatus {
 /** What it has for one of [ChangeKey.Channel.PROPERTIES]. */
 internal fun Channel.valueOf(property: String): JsonPrimitive? = when (property) {
     ChangeKey.Channel.MUTED -> onOrOff(isMuted)
+
     ChangeKey.Channel.PINNED -> onOrOff(isPinned)
+
     ChangeKey.Channel.COLOR -> JsonPrimitive(color)
-    else -> null
+
+    // Null where nothing is set for the channel alone.
+    else -> ChannelNotification.of(property)?.let { kind -> notifications[kind]?.let(::onOrOff) ?: JsonNull }
 }
 
 /** The events that say each of these has that value, as the server would send them: flags together, the rest one by one. */

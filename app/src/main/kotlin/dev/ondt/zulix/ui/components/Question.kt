@@ -84,6 +84,10 @@ enum class Question(
     DELETE_SNIPPET(isOffAtFirst = false),
     CLEAR_RECENT_SEARCHES(isOffAtFirst = true),
     LOG_OUT(isOffAtFirst = false),
+
+    /** Turning off the last thing that notifies of direct messages and mentions. */
+    SILENCE_DIRECT(isOffAtFirst = false),
+    RESET_CHANNEL_NOTIFICATIONS(isOffAtFirst = true),
     RESET_SAVED_DATA(isOffAtFirst = false),
     DELETE_CRASH_REPORT(isOffAtFirst = false),
     DELETE_ALL_CRASH_REPORTS(isOffAtFirst = false),
