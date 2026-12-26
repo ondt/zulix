@@ -219,7 +219,8 @@ fun FeedScreen(
     val context = LocalContext.current
 
     val follows by viewModel.follows.collectAsStateWithLifecycle()
-    LaunchedEffect(follows) { follows?.let { onReplace(it.toScreen()) } }
+    val shownList = remember(viewModel) { mutableStateOf<LazyListState?>(null) }
+    LaunchedEffect(follows) { follows?.let { onReplace(it.toScreen().at(shownList.value, viewModel.windowNow.hasNewest)) } }
     val use24Hour by rememberUpdatedState(LocalContentEnvironment.current.use24HourTime)
     val place = LocalPlace.current
     LaunchedEffect(viewModel, page) {
@@ -373,6 +374,7 @@ fun FeedScreen(
                     viewModel::markAllRead, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
                     viewModel::toggleReaction, onShowReactors = { message, emoji -> viewModel.reactorsOf = message.id to emoji },
                     takeFocus = viewModel::takeFocus,
+                    onList = { shownList.value = it },
                     onOpenReminder = viewModel::openReminder,
                     expand = { viewModel.setCollapsed(it, false) },
                     onDate = viewModel::askWhereToScroll,
@@ -498,6 +500,8 @@ class FeedActions(
     val onShowReactors: (Message, Emoji) -> Unit = { _, _ -> },
     /** The image the image viewer showed last, once, for the list to show it as it comes back. */
     val takeFocus: () -> ViewedImage? = { null },
+    /** The list the messages show in, as it comes. */
+    val onList: (LazyListState) -> Unit = {},
     val onOpenReminder: (Reminder) -> Unit = {},
     /** Shows a collapsed message again. */
     val expand: (Message) -> Unit = {},
@@ -920,7 +924,7 @@ private fun MessageList(
     // would cover its start.
     val placedBottom = with(LocalDensity.current) {
         opened?.place?.takeIf { opened.messageId == feed.initialAnchor && it.top + 48.dp.toPx() <= height }
-            ?.let { it.bottom - height + (endRoom + paddingNow).roundToPx() }
+            ?.let { it.bottom - (it.height ?: height) + (endRoom + paddingNow).roundToPx() }
     }
     val anchorIndex = feed.initialAnchor
         ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.coerceAtLeast(0)
@@ -956,6 +960,7 @@ private fun MessageList(
     val covered by rememberUpdatedState(bar + noticeHeight)
     // What the heights of the rows depend on.
     val width = with(LocalDensity.current) { "${room.width} $density $fontScale ${ZulixTheme.messageFont}" }
+    LaunchedEffect(list) { actions.onList(list) }
     val place = FeedPlace.remember(list)
     if (found != null) {
         LaunchedEffect(list, found) {
@@ -1327,6 +1332,16 @@ private fun LazyListState.placeOf(messageId: Long): MessagePlace? {
     val row = info.visibleItemsInfo.find { it.key == messageId } ?: return null
     val bottom = info.viewportSize.height - info.beforeContentPadding - row.offset
     return MessagePlace(top = bottom - row.size, bottom = bottom)
+}
+
+/** Opens where [list] is now, which shows the same messages. [hasNewest]: whether the list ends with the newest one. */
+private fun Screen.Feed.at(list: LazyListState?, hasNewest: Boolean): Screen.Feed {
+    if (list == null) return this
+    if (hasNewest && !list.canScrollBackward) return copy(opensAtNewest = true)
+    // By the message at the top, as the one at the bottom may show too little of itself to open there.
+    val messageId = list.layoutInfo.visibleItemsInfo.lastOrNull { it.key is Long }?.key as? Long ?: return this
+    // The keyboard may still be closing, after renaming it here.
+    return copy(messageId = messageId, place = list.placeOf(messageId)?.copy(height = list.layoutInfo.viewportSize.height))
 }
 
 /** Opens [image] in the image viewer, which pages through the feed's other images too. */

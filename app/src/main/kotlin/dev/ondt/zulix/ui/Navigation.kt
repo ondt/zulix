@@ -9,7 +9,12 @@ import kotlinx.serialization.Serializable
 import dev.ondt.zulix.core.model.Search as MessageSearch
 
 /** Where the top and bottom of a message are on screen, in pixels from the top of the feed's list. */
-@Serializable data class MessagePlace(val top: Int, val bottom: Int)
+@Serializable data class MessagePlace(
+    val top: Int,
+    val bottom: Int,
+    /** How high that feed was, if the message is to stay as far from the bottom edge, which the keyboard moves, and not from the top. */
+    val height: Int? = null,
+)
 
 /** Everywhere you can go once logged in. */
 @Serializable
