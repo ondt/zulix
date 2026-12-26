@@ -842,15 +842,22 @@ class ZulipApi(
     private fun typingOp(isStart: Boolean) = if (isStart) "start" else "stop"
 
     /**
-     * Marks up to 1000 messages after [anchor] as read, or as unread. Returns where to continue, or null when done.
-     * [onSkipped] gets the channels whose messages stayed read, as in [updateFlag].
+     * Marks up to 1000 messages after [anchor] as read, or as unread, and [anchor] itself with [includesAnchor]. Returns
+     * where to continue, or null when done. [onSkipped] gets the channels whose messages stayed read, as in [updateFlag].
      */
-    suspend fun markNarrow(narrow: Narrow, selfUserId: Int, anchor: Long?, isRead: Boolean, onSkipped: (Set<Int>) -> Unit = {}): Long? {
+    suspend fun markNarrow(
+        narrow: Narrow,
+        selfUserId: Int,
+        anchor: Long?,
+        isRead: Boolean,
+        includesAnchor: Boolean = false,
+        onSkipped: (Set<Int>) -> Unit = {},
+    ): Long? {
         val result = call<NarrowFlagsResult>(HttpMethod.Post, "messages/flags/narrow") {
             form(
                 "narrow" to narrow.toApi(selfUserId).toString(),
                 "anchor" to (anchor?.toString() ?: "oldest"),
-                "include_anchor" to "false",
+                "include_anchor" to includesAnchor.toString(),
                 "num_before" to "0",
                 "num_after" to "1000",
                 "op" to if (isRead) "add" else "remove",

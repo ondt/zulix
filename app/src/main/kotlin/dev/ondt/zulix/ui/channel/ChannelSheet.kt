@@ -307,7 +307,7 @@ internal class ChannelSheetViewModel @Inject constructor(
     /** The list shows it once the server says so in an event, as the web app does: only it knows what you get along with it. */
     fun subscribe(channel: Channel) = request(R.string.unseen_subscribe) { session.api.subscribe(channel.name) }
 
-    fun unsubscribe(channel: Channel) = request(R.string.unseen_unsubscribe) { session.api.unsubscribe(channel.name) }
+    fun unsubscribe(channel: Channel) = request(R.string.unseen_unsubscribe) { session.unsubscribeFrom(channel.id, channel.name) }
 
     fun canAddToHomeScreen() = homeShortcuts.canAdd()
 

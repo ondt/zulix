@@ -24,6 +24,7 @@ import dev.ondt.zulix.core.content.topicLink
 import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
@@ -105,7 +106,24 @@ data class FeedUiState(
     val opening: Int = 0,
     /** Whether it opened at a day you chose, or the like, and not where it opens by itself. */
     val isElsewhere: Boolean = false,
+    /** Why messages stay unread here, once there are any. */
+    val unreadReason: UnreadReason? = null,
 )
+
+/** Why messages seen in a feed aren't marked read by themselves (unread_ui.ts update_unread_banner). */
+enum class UnreadReason {
+    /** Settings say never. */
+    NEVER,
+
+    /** Settings say only in conversation views. */
+    NO_CONVERSATION,
+
+    /** Some of them were just marked unread. */
+    PAUSED,
+}
+
+/** The question before [count] messages from [messageId] on are marked unread. The count is null if it's not known to be many. */
+data class UnreadToAsk(val messageId: Long, val count: String?)
 
 /** An image the image viewer showed: its message, and its [ViewerImage.spotKey][dev.ondt.zulix.ui.ViewerImage.spotKey] there. */
 data class ViewedImage(val messageId: Long, val spotKey: String?)
@@ -228,6 +246,7 @@ class FeedViewModel @AssistedInject constructor(
         outgoing: List<OutgoingMessage>,
         typing: Set<Int>,
         saving: Set<Long>,
+        reason: UnreadReason?,
     ): FeedUiState {
         val (open, feed) = opened
         val channelId = narrow.channelId
@@ -249,12 +268,44 @@ class FeedViewModel @AssistedInject constructor(
         )
         lastItems = reuseUnchanged(lastItems, items)
         val shownTyping = if (realm.settings[AccountSettings.SHOWS_TYPING] == false) emptySet() else typing
-        return FeedUiState(realm, feed, lastItems, shownTyping, open.opening, open.isElsewhere)
+        val read = timesRead.value
+        if (read != lastTimesRead) hadUnread = false
+        lastTimesRead = read
+        if (feed.messages.any { !it.isRead }) hadUnread = true
+        return FeedUiState(realm, feed, lastItems, shownTyping, open.opening, open.isElsewhere, reason.takeIf { hadUnread })
     }
 
     /** Whether what's written to [to] shows here, however the feed is narrowed. */
     private fun RealmState.showsHere(to: Conversation): Boolean =
         conversation.let { if (it == null) !screen.isFound && showsAllOf(to, narrow) else it == to }
+
+    /**
+     * Whether the feed showed anything unread since it was last marked read here. The note about that stays until then,
+     * also when all is read elsewhere, so that nothing moves for it. Both only as of the last build, as [lastItems].
+     */
+    @Volatile
+    private var hadUnread = false
+
+    @Volatile
+    private var lastTimesRead = 0
+
+    /** Counts how often all of the feed was marked read here. */
+    private val timesRead = MutableStateFlow(0)
+
+    /** After "mark as unread", looking at the messages must not mark them read again. */
+    private val isReadingPaused = MutableStateFlow(false)
+
+    private fun unreadReason(chosen: MarkReadOnScroll, realm: RealmState?, isPaused: Boolean): UnreadReason? {
+        if (screen.isFound) return null
+        val desktop = realm?.settings?.desktopMarkReadOnScroll ?: MarkReadOnScroll.ofDesktop(null)
+        val policy = if (chosen == MarkReadOnScroll.SAME_AS_DESKTOP) desktop else chosen
+        return when {
+            policy == MarkReadOnScroll.NEVER -> UnreadReason.NEVER
+            !policy.marksSeen(narrow, desktop) -> UnreadReason.NO_CONVERSATION
+            isPaused -> UnreadReason.PAUSED
+            else -> null
+        }
+    }
 
     private fun typingHere(typing: Map<Conversation, Set<Int>>) = conversation?.let(typing::get).orEmpty()
     private fun savingIds(edits: List<MessageEdit>) = edits.filter { it.isSaving }.mapTo(HashSet()) { it.message.id }
@@ -269,6 +320,7 @@ class FeedViewModel @AssistedInject constructor(
             session.outgoing.value,
             typingHere(session.typing.value),
             savingIds(session.edits.all.value),
+            unreadReason(session.markReadOnScroll.value, realm, isReadingPaused.value),
         )
     }
 
@@ -278,9 +330,14 @@ class FeedViewModel @AssistedInject constructor(
         openFeed.flatMapLatest { open -> open.feed.state.map { open to it } },
         session.outgoing,
         session.typing.map(::typingHere),
-        session.edits.all.map(::savingIds).distinctUntilChanged(),
-        ::buildState,
-    ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), loadedState())
+        combine(
+            session.edits.all.map(::savingIds).distinctUntilChanged(),
+            combine(session.markReadOnScroll, session.state, isReadingPaused, ::unreadReason).distinctUntilChanged(),
+            timesRead,
+        ) { saving, reason, _ -> saving to reason },
+    ) { realm, opened, outgoing, typing, (saving, reason) -> buildState(realm, opened, outgoing, typing, saving, reason) }.flowOn(
+        Dispatchers.Default,
+    ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), loadedState())
 
     /** The open window's state, whichever window that is, for the image viewer to follow. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -443,6 +500,9 @@ class FeedViewModel @AssistedInject constructor(
         request.start { session.api.subscribe(channel.name) }
     }
 
+    /** Whether you unsubscribed from this feed's channel here, and not in another app. */
+    fun hasLeftHere() = narrow.channelId != null && session.channelLeftHere == narrow.channelId
+
     /** Opens the feed again at its end, when the newest messages aren't loaded. */
     fun jumpToNewest() = openFeed.update { old ->
         old.scope.cancel()
@@ -475,11 +535,8 @@ class FeedViewModel @AssistedInject constructor(
         writing.setOnScreen(isOnScreen)
     }
 
-    /** After "mark as unread", looking at the messages must not mark them read again. */
-    private var isReadingPaused = false
-
     init {
-        viewModelScope.launch { session.madeUnread.collect { if (overlaps(it)) isReadingPaused = true } }
+        viewModelScope.launch { session.madeUnread.collect { if (overlaps(it)) isReadingPaused.value = true } }
     }
 
     /** Whether this feed may show messages of [other], a topic or a channel. */
@@ -491,7 +548,7 @@ class FeedViewModel @AssistedInject constructor(
 
     /** Marks them read if Settings' "Automatically mark messages as read" allows it in this feed. */
     fun onSeen(messageIds: List<Long>) {
-        if (!isReadingPaused) session.markSeen(narrow, messageIds)
+        if (!isReadingPaused.value) session.markSeen(narrow, messageIds)
     }
 
     /** What sending a message leads to, as far as this feed goes. */
@@ -554,7 +611,23 @@ class FeedViewModel @AssistedInject constructor(
 
     fun markAllRead() = if (markAllReadQuestion != null && mayHaveUnread()) asksToMarkAllRead = true else markRead()
 
-    fun markRead() = attempt { session.markAllRead(narrow) }
+    /** How many unread messages a channel had when marking all of it read was asked for below its feed, while that waits for a yes. */
+    var channelUnreadToRead by mutableStateOf<Int?>(null)
+
+    /** The same from below the messages, where it's easily hit while scrolling. So a channel asks too, as its unread count does in lists. */
+    fun markAllReadBelow() {
+        val channelId = narrow.channelId.takeIf { conversation == null } ?: return markAllRead()
+        val unreads = session.state.value?.unreads?.byConversation.orEmpty()
+        val count = unreads.entries.sumOf { (it, ids) -> if ((it as? Conversation.Topic)?.channelId == channelId) ids.size else 0 }
+        if (count > 0) channelUnreadToRead = count else markRead()
+    }
+
+    /** From then on, messages seen here are marked read again where Settings say so. */
+    fun markRead() = attempt {
+        session.markAllRead(narrow)
+        isReadingPaused.value = false
+        timesRead.update { it + 1 }
+    }
 
     /** Whether the question before every message is unstarred is open. */
     var asksToUnstarAll by mutableStateOf(false)
@@ -612,10 +685,35 @@ class FeedViewModel @AssistedInject constructor(
         reply = { to, content -> session.send(content, to) },
     )
 
-    fun markUnreadFrom(message: Message) = attempt {
-        isReadingPaused = true
-        val feed = openFeed.value.feed.state.value
-        session.markUnread(feed.messages.filter { it.id >= message.id && it.conversation == message.conversation }.map { it.id })
+    /** What the question before many messages are marked unread is about, while it's open. */
+    var unreadToAsk by mutableStateOf<UnreadToAsk?>(null)
+
+    /**
+     * Marks the message and all below it in this feed unread, once you agreed if that may be many in several
+     * conversations (unread_ops.ts mark_as_unread_from_here).
+     */
+    fun markUnreadFrom(message: Message) {
+        val feed = windowNow
+        val count = feed.messages.count { it.id >= message.id && it.isRead }
+        if (conversation != null || (feed.hasNewest && count < MANY_UNREAD)) return markUnread(message.id)
+        unreadToAsk = UnreadToAsk(
+            message.id,
+            when {
+                feed.hasNewest -> "$count"
+                count < FEW_UNREAD -> null
+                count < UNREAD_STEP -> "$count+"
+                else -> "${count / UNREAD_STEP * UNREAD_STEP}+"
+            },
+        )
+    }
+
+    fun markUnread(from: Long) = attempt {
+        isReadingPaused.value = true
+        val feed = windowNow
+        val loaded = feed.messages.filter { it.id >= from }.map { it.id }
+        // Those loaded are what's marked without a connection, too.
+        val isAll = feed.hasNewest && loaded.size < UNREAD_BY_ID
+        if (isAll || status.value != ConnectionStatus.LIVE) session.markUnread(loaded) else session.markAllUnread(narrow, from)
     }
 
     /** What to tell of a move of messages, once a feed shows again. */
@@ -740,6 +838,16 @@ class FeedViewModel @AssistedInject constructor(
         testNotification.show(login, message)?.let { _effects.send(FeedEffect.TestedNotification(it)) }
     }
 }
+
+/** From how many messages on marking them unread asks first, once all of them are known (unread_ops.ts). */
+private const val MANY_UNREAD = 50
+
+/** How many are worth telling where more may follow, and what the number is rounded to. */
+private const val FEW_UNREAD = 10
+private const val UNREAD_STEP = 25
+
+/** Below this, they're marked unread by ID, which shows at once. */
+private const val UNREAD_BY_ID = 200
 
 /** Before a feed that hasn't shown opens again elsewhere. */
 private val UNTIL_SETTLED = 500.milliseconds

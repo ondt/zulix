@@ -706,6 +706,8 @@
     <string name="feed_subscribed">You subscribed to this channel</string>
     <string name="feed_unsubscribed">You unsubscribed from this channel</string>
     <string name="feed_not_subscribed">You aren\'t subscribed, so new messages and changes don\'t show here by themselves.</string>
+    <!-- Where the sentence above is too long -->
+    <string name="feed_not_subscribed_short">You aren\'t subscribed</string>
     <string name="feed_load_updates">Load updates</string>
     <!-- After an archived channel's name, as in "garden (archived) > planting plan" -->
     <string name="archived_mark">(archived)</string>
@@ -769,6 +771,12 @@
     <string name="mark_read_title">Mark all as read?</string>
     <string name="mark_read_title_direct">Mark all direct messages as read?</string>
     <string name="mark_read_confirm">Mark as read</string>
+    <!-- Before many messages of several conversations are marked unread. The number may end with a plus: "25+" -->
+    <string name="mark_unread_title">Mark messages as unread?</string>
+    <string name="mark_unread_title_count">Mark <xliff:g id="count" example="25+">%s</xliff:g> messages as unread?</string>
+    <string name="mark_unread_text">Messages in several conversations may be affected.</string>
+    <!-- Below the newest message of a feed with unread ones -->
+    <string name="stays_unread">Messages stay unread here</string>
     <plurals name="mark_read_count">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> message will be marked as read.</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> messages will be marked as read.</item>

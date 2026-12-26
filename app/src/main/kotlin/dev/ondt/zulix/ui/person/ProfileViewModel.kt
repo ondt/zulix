@@ -77,7 +77,7 @@ class ProfileViewModel @AssistedInject constructor(
 
     fun unsubscribe(channel: Channel, user: User) = leave(InChannel(channel.id), R.string.unseen_unsubscribe) {
         if (user.id == session.state.value?.selfUserId) {
-            session.api.unsubscribe(channel.name)
+            session.unsubscribeFrom(channel.id, channel.name)
         } else {
             session.api.unsubscribe(channel.name, user.id)
         }

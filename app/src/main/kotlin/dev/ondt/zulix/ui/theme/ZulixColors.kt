@@ -40,6 +40,12 @@ class ZulixColors internal constructor(
 
     /** Behind a feed's messages, so between them and the next [topicBar]. */
     val feedBackground = backgrounds.gap
+
+    /** The card of a note below a feed's newest message, and below a conversation's. It has the color of rows, unless it's on that. */
+    val noteOnFeed = noteOn(feedBackground)
+    val noteOnMessages = noteOn(messageBackground)
+
+    private fun noteOn(background: Color) = if (background == palette.row) palette.raisedOnRow else palette.row
     val directMentionBackground = palette.violetTint
     val groupMentionBackground = palette.tealTint
 

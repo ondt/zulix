@@ -2202,16 +2202,17 @@ class ZulipSession(
     val madeUnread: SharedFlow<Narrow> = _madeUnread.asSharedFlow()
 
     /**
-     * Marks everything in [narrow] unread, as the web app does. It isn't one of the [WaitingChanges], as only the server
+     * Marks everything in [narrow] unread, or only from the message [from] on, as the web app does. It isn't one of the [WaitingChanges], as only the server
      * knows which messages those are: they show as unread once it says so. Finishes even if the caller goes away.
      */
-    suspend fun markAllUnread(narrow: Narrow) = withContext(confined + NonCancellable) {
+    suspend fun markAllUnread(narrow: Narrow, from: Long? = null) = withContext(confined + NonCancellable) {
         val skipped = HashSet<Int>()
         val self = _state.value?.selfUserId ?: return@withContext
         _madeUnread.emit(narrow)
-        var anchor: Long? = null
+        var anchor = from
         do {
-            anchor = api.markNarrow(narrow, self, anchor, isRead = false) { skipped += it }
+            val isFirst = anchor != null && anchor == from
+            anchor = api.markNarrow(narrow, self, anchor, isRead = false, includesAnchor = isFirst) { skipped += it }
         } while (anchor != null)
         if (skipped.isNotEmpty()) throw naming(skipped)
     }
@@ -2420,6 +2421,18 @@ class ZulipSession(
             // Nothing to change while there's no state.
             JsonPrimitive((_state.value?.visibility(topic) ?: visibility).apiValue)
         }
+    }
+
+    /** The ID of the last channel you unsubscribed from in this app, or null if none. */
+    @Volatile
+    var channelLeftHere: Int? = null
+        private set
+
+    /** Unsubscribes you. The lists change once the server says so in an event. */
+    suspend fun unsubscribeFrom(channelId: Int, name: String) {
+        // Before the event, which may come sooner than the answer.
+        channelLeftHere = channelId
+        api.unsubscribe(name)
     }
 
     /**

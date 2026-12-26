@@ -10,13 +10,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -30,17 +31,20 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -65,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
@@ -78,6 +83,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -131,6 +137,7 @@ import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.TextActionInset
 import dev.ondt.zulix.ui.components.TopicSnackbar
 import dev.ondt.zulix.ui.components.TopicSnackbarHost
 import dev.ondt.zulix.ui.components.barTitle
@@ -353,6 +360,19 @@ fun FeedScreen(
             onDismiss = close,
         )
     }
+    viewModel.channelUnreadToRead?.let { count ->
+        val close = { viewModel.channelUnreadToRead = null }
+        QuestionDialog(
+            Question.MARK_CHANNEL_READ,
+            stringResource(R.string.count_read_title, viewModel.narrow.channelId?.let { realmToRead?.channel(it) }?.name.orEmpty()),
+            stringResource(R.string.recent_mark_read),
+            {
+                close()
+                viewModel.markRead()
+            },
+            close,
+        ) { Text(pluralStringResource(R.plurals.mark_read_count, count, count)) }
+    }
     if (viewModel.asksToUnstarAll) {
         val close = { viewModel.asksToUnstarAll = false }
         QuestionDialog(
@@ -365,6 +385,19 @@ fun FeedScreen(
             },
             close,
         ) { Text(stringResource(R.string.unstar_all_text)) }
+    }
+    viewModel.unreadToAsk?.let { asked ->
+        val close = { viewModel.unreadToAsk = null }
+        QuestionDialog(
+            Question.MARK_UNREAD,
+            asked.count?.let { stringResource(R.string.mark_unread_title_count, it) } ?: stringResource(R.string.mark_unread_title),
+            stringResource(R.string.action_mark_unread_short),
+            {
+                close()
+                viewModel.markUnread(asked.messageId)
+            },
+            close,
+        ) { Text(stringResource(R.string.mark_unread_text)) }
     }
     if (page != null) SideEffect { page.onMarkAllRead = viewModel::markAllRead }
     val activity = LocalActivity.current as? ZulixActivity
@@ -393,7 +426,7 @@ fun FeedScreen(
             actions = remember(viewModel) {
                 FeedActions(
                     viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
-                    viewModel::markAllRead, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
+                    viewModel::markAllRead, viewModel::markAllReadBelow, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
                     viewModel::toggleReaction, onShowReactors = { message, emoji -> viewModel.reactorsOf = message.id to emoji },
                     takeFocus = viewModel::takeFocus,
                     onList = { shownList.value = it },
@@ -406,6 +439,7 @@ fun FeedScreen(
                     onUnstarAll = { viewModel.asksToUnstarAll = true },
                     loadUpdates = viewModel::loadUpdates,
                     subscribe = viewModel::subscribe,
+                    hasLeftHere = viewModel::hasLeftHere,
                     onHoldBar = { conversation, messageId -> held.value = HeldConversation(conversation, messageId) },
                 )
             },
@@ -518,6 +552,8 @@ class FeedActions(
     val retry: () -> Unit = {},
     val jumpToNewest: () -> Unit = {},
     val markAllRead: () -> Unit = {},
+    /** The same from the note below the messages. */
+    val markAllReadBelow: () -> Unit = {},
     val onSeen: (List<Long>) -> Unit = {},
     val retrySend: (String) -> Unit = {},
     val discard: (String) -> Unit = {},
@@ -542,6 +578,7 @@ class FeedActions(
     /** For a channel you aren't subscribed to. */
     val loadUpdates: () -> Unit = {},
     val subscribe: () -> Unit = {},
+    val hasLeftHere: () -> Boolean = { false },
     /** The bar above a conversation's messages was held, with the ID of one of them. */
     val onHoldBar: (Conversation, messageId: Long?) -> Unit = { _, _ -> },
 )
@@ -721,7 +758,14 @@ private fun FeedScaffold(
 
                     state.items.isEmpty() -> {
                         EmptyState(R.drawable.ic_symbol_format_align_left, stringResource(R.string.feed_empty))
-                        TypingNotice(state, Modifier.align(Alignment.BottomStart).padding(bottom = FeedPadding))
+                        // Above that, which fills the screen and would take the taps.
+                        if (narrow is Narrow.InChannel && channel != null && (feed.hasNewest || feed.foundNewest)) {
+                            EmptyUnsubscribedNote(channel, state.realm, feed.isLoadingNewer, actions, canOpenBox, { left(barBehind) })
+                        }
+                        TypingNotice(
+                            state,
+                            Modifier.align(Alignment.BottomStart).offset { IntOffset(0, -(FeedPadding + bottomPadding()).roundToPx()) },
+                        )
                     }
 
                     found != null && found.look == SearchResults.CARDS -> key(state.opening) {
@@ -754,6 +798,8 @@ private fun FeedScaffold(
                             found,
                             page,
                             bottomPadding,
+                            barPadding = remember(barBehind, left) { { left(barBehind) } },
+                            hasButton = canOpenBox && narrow !is Narrow.InConversation,
                             // At the top end of a list from the bottom up, so nothing moves when it comes.
                             topPadding = if (noticeHeight > 0) roomAbove + barHeight else 0.dp,
                             barHeight = barHeight,
@@ -936,6 +982,10 @@ private fun MessageList(
     page: ChannelPage?,
     /** Less while the text box opens. */
     bottomPadding: () -> Dp,
+    /** The part of it that is behind the navigation bar. */
+    barPadding: () -> Dp,
+    /** Whether the button to write is in the corner while the text box is closed. */
+    hasButton: Boolean,
     topPadding: Dp,
     /** Of the recipient bar stuck to the top, or 0 in a conversation, which has none. */
     barHeight: Dp,
@@ -951,28 +1001,37 @@ private fun MessageList(
     // Without what changes with every message anywhere, which no row shows.
     val realm = rememberRealmOfRows(state.realm)
     val scope = rememberCoroutineScope()
-    // The row before the newest message: a note about the channel.
+    // The row before the newest message: a note about the channel, or about what stays unread.
     val channel = narrow.channelId?.let(realm::channel)
     val isUnsubscribed = channel != null && channel.id !in realm.channels
     val isAtEnd = feed.hasNewest || (isUnsubscribed && feed.foundNewest)
     val note = when {
-        channel == null || !isAtEnd -> null
+        channel?.isArchived == true -> ARCHIVED_NOTE.takeIf { isAtEnd }
 
-        channel.isArchived -> ARCHIVED_NOTE
-
-        // The web app says nothing where you can't subscribe.
+        // The web app says nothing where you can't subscribe. Its room is there before it's known that this is the end.
         isUnsubscribed && found == null && remember(realm, channel) { realm.canRead(channel) } -> UNSUBSCRIBED_NOTE
+
+        !isAtEnd -> null
+
+        state.unreadReason != null -> UNREAD_NOTE
 
         else -> null
     }
-    val noteRows = if (note == null) 0 else 1
+    // The height of the highest one so far. Its room stays until the next message, so that nothing moves when it goes or changes.
+    val density = LocalDensity.current
+    val noteHeight = remember(items.firstOrNull()?.key, room.width, density) { intArrayOf(0) }
+    val hasNoteRoom = note == null && noteHeight[0] > 0
+    val noteRows = if (note == null && !hasNoteRoom) 0 else 1
 
     // Who's typing shows below the newest message, in a line that's there all the time, so nothing moves for it.
     val hasTyping = writing != null && found == null && narrow is Narrow.InConversation
     val typingLine = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
-    val endRoom = FeedPadding + if (hasTyping) typingLine else 0.dp
-    val density = LocalDensity.current
+    val typingRoom = if (hasTyping) typingLine else 0.dp
+    // The room kept for the button to write is enough for that line too.
+    val endRoom = remember(bottomPadding, barPadding, typingRoom) { { maxOf(FeedPadding + barPadding() + typingRoom, bottomPadding()) } }
+    val besideButton = if (hasButton) FloatingMargin + FloatingButtonSize else 16.dp
     val paddingNow = Snapshot.withoutReadObservation(bottomPadding)
+    val endRoomNow = Snapshot.withoutReadObservation(endRoom)
     // It matters for where the feed opens, which a feed built ahead still has to find.
     val height = if (page.orPlace?.isShown == false) room.height else Snapshot.withoutReadObservation { room.height }
     // Opens with the first unread message about a quarter of the way down, the newest at the bottom
@@ -980,7 +1039,7 @@ private fun MessageList(
     // would cover its start.
     val placedBottom = with(LocalDensity.current) {
         opened?.place?.takeIf { opened.messageId == feed.initialAnchor && it.top + 48.dp.toPx() <= height }
-            ?.let { it.bottom - (it.height ?: height) + (endRoom + paddingNow).roundToPx() }
+            ?.let { it.bottom - (it.height ?: height) + endRoomNow.roundToPx() }
     }
     val anchorIndex = feed.initialAnchor
         ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.coerceAtLeast(0)
@@ -990,7 +1049,7 @@ private fun MessageList(
         ?.takeIf { items.getOrNull(it) is FeedItem.Date || items.getOrNull(it) is FeedItem.Recipient }
     val bar = with(LocalDensity.current) { barHeight.roundToPx() }
     val barGap = with(LocalDensity.current) { RecipientBarGap.roundToPx() }
-    val end = with(LocalDensity.current) { height - (endRoom + paddingNow).roundToPx() }
+    val end = with(LocalDensity.current) { height - endRoomNow.roundToPx() }
     // With bars, exactly where the stuck one is, or right below it for a day further on in a conversation.
     val dateTop = when {
         bar == 0 || dateIndex == null -> null
@@ -1085,12 +1144,19 @@ private fun MessageList(
     LoadAtEdges(list, isSubscribed = narrow.channelId?.let { it in state.realm.channels } == true, actions)
     if (isInPlace) {
         FollowNewest(list, items, feed.hasNewest, viewport, arrivals)
-        ShowNote(list, noteRows)
+        HoldAtNote(list, items, note, rowsBefore)
+        // Only after something that was just done here, as otherwise messages would move by themselves.
+        val isAnswer = when (note) {
+            UNSUBSCRIBED_NOTE -> actions.hasLeftHere()
+            UNREAD_NOTE -> state.unreadReason == UnreadReason.PAUSED
+            else -> false
+        }
+        ShowNote(list, if (isAnswer) noteRows else 0)
     }
     if (writing != null) TellNearest(list, stuckBar, items, rowsBefore, writing::onNearest)
     writing?.answered?.let {
         KeepInView(list, it) {
-            val padding = with(density) { (endRoom + Snapshot.withoutReadObservation(bottomPadding)).roundToPx() }
+            val padding = with(density) { Snapshot.withoutReadObservation(endRoom).roundToPx() }
             room.height - padding - bar - noticeHeight
         }
     }
@@ -1145,12 +1211,37 @@ private fun MessageList(
                     sizes.onLaidOut()
                 }.then(sizes),
             list,
-            remember(topPadding, bottomPadding, endRoom) { MovingPadding(FeedPadding + topPadding) { endRoom + bottomPadding() } },
+            remember(topPadding, endRoom) { MovingPadding(FeedPadding + topPadding, endRoom) },
             reverseLayout = true,
         ) {
-            when (note) {
-                ARCHIVED_NOTE -> item(key = note) { ArchivedNote() }
-                UNSUBSCRIBED_NOTE -> item(key = note) { UnsubscribedNote(feed.isLoadingNewer, actions) }
+            if (note != null || hasNoteRoom) {
+                item(key = note ?: UNREAD_NOTE) {
+                    // As much above as below, and enough for the line above.
+                    val above = maxOf(NoteMargin, typingRoom)
+                    val placed = Modifier.besideButton(hasButton).inRoomBelow(
+                        above,
+                        // With the button to write, a note ends level with it.
+                        below = if (isConversation) above else NoteMargin,
+                        room = { endRoom() - barPadding() },
+                        highest = noteHeight,
+                        isShown = isAtEnd,
+                    )
+                    val color = if (isConversation) ZulixTheme.colors.noteOnMessages else ZulixTheme.colors.noteOnFeed
+                    // In a layer of its own, as text isn't drawn in the row's while that has no height.
+                    Box(placed.graphicsLayer()) {
+                        when (note) {
+                            ARCHIVED_NOTE -> ArchivedNote()
+
+                            UNSUBSCRIBED_NOTE -> UnsubscribedNote(feed.isLoadingNewer, actions, color)
+
+                            UNREAD_NOTE -> UnreadNote(
+                                actions.markAllReadBelow,
+                                color,
+                                least = if (hasButton) FloatingButtonSize else 48.dp,
+                            )
+                        }
+                    }
+                }
             }
             if (isLoadingLine) {
                 item(key = NEWER_ROW) { LoadingMore(R.string.loading_newer) }
@@ -1247,7 +1338,9 @@ private fun MessageList(
     }
 
     if (hasTyping && feed.hasNewest) {
-        Box(Modifier.fillMaxSize().clipToBounds()) { TypingNotice(state, Modifier.belowNewest(list)) }
+        Box(Modifier.fillMaxSize().clipToBounds()) {
+            TypingNotice(state, Modifier.belowNewest(list, noteRows), end = besideButton + 8.dp)
+        }
     }
 
     if (stuckBar != null) {
@@ -1449,38 +1542,172 @@ internal fun PagingFailed(@StringRes text: Int, error: Throwable, onRetry: () ->
 @Composable
 private fun ArchivedNote() = Text(
     stringResource(R.string.channel_archived),
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+    Modifier.padding(vertical = 20.dp), // level with the button to write
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     style = MaterialTheme.typography.bodySmall,
-    textAlign = TextAlign.Center,
 )
 
 /** The same place in a channel you aren't subscribed to, whose changes don't come by themselves. */
 @Composable
-private fun UnsubscribedNote(isLoading: Boolean, actions: FeedActions) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-    Arrangement.spacedBy(8.dp),
-    Alignment.CenterHorizontally,
+private fun UnsubscribedNote(isLoading: Boolean, actions: FeedActions, color: Color) = NoteWithActions(
+    color,
+    R.string.feed_not_subscribed,
+    R.string.feed_not_subscribed_short,
+) { modifier, areStacked ->
+    FilledTonalButton(actions.subscribe, ButtonDefaults.shapes(), modifier) { Text(stringResource(R.string.subscribe)) }
+    val load = stringResource(R.string.feed_load_updates)
+    if (areStacked) {
+        // With an outline, both have the same edges.
+        val colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
+        OutlinedButton(actions.loadUpdates, ButtonDefaults.shapes(), modifier, enabled = !isLoading, colors = colors) { Text(load) }
+    } else {
+        TextAction(load, actions.loadUpdates, modifier, enabled = !isLoading)
+    }
+}
+
+/** The same note at the same place where there are no messages, for [channel]'s feed. [bottomPadding] is what covers its end. */
+@Composable
+private fun BoxScope.EmptyUnsubscribedNote(
+    channel: Channel,
+    realm: RealmState,
+    isLoading: Boolean,
+    actions: FeedActions,
+    hasButton: Boolean,
+    bottomPadding: () -> Dp,
 ) {
-    Text(
-        stringResource(R.string.feed_not_subscribed),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-        textAlign = TextAlign.Center,
-    )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-        TextButton(actions.loadUpdates, ButtonDefaults.shapes(), enabled = !isLoading) {
-            Text(stringResource(R.string.feed_load_updates))
-        }
-        FilledTonalButton(actions.subscribe, ButtonDefaults.shapes()) {
-            Text(stringResource(R.string.subscribe))
+    if (channel.isArchived || channel.id in realm.channels || !remember(realm, channel) { realm.canRead(channel) }) return
+    Box(
+        Modifier.align(Alignment.BottomStart).offset { IntOffset(0, -bottomPadding().roundToPx()) }
+            .besideButton(hasButton)
+            .padding(bottom = NoteMargin),
+    ) { UnsubscribedNote(isLoading, actions, ZulixTheme.colors.noteOnFeed) }
+}
+
+/** The same place where messages stay unread, as the web app's banner over the message box. It's at least [least] high. */
+@Composable
+private fun UnreadNote(onMarkAllRead: () -> Unit, color: Color, least: Dp) =
+    NoteWithActions(color, R.string.stays_unread, isOneLine = true, least = least) { modifier, _ ->
+        TextAction(stringResource(R.string.mark_read_confirm), onMarkAllRead, modifier)
+    }
+
+/**
+ * On a card of [color], the [buttons] are after the text if [isOneLine] and both fit. Otherwise they're below it, beside each
+ * other, or if there's no room for that, stacked and as wide as the text. The text is the [short] one if the other would make the
+ * note higher than [HighestNote].
+ */
+@Composable
+private fun NoteWithActions(
+    color: Color,
+    @StringRes text: Int,
+    @StringRes short: Int = text,
+    isOneLine: Boolean = false,
+    least: Dp = 0.dp,
+    buttons: @Composable (Modifier, areStacked: Boolean) -> Unit,
+) {
+    val inset = TextActionInset
+    val labelHeight = MaterialTheme.typography.labelLarge.lineHeight
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(color)) {
+        // Without the room for touch around the buttons, so that gaps are as they look. A touch beside a button still counts.
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            SubcomposeLayout { constraints ->
+                val padding = NotePadding.roundToPx()
+                val width = constraints.maxWidth - 2 * padding
+                val gap = NoteGap.roundToPx()
+                val shift = inset.roundToPx()
+
+                fun textOf(@StringRes option: Int) = subcompose(option) {
+                    Text(
+                        stringResource(option),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }.single()
+
+                val long = textOf(text)
+                val row = subcompose(BESIDE) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(NoteButtonGap)) { buttons(Modifier, false) }
+                }.single().measure(Constraints())
+                // The last button ends with empty padding, which may reach into the card's.
+                val rowWidth = row.width - shift
+                val oneLine = long.maxIntrinsicWidth(Constraints.Infinity) + gap + rowWidth - shift
+                if (isOneLine && oneLine <= width) {
+                    val note = long.measure(Constraints())
+                    val height = maxOf(least.roundToPx(), note.height, row.height)
+                    return@SubcomposeLayout layout(constraints.maxWidth, height) {
+                        note.placeRelative(padding, (height - note.height) / 2)
+                        row.placeRelative(padding + note.width + gap - shift, (height - row.height) / 2)
+                    }
+                }
+                val areStacked = rowWidth > width
+                val below = if (!areStacked) {
+                    row
+                } else {
+                    subcompose(STACKED) {
+                        Column(verticalArrangement = Arrangement.spacedBy(NoteButtonGap)) { buttons(Modifier.fillMaxWidth(), true) }
+                    }.single().measure(Constraints.fixedWidth(width))
+                }
+                // A button without a background is only its label, which is in line with the text and has the same gaps.
+                val isLabel = isOneLine && !areStacked
+                val out = if (isLabel) ((row.height - labelHeight.roundToPx()) / 2).coerceAtLeast(0) else 0
+                val around = 2 * padding + gap + below.height - 2 * out
+                val chosen = if (short == text ||
+                    long.minIntrinsicHeight(width) + around <= HighestNote.roundToPx()
+                ) {
+                    long
+                } else {
+                    textOf(short)
+                }
+                val note = chosen.measure(Constraints(maxWidth = width))
+                layout(constraints.maxWidth, note.height + around) {
+                    note.placeRelative(padding, padding)
+                    below.placeRelative(if (isLabel) padding - shift else padding, padding + note.height + gap - out)
+                }
+            }
         }
     }
 }
 
-/** The keys of the rows below the newest message that say something about the channel. */
+/** The ways the buttons of a note are laid out. */
+private const val BESIDE = "beside"
+private const val STACKED = "stacked"
+
+/** Around everything on a note's card. */
+private val NotePadding = 16.dp
+
+/** Between a note's text and its buttons, or what a button without a background says. */
+private val NoteGap = 12.dp
+
+/** Between two buttons. */
+private val NoteButtonGap = 8.dp
+
+/** What still leaves most of a phone's screen to the messages. */
+private val HighestNote = 240.dp
+
+/** The margins of a note at the sides, clear of the button to write. */
+private fun Modifier.besideButton(hasButton: Boolean) =
+    padding(start = NoteMargin, end = if (hasButton) FloatingMargin + FloatingButtonSize + 12.dp else NoteMargin)
+
+/** Around a note, the same as below the button to write. */
+private val NoteMargin = FloatingMargin
+
+/**
+ * Puts a note into the [room] the list keeps free at its end, so that it takes only what it needs more than that, with
+ * [above] and [below] free around it. It keeps the room of the [highest] one, which it updates. Without [isShown], it's only that.
+ */
+private fun Modifier.inRoomBelow(above: Dp, below: Dp, room: () -> Dp, highest: IntArray, isShown: Boolean) =
+    layout { measurable, constraints ->
+        val content = measurable.measure(constraints)
+        highest[0] = maxOf(highest[0], content.height)
+        val free = room().roundToPx()
+        val under = below.roundToPx()
+        val height = (above.roundToPx() + highest[0] + under - free).coerceAtLeast(0)
+        layout(content.width, height) { if (isShown) content.place(0, height + free - under - content.height) }
+    }
+
+/** The keys of the notes below the newest message, of which one shows at a time. */
 private const val ARCHIVED_NOTE = "archived"
 private const val UNSUBSCRIBED_NOTE = "unsubscribed"
+private const val UNREAD_NOTE = "unread"
 
 /**
  * Keeps the rows on screen where they are when others come below them. The list does so itself,
@@ -1499,9 +1726,9 @@ private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int, v
         if (viewport.holdAmong(items, before) || old === items) return@SideEffect
         val visible = list.layoutInfo.visibleItemsInfo
         val first = visible.firstOrNull { it.index == list.firstVisibleItemIndex } ?: return@SideEffect
-        // With the line for newer ones or the note at the bottom, the message above it is the one to hold.
-        val isAboveLine = first.key == NEWER_ROW || first.key == UNSUBSCRIBED_NOTE
-        val row = if (isAboveLine) visible.firstOrNull { it.index == first.index + 1 } ?: return@SideEffect else first
+        // With the line for newer ones or the note at the bottom, the message above them is the one to hold.
+        val isAboveLine = first.key in BELOW_NEWEST
+        val row = if (isAboveLine) visible.firstOrNull { it.key !in BELOW_NEWEST } ?: return@SideEffect else first
         val index = row.index
         val key = row.key
         if (!isAboveLine && items.getOrNull(index - before)?.key == key) return@SideEffect
@@ -1515,6 +1742,8 @@ private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int, v
 
 /** The key of the line below the newest message while more load, or if they can't. */
 private const val NEWER_ROW = "newer"
+
+private val BELOW_NEWEST = setOf<Any>(NEWER_ROW, UNSUBSCRIBED_NOTE, UNREAD_NOTE)
 
 /** Fewer rows than a list looks through by itself for the one it's held to. */
 private const val FAR = 90
@@ -1621,21 +1850,38 @@ private fun ShowNote(list: LazyListState, noteRows: Int) {
     }
 }
 
-/** Right below the newest row of the [list], and nowhere while that's out of view. */
-private fun Modifier.belowNewest(list: LazyListState) = layout { measurable, constraints ->
-    val content = measurable.measure(constraints.copy(minHeight = 0))
-    layout(constraints.maxWidth, constraints.maxHeight) {
-        val info = list.layoutInfo
-        val newest = info.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 } ?: return@layout
-        // In a list from the bottom up, offsets count up from the padding below.
-        content.place(0, info.viewportSize.height - info.beforeContentPadding - newest.offset + TypingGap.roundToPx())
+/**
+ * Keeps the newest message where it is at the very end of the feed when a [note] comes below it, goes or changes. The list would
+ * keep the end instead, and make room there. [before] is how many rows come before [items].
+ */
+@Composable
+private fun HoldAtNote(list: LazyListState, items: List<FeedItem>, note: String?, before: Int) {
+    val previous = remember(list) { arrayOf(note, items.firstOrNull()?.key) }
+    // Before the note is laid out.
+    SideEffect {
+        val newest = items.firstOrNull()?.key
+        val isOther = previous[0] != note && previous[1] == newest
+        previous[0] = note
+        previous[1] = newest
+        if (!isOther || list.isScrollInProgress) return@SideEffect
+        val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == newest } ?: return@SideEffect
+        if (list.firstVisibleItemIndex <= row.index && row.offset >= 0) list.requestScrollToItem(before, -row.offset)
     }
 }
 
-private val TypingGap = 2.dp
+/** Right below the newest row of the [list], which has [noteRows] below it, and nowhere while that's out of view. */
+private fun Modifier.belowNewest(list: LazyListState, noteRows: Int) = layout { measurable, constraints ->
+    val content = measurable.measure(constraints.copy(minHeight = 0))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        val info = list.layoutInfo
+        val newest = info.visibleItemsInfo.firstOrNull { it.index == noteRows } ?: return@layout
+        // In a list from the bottom up, offsets count up from the padding below.
+        content.place(0, info.viewportSize.height - info.beforeContentPadding - newest.offset)
+    }
+}
 
 @Composable
-private fun TypingNotice(state: FeedUiState, modifier: Modifier) {
+private fun TypingNotice(state: FeedUiState, modifier: Modifier, end: Dp = 16.dp) {
     val typing = state.typing - state.realm.mutedUserIds
     if (typing.isEmpty()) return
     val names = typing.map(state.realm::userName).sorted()
@@ -1645,7 +1891,7 @@ private fun TypingNotice(state: FeedUiState, modifier: Modifier) {
         } else {
             pluralStringResource(R.plurals.typing, names.size, names.joinToString(", "))
         },
-        modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        modifier.fillMaxWidth().padding(start = 16.dp, end = end),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,

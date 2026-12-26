@@ -48,7 +48,7 @@ enum class Question(
     /** From the unread count of a topic or direct conversation, in any list. */
     MARK_CONVERSATION_READ(isOffAtFirst = true),
 
-    /** From the unread count of a whole channel, in any list. */
+    /** From the unread count of a whole channel, in any list, and from below its feed. */
     MARK_CHANNEL_READ(isOffAtFirst = true),
 
     /** From the Inbox tab, also what's muted. */
@@ -57,6 +57,9 @@ enum class Question(
 
     /** From the feed of all direct messages. */
     MARK_DIRECT_MESSAGES_READ(isOffAtFirst = true),
+
+    /** From a message on, in a feed that mixes conversations. */
+    MARK_UNREAD(isOffAtFirst = true),
     RESOLVE_TOPIC(isOffAtFirst = true),
     UNSTAR_TOPIC(isOffAtFirst = false),
     UNSTAR_ALL(isOffAtFirst = false),
