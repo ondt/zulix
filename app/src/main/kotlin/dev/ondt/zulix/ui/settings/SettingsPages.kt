@@ -1,10 +1,9 @@
 package dev.ondt.zulix.ui.settings
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -17,30 +16,22 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.MarkReadOnScroll
-import dev.ondt.zulix.core.model.emojiText
-import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.LauncherIcon
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.push.ShortcutNamesViewModel
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.channel.ResolvedCheck
 import dev.ondt.zulix.ui.channel.ResolvedCheckViewModel
 import dev.ondt.zulix.ui.channel.SwitchMotion
 import dev.ondt.zulix.ui.channel.SwitchMotionViewModel
-import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -48,18 +39,15 @@ import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.NoSidePadding
-import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.PlainChoice
 import dev.ondt.zulix.ui.components.QuestionsViewModel
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
-import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.compose.MessageBoxSettingsViewModel
 import dev.ondt.zulix.ui.compose.isReordered
 import dev.ondt.zulix.ui.home.AfterSwitch
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTaps
-import dev.ondt.zulix.ui.home.HomeView
 import dev.ondt.zulix.ui.home.InboxIndentViewModel
 import dev.ondt.zulix.ui.home.OpeningChoices
 import dev.ondt.zulix.ui.home.OpeningViewModel
@@ -82,134 +70,29 @@ import dev.ondt.zulix.ui.theme.MessageFontViewModel
 
 /** Settings saved in the Zulip account: changing one here changes it in every Zulip app. */
 @Composable
-fun AccountSettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
-    val realm by viewModel.realm.collectAsStateWithLifecycle()
-    val emojisetError by viewModel.emojisetError.collectAsStateWithLifecycle()
-    val goesToSentError by viewModel.goesToSentError.collectAsStateWithLifecycle()
-    val typingError by viewModel.typingError.collectAsStateWithLifecycle()
-    AccountSettingsContent(
-        realm,
-        onBack,
-        onNavigate,
-        emojisetError = emojisetError,
-        onSetEmojiset = viewModel::setEmojiset,
-        goesToSentError = goesToSentError,
-        onSetGoesToSent = viewModel::setGoesToSentMessage,
-        typingError = typingError,
-        onSetTypingInDirect = viewModel::setSendsTypingInDirect,
-        onSetTypingInChannels = viewModel::setSendsTypingInChannels,
-    )
-}
+fun AccountSettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit) =
+    SettingsPage(stringResource(R.string.settings_account), onBack) {
+        GroupNote(stringResource(R.string.settings_account_note))
+        Group {
+            PageRow(R.string.profile, R.drawable.ic_symbol_person_edit, R.string.profile_summary) { onNavigate(Screen.EditProfile) }
+        }
+        Group {
+            PageRow(R.string.settings_notifications, R.drawable.ic_symbol_notifications, R.string.account_notifications_summary) {
+                onNavigate(Screen.NotificationSettings)
+            }
+            PageRow(R.string.configured_topics, R.drawable.ic_symbol_topic) { onNavigate(Screen.ConfiguredTopics) }
+            PageRow(R.string.muted_people, R.drawable.ic_symbol_visibility_off) { onNavigate(Screen.MutedPeople) }
+            PageRow(R.string.alert_words, R.drawable.ic_symbol_campaign) { onNavigate(Screen.AlertWords) }
+        }
+        Group {
+            PageRow(R.string.preferences, R.drawable.ic_symbol_tune, R.string.preferences_summary) { onNavigate(Screen.Preferences) }
+            PageRow(R.string.settings_privacy, R.drawable.ic_symbol_visibility, R.string.privacy_summary) { onNavigate(Screen.Privacy) }
+        }
+    }
 
 @Composable
-fun AccountSettingsContent(
-    realm: RealmState?,
-    onBack: () -> Unit,
-    onNavigate: (Screen) -> Unit,
-    emojisetError: Throwable? = null,
-    onSetEmojiset: (String) -> Unit = {},
-    goesToSentError: Throwable? = null,
-    onSetGoesToSent: (Boolean) -> Unit = {},
-    typingError: Throwable? = null,
-    onSetTypingInDirect: (Boolean) -> Unit = {},
-    onSetTypingInChannels: (Boolean) -> Unit = {},
-) = SettingsPage(stringResource(R.string.settings_account), onBack) {
-    GroupNote(stringResource(R.string.settings_account_note))
-    if (realm == null) {
-        GroupNote(stringResource(R.string.settings_connecting))
-        return@SettingsPage
-    }
-
-    Group {
-        GroupRow(
-            stringResource(R.string.profile),
-            icon = R.drawable.ic_symbol_person_edit,
-            summary = stringResource(R.string.profile_summary),
-            onClick = { onNavigate(Screen.EditProfile) },
-        )
-    }
-    Group {
-        GroupRow(
-            stringResource(R.string.settings_notifications),
-            icon = R.drawable.ic_symbol_notifications,
-            summary = stringResource(R.string.account_notifications_summary),
-            onClick = { onNavigate(Screen.NotificationSettings) },
-        )
-        GroupRow(
-            stringResource(R.string.configured_topics),
-            icon = R.drawable.ic_symbol_topic,
-            onClick = { onNavigate(Screen.ConfiguredTopics) },
-        )
-        GroupRow(
-            stringResource(R.string.muted_people),
-            icon = R.drawable.ic_symbol_visibility_off,
-            onClick = { onNavigate(Screen.MutedPeople) },
-        )
-        GroupRow(
-            stringResource(R.string.alert_words),
-            icon = R.drawable.ic_symbol_campaign,
-            onClick = { onNavigate(Screen.AlertWords) },
-        )
-    }
-
-    GroupHeading(stringResource(R.string.settings_emojiset))
-    EmojisetChoices(realm, onSetEmojiset)
-    ErrorNote(emojisetError, R.string.settings_emojiset_error)
-
-    GroupHeading(stringResource(R.string.settings_navigation))
-    Group { GroupSwitch(stringResource(R.string.settings_goes_to_sent), realm.settings.goesToSentMessage, onSetGoesToSent) }
-    ErrorNote(goesToSentError, R.string.settings_goes_to_sent_error)
-
-    GroupHeading(stringResource(R.string.settings_privacy))
-    Group {
-        GroupSwitch(stringResource(R.string.settings_typing_direct), realm.settings.sendsTypingInDirect, onSetTypingInDirect)
-        GroupSwitch(stringResource(R.string.settings_typing_channels), realm.settings.sendsTypingInChannels, onSetTypingInChannels)
-    }
-    ErrorNote(typingError, R.string.settings_typing_error)
-
-    GroupNote(stringResource(R.string.settings_account_follows))
-}
-
-/** Under the choice that failed: [text] with the reason. */
-@Composable
-private fun ErrorNote(error: Throwable?, @StringRes text: Int) = PartVisibility(error) {
-    GroupNote(stringResource(text, errorMessage(it)), color = MaterialTheme.colorScheme.error)
-}
-
-/** The web app's "Emoji theme" setting: each set the server offers, with a few emoji drawn in it. */
-@Composable
-private fun EmojisetChoices(realm: RealmState, onSelect: (String) -> Unit) = Group(Modifier.selectableGroup()) {
-    for (set in realm.emojisets) {
-        GroupChoice(
-            set.name,
-            isSelected = set.key == realm.settings.emojiset,
-            onSelect = { onSelect(set.key) },
-            end = {
-                Row(
-                    Modifier.clearAndSetSemantics {},
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (set.isText) {
-                        Text(":relaxed:", style = MaterialTheme.typography.bodyLarge)
-                    } else {
-                        for (code in PREVIEW) {
-                            EmojiImage(
-                                listOf(absoluteUrl(Emojiset.imageUrl(set.key, code))),
-                                size = 22.dp,
-                                Modifier.size(22.dp),
-                                fallback = emojiText(code),
-                            )
-                        }
-                    }
-                }
-            },
-        )
-    }
-}
-
-/** The ones the web app's setting shows. */
-private val PREVIEW = listOf("1f604", "1f44d", "1f680", "1f389")
+private fun PageRow(@StringRes title: Int, @DrawableRes icon: Int, @StringRes summary: Int? = null, onOpen: () -> Unit) =
+    GroupRow(stringResource(title), icon = icon, summary = summary?.let { stringResource(it) }, onClick = onOpen)
 
 // endregion
 

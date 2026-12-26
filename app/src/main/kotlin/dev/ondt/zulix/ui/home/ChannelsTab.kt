@@ -34,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.RealmState
@@ -155,6 +155,8 @@ internal fun ChannelsTab(
     }
     val found = remember(others, query) { if (query.isEmpty()) others else others.filter { it.name.hasWords(query) } }
 
+    val hidesCounts = realm.settings[AccountSettings.CHANNEL_COUNTS] == AccountSettings.COUNTS_FOR_NO_CHANNEL
+
     SteadyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {
         item(key = "kinds", contentType = "kinds") { Kinds(kind) { viewModel.kind = it } }
         if (kind == ChannelKind.SUBSCRIBED) {
@@ -174,14 +176,15 @@ internal fun ChannelsTab(
                             hasMention = rows.any { it.hasMention },
                             mentionsOnlyMuted = rows.none { it.hasMention && !it.mentionsOnlyMuted },
                             mutedUnread = rows.filter { it.countsOnlyMuted }.sumOf { it.unread },
-                            animatedRow().padding(horizontal = GroupMargin).clip(MaterialTheme.shapes.small),
+                            modifier = animatedRow().padding(horizontal = GroupMargin).clip(MaterialTheme.shapes.small),
+                            hidesCount = hidesCounts,
                         ) { viewModel.setFolded(group.section, !isFolded) }
                     }
                 }
                 if (!isFolded) {
                     channels(group, isExpanded = key in expanded, onExpand = { expanded = expanded + key }) { next, shapes ->
                         val row = rememberWhileSame(next) { it }
-                        SubscribedRow(row, tap, shapes, open, onMenu) { reader.read(row.channel, row.counted) }
+                        SubscribedRow(row, tap, shapes, hidesCounts, open, onMenu) { reader.read(row.channel, row.counted) }
                     }
                 }
             }
@@ -306,6 +309,7 @@ private fun SubscribedRow(
     row: ChannelRow,
     tap: ChannelAction,
     shapes: ListItemShapes,
+    hidesCount: Boolean,
     onNavigate: (Screen) -> Unit,
     onMenu: (Channel) -> Unit,
     onMarkRead: () -> Unit,
@@ -324,7 +328,7 @@ private fun SubscribedRow(
             channel.shownVisibility,
         )
         MentionAndCount(row.hasMention, isMuted = row.countsOnlyMuted, onlyMuted = row.mentionsOnlyMuted) {
-            UnreadCount(row.unread, isMuted = it, onMarkRead = onMarkRead) { onMenu(channel) }
+            UnreadCount(row.unread, isDot = hidesCount, isMuted = it, onMarkRead = onMarkRead) { onMenu(channel) }
         }
     }
 }

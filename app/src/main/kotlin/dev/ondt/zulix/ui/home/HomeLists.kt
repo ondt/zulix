@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.home
 
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
@@ -96,7 +97,7 @@ private fun RealmState.inboxOf(visible: List<Conversation>): InboxList {
     }
     return InboxList(
         direct = visible.filterIsInstance<Conversation.Direct>().map { row(it) },
-        sections = inSections(inboxChannels) { it.channel },
+        sections = inSections(inboxChannels, settings[AccountSettings.INBOX_FOLDERS] ?: settings.showChannelFolders) { it.channel },
     )
 }
 
@@ -142,7 +143,7 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
 
         else -> false
     }
-    return inSections(rows) { it.channel }.map { (section, sectionRows) ->
+    return inSections(rows, settings.showChannelFolders) { it.channel }.map { (section, sectionRows) ->
         val (active, inactive) = sectionRows.partition {
             !hidesInactive || it.channel.isPinned || it.channel.isRecentlyActive
         }
@@ -151,10 +152,10 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
 }
 
 /** Pinned first, then folders in their set order, then the rest. Muted channels sink within each. */
-private fun <T> RealmState.inSections(items: List<T>, channelOf: (T) -> Channel): List<Pair<ChannelSection, List<T>>> {
+private fun <T> RealmState.inSections(items: List<T>, hasFolders: Boolean, channelOf: (T) -> Channel): List<Pair<ChannelSection, List<T>>> {
     val groups = items.groupBy { item ->
         val channel = channelOf(item)
-        val folder = channel.folderId?.let(folders::get)?.takeIf { settings.showChannelFolders && !it.isArchived }
+        val folder = channel.folderId?.let(folders::get)?.takeIf { hasFolders && !it.isArchived }
         when {
             channel.isPinned -> ChannelSection.Pinned
             folder != null -> ChannelSection.Folder(folder.id, folder.name)

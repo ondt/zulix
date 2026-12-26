@@ -69,6 +69,46 @@ object AccountSettings {
 
     /** Whether to offer the device's time zone where it's another one. */
     val OFFERS_TIME_ZONE = flag("web_suggest_update_timezone")
+
+    // region Preferences
+
+    val COLOR_SCHEME = number("color_scheme")
+    val TWENTY_FOUR_HOURS = flag("twenty_four_hour_time")
+    val EMOJISET = text("emojiset")
+    val CONVERTS_EMOTICONS = flag("translate_emoticons")
+    val REACTION_NAMES = flag("display_emoji_reaction_users")
+    val ANIMATES_IMAGES = text("web_animate_image_previews")
+
+    /** Whether you see that others are typing. */
+    val SHOWS_TYPING = flag("receives_typing_notifications")
+    val HOME_VIEW = text("web_home_view")
+    val GOES_TO_SENT = flag("web_navigate_to_sent_message")
+
+    /** What a click on a channel opens in the web and desktop apps. */
+    val CHANNEL_VIEW = number("web_channel_default_view")
+    val INBOX_FOLDERS = flag("web_inbox_show_channel_folders")
+    val CHANNELS_FOLDERS = flag("web_left_sidebar_show_channel_folders")
+    val HIDES_INACTIVE = number("demote_inactive_streams")
+
+    /** For which channels there's a number of unread messages, not only a dot. */
+    val CHANNEL_COUNTS = number("web_stream_unreads_count_display_policy")
+    const val COUNTS_FOR_NO_CHANNEL = 3
+
+    /** Whether views have the number of all their unread messages. */
+    val VIEW_COUNTS = flag("web_left_sidebar_unreads_count_summary")
+    val STARRED_COUNT = flag("starred_message_counts")
+
+    // endregion
+
+    // region Privacy
+
+    val SENDS_TYPING_IN_DIRECT = flag("send_private_typing_notifications")
+    val SENDS_TYPING_IN_CHANNELS = flag("send_stream_typing_notifications")
+    val SENDS_READ_RECEIPTS = flag("send_read_receipts")
+    val EMAIL_VISIBILITY = number("email_address_visibility")
+    val ALLOWS_EXPORT = flag("allow_private_data_export")
+
+    // endregion
 }
 
 /** What the account does about one kind of message: a row of the web app's table of notification triggers. */

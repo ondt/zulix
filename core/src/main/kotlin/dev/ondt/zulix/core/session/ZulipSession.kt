@@ -1982,17 +1982,6 @@ class ZulipSession(
     /** Whether others are just being told so, which the session is still needed for. */
     val isTellingTyping: Flow<Boolean> get() = typingSender.isSending
 
-    /**
-     * The web app's "Let recipients see when I'm typing direct messages", on every device of yours, as [changeSetting]
-     * does.
-     */
-    suspend fun setSendsTypingInDirect(enabled: Boolean) =
-        changeSetting("send_private_typing_notifications", JsonPrimitive(enabled)) { JsonPrimitive(it.sendsTypingInDirect) }
-
-    /** The same for messages to channels. */
-    suspend fun setSendsTypingInChannels(enabled: Boolean) =
-        changeSetting("send_stream_typing_notifications", JsonPrimitive(enabled)) { JsonPrimitive(it.sendsTypingInChannels) }
-
     private val typingExpiry = HashMap<Pair<Conversation, Int>, Job>()
 
     private fun applyTyping(event: Event.Typing, state: RealmState) {
@@ -2357,13 +2346,6 @@ class ZulipSession(
      */
     suspend fun setPushesWhileOnline(enabled: Boolean) =
         changeSetting("enable_online_push_notifications", JsonPrimitive(enabled)) { JsonPrimitive(it.pushesWhileOnline) }
-
-    /**
-     * The web app's "Automatically go to conversation where you sent a message", on every device of yours, as
-     * [changeSetting] does.
-     */
-    suspend fun setGoesToSentMessage(enabled: Boolean) =
-        changeSetting("web_navigate_to_sent_message", JsonPrimitive(enabled)) { JsonPrimitive(it.goesToSentMessage) }
 
     /**
      * Mutes, unmutes or follows a topic, or sets it back to its channel's default, on every device of

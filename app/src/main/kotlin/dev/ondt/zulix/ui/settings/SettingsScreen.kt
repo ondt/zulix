@@ -33,10 +33,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.LocalDebugOptions
@@ -65,13 +63,10 @@ import dev.ondt.zulix.ui.organizations.LogOutDialog
 import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberPartsOfPlace
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 
 /** Serves Settings and each of its pages; every page gets its own. */
@@ -105,35 +100,6 @@ class SettingsViewModel @Inject constructor(
     val registrationProgress: StateFlow<RegistrationProgress?> =
         pushRegistrar.progress(login.account.key).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Why the last emoji set change failed, if it did. */
-    val emojisetError = MutableStateFlow<Throwable?>(null)
-
-    /** Why the last change to where sending leads failed, if it did. */
-    val goesToSentError = MutableStateFlow<Throwable?>(null)
-
-    /** Why the last change to who sees you typing failed, if it did. */
-    val typingError = MutableStateFlow<Throwable?>(null)
-
-    fun setSendsTypingInDirect(enabled: Boolean) = set(typingError) { setSendsTypingInDirect(enabled) }
-
-    fun setSendsTypingInChannels(enabled: Boolean) = set(typingError) { setSendsTypingInChannels(enabled) }
-
-    fun setGoesToSentMessage(enabled: Boolean) = set(goesToSentError) { setGoesToSentMessage(enabled) }
-
-    /** Shows at once; the session takes it back if the server refuses. */
-    private fun set(error: MutableStateFlow<Throwable?>, change: suspend ZulipSession.() -> Unit) {
-        error.value = null
-        viewModelScope.launch {
-            try {
-                login.session.change()
-            } catch (e: IOException) {
-                error.value = e
-            } catch (e: ZulipException) {
-                error.value = e
-            }
-        }
-    }
-
     /** Kept on this phone by [MarkReadStore]; the server never hears of it. */
     fun setMarkReadOnScroll(policy: MarkReadOnScroll) = markReads.choose(login.account, policy)
 
@@ -141,20 +107,6 @@ class SettingsViewModel @Inject constructor(
     val channelTaps: StateFlow<ChannelTaps?> = channelTapSettings.taps
 
     fun changeChannelTaps(change: (ChannelTaps) -> ChannelTaps) = channelTapSettings.change(change)
-
-    /** Shows at once; the session takes it back if the server refuses. */
-    fun setEmojiset(key: String) {
-        emojisetError.value = null
-        viewModelScope.launch {
-            try {
-                login.session.setEmojiset(key)
-            } catch (e: IOException) {
-                emojisetError.value = e
-            } catch (e: ZulipException) {
-                emojisetError.value = e
-            }
-        }
-    }
 
     fun retryRegistration() = pushRegistrar.requestRegistration(login.account.key)
 }

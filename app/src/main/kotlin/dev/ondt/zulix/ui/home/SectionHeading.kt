@@ -39,6 +39,8 @@ internal fun SectionHeading(
     /** Counted quietly if a mention is all there is to show, so that its @ isn't alone. */
     mutedUnread: Int,
     modifier: Modifier,
+    /** Whether its count is only a dot. */
+    hidesCount: Boolean = false,
     onFold: () -> Unit,
 ) {
     val touch = if (canFold) {
@@ -70,7 +72,12 @@ internal fun SectionHeading(
         if (isFolded) {
             val isQuiet = unread == 0 && hasMention
             MentionAndCount(hasMention, isMuted = isQuiet, onlyMuted = mentionsOnlyMuted) {
-                UnreadCount(if (isQuiet) mutedUnread else unread, background = MaterialTheme.colorScheme.surface, isMuted = it)
+                UnreadCount(
+                    if (isQuiet) mutedUnread else unread,
+                    isDot = hidesCount,
+                    background = MaterialTheme.colorScheme.surface,
+                    isMuted = it,
+                )
             }
         }
     }

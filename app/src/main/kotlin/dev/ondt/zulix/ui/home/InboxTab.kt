@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.InboxView
@@ -78,7 +79,6 @@ import dev.ondt.zulix.ui.components.holdable
 import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.onHold
-import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
@@ -313,15 +313,15 @@ private fun InboxFilterStrip(view: InboxView, viewModel: HomeViewModel) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewModel: HomeViewModel, onDismiss: () -> Unit) {
-    val notYet = rememberNotYet()
     ViewSheet(onDismiss, onReset = null) {
         PlainSwitch(
             stringResource(R.string.muted_topics),
             state.inboxView.showsMuted,
             { on -> viewModel.changeInboxView { it.copy(showsMuted = on) } },
         )
-        // TODO: Change web_inbox_show_channel_folders, the Inbox's own setting, once the lists follow it.
-        PlainSwitch(stringResource(R.string.inbox_group_by_folder), state.realm.settings.showChannelFolders, { notYet() })
+        state.realm.settings[AccountSettings.INBOX_FOLDERS]?.let { isOn ->
+            PlainSwitch(stringResource(R.string.inbox_group_by_folder), isOn, viewModel::setInboxFolders)
+        }
         val sections = state.inbox.sections
         if (sections.isNotEmpty()) {
             val channels = state.inbox.channels.map { it.foldKey }.toSet()

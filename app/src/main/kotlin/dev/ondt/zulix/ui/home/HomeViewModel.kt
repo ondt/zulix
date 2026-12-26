@@ -11,13 +11,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.ui.UnseenFailures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -64,6 +67,7 @@ class HomeViewModel @Inject constructor(
     shown: ShownLogin,
     homeTabs: HomeTabs,
     private val inboxSettings: InboxSettings,
+    private val failures: UnseenFailures,
     channelTaps: ChannelTapSettings,
     private val openingSettings: OpeningSettings,
     private val states: HomeStates,
@@ -142,6 +146,10 @@ class HomeViewModel @Inject constructor(
 
     /** Shows as soon as it's saved, a moment later. */
     fun changeInboxView(change: (InboxView) -> InboxView) = inboxSettings.changeView(login.account, change)
+
+    /** Whether the Inbox groups channels by folder, which the account keeps. */
+    fun setInboxFolders(isOn: Boolean) = failures.request(viewModelScope, login.session, R.string.unseen_folders)
+        .also { request -> request.start { login.session.change(AccountSettings.INBOX_FOLDERS, isOn) } }.close()
 
     /** Whether the Inbox's View sheet is open. */
     var isInboxViewOpen by mutableStateOf(false)

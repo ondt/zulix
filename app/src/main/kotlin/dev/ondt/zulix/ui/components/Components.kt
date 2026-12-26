@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -260,6 +261,8 @@ fun UnreadCount(
     @PluralsRes description: Int = R.plurals.unread_count,
     /** Whether it only counts what's muted. */
     isMuted: Boolean = isInMutedRow,
+    /** Only a dot, for those who don't want to see numbers. */
+    isDot: Boolean = false,
     /** Marks what it counts as read, on a tap. Compose widens its touch target to 48dp. */
     onMarkRead: (() -> Unit)? = null,
     /** What holding the row does. The count takes the row's touches, so it has to do the same. */
@@ -276,6 +279,13 @@ fun UnreadCount(
     } else {
         Modifier.onHold(onHold = onHold)
             .clickable(onClickLabel = stringResource(R.string.recent_mark_read), role = Role.Button, onClick = onMarkRead)
+    }
+    if (isDot) {
+        Box(
+            modifier.clip(CircleShape).then(touch).background(colors.countBadgeOn(background, isMuted)).size(DotSize)
+                .clearAndSetSemantics { contentDescription = spoken },
+        )
+        return
     }
     Box(
         modifier
@@ -294,6 +304,9 @@ fun UnreadCount(
         )
     }
 }
+
+/** Instead of an unread count. */
+private val DotSize = 10.dp
 
 /** For a row with an [UnreadCount]: gives TalkBack what a tap on the count does as an action of the row. Null while nothing is unread. */
 @Composable

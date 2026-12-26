@@ -131,4 +131,69 @@
     <string name="profile_time_zone_differs_text">The phone has <xliff:g id="phone">%1$s</xliff:g>, your profile <xliff:g id="profile">%2$s</xliff:g>.</string>
     <string name="profile_time_zone_update">Update</string>
     <string name="unseen_profile">Couldn\'t change your profile: <xliff:g id="reason">%s</xliff:g></string>
+
+    <!-- Preferences -->
+    <string name="preferences">Preferences</string>
+    <string name="preferences_summary">Theme, time format, emoji, counts and more</string>
+    <string name="preferences_look">Look</string>
+    <string name="color_scheme">Theme</string>
+    <string name="color_scheme_automatic">As the phone</string>
+    <string name="color_scheme_light">Light</string>
+    <string name="color_scheme_dark">Dark</string>
+    <string name="time_format">Time format</string>
+    <string name="time_format_24">24-hour (17:00)</string>
+    <string name="time_format_12">12-hour (5:00 PM)</string>
+    <string name="animated_images">Play animated images</string>
+    <string name="animated_images_hover">On hover (on a phone, when opened)</string>
+    <string name="animated_images_never">Only when opened</string>
+    <string name="reaction_names">Names of who reacted</string>
+    <string name="reaction_names_summary">Instead of a number, while there are only a few</string>
+    <string name="shows_typing">Show when others are typing</string>
+    <string name="emoji">Emoji</string>
+    <string name="converts_emoticons">Convert emoticons</string>
+    <string name="converts_emoticons_summary">:) becomes 🙂 once it\'s sent</string>
+    <string name="home_view">Home view</string>
+    <string name="goes_to_sent">Go to where you sent a message</string>
+    <string name="goes_to_sent_summary">When you wrote it in another view</string>
+    <string name="channel_view">A click on a channel, on the web and desktop</string>
+    <string name="channel_view_top">Top topic</string>
+    <string name="channel_view_top_unread">Top unread topic</string>
+    <string name="channel_view_topics">List of topics</string>
+    <string name="channel_view_feed">Channel feed</string>
+    <string name="channel_view_note">For taps on this phone, see This app.</string>
+    <string name="lists">Lists and counts</string>
+    <string name="folders_inbox">Folders in the Inbox</string>
+    <string name="folders_channels">Folders in Channels</string>
+    <string name="hides_inactive">Hide inactive channels</string>
+    <string name="hides_inactive_automatic">Automatically, from 20 channels on</string>
+    <string name="channel_counts">Unread counts of channels</string>
+    <string name="channel_counts_all">All channels</string>
+    <string name="channel_counts_unmuted">Unmuted channels and topics</string>
+    <string name="channel_counts_none">No channels, only a dot</string>
+    <string name="channel_counts_note">Zulix shows the count of a muted channel in pale also with “Unmuted channels and topics”.</string>
+    <string name="view_counts">Unread totals of views</string>
+    <string name="view_counts_summary">On tabs and in More. Otherwise only a dot.</string>
+    <string name="shows_starred_count">Count of starred messages</string>
+    <plurals name="starred_count">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> starred message</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> starred messages</item>
+    </plurals>
+    <string name="unseen_folders">Couldn\'t change the grouping by folder: <xliff:g id="reason">%s</xliff:g></string>
+
+    <!-- Privacy -->
+    <string name="privacy_summary">Typing, read receipts, who sees your email</string>
+    <string name="privacy_others">What others see</string>
+    <string name="sends_typing_direct">That you\'re typing a direct message</string>
+    <string name="sends_typing_channels">That you\'re typing in a channel</string>
+    <string name="sends_read_receipts">Which messages you\'ve read</string>
+    <string name="sends_read_receipts_off">Read receipts are turned off in this organization.</string>
+    <string name="email_visibility">Your email address</string>
+    <string name="email_visibility_everyone">Admins, moderators, members and guests</string>
+    <string name="email_visibility_members">Admins, moderators and members</string>
+    <string name="email_visibility_moderators">Admins and moderators</string>
+    <string name="email_visibility_admins">Admins only</string>
+    <string name="email_visibility_nobody">Nobody</string>
+    <string name="exports">Data export</string>
+    <string name="allows_export">Let administrators export your private data</string>
+    <string name="allows_export_always">This organization can export it without asking.</string>
 </resources>

@@ -21,6 +21,7 @@ import dev.ondt.zulix.core.api.GifApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.content.topicLink
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
@@ -244,7 +245,8 @@ class FeedViewModel @AssistedInject constructor(
             separate = screen.isFound && narrow.isPartial,
         )
         lastItems = reuseUnchanged(lastItems, items)
-        return FeedUiState(realm, feed, lastItems, typing, open.opening, open.isElsewhere)
+        val shownTyping = if (realm.settings[AccountSettings.SHOWS_TYPING] == false) emptySet() else typing
+        return FeedUiState(realm, feed, lastItems, shownTyping, open.opening, open.isElsewhere)
     }
 
     /** Whether what's written to [to] shows here, however the feed is narrowed. */

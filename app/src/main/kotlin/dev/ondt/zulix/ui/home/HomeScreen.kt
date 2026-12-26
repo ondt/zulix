@@ -79,6 +79,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.model.Message
@@ -515,6 +516,10 @@ private fun HomeUiState?.unreadIn(view: HomeView): Int = when (view) {
     else -> null
 } ?: 0
 
+/** Direct messages always have their number, as in the web app's left sidebar. */
+private fun HomeUiState?.hidesCount(view: HomeView): Boolean =
+    view != HomeView.DIRECT && this?.realm?.settings[AccountSettings.VIEW_COUNTS] == false
+
 private const val MAX_BADGE_FONT_SCALE = 1.3f
 
 /** How far out a badge moves when the text is twice as large. */
@@ -524,8 +529,10 @@ private val BadgeShift = 16.dp
 private val BadgeEdge = 2.dp
 
 @Composable
-private fun CountBadge(count: Int) {
-    if (count > 0) {
+private fun CountBadge(count: Int, isDot: Boolean) {
+    if (count > 0 && isDot) {
+        Badge(containerColor = ZulixTheme.colors.tabBadge)
+    } else if (count > 0) {
         // With large text it grows less than that and moves out, so that its icon can still be seen.
         val density = LocalDensity.current
         val colors = ZulixTheme.colors.counter
@@ -604,7 +611,10 @@ private fun HomeNavigation(
                                 BadgedBox(
                                     badge = {
                                         if (!isMore) {
-                                            CountBadge(state.unreadIn(tab))
+                                            CountBadge(
+                                                state.unreadIn(tab),
+                                                state.hidesCount(tab),
+                                            )
                                         } else if (organizations?.list?.hasNews == true) {
                                             NewsDot(R.string.organization_news)
                                         }
@@ -699,7 +709,11 @@ private fun MoreTab(
                         HomeView.REMINDERS ->
                             UnreadCount(state?.realm?.reminders?.size ?: 0, description = R.plurals.reminders_count)
 
-                        else -> UnreadCount(state.unreadIn(view))
+                        HomeView.STARRED -> state?.realm?.takeIf { it.settings[AccountSettings.STARRED_COUNT] != false }?.let {
+                            UnreadCount(it.starred.size, description = R.plurals.starred_count)
+                        }
+
+                        else -> UnreadCount(state.unreadIn(view), isDot = state.hidesCount(view))
                     }
                 },
             )
