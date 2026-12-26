@@ -282,7 +282,7 @@ fun UnreadCount(
     }
     if (isDot) {
         Box(
-            modifier.clip(CircleShape).then(touch).background(colors.countBadgeOn(background, isMuted)).size(DotSize)
+            modifier.clip(CircleShape).then(touch).background(colors.mention).size(DotSize)
                 .clearAndSetSemantics { contentDescription = spoken },
         )
         return
@@ -305,7 +305,7 @@ fun UnreadCount(
     }
 }
 
-/** Instead of an unread count. */
+/** Instead of an unread count, in the @'s color, as the count's own is too faint for something so small. */
 private val DotSize = 10.dp
 
 /** For a row with an [UnreadCount]: gives TalkBack what a tap on the count does as an action of the row. Null while nothing is unread. */

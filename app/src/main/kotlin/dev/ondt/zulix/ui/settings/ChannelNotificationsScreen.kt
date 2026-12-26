@@ -20,7 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,8 +32,10 @@ import dev.ondt.zulix.core.model.notifies
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelSheet
+import dev.ondt.zulix.ui.channel.ChannelTitle
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupNote
@@ -45,7 +46,6 @@ import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetDivider
-import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
@@ -107,7 +107,7 @@ fun ChannelNotificationsContent(
                     shapes = shapes,
                     lead = { ChannelIcon(channel, size = 24.dp) },
                     below = { Text(realm.settings.waysOf(channel, realm.accountRules.hasPushes)) },
-                ) { Text(channel.name) }
+                ) { ChannelName(channel) }
             }
         }
     }
@@ -168,7 +168,7 @@ private fun ExceptionSheet(
     val hasPushes = realm.accountRules.hasPushes
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = channel.name) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            SheetTitle(AnnotatedString(channel.name), start = { ChannelIcon(channel, size = 24.dp) })
+            ChannelTitle(channel)
             for (kind in ChannelNotification.entries) {
                 val isOn = settings.notifies(channel, kind) ?: continue
                 val isFixed = kind == ChannelNotification.PUSH && !hasPushes

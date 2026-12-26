@@ -531,7 +531,7 @@ private val BadgeEdge = 2.dp
 @Composable
 private fun CountBadge(count: Int, isDot: Boolean) {
     if (count > 0 && isDot) {
-        Badge(containerColor = ZulixTheme.colors.tabBadge)
+        Badge(containerColor = ZulixTheme.colors.counter.mention)
     } else if (count > 0) {
         // With large text it grows less than that and moves out, so that its icon can still be seen.
         val density = LocalDensity.current

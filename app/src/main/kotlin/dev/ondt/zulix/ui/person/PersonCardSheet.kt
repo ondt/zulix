@@ -48,7 +48,6 @@ import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
-import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.compose.mention
@@ -107,7 +106,6 @@ fun PersonCardSheet(
 
     // On your own card, you can change more.
     val yours = if (card.madeUp == null && card.userId == realm.selfUserId) hiltViewModel<StatusViewModel>() else null
-    val editProfile = rememberNotYet()
 
     val notReal = card.madeUp?.let { rememberNotReal(it.user.name) }
 
@@ -161,7 +159,11 @@ fun PersonCardSheet(
                     )
                 }
                 if (yours != null) {
-                    PlainRow(stringResource(R.string.profile_edit), editProfile, icon = R.drawable.ic_symbol_edit)
+                    PlainRow(
+                        stringResource(R.string.profile_edit),
+                        { close { onNavigate(Screen.EditProfile) } },
+                        icon = R.drawable.ic_symbol_edit,
+                    )
                     // Where the organization shows nobody's presence, there's nothing to hide.
                     if (!realm.isPresenceOff) InvisibleSwitch(realm, yours)
                 }

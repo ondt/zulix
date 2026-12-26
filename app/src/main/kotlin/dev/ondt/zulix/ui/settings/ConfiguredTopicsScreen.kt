@@ -20,12 +20,10 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.ConversationSheet
@@ -34,7 +32,6 @@ import dev.ondt.zulix.ui.home.NothingFiltered
 import dev.ondt.zulix.ui.home.hasWords
 import dev.ondt.zulix.ui.home.menuLabel
 import dev.ondt.zulix.ui.home.rememberHeld
-import dev.ondt.zulix.ui.home.symbol
 
 private enum class TopicKind(@StringRes val label: Int, val visibility: TopicVisibility?) {
     ALL(R.string.topics_all, null),
@@ -97,11 +94,8 @@ fun ConfiguredTopicsContent(
             modifier = { Modifier.animateItem() },
         ) { topic, shapes ->
             val open = { held = HeldConversation(topic, messageId = null) }
-            val visibility = realm.visibility(topic)
             GroupRow(onClick = open, onLongClick = open, onLongClickLabel = stringResource(topic.menuLabel), shapes = shapes) {
-                ConversationPath(topic, realm, maxLines = 3) {
-                    if (visibility != TopicVisibility.INHERIT) Mark(visibility.symbol, visibility.description)
-                }
+                ConversationPath(topic, realm, maxLines = 3)
             }
         }
         if (shown.isEmpty()) item(key = "nothing") { NothingFiltered(stringResource(R.string.configured_topics_no_match)) }

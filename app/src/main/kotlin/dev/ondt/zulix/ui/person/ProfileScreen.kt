@@ -57,7 +57,6 @@ import dev.ondt.zulix.ui.components.barTitle
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.rememberCopy
-import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.ChannelTapSettings
 import kotlinx.coroutines.flow.SharingStarted
@@ -169,7 +168,6 @@ fun ProfileScreen(
     val scope = rememberCoroutineScope()
     val environment = LocalContentEnvironment.current
     val copyLink = rememberCopy(R.string.link_copied)
-    val edit = rememberNotYet()
     Scaffold(
         topBar = {
             Column {
@@ -186,7 +184,11 @@ fun ProfileScreen(
                     actions = {
                         if (user != null) {
                             if (user.id == realm.selfUserId) {
-                                AppIconButton(R.drawable.ic_symbol_edit, stringResource(R.string.profile_edit), edit)
+                                AppIconButton(
+                                    R.drawable.ic_symbol_edit,
+                                    stringResource(R.string.profile_edit),
+                                    { onNavigate(Screen.EditProfile) },
+                                )
                             }
                             AppIconButton(
                                 R.drawable.ic_symbol_link,

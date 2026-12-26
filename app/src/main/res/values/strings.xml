@@ -352,7 +352,6 @@
     <string name="profile_tab">Profile</string>
     <string name="profile_channels">Channels</string>
     <string name="profile_groups">Groups</string>
-    <string name="profile_joined">Joined</string>
     <string name="profile_created">Created</string>
     <string name="profile_imported">Account imported</string>
     <string name="profile_user_id">User ID</string>
