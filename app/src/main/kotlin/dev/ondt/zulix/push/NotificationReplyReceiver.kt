@@ -12,6 +12,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.AppScope
@@ -26,10 +27,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Sends what you typed into a notification, without opening the app. It needs only the stored
+ * Sends what you typed into a notification, or marks its messages read, without opening the app. It needs only the stored
  * login, so it works when Android started the app just for this.
  */
 class NotificationReplyReceiver : BroadcastReceiver() {
@@ -46,17 +48,19 @@ class NotificationReplyReceiver : BroadcastReceiver() {
         val conversation = MessageNotifications.conversation(intent) ?: return
         // One that doesn't say whose it is goes nowhere.
         val owner = ShortcutOwner.of(intent) ?: return
+        val marksRead = intent.action == ACTION_MARK_READ
         val text = when (intent.action) {
             ACTION_REPLY -> RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_TEXT)?.toString()
             ACTION_RETRY -> intent.getStringExtra(EXTRA_TEXT)
             else -> null
         }
-        if (text.isNullOrBlank()) return
+        if (text.isNullOrBlank() && !marksRead) return
         val dependencies = EntryPointAccessors.fromApplication(context, Dependencies::class.java)
         val result = goAsync()
         dependencies.appScope().launch {
             try {
-                dependencies.replies().send(owner, conversation, text)
+                val replies = dependencies.replies()
+                if (text.isNullOrBlank()) replies.markRead(owner, conversation) else replies.send(owner, conversation, text)
             } finally {
                 result.finish()
             }
@@ -66,12 +70,13 @@ class NotificationReplyReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_REPLY = "dev.ondt.zulix.REPLY"
         const val ACTION_RETRY = "dev.ondt.zulix.RETRY_REPLY"
+        const val ACTION_MARK_READ = "dev.ondt.zulix.MARK_READ"
         const val KEY_TEXT = "text"
         const val EXTRA_TEXT = "dev.ondt.zulix.REPLY_TEXT"
     }
 }
 
-/** A notification that was replied to. */
+/** A notification that was replied to, or whose messages are marked read. */
 interface RepliedTo {
     /** The messages from others that [conversation]'s notification shows, and a test one. */
     fun shownMessageIds(account: AccountKey, conversation: Conversation): List<Long>
@@ -82,6 +87,9 @@ interface RepliedTo {
      * A reply that went through doesn't bring back a notification closed meanwhile.
      */
     fun showReply(owner: ShortcutOwner, conversation: Conversation, text: String, isSent: Boolean)
+
+    /** Ends [conversation]'s notification, and a test one. */
+    fun close(owner: ShortcutOwner, conversation: Conversation)
 }
 
 class NotificationReplies(
@@ -128,20 +136,35 @@ class NotificationReplies(
             false
         }
         notifications.showReply(owner, conversation, text, isSent)
-        if (isSent && read.isNotEmpty()) {
-            try {
-                withTimeoutOrNull(MARK_READ_TIMEOUT) { sessions.markReadOutside(account.key, read) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Couldn't mark a conversation read after a reply: ${e::class.simpleName}")
-            }
+        if (isSent) markRead(sessions, account, read, AFTER_REPLY_TIMEOUT)
+    }
+
+    /**
+     * Marks the messages that [conversation]'s notification shows as read and ends it. Without a connection, the server is
+     * told when there's one again and Zulix runs.
+     */
+    suspend fun markRead(owner: ShortcutOwner, conversation: Conversation) {
+        val read = notifications.shownMessageIds(owner.account, conversation)
+        notifications.close(owner, conversation)
+        val account = accounts.loggedIn(owner.account) ?: return
+        markRead(sessions(), account, read, MARK_READ_TIMEOUT)
+    }
+
+    private suspend fun markRead(sessions: LiveSessions, account: Account, messageIds: List<Long>, timeout: Duration) {
+        if (messageIds.isEmpty()) return
+        try {
+            withTimeoutOrNull(timeout) { sessions.markReadOutside(account.key, messageIds) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't mark a notification's messages read: ${e::class.simpleName}")
         }
     }
 
     private companion object {
         const val TAG = "NotificationReply"
         val SEND_TIMEOUT = 7.seconds
-        val MARK_READ_TIMEOUT = 2.seconds
+        val AFTER_REPLY_TIMEOUT = 2.seconds
+        val MARK_READ_TIMEOUT = 8.seconds
     }
 }

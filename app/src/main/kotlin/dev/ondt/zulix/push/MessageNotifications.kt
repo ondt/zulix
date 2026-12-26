@@ -523,8 +523,10 @@ class MessageNotifications @Inject constructor(
         count
     }
 
-    fun clear(account: Account, conversation: Conversation) = synchronized(this) {
-        for (tag in tags(account.key, conversation)) active(tag)?.let { retire(ShortcutOwner(account), tag, it) }
+    fun clear(account: Account, conversation: Conversation) = close(ShortcutOwner(account), conversation)
+
+    override fun close(owner: ShortcutOwner, conversation: Conversation): Unit = synchronized(this) {
+        for (tag in tags(owner.account, conversation)) active(tag)?.let { retire(owner, tag, it) }
     }
 
     /**
@@ -609,6 +611,8 @@ class MessageNotifications @Inject constructor(
             // Android doesn't pop up a bubble, and the real one may have the conversation's.
             .setBubbleMetadata(if (isTest) null else bubble(owner, conversation, isRead))
             .addAction(replyAction(owner, conversation))
+            // With a reply that couldn't be sent, it would take away what you typed.
+            .apply { if (failed == null && !isRead) addAction(markReadAction(owner, conversation)) }
             .apply { if (failed != null) addAction(retryAction(owner, conversation, failed)) }
             .addExtras(android.os.Bundle().apply { putString(EXTRA_CONVERSATION, encodeConversation(conversation)) })
             .build()
@@ -690,6 +694,23 @@ class MessageNotifications @Inject constructor(
             // No suggested replies from Android or a watch: they rarely fit a Zulip conversation.
             .setAllowGeneratedReplies(false)
             .extend(NotificationCompat.Action.WearableExtender().setHintDisplayActionInline(true))
+            .build()
+    }
+
+    private fun markReadAction(owner: ShortcutOwner, conversation: Conversation): NotificationCompat.Action {
+        val intent = PendingIntent.getBroadcast(
+            context,
+            0,
+            replyIntent(owner, conversation, NotificationReplyReceiver.ACTION_MARK_READ),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Action.Builder(
+            R.drawable.ic_symbol_mark_chat_read,
+            context.getString(R.string.notification_mark_read),
+            intent,
+        )
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            .setShowsUserInterface(false)
             .build()
     }
 
@@ -1178,6 +1199,10 @@ class MessageNotifications @Inject constructor(
     fun sharedIntent(owner: ShortcutOwner, conversation: Conversation): Intent =
         openIntent(owner, conversation).putExtra(EXTRA_IS_SHARED, true)
 
+    /** Opens the [link] to somewhere in Zulip that another app shared, which back returns to. */
+    fun linkIntent(owner: ShortcutOwner, link: String): Intent =
+        openIntent().putExtra(EXTRA_LINK, link).putExtra(EXTRA_IS_SHARED, true).also(owner::putInto)
+
     private fun openIntent(owner: ShortcutOwner, channelId: Int): Intent = openIntent()
         .setData(Uri.fromParts("channel", AndroidNames(owner.account).channelShortcut(channelId), null))
         .putExtra(EXTRA_CHANNEL, channelId)
@@ -1199,10 +1224,6 @@ class MessageNotifications @Inject constructor(
         ) {
             return
         }
-    /** Opens the [link] to somewhere in Zulip that another app shared, which back returns to. */
-    fun linkIntent(owner: ShortcutOwner, link: String): Intent =
-        openIntent().putExtra(EXTRA_LINK, link).putExtra(EXTRA_IS_SHARED, true).also(owner::putInto)
-
         if (conversation?.isGroup == true) {
             withGroupShortcut(owner, conversation) { manager.notify(tag, ID, notification) }
         } else {
@@ -1323,6 +1344,7 @@ class MessageNotifications @Inject constructor(
         private const val EXTRA_FAILED_TEXT = "failed_text"
         private const val EXTRA_CONVERSATION = "dev.ondt.zulix.CONVERSATION"
         private const val EXTRA_CHANNEL = "dev.ondt.zulix.CHANNEL"
+        private const val EXTRA_LINK = "dev.ondt.zulix.LINK"
         private const val EXTRA_IS_SHARED = "dev.ondt.zulix.IS_SHARED"
 
         /** The conversation a tapped notification was for. */
@@ -1345,4 +1367,3 @@ class MessageNotifications @Inject constructor(
         private fun decodeConversation(json: String) = runCatching { Json.decodeFromString(Conversation.serializer(), json) }.getOrNull()
     }
 }
-        private const val EXTRA_LINK = "dev.ondt.zulix.LINK"

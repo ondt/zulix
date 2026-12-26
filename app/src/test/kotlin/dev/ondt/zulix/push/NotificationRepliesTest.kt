@@ -34,6 +34,7 @@ class NotificationRepliesTest {
         override fun showReply(owner: ShortcutOwner, conversation: Conversation, text: String, isSent: Boolean) {
             replies += Triple(owner.account, text, isSent)
         }
+        override fun close(owner: ShortcutOwner, conversation: Conversation) = Unit
     }
 
     private inner class World(test: TestScope, vararg accounts: Account) {

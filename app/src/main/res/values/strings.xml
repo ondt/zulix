@@ -1897,6 +1897,7 @@
     <!-- A group conversation, if nobody's name is known. -->
     <string name="notification_group_dm">Group DM</string>
     <string name="notification_reply">Reply</string>
+    <string name="notification_mark_read">Mark as read</string>
     <string name="notification_reply_retry">Try again</string>
     <string name="notification_reply_failed">Not sent</string>
     <plurals name="notification_public_messages">
