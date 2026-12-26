@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.takeOrElse
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
@@ -129,8 +130,9 @@ fun PathText(
 ) {
     val details = rowDetailsColor
     val density = LocalDensity.current
-    val symbolSize = with(density) { 18.sp.toDp() }
-    val chevron = with(density) { 16.sp.toDp() }
+    // They're characters of the text, so as large as it is.
+    val chevron = with(density) { style.fontSize.takeOrElse { 16.sp }.toDp() }
+    val symbolSize = chevron * 1.125f
     val markSize = markSize
     val measurer = rememberTextMeasurer()
     val color = style.color.takeOrElse { LocalContentColor.current }
@@ -155,7 +157,7 @@ fun PathText(
             with(density) { if (maxNameWidth.isSpecified) maxNameWidth.roundToPx() else Constraints.Infinity },
             splits,
             // Spaces that don't break are around them. The first gets a little more.
-            if (symbol == null) null else with(density) { slot((symbolSize + 2.dp).toSp(), symbolSize.toSp()) },
+            if (symbol == null) null else with(density) { slot((symbolSize + chevron / 8).toSp(), symbolSize.toSp()) },
             with(density) { slot(chevron.toSp(), chevron.toSp()) },
             if (mark == null) null else with(density) { slot(markSize.toSp(), markSize.toSp()) },
             measurer,
