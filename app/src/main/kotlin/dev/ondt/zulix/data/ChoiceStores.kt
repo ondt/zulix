@@ -58,6 +58,7 @@ enum class ChoiceFile(val fileName: String, val stays: (key: String) -> Boolean 
     /** The keyboard's height is the phone's. */
     MESSAGE_BOX("message_box", stays = { it.startsWith("keyboard_height_") }),
     MARK_READ("mark_read"),
+    UNREAD_NOTE("unread_note"),
     RECENT("recent_view"),
     INBOX("inbox_view"),
     TAB_FILTERS("tab_filters"),

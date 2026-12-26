@@ -109,7 +109,7 @@ data class FeedUiState(
     val opening: Int = 0,
     /** Whether it opened at a day you chose, or the like, and not where it opens by itself. */
     val isElsewhere: Boolean = false,
-    /** Why messages stay unread here, once there are any. */
+    /** Why messages stay unread here, once there are any. Null too while Settings hide the note about it. */
     val unreadReason: UnreadReason? = null,
     /** The messages someone is typing an edit of. */
     val beingEdited: Set<Long> = emptySet(),
@@ -185,6 +185,7 @@ class FeedViewModel @AssistedInject constructor(
     private val sendToForms: SendToForms,
     private val gifs: GifApi,
     private val testNotification: TestNotification,
+    private val unreadNote: UnreadNoteSetting,
     private val unseenFailures: UnseenFailures,
     unfinished: UnfinishedForms,
     saved: SavedStateHandle,
@@ -323,8 +324,8 @@ class FeedViewModel @AssistedInject constructor(
 
     private var isOnScreen = false
 
-    private fun unreadReason(chosen: MarkReadOnScroll, realm: RealmState?, isPaused: Boolean): UnreadReason? {
-        if (screen.isFound) return null
+    private fun unreadReason(chosen: MarkReadOnScroll, realm: RealmState?, isPaused: Boolean, isShown: Boolean): UnreadReason? {
+        if (screen.isFound || !isShown) return null
         val desktop = realm?.settings?.desktopMarkReadOnScroll ?: MarkReadOnScroll.ofDesktop(null)
         val policy = if (chosen == MarkReadOnScroll.SAME_AS_DESKTOP) desktop else chosen
         return when {
@@ -353,7 +354,7 @@ class FeedViewModel @AssistedInject constructor(
             session.outgoing.value,
             typingHere(session.typing.value),
             savingIds(session.edits.all.value),
-            unreadReason(session.markReadOnScroll.value, realm, isReadingPaused.value),
+            unreadReason(session.markReadOnScroll.value, realm, isReadingPaused.value, unreadNote.isOn.value),
             session.beingEdited.value,
         )
     }
@@ -366,7 +367,7 @@ class FeedViewModel @AssistedInject constructor(
         session.typing.map(::typingHere),
         combine(
             session.edits.all.map(::savingIds).distinctUntilChanged(),
-            combine(session.markReadOnScroll, session.state, isReadingPaused, ::unreadReason).distinctUntilChanged(),
+            combine(session.markReadOnScroll, session.state, isReadingPaused, unreadNote.isOn, ::unreadReason).distinctUntilChanged(),
             timesRead,
             session.beingEdited,
         ) { saving, reason, _, beingEdited -> Triple(saving, reason, beingEdited) },

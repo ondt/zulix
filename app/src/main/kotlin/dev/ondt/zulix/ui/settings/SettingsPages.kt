@@ -45,6 +45,7 @@ import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.compose.MessageBoxSettingsViewModel
 import dev.ondt.zulix.ui.compose.isReordered
+import dev.ondt.zulix.ui.feed.UnreadNoteViewModel
 import dev.ondt.zulix.ui.home.AfterSwitch
 import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTaps
@@ -126,10 +127,12 @@ fun AppSettingsScreen(
     webDifferences: DifferencesViewModel = hiltViewModel(),
     questions: QuestionsViewModel = hiltViewModel(),
     openings: OpeningViewModel = hiltViewModel(),
+    unreadNote: UnreadNoteViewModel = hiltViewModel(),
     reset: SettingsResetViewModel = hiltViewModel(),
 ) {
     val questionsOff by questions.off.collectAsStateWithLifecycle()
     val opening by openings.choices.collectAsStateWithLifecycle()
+    val hasUnreadNote by unreadNote.isOn.collectAsStateWithLifecycle()
     val hasBouncyAnimations by bouncyAnimations.isOn.collectAsStateWithLifecycle()
     val differences by webDifferences.chosen.collectAsStateWithLifecycle()
     val hasShortNames by shortcutNames.areShort.collectAsStateWithLifecycle()
@@ -190,6 +193,8 @@ fun AppSettingsScreen(
         onChooseProfileLook = profileLooks::choose,
         differences = differences,
         onChooseDifferences = webDifferences::choose,
+        hasUnreadNote = hasUnreadNote,
+        onSetUnreadNote = unreadNote::set,
         onResetAll = reset::reset,
     )
 }
@@ -241,12 +246,16 @@ fun AppSettingsContent(
     onChooseProfileLook: (ProfileLook) -> Unit = {},
     differences: Differences = Differences(),
     onChooseDifferences: (Differences) -> Unit = {},
+    hasUnreadNote: Boolean = true,
+    onSetUnreadNote: (Boolean) -> Unit = {},
     onResetAll: () -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     GroupNote(stringResource(R.string.settings_app_note))
 
     GroupHeading(stringResource(R.string.settings_mark_read))
-    MarkReadChoices(markReadOnScroll, desktopMarkReadOnScroll, onSetMarkReadOnScroll)
+    MarkReadChoices(markReadOnScroll, desktopMarkReadOnScroll, onSetMarkReadOnScroll) {
+        GroupSwitch(stringResource(R.string.settings_unread_note), hasUnreadNote, onSetUnreadNote)
+    }
     GroupNote(stringResource(R.string.settings_mark_read_note))
 
     GroupHeading(stringResource(R.string.settings_look))
@@ -373,17 +382,22 @@ fun AppSettingsContent(
  * and a fourth that follows the account's own setting, saying what that is now.
  */
 @Composable
-private fun MarkReadChoices(selected: MarkReadOnScroll, desktop: MarkReadOnScroll?, onSelect: (MarkReadOnScroll) -> Unit) =
-    Group(Modifier.selectableGroup()) {
-        for (policy in MarkReadOnScroll.entries) {
-            val summary = when {
-                policy != MarkReadOnScroll.SAME_AS_DESKTOP -> null
-                desktop == null -> stringResource(R.string.settings_mark_read_desktop_unknown)
-                else -> stringResource(R.string.settings_mark_read_desktop_now, markReadName(desktop))
-            }
-            GroupChoice(markReadName(policy), policy == selected, { onSelect(policy) }, summary)
+private fun MarkReadChoices(
+    selected: MarkReadOnScroll,
+    desktop: MarkReadOnScroll?,
+    onSelect: (MarkReadOnScroll) -> Unit,
+    below: @Composable () -> Unit,
+) = Group(Modifier.selectableGroup()) {
+    for (policy in MarkReadOnScroll.entries) {
+        val summary = when {
+            policy != MarkReadOnScroll.SAME_AS_DESKTOP -> null
+            desktop == null -> stringResource(R.string.settings_mark_read_desktop_unknown)
+            else -> stringResource(R.string.settings_mark_read_desktop_now, markReadName(desktop))
         }
+        GroupChoice(markReadName(policy), policy == selected, { onSelect(policy) }, summary)
     }
+    below()
+}
 
 @Composable
 private fun markReadName(policy: MarkReadOnScroll) = stringResource(
