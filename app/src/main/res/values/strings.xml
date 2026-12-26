@@ -731,6 +731,13 @@
     <string name="scroll_to_oldest">Oldest message</string>
     <string name="scroll_to_pick">Pick a date</string>
     <string name="scroll_to_go">Go</string>
+    <!-- In the menu of a conversation or channel, and what it says when there's nothing left -->
+    <string name="next_unread_topic">Next unread topic</string>
+    <string name="next_unread_topic_none">You have no more unread topics.</string>
+    <string name="next_unread_followed">Next unread followed topic</string>
+    <string name="next_unread_followed_none">You have no unread messages in followed topics.</string>
+    <string name="next_unread_direct">Next unread direct message</string>
+    <string name="next_unread_direct_none">You have no more unread direct messages.</string>
     <string name="jump_to_newest">Jump to the newest message</string>
     <string name="add_to_home_screen">Add to home screen</string>
     <string name="added_to_home_screen">Added to the home screen</string>

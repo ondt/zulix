@@ -105,7 +105,7 @@ class ChannelsViewModel @Inject constructor(shown: ShownLogin, private val setti
 }
 
 /** Apart from the Inbox's own, which are kept in the same place. */
-private val ChannelSection.key
+internal val ChannelSection.key
     get() = when (this) {
         ChannelSection.Pinned -> "channels pinned"
         is ChannelSection.Folder -> "channels folder$id"

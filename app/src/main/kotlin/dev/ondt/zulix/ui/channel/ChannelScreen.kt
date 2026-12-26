@@ -69,6 +69,7 @@ import dev.ondt.zulix.ui.compose.rememberBarsAround
 import dev.ondt.zulix.ui.compose.screenAround
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.addToHomeScreenAction
+import dev.ondt.zulix.ui.feed.nextUnreadActions
 import dev.ondt.zulix.ui.organizations.AboveWayBack
 import dev.ondt.zulix.ui.organizations.LocalWayBack
 import dev.ondt.zulix.ui.search.searchHereAction
@@ -204,7 +205,7 @@ private fun ChannelBar(
                 AppMenu(
                     isOpen,
                     { isOpen = false },
-                    listOfNotNull(
+                    nextUnreadActions(here, isOpen, onNavigate) + listOfNotNull(
                         searchHereAction(here) { onNavigate(Screen.Search(here)) },
                         page.onView?.let { MenuAction(stringResource(R.string.recent_view), R.drawable.ic_symbol_tune, onClick = it) },
                         MenuAction(

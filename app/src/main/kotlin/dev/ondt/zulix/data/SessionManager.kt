@@ -18,6 +18,7 @@ import dev.ondt.zulix.push.ChannelLooks
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PeopleNames
 import dev.ondt.zulix.push.PushRegistrar
+import dev.ondt.zulix.ui.feed.LeftUnread
 import dev.ondt.zulix.ui.feed.MessageMenu
 import dev.ondt.zulix.ui.feed.ReactionRow
 import dev.ondt.zulix.ui.feed.SentNotes
@@ -66,6 +67,7 @@ sealed interface SessionState {
         val generation: Int = 0,
     ) : SessionState {
         val sentNotes = SentNotes()
+        val leftUnread = LeftUnread()
 
         /** What screens belong to: another login, or one that starts over, gets new ones. */
         val key get() = account.credentials to generation

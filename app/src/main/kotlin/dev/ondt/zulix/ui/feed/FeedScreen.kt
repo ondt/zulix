@@ -862,7 +862,7 @@ private fun FeedMenu(narrow: Narrow, channel: Channel?, actions: FeedActions, on
         AppMenu(
             isOpen,
             { isOpen = false },
-            listOfNotNull(
+            nextUnreadActions(narrow, isOpen, onNavigate) + listOfNotNull(
                 searchHereAction(narrow) { onNavigate(Screen.Search(narrow)) },
                 MenuAction(stringResource(R.string.mark_all_read), R.drawable.ic_symbol_mark_chat_read, onClick = actions.markAllRead),
                 topic?.takeIf { channel?.isGeneralChatOnly != true }?.let {

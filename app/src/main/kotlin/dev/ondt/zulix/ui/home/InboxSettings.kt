@@ -42,6 +42,9 @@ class InboxSettings @Inject constructor(stores: ChoiceStores) {
         return store.all.map(::of).stateIn(scope, SharingStarted.Eagerly, of(store.all.value))
     }
 
+    /** The same as they are now. */
+    fun foldedNow(account: Account): Set<String> = store.all.value?.get(foldedKey(account.key)).orEmpty()
+
     fun setFolded(account: Account, items: Set<String>, isFolded: Boolean) = store.change {
         val key = foldedKey(account.key)
         val folded = it[key].orEmpty()
