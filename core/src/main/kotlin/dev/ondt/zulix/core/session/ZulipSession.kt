@@ -2026,6 +2026,19 @@ class ZulipSession(
 
     fun discardOutgoing(localId: String) = _outgoing.update { outgoing -> outgoing.filterNot { it.localId == localId } }
 
+    /**
+     * Returns once the message [localId], which may still be about to be sent, has failed and is gone from [outgoing]. One that
+     * the server has goes from there too, maybe before [sent] tells, but not after an error.
+     */
+    suspend fun awaitDiscard(localId: String) {
+        var hasFailed = false
+        outgoing.first { all ->
+            val message = all.find { it.localId == localId }
+            if (message != null) hasFailed = message.error != null
+            message == null && hasFailed
+        }
+    }
+
     private fun deliver(message: OutgoingMessage) = scope.launch(confined) {
         val self = _state.value?.selfUserId ?: return@launch
         try {

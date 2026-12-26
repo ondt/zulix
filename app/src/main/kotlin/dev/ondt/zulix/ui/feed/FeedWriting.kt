@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -475,7 +476,13 @@ class FeedWriting(
         draftId = null
         // Before it's sent, so that no answer is missed.
         login.scope.launch(Dispatchers.Main, CoroutineStart.UNDISPATCHED) {
+            val waiting = coroutineContext.job
+            val discard = launch {
+                session.awaitDiscard(localId)
+                waiting.cancel()
+            }
             val sent = session.sent.first { it.localId == localId }
+            discard.cancel()
             session.state.value?.noteOf(sent)?.let(login.sentNotes::add)
         }
         session.send(text, conversation, localId)
