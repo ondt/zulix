@@ -1,0 +1,177 @@
+package dev.ondt.zulix.ui.home
+
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.recent.FolderFilter
+import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.AccountKey
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import javax.inject.Inject
+import javax.inject.Singleton
+
+// What narrows down the lists of channels and of direct conversations. The web app only finds by name there.
+
+/** They're for the channels you're subscribed to. The [folder] stays a number until a realm says whether it exists. */
+data class ChannelFilters(val unread: Boolean = false, val mentions: Boolean = false, val folder: Int = FolderFilter.Any.value)
+
+/** Who a direct conversation is with. */
+enum class DirectKind(val key: String, val label: Int, val icon: Int) {
+    ANY("any", R.string.direct_kind_any, R.drawable.ic_symbol_group),
+    PEOPLE("people", R.string.direct_kind_people, R.drawable.ic_symbol_person),
+    GROUPS("groups", R.string.direct_kind_groups, R.drawable.ic_symbol_group),
+    BOTS("bots", R.string.direct_kind_bots, R.drawable.ic_bot),
+}
+
+data class DirectFilters(val unread: Boolean = false, val mentions: Boolean = false, val kind: DirectKind = DirectKind.ANY) {
+    val count get() = listOf(unread, mentions, kind != DirectKind.ANY).count { it }
+}
+
+/** Kept on this phone for each account. */
+@Singleton
+class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
+    private val store = stores[ChoiceFile.TAB_FILTERS]
+
+    /** Null for a moment at startup. */
+    fun channels(account: Account, scope: CoroutineScope): StateFlow<ChannelFilters?> = state(scope) { channels(it, Keys(account.key)) }
+
+    /** Null for a moment at startup. */
+    fun direct(account: Account, scope: CoroutineScope): StateFlow<DirectFilters?> = state(scope) { direct(it, Keys(account.key)) }
+
+    private fun <T> state(scope: CoroutineScope, read: (Preferences) -> T): StateFlow<T?> =
+        store.all.map { it?.let(read) }.stateIn(scope, SharingStarted.Eagerly, store.all.value?.let(read))
+
+    fun changeChannels(account: Account, change: (ChannelFilters) -> ChannelFilters) = store.change { saved ->
+        val keys = Keys(account.key)
+        val filters = change(channels(saved, keys))
+        saved[keys.channelsUnread] = filters.unread
+        saved[keys.channelsMentions] = filters.mentions
+        saved[keys.channelFolder] = filters.folder
+    }
+
+    fun changeDirect(account: Account, change: (DirectFilters) -> DirectFilters) = store.change { saved ->
+        val keys = Keys(account.key)
+        val filters = change(direct(saved, keys))
+        saved[keys.directUnread] = filters.unread
+        saved[keys.directMentions] = filters.mentions
+        saved[keys.directKind] = filters.kind.key
+    }
+
+    suspend fun delete(account: AccountKey) {
+        store.change { saved: MutablePreferences -> Keys(account).all.forEach { saved.remove(it) } }
+        store.save()
+    }
+
+    private fun channels(saved: Preferences, keys: Keys) = ChannelFilters(
+        saved[keys.channelsUnread] ?: false,
+        saved[keys.channelsMentions] ?: false,
+        saved[keys.channelFolder] ?: FolderFilter.Any.value,
+    )
+
+    private fun direct(saved: Preferences, keys: Keys) = DirectFilters(
+        saved[keys.directUnread] ?: false,
+        saved[keys.directMentions] ?: false,
+        DirectKind.entries.find { it.key == saved[keys.directKind] } ?: DirectKind.ANY,
+    )
+
+    private class Keys(account: AccountKey) {
+        val channelsUnread = booleanPreferencesKey("channels_unread ${account.name}")
+        val channelsMentions = booleanPreferencesKey("channels_mentions ${account.name}")
+        val channelFolder = intPreferencesKey("channels_folder ${account.name}")
+        val directUnread = booleanPreferencesKey("direct_unread ${account.name}")
+        val directMentions = booleanPreferencesKey("direct_mentions ${account.name}")
+        val directKind = stringPreferencesKey("direct_kind ${account.name}")
+
+        val all = listOf(channelsUnread, channelsMentions, channelFolder, directUnread, directMentions, directKind)
+    }
+}
+
+/**
+ * What a list has shown while it's narrowed down to unread messages. It stays once it's read: taking it away would move the others
+ * under the finger.
+ */
+class StayingRows<T : Any> {
+    @Volatile
+    var rows = emptySet<T>()
+        private set
+
+    @Volatile
+    private var during: Any? = null
+
+    /** They stay for as long as [during], such as the filters and the visit of the list, is the same. */
+    fun begin(during: Any) {
+        if (during != this.during) rows = emptySet()
+        this.during = during
+    }
+
+    fun add(shown: List<T>) {
+        rows = rows + shown
+    }
+}
+
+/** The rows of a list with something typed or filtered: those that show, and those it finds that only the filters leave out. */
+data class Narrowed<T>(val shown: List<T>, val leftOut: List<T>)
+
+fun RealmState.narrowed(
+    direct: List<ConversationRow>,
+    filters: DirectFilters,
+    query: String,
+    staying: StayingRows<Conversation>,
+): Narrowed<ConversationRow> {
+    val found = if (query.isEmpty()) direct else direct.filter { isFound(it.conversation as Conversation.Direct, query) }
+    val (shown, leftOut) = found.partition { row ->
+        val isKind = filters.kind == DirectKind.ANY || filters.kind == kindOf(row.conversation as Conversation.Direct)
+        isKind && isUnread(filters.unread, filters.mentions, row.unread, row.hasMention, row.conversation in staying.rows)
+    }
+    if (filters.unread || filters.mentions) staying.add(shown.map { it.conversation })
+    return Narrowed(shown, if (query.isEmpty()) emptyList() else leftOut)
+}
+
+private fun isUnread(unread: Boolean, mentions: Boolean, count: Int, hasMention: Boolean, stays: Boolean) =
+    stays || ((!unread || count > 0) && (!mentions || hasMention))
+
+private fun RealmState.kindOf(conversation: Conversation.Direct): DirectKind {
+    val others = conversation.otherUserIds
+    return when {
+        others.size > 1 -> DirectKind.GROUPS
+        others.singleOrNull()?.let(users::get)?.isBot == true -> DirectKind.BOTS
+        else -> DirectKind.PEOPLE
+    }
+}
+
+fun FolderFilter.has(channel: Channel): Boolean = when (this) {
+    FolderFilter.Any -> true
+    FolderFilter.Uncategorized -> channel.folderId == null
+    is FolderFilter.Folder -> channel.folderId == id
+}
+
+/** The channels you're subscribed to that the filters let through, still in their sections, and those only the filters leave out. */
+data class NarrowedChannels(val groups: List<ChannelGroup>, val leftOut: List<ChannelRow>)
+
+fun List<ChannelGroup>.narrowed(filters: ChannelFilters, folder: FolderFilter, query: String, staying: StayingRows<Int>): NarrowedChannels {
+    val found = if (query.isEmpty()) this else found(query)
+    if (!filters.unread && !filters.mentions && folder == FolderFilter.Any) return NarrowedChannels(found, emptyList())
+    val leftOut = ArrayList<ChannelRow>()
+    val groups = found.mapNotNull { group ->
+        val (shown, others) = (group.active + group.inactive).partition { row ->
+            folder.has(row.channel) &&
+                isUnread(filters.unread, filters.mentions, row.unread, row.hasMention, row.channel.id in staying.rows)
+        }
+        leftOut += others
+        if (shown.isEmpty()) null else group.copy(active = shown, inactive = emptyList())
+    }
+    if (filters.unread || filters.mentions) staying.add(groups.flatMap { group -> group.active.map { it.channel.id } })
+    return NarrowedChannels(groups, if (query.isEmpty()) emptyList() else leftOut)
+}

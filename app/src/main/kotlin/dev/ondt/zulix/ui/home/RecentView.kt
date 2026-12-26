@@ -25,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,7 +83,6 @@ import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.TapTarget
-import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.asPress
@@ -113,7 +111,6 @@ import dev.ondt.zulix.ui.rememberNow
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
@@ -162,9 +159,7 @@ fun RecentList(
     val focusManager = LocalFocusManager.current
     val listState = rememberTabListState()
     val filter = viewModel.filter
-    val isTabLeft = LocalIsTabLeft.current
-    val isShown = place?.isShown != false
-    DisposableEffect(viewModel, isShown) { onDispose { if (isTabLeft()) viewModel.onLeft() } }
+    WhenTabIsLeft(viewModel::onLeft)
 
     @Composable
     fun LazyItemScope.Found(next: RecentConversation, index: Int, count: Int, leftOut: LeftOut? = null) {

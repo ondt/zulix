@@ -342,7 +342,7 @@ fun HomeContent(
                                     } else if (inboxList != null) {
                                         InboxTopBar(state, onBack = null)
                                     } else {
-                                        HomeTopBar(tab, onBack = null)
+                                        HomeTopBar(tab, state, onBack = null, onNavigate)
                                     }
                                     Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
                                         if (moreScroll != null) {
@@ -436,7 +436,7 @@ fun HomeListContent(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     inboxList: LazyListState? = if (view == HomeView.INBOX) rememberLazyListState() else null,
 ) = Scaffold(
-    topBar = { if (inboxList != null) InboxTopBar(state, onBack) else HomeTopBar(view, onBack) },
+    topBar = { if (inboxList != null) InboxTopBar(state, onBack) else HomeTopBar(view, state, onBack, onNavigate) },
     floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
     snackbarHost = { SnackbarHost(snackbar) },
 ) { padding ->
@@ -500,12 +500,12 @@ private fun HomeList(
     if (state != null && view != HomeView.RECENT) StartContentShown() // Recent may come a moment later
 }
 
-/** The top bar of a list, as a tab or as its own screen: a field to find something in it. The Inbox has its own, [InboxTopBar]. */
+/** The top bar of a list, as a tab or as its own screen: what the list is and what narrows it down. The Inbox has its own, [InboxTopBar]. */
 @Composable
-private fun HomeTopBar(view: HomeView, onBack: (() -> Unit)?) = when (view) {
+private fun HomeTopBar(view: HomeView, state: HomeUiState?, onBack: (() -> Unit)?, onNavigate: (Screen) -> Unit) = when (view) {
     HomeView.RECENT -> RecentTopBar(onBack)
-    HomeView.CHANNELS -> ChannelsTopBar(onBack)
-    HomeView.DIRECT -> DirectTopBar(onBack)
+    HomeView.CHANNELS -> ChannelsTopBar(state, onBack)
+    HomeView.DIRECT -> DirectTopBar(onBack, onNavigate)
     else -> Unit
 }
 

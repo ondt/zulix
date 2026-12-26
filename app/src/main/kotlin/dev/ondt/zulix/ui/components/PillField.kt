@@ -79,7 +79,7 @@ fun pillFieldColors(isActive: Boolean = false): TextFieldColors {
 
 /**
  * Material's search bar: a 56dp pill that searches, or finds something in the list below it. While it
- * [isActive] it's brighter. Once it has text, a cross that clears it is at its end, in place of [end].
+ * [isActive] it's brighter. Once it has text, a cross that clears it is at its end.
  *
  * Not SearchBarDefaults.InputField: that one always has the keyboard's Search key, and belongs to a bar that
  * expands over the screen, while this one filters what's under it.
@@ -93,7 +93,6 @@ fun PillField(
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
     onKeyboardAction: KeyboardActionHandler? = null,
-    end: (@Composable () -> Unit)? = null,
     start: @Composable () -> Unit,
 ) {
     TextField(
@@ -102,7 +101,7 @@ fun PillField(
         placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge) },
         leadingIcon = { Box(Modifier.padding(start = PillIconInset)) { start() } },
         trailingIcon = if (state.text.isEmpty()) {
-            end?.let { { Box(Modifier.padding(end = PillIconInset)) { it() } } }
+            null
         } else {
             {
                 AppIconButton(

@@ -11,22 +11,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
@@ -48,26 +48,24 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.GroupHeading
-import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
-import dev.ondt.zulix.ui.components.PlainRow
-import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetFor
-import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.UnreadCount
-import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.markSize
-import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowIconColor
@@ -79,26 +77,58 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
 // Every direct conversation, newest first, as the web app's left sidebar lists them (pm_list_data.ts).
 
 @HiltViewModel
-class DirectViewModel @Inject constructor() : ViewModel() {
-    /** "Filter direct messages". */
-    val finding = Finding()
+class DirectViewModel @Inject constructor(shown: ShownLogin, private val settings: TabFilterSettings) : ViewModel() {
+    private val account = shown.get().account
 
-    /** Leaves only what's unread, until Zulix is closed. Finding looks among all of them. */
-    var isOnlyUnread by mutableStateOf(false)
+    val filter = ListFilter()
 
-    var isViewOpen by mutableStateOf(false)
+    /** Null for a moment at startup. */
+    val filters: StateFlow<DirectFilters?> = settings.direct(account, viewModelScope)
+
+    val staying = StayingRows<Conversation>()
+
+    /** Goes up whenever the list is opened anew. */
+    var visit by mutableIntStateOf(0)
+        private set
+
+    /** The list was left for another tab, rather than for something opened from it. */
+    fun onLeft() {
+        visit++
+    }
+
+    fun change(change: (DirectFilters) -> DirectFilters) = settings.changeDirect(account, change)
+
+    fun resetFilters() {
+        filter.field.clearText()
+        change { DirectFilters() }
+    }
 }
 
 @Composable
-internal fun DirectTopBar(onBack: (() -> Unit)?, viewModel: DirectViewModel = hiltViewModel()) =
-    FindTopBar(viewModel.finding, stringResource(R.string.direct_filter), onBack, onView = { viewModel.isViewOpen = true })
+internal fun DirectTopBar(onBack: (() -> Unit)?, onNavigate: (Screen) -> Unit, viewModel: DirectViewModel = hiltViewModel()) {
+    val filters by viewModel.filters.collectAsStateWithLifecycle()
+    FilterTopBar(
+        viewModel.filter,
+        stringResource(HomeView.DIRECT.title),
+        stringResource(R.string.direct_filter),
+        (filters?.count ?: 0) + if (viewModel.filter.text.isEmpty()) 0 else 1,
+        onBack,
+        onView = null,
+    ) {
+        AppIconButton(
+            R.drawable.ic_symbol_format_align_left,
+            stringResource(R.string.direct_message_feed),
+            { onNavigate(Screen.Feed(Narrow.AllDirect)) },
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
 
 /** Presence is only kept up to date while this list is showing. */
 @Composable
@@ -109,15 +139,14 @@ internal fun DirectTab(
     onNavigate: (Screen) -> Unit,
     viewModel: DirectViewModel = hiltViewModel(),
 ) {
+    val filters = viewModel.filters.collectAsStateWithLifecycle().value ?: return
     val realm = state.realm
-    val query = viewModel.finding.field.text.toString().trim()
-    val isOnlyUnread = viewModel.isOnlyUnread && query.isEmpty()
-    val rows = remember(state.direct, realm.users, query, isOnlyUnread) {
-        when {
-            query.isNotEmpty() -> state.direct.filter { realm.isFound(it.conversation as Conversation.Direct, query) }
-            isOnlyUnread -> state.direct.filter { it.unread > 0 }
-            else -> state.direct
-        }
+    val filter = viewModel.filter
+    val query = filter.text
+    val visit = viewModel.visit
+    val (rows, leftOut) = remember(state.direct, realm.users, query, filters, visit) {
+        viewModel.staying.begin(Triple(filters, query, visit))
+        realm.narrowed(state.direct, filters, query, viewModel.staying)
     }
     val realmOfRows = rememberRealmOfRows(realm)
     val people = remember(realm.users, realm.mutedUserIds, realm.recentDirect, query) {
@@ -136,86 +165,126 @@ internal fun DirectTab(
     val held = rememberHeld()
     val reader = countReader()
     val hold = { conversation: Conversation -> held.value = HeldConversation(conversation, messageId = null) }
-    LaunchedEffect(viewModel, listState) {
-        // Other text finds other people, the best from the top.
-        snapshotFlow { viewModel.finding.field.text.toString() }.drop(1).collect { listState.scrollToItem(0) }
+    WhenTabIsLeft(viewModel::onLeft)
+
+    @Composable
+    fun Found(next: ConversationRow, shapes: ListItemShapes) {
+        val row = rememberWhileSame(next) { it }
+        val time = row.lastMessageAt?.let { recentTime(it, now, use24Hour) }
+        DirectRow(
+            row,
+            realmOfRows,
+            time,
+            shapes,
+            presenceOf,
+            onHold = { hold(row.conversation) },
+            onMarkRead = { reader.read(row.conversation) },
+        ) { open(row.conversation) }
     }
 
-    SteadyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {
-        item(key = "chips", contentType = "chips") {
-            // Never without a height: the list would take the first row for its top, and show this above it, out of view.
-            Box(Modifier.fillMaxWidth().heightIn(min = 4.dp).padding(horizontal = GroupMargin)) {
-                if (isOnlyUnread) {
-                    RemovableChip(
-                        SetFilter(R.drawable.ic_symbol_mark_chat_unread, stringResource(R.string.recent_unread)) {
-                            viewModel.isOnlyUnread = false
-                        },
-                    )
+    Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
+        DirectFilterStrip(filters, viewModel)
+        FilteredColumn(
+            filters to query,
+            filter,
+            // Above the keyboard, so that every match can be scrolled into view.
+            Modifier.weight(1f).fillMaxWidth().imePadding(),
+            listState,
+            PaddingValues(top = 4.dp, bottom = listPadding.calculateBottomPadding()),
+        ) {
+            if (rows.isEmpty()) {
+                item(key = "empty", contentType = "empty") {
+                    when {
+                        state.direct.isEmpty() && query.isEmpty() -> NothingHere(R.drawable.ic_symbol_group, R.string.direct_empty)
+                        else -> NothingFiltered(nothingText(filters, query))
+                    }
                 }
             }
-        }
-        groupItems(
-            rows,
-            key = { it.conversation.key() },
-            contentType = { "row" },
-            modifier = { animatedRow() },
-        ) { next, shapes ->
-            val row = rememberWhileSame(next) { it }
-            val time = row.lastMessageAt?.let { recentTime(it, now, use24Hour) }
-            DirectRow(
-                row,
-                realmOfRows,
-                time,
-                shapes,
-                presenceOf,
-                onHold = { hold(row.conversation) },
-                onMarkRead = { reader.read(row.conversation) },
-            ) { open(row.conversation) }
-        }
-        if (people.isNotEmpty()) {
-            item(key = "people", contentType = "heading") { GroupHeading(stringResource(R.string.direct_start), animatedRow()) }
-            groupItems(people, key = { "person${it.id}" }, contentType = { "person" }, modifier = { animatedRow() }) {
-                    person,
-                    shapes,
-                ->
-                val conversation = Conversation.Direct.of(listOf(person.id), realm.selfUserId)
-                PersonRow(conversation, realmOfRows, shapes, presenceOf, onHold = { hold(conversation) }) { open(conversation) }
+            groupItems(rows, key = { "c" + it.conversation.key() }, contentType = { "row" }, modifier = { animatedRow() }) { row, shapes ->
+                Found(row, shapes)
             }
-        }
-        if (rows.isEmpty() && people.isEmpty()) {
-            item(key = "empty", contentType = "empty") {
-                when {
-                    query.isNotEmpty() -> NothingHere(R.drawable.ic_symbol_filter_alt, R.string.direct_none_found)
-                    isOnlyUnread -> NothingHere(R.drawable.ic_symbol_done_all, R.string.direct_nothing_unread)
-                    else -> NothingHere(R.drawable.ic_symbol_group, R.string.direct_empty)
+            if (leftOut.isNotEmpty()) {
+                item(key = "left out", contentType = "heading") {
+                    GroupHeading(stringResource(R.string.left_out_by_filters, leftOut.size), animatedRow())
+                }
+                groupItems(leftOut, key = { "c" + it.conversation.key() }, contentType = { "row" }, modifier = { animatedRow() }) {
+                        row,
+                        shapes,
+                    ->
+                    Found(row, shapes)
+                }
+            }
+            if (people.isNotEmpty()) {
+                item(key = "people", contentType = "heading") { GroupHeading(stringResource(R.string.direct_start), animatedRow()) }
+                groupItems(people, key = { "person${it.id}" }, contentType = { "person" }, modifier = { animatedRow() }) {
+                        person,
+                        shapes,
+                    ->
+                    val conversation = Conversation.Direct.of(listOf(person.id), realm.selfUserId)
+                    PersonRow(conversation, realmOfRows, shapes, presenceOf, onHold = { hold(conversation) }) { open(conversation) }
                 }
             }
         }
     }
     SheetFor(held) { open, onDismiss -> ConversationSheet(open, realm, onNavigate, onDismiss) }
-    if (viewModel.isViewOpen) DirectViewSheet(viewModel, onOpenFeed = { onNavigate(Screen.Feed(Narrow.AllDirect)) })
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Says that the filters or the typed text leave no conversation. */
 @Composable
-private fun DirectViewSheet(viewModel: DirectViewModel, onOpenFeed: () -> Unit) {
-    val sheet = rememberHalfSheetState()
-    val scope = rememberCoroutineScope()
-    val reset = { viewModel.isOnlyUnread = false }
-    ViewSheet({ viewModel.isViewOpen = false }, isDefault = !viewModel.isOnlyUnread, reset, sheet) {
-        PlainSwitch(stringResource(R.string.recent_only_unread), viewModel.isOnlyUnread, { viewModel.isOnlyUnread = it })
-        PlainRow(
-            stringResource(R.string.direct_message_feed),
-            {
-                scope.launch {
-                    sheet.hide()
-                    viewModel.isViewOpen = false
-                    onOpenFeed()
-                }
-            },
-            end = { AppIcon(R.drawable.ic_symbol_chevron_right) },
-        )
-    }
+private fun nothingText(filters: DirectFilters, query: String): String = when {
+    query.isNotEmpty() && filters.count > 0 -> stringResource(R.string.filters_nothing_named, query)
+    query.isNotEmpty() -> stringResource(R.string.recent_nothing_named, query)
+    filters == DirectFilters(unread = true) -> stringResource(R.string.direct_nothing_unread)
+    else -> stringResource(R.string.filters_nothing)
+}
+
+@Composable
+private fun DirectFilterStrip(filters: DirectFilters, viewModel: DirectViewModel) {
+    val unread = stringResource(R.string.recent_unread)
+    val mentions = stringResource(R.string.mentions)
+    val kind = stringResource(filters.kind.label)
+    val set = listOfNotNull(
+        viewModel.filter.typed(),
+        SetFilter(R.drawable.ic_symbol_mark_chat_unread, unread) { viewModel.change { it.copy(unread = false) } }
+            .takeIf { filters.unread },
+        SetFilter(R.drawable.ic_symbol_alternate_email, mentions) { viewModel.change { it.copy(mentions = false) } }
+            .takeIf { filters.mentions },
+        SetFilter(filters.kind.icon, kind) { viewModel.change { it.copy(kind = DirectKind.ANY) } }
+            .takeIf { filters.kind != DirectKind.ANY },
+    )
+    val choices = listOf<@Composable () -> Unit>(
+        {
+            AppFilterChip(
+                unread,
+                filters.unread,
+                { viewModel.change { it.copy(unread = !it.unread) } },
+                icon = R.drawable.ic_symbol_mark_chat_unread,
+            )
+        },
+        {
+            AppFilterChip(
+                mentions,
+                filters.mentions,
+                { viewModel.change { it.copy(mentions = !it.mentions) } },
+                icon = R.drawable.ic_symbol_alternate_email,
+            )
+        },
+        { KindChip(filters.kind) { chosen -> viewModel.change { it.copy(kind = chosen) } } },
+    )
+    FilterStrip(viewModel.filter, set, viewModel::resetFilters, choices)
+}
+
+/** Without an icon, so that Reset still fits beside it whatever is chosen, and the list below stays where it is. */
+@Composable
+private fun KindChip(kind: DirectKind, onChoose: (DirectKind) -> Unit) = Box {
+    var isOpen by remember { mutableStateOf(false) }
+    AppFilterChip(
+        stringResource(if (kind == DirectKind.ANY) R.string.direct_kind else kind.label),
+        kind != DirectKind.ANY,
+        { isOpen = true },
+        opensMore = true,
+    )
+    ChoiceMenu(isOpen, { isOpen = false }, DirectKind.entries.map { it to stringResource(it.label) }, kind, onChoose)
 }
 
 /** A row in the group: a picture, then the lines beside it. One that [isUnread] and not muted has the background of unread topics. */

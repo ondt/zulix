@@ -62,6 +62,7 @@ enum class ChoiceFile(val fileName: String, val stays: (key: String) -> Boolean 
     MARK_READ("mark_read"),
     RECENT("recent_view"),
     INBOX("inbox_view"),
+    TAB_FILTERS("tab_filters"),
     TOPIC_LISTS("topic_views"),
     QUESTIONS_OFF("questions"),
 }

@@ -84,15 +84,7 @@ class RecentViewModel @Inject constructor(shown: ShownLogin, private val setting
     /** Goes up whenever the list is opened anew. */
     private val visit = MutableStateFlow(0)
 
-    /**
-     * With the unread filter, the conversations it has shown, which stay once they're read: taking them away would move the
-     * others under the finger. For as long as the filters and the visit are [stayingFor].
-     */
-    @Volatile
-    private var staying = emptySet<Conversation>()
-
-    @Volatile
-    private var stayingFor: Any? = null
+    private val staying = StayingRows<Conversation>()
 
     /**
      * Null until there's a state to show, saved or the server's. As it opens, the list is [HomeStates.recent], worked out
@@ -105,11 +97,9 @@ class RecentViewModel @Inject constructor(shown: ShownLogin, private val setting
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), states.recent(login).value)
 
     private fun RecentUiState.narrowed(query: String, visit: Int): RecentUiState {
-        val now = Triple(filters, query, visit)
-        if (now != stayingFor) staying = emptySet()
-        stayingFor = now
-        val shown = if (query.isEmpty() && staying.isEmpty()) this else found(query, staying)
-        if (filters.unread) staying = staying + shown.rows.map { it.conversation }
+        staying.begin(Triple(filters, query, visit))
+        val shown = if (query.isEmpty() && staying.rows.isEmpty()) this else found(query, staying.rows)
+        if (filters.unread) staying.add(shown.rows.map { it.conversation })
         return shown
     }
 

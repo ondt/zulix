@@ -103,7 +103,8 @@ class ListFilter {
 }
 
 /**
- * The top bar of a list. [below] is a line under the title, and [count] how many filters are on. The arrow, Return, closing the
+ * The top bar of a list. [below] is a line under the title, [count] how many filters are on, and [action] a button of its own, last
+ * in the bar. Without anything to choose about what the list is, there's no [onView]. The arrow, Return, closing the
  * keyboard, another tab or another screen ends the editing. The filters stay on.
  */
 @Composable
@@ -113,8 +114,9 @@ internal fun FilterTopBar(
     hint: String,
     count: Int,
     onBack: (() -> Unit)?,
-    onView: () -> Unit,
+    onView: (() -> Unit)?,
     below: String? = null,
+    action: (@Composable () -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
     val activity = LocalActivity.current
@@ -129,7 +131,11 @@ internal fun FilterTopBar(
         onDispose { if (activity?.isChangingConfigurations != true) filter.isEditing = false }
     }
     AnimatedContent(filter.isEditing, transitionSpec = { crossfade() }, label = "bar") { isEditing ->
-        if (isEditing) FieldBar(filter, hint, leave) else TitleBar(title, below, count, onBack, { filter.isEditing = true }, onView)
+        if (isEditing) {
+            FieldBar(filter, hint, leave)
+        } else {
+            TitleBar(title, below, count, onBack, { filter.isEditing = true }, onView, action)
+        }
     }
 }
 
@@ -157,7 +163,15 @@ private fun FieldBar(filter: ListFilter, hint: String, onLeave: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TitleBar(title: String, below: String?, count: Int, onBack: (() -> Unit)?, onFilter: () -> Unit, onView: () -> Unit) = Row(
+private fun TitleBar(
+    title: String,
+    below: String?,
+    count: Int,
+    onBack: (() -> Unit)?,
+    onFilter: () -> Unit,
+    onView: (() -> Unit)?,
+    action: (@Composable () -> Unit)?,
+) = Row(
     // Material's bar, but it grows with large text, which can have several lines here.
     Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)
         .heightIn(min = TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp, vertical = 4.dp),
@@ -195,7 +209,8 @@ private fun TitleBar(title: String, below: String?, count: Int, onBack: (() -> U
     }
     val icon = if (count == 0) R.drawable.ic_symbol_filter_alt else R.drawable.ic_symbol_filter_alt_filled
     OnOffIconButton(icon, label, count > 0, onFilter, button)
-    AppIconButton(R.drawable.ic_symbol_tune, stringResource(R.string.recent_view), onView, tint = quiet)
+    if (onView != null) AppIconButton(R.drawable.ic_symbol_tune, stringResource(R.string.recent_view), onView, tint = quiet)
+    action?.invoke()
 }
 
 private enum class Strip { NONE, SET, ALL }

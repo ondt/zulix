@@ -1,30 +1,34 @@
 package dev.ondt.zulix.ui.home
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -40,22 +44,30 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.recent.FolderFilter
+import dev.ondt.zulix.core.recent.hasFolders
+import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.channel.ChannelSheet
+import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelPresses
 import dev.ondt.zulix.ui.components.EmptyMessage
+import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.NameWithState
+import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetFor
-import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.UnreadCount
+import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelPresses
 import dev.ondt.zulix.ui.components.groupItems
@@ -63,27 +75,61 @@ import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.feed.rememberWhileSame
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
 import javax.inject.Inject
 
 // The channels you're subscribed to, in their folders as in the web app's left sidebar. For the others, see OtherChannels.kt.
 
 @HiltViewModel
-class ChannelsViewModel @Inject constructor(shown: ShownLogin, private val settings: InboxSettings) : ViewModel() {
-    private val account = shown.get().account
+class ChannelsViewModel @Inject constructor(
+    shown: ShownLogin,
+    private val settings: TabFilterSettings,
+    private val inbox: InboxSettings,
+    private val failures: UnseenFailures,
+) : ViewModel() {
+    private val login = shown.get()
+    private val account = login.account
 
-    /** "Filter channels". */
-    val finding = Finding()
+    val filter = ListFilter()
+
+    /** Null for a moment at startup. */
+    val filters: StateFlow<ChannelFilters?> = settings.channels(account, viewModelScope)
+
+    /** Whether the View sheet is open. */
+    var isViewOpen by mutableStateOf(false)
+
+    val staying = StayingRows<Int>()
+
+    /** Goes up whenever the list is opened anew. */
+    var visit by mutableIntStateOf(0)
+        private set
+
+    /** The list was left for another tab, rather than for something opened from it. */
+    fun onLeft() {
+        visit++
+    }
+
+    fun change(change: (ChannelFilters) -> ChannelFilters) = settings.changeChannels(account, change)
+
+    fun resetFilters() {
+        filter.field.clearText()
+        change { ChannelFilters() }
+    }
+
+    /** Whether the channels are grouped by folder, which the account keeps. */
+    fun setFolders(isOn: Boolean) = failures.request(viewModelScope, login.session, R.string.unseen_folders)
+        .also { request -> request.start { login.session.change(AccountSettings.CHANNELS_FOLDERS, isOn) } }.close()
 
     /** What [isFolded] goes by. Null for a moment at startup. */
-    val folded: StateFlow<Set<String>?> = settings.folded(account, viewModelScope)
+    val folded: StateFlow<Set<String>?> = inbox.folded(account, viewModelScope)
 
-    fun setFolded(group: ChannelGroup, isFolded: Boolean) = settings.changeFolded(account) { all ->
-        val key = group.section.key
-        when {
-            !isFolded -> if (group.isDemoted) all - key + group.unfoldedKey else all - key
-            group.isDemoted -> all - group.unfoldedKey
-            else -> all + key
+    fun setFolded(groups: List<ChannelGroup>, isFolded: Boolean) = inbox.changeFolded(account) { saved ->
+        groups.fold(saved) { all, group ->
+            val key = group.section.key
+            when {
+                !isFolded -> if (group.isDemoted) all - key + group.unfoldedKey else all - key
+                group.isDemoted -> all - group.unfoldedKey
+                else -> all + key
+            }
         }
     }
 }
@@ -105,8 +151,20 @@ internal val ChannelSection.key
     }
 
 @Composable
-internal fun ChannelsTopBar(onBack: (() -> Unit)?, viewModel: ChannelsViewModel = hiltViewModel()) =
-    FindTopBar(viewModel.finding, stringResource(R.string.channels_filter), onBack)
+internal fun ChannelsTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: ChannelsViewModel = hiltViewModel()) {
+    val saved by viewModel.filters.collectAsStateWithLifecycle()
+    val filters = saved ?: ChannelFilters()
+    val folder = FolderFilter.of(filters.folder, state?.realm?.folders.orEmpty())
+    val areOn = listOf(viewModel.filter.text.isNotEmpty(), filters.unread, filters.mentions, folder != FolderFilter.Any)
+    FilterTopBar(
+        viewModel.filter,
+        stringResource(HomeView.CHANNELS.title),
+        stringResource(R.string.channels_filter),
+        areOn.count { it },
+        onBack,
+        onView = { viewModel.isViewOpen = true },
+    )
+}
 
 @Composable
 internal fun ChannelsTab(
@@ -117,7 +175,12 @@ internal fun ChannelsTab(
     viewModel: ChannelsViewModel = hiltViewModel(),
 ) {
     val folded = viewModel.folded.collectAsStateWithLifecycle().value ?: return
-    val query = viewModel.finding.field.text.toString().trim()
+    val filters = viewModel.filters.collectAsStateWithLifecycle().value ?: return
+    val realm = state.realm
+    val filter = viewModel.filter
+    val query = filter.text
+    val folder = FolderFilter.of(filters.folder, realm.folders)
+    val visit = viewModel.visit
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val listState = rememberTabListState()
     val menuFor = rememberSaveable { mutableStateOf<Int?>(null) }
@@ -128,59 +191,147 @@ internal fun ChannelsTab(
         focusManager.clearFocus()
         onNavigate(screen)
     }
-    LaunchedEffect(viewModel, listState) {
-        // Other text finds other channels, the best from the top.
-        snapshotFlow { viewModel.finding.field.text.toString() }.drop(1).collect { listState.scrollToItem(0) }
+    WhenTabIsLeft(viewModel::onLeft)
+    val subscribed = remember(state.channels, filters, folder, query, visit) {
+        viewModel.staying.begin(listOf(filters, folder, query, visit))
+        state.channels.narrowed(filters, folder, query, viewModel.staying)
     }
-    val groups = remember(state.channels, query) { if (query.isEmpty()) state.channels else state.channels.found(query) }
-    val realm = state.realm
-
+    val sections = remember(state.channels) { state.channels.associateBy { it.section } }
     val hidesCounts = realm.settings[AccountSettings.CHANNEL_COUNTS] == AccountSettings.COUNTS_FOR_NO_CHANNEL
 
-    SteadyColumn(Modifier.fillMaxSize().imePadding(), listState, listPadding) {
-        for (group in groups) {
-            val key = group.section.key
-            val hasHeading = state.channels.size > 1
-            // What's found shows wherever it is.
-            val isFolded = hasHeading && query.isEmpty() && group.isFolded(folded)
-            if (hasHeading) {
-                item(key = key, contentType = "section") {
-                    val rows = group.active + group.inactive
-                    SectionHeading(
-                        sectionName(group.section),
-                        isFolded,
-                        canFold = query.isEmpty(),
-                        unread = rows.filterNot { it.countsOnlyMuted }.sumOf { it.unread },
-                        hasMention = rows.any { it.hasMention },
-                        mentionsOnlyMuted = rows.none { it.hasMention && !it.mentionsOnlyMuted },
-                        mutedUnread = rows.filter { it.countsOnlyMuted }.sumOf { it.unread },
-                        modifier = animatedRow().padding(horizontal = GroupMargin).clip(MaterialTheme.shapes.small),
-                        hidesCount = hidesCounts,
-                    ) { viewModel.setFolded(group, !isFolded) }
+    @Composable
+    fun Subscribed(next: ChannelRow, shapes: ListItemShapes) {
+        val row = rememberWhileSame(next) { it }
+        SubscribedRow(row, tap, shapes, hidesCounts, open, onMenu) { reader.read(row.channel, row.counted) }
+    }
+
+    Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
+        ChannelsFilterStrip(realm, filters, folder, viewModel)
+        FilteredColumn(
+            Triple(filters, folder, query),
+            filter,
+            Modifier.weight(1f).fillMaxWidth().imePadding(),
+            listState,
+            PaddingValues(top = 4.dp, bottom = listPadding.calculateBottomPadding()),
+        ) {
+            if (subscribed.groups.isEmpty()) {
+                item(key = "empty", contentType = "empty") {
+                    when {
+                        query.isNotEmpty() && subscribed.leftOut.isNotEmpty() ->
+                            NothingFiltered(stringResource(R.string.channels_filters_nothing_named, query))
+
+                        query.isNotEmpty() -> NothingFiltered(stringResource(R.string.channels_nothing_named, query))
+
+                        filters != ChannelFilters() -> NothingFiltered(stringResource(R.string.channels_nothing_filtered))
+
+                        else -> NothingHere(R.drawable.ic_symbol_tag, R.string.channels_empty)
+                    }
                 }
             }
-            if (!isFolded) {
-                // A demoted folder was unfolded to see just those.
-                channels(group, isExpanded = key in expanded || group.isDemoted, onExpand = { expanded = expanded + key }) {
-                        next,
-                        shapes,
-                    ->
-                    val row = rememberWhileSame(next) { it }
-                    SubscribedRow(row, tap, shapes, hidesCounts, open, onMenu) { reader.read(row.channel, row.counted) }
+            for (group in subscribed.groups) {
+                val key = group.section.key
+                // As it is without the filters.
+                val whole = sections[group.section] ?: group
+                val hasHeading = state.channels.size > 1
+                // What's found shows wherever it is.
+                val isFolded = hasHeading && query.isEmpty() && whole.isFolded(folded)
+                if (hasHeading) {
+                    item(key = key, contentType = "section") {
+                        val rows = group.active + group.inactive
+                        SectionHeading(
+                            sectionName(group.section),
+                            isFolded,
+                            canFold = query.isEmpty(),
+                            unread = rows.filterNot { it.countsOnlyMuted }.sumOf { it.unread },
+                            hasMention = rows.any { it.hasMention },
+                            mentionsOnlyMuted = rows.none { it.hasMention && !it.mentionsOnlyMuted },
+                            mutedUnread = rows.filter { it.countsOnlyMuted }.sumOf { it.unread },
+                            modifier = animatedRow().padding(horizontal = GroupMargin).clip(MaterialTheme.shapes.small),
+                            hidesCount = hidesCounts,
+                        ) { viewModel.setFolded(listOf(whole), !isFolded) }
+                    }
+                }
+                if (!isFolded) {
+                    // A demoted folder was unfolded to see just those.
+                    val isExpanded = key in expanded || whole.isDemoted
+                    channels(group, isExpanded, onExpand = { expanded = expanded + key }) { row, shapes -> Subscribed(row, shapes) }
                 }
             }
-        }
-        if (groups.isEmpty()) {
-            item(key = "empty", contentType = "empty") {
-                if (query.isEmpty()) {
-                    NothingHere(R.drawable.ic_symbol_tag, R.string.channels_empty)
-                } else {
-                    NothingHere(R.drawable.ic_symbol_filter_alt, R.string.channels_none_found)
+            if (subscribed.leftOut.isNotEmpty()) {
+                // What's typed finds these too, but they aren't shown otherwise.
+                item(key = "left out", contentType = "heading") {
+                    GroupHeading(stringResource(R.string.left_out_by_filters, subscribed.leftOut.size), animatedRow())
                 }
+                groupItems(
+                    subscribed.leftOut,
+                    key = { it.channel.id },
+                    contentType = { "channel" },
+                    modifier = { animatedRow() },
+                ) { row, shapes -> Subscribed(row, shapes) }
             }
         }
     }
+    if (viewModel.isViewOpen) ChannelsViewSheet(state, folded, viewModel) { viewModel.isViewOpen = false }
     SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, realm, open, onDismiss, ChannelTaps.views - tap) }
+}
+
+@Composable
+private fun ChannelsFilterStrip(realm: RealmState, filters: ChannelFilters, folder: FolderFilter, viewModel: ChannelsViewModel) {
+    val unread = stringResource(R.string.recent_unread)
+    val mentions = stringResource(R.string.mentions)
+    val folderName = folderName(folder, realm)
+    val set = listOfNotNull(
+        viewModel.filter.typed(),
+        SetFilter(R.drawable.ic_symbol_mark_chat_unread, unread) { viewModel.change { it.copy(unread = false) } }
+            .takeIf { filters.unread },
+        SetFilter(R.drawable.ic_symbol_alternate_email, mentions) { viewModel.change { it.copy(mentions = false) } }
+            .takeIf { filters.mentions },
+        SetFilter(R.drawable.ic_symbol_folder, folderName) { viewModel.change { it.copy(folder = FolderFilter.Any.value) } }
+            .takeIf { folder != FolderFilter.Any },
+    )
+    val choices = buildList<@Composable () -> Unit> {
+        add {
+            AppFilterChip(
+                unread,
+                filters.unread,
+                { viewModel.change { it.copy(unread = !it.unread) } },
+                icon = R.drawable.ic_symbol_mark_chat_unread,
+            )
+        }
+        add {
+            AppFilterChip(
+                mentions,
+                filters.mentions,
+                { viewModel.change { it.copy(mentions = !it.mentions) } },
+                icon = R.drawable.ic_symbol_alternate_email,
+            )
+        }
+        if (realm.hasFolders || folder != FolderFilter.Any) {
+            add { FolderChip(realm, folder) { chosen -> viewModel.change { it.copy(folder = chosen.value) } } }
+        }
+    }
+    FilterStrip(viewModel.filter, set, viewModel::resetFilters, choices)
+}
+
+/** What the list of channels is. Folding closes the sheet, so that you see what it did. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChannelsViewSheet(state: HomeUiState, folded: Set<String>, viewModel: ChannelsViewModel, onDismiss: () -> Unit) {
+    val hasFolders = state.realm.settings[AccountSettings.CHANNELS_FOLDERS]
+    ViewSheet(onDismiss, isDefault = hasFolders != false, { viewModel.setFolders(true) }) {
+        if (hasFolders != null) PlainSwitch(stringResource(R.string.inbox_group_by_folder), hasFolders, viewModel::setFolders)
+        if (state.channels.size > 1) {
+            val isFolded = state.channels.all { it.isFolded(folded) }
+            PlainRow(
+                stringResource(if (isFolded) R.string.inbox_expand_all else R.string.channels_collapse_all),
+                {
+                    viewModel.setFolded(state.channels, !isFolded)
+                    onDismiss()
+                },
+                icon = if (isFolded) R.drawable.ic_symbol_unfold_more else R.drawable.ic_symbol_unfold_less,
+            )
+        }
+    }
 }
 
 /** The rows of a section, the inactive ones behind a row that brings them. */

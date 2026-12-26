@@ -74,7 +74,7 @@ internal fun RecentFilterStrip(ui: RecentUiState, viewModel: RecentViewModel) {
 }
 
 @Composable
-private fun FolderChip(realm: RealmState, folder: FolderFilter, onChoose: (FolderFilter) -> Unit) = Box {
+internal fun FolderChip(realm: RealmState, folder: FolderFilter, onChoose: (FolderFilter) -> Unit) = Box {
     var isOpen by remember { mutableStateOf(false) }
     AppFilterChip(
         if (folder == FolderFilter.Any) stringResource(R.string.recent_folder) else folderName(folder, realm),
@@ -108,7 +108,7 @@ private fun setFilters(ui: RecentUiState, viewModel: RecentViewModel): List<SetF
 }
 
 @Composable
-private fun folderName(folder: FolderFilter, realm: RealmState) = when (folder) {
+internal fun folderName(folder: FolderFilter, realm: RealmState) = when (folder) {
     FolderFilter.Any -> stringResource(R.string.recent_folder_any)
     FolderFilter.Uncategorized -> stringResource(R.string.recent_folder_uncategorized)
     is FolderFilter.Folder -> realm.folders[folder.id]?.name.orEmpty()

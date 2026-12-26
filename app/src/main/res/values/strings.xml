@@ -128,7 +128,12 @@
     <string name="inbox_view_recent">View recent conversations</string>
     <string name="recent_empty">No recent conversations</string>
     <string name="direct_filter">Filter direct messages</string>
-    <string name="direct_none_found">Nobody has that in their name</string>
+    <!-- The filter for who a direct conversation is with, and its choices. -->
+    <string name="direct_kind">With</string>
+    <string name="direct_kind_any">Anyone</string>
+    <string name="direct_kind_people">People</string>
+    <string name="direct_kind_groups">Groups</string>
+    <string name="direct_kind_bots">Bots</string>
     <string name="direct_nothing_unread">No unread direct messages</string>
     <!-- Above the people who are found by name but whom you haven't written to yet -->
     <string name="direct_start">Start a conversation</string>
@@ -166,7 +171,6 @@
     <string name="recent_unread">Unread</string>
     <!-- In the menu of the Recent tab -->
     <string name="recent_unread_only">Unread only</string>
-    <string name="recent_only_unread">Only unread</string>
     <string name="recent_view">View</string>
     <string name="recent_reset">Reset</string>
     <string name="view_reset">Reset to default</string>
@@ -253,7 +257,10 @@
     <string name="topic_move">Move topic</string>
     <string name="topic_rename">Rename topic</string>
     <string name="channels_filter">Filter channels</string>
-    <string name="channels_none_found">No channel has that in its name</string>
+    <string name="channels_nothing_named">No channel has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
+    <string name="channels_filters_nothing_named">No channel with these filters has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
+    <string name="channels_nothing_filtered">No channels with these filters</string>
+    <string name="channels_collapse_all">Collapse all sections</string>
     <string name="channels_available_empty">There are no other channels you can see</string>
     <string name="channels_archived_empty">No channel is archived</string>
     <string name="channels_subscribe">Subscribe</string>

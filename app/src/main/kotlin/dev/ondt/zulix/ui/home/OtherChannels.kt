@@ -97,7 +97,7 @@ internal fun OtherChannelList(
                 if (query.isEmpty()) {
                     NothingHere(R.drawable.ic_symbol_tag, which.empty)
                 } else {
-                    NothingHere(R.drawable.ic_symbol_filter_alt, R.string.channels_none_found)
+                    NothingFiltered(stringResource(R.string.channels_nothing_named, query))
                 }
             }
         }

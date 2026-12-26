@@ -5,12 +5,14 @@ import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.home.InboxSettings
 import dev.ondt.zulix.ui.home.OpeningSettings
 import dev.ondt.zulix.ui.home.RecentSettings
+import dev.ondt.zulix.ui.home.TabFilterSettings
 import javax.inject.Inject
 
 /** What you chose on an account's own screens. No other account has any of it, and logging out deletes it. */
 class AccountChoices @Inject constructor(
     private val recent: RecentSettings,
     private val inbox: InboxSettings,
+    private val tabs: TabFilterSettings,
     private val topics: TopicViewSettings,
     private val box: ComposeSettings,
     private val opening: OpeningSettings,
@@ -18,6 +20,7 @@ class AccountChoices @Inject constructor(
     suspend fun delete(account: AccountKey) {
         recent.delete(account)
         inbox.delete(account)
+        tabs.delete(account)
         topics.delete(account)
         box.delete(account)
         opening.delete(account)
