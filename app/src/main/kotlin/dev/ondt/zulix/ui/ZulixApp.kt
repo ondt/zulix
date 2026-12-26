@@ -35,6 +35,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -807,11 +808,14 @@ private fun LoggedInApp(
                         },
                     )
                 }
-                people.card?.takeIf { it.session === state.session }?.let { card ->
-                    realmOfSheets?.let { PersonCardSheet(card, it, ::here, people, ::navigate) { people.card = null } }
-                }
-                WithKeyboardAfter(people.sheet, { backStack.lastOrNull() }) { sheet ->
-                    if (sheet.login.session === state.session) ownSheets(sheet.open) { people.sheet = null }
+                // Outside the screens, there would be only the view models of the activity, which know no login.
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                    people.card?.takeIf { it.session === state.session }?.let { card ->
+                        realmOfSheets?.let { PersonCardSheet(card, it, ::here, people, ::navigate) { people.card = null } }
+                    }
+                    WithKeyboardAfter(people.sheet, { backStack.lastOrNull() }) { sheet ->
+                        if (sheet.login.session === state.session) ownSheets(sheet.open) { people.sheet = null }
+                    }
                 }
                 people.held?.let { HoldMenuSheet(it) { people.held = null } }
                 FileTransferDialog(files)
