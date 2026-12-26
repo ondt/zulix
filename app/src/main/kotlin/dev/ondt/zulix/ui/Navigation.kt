@@ -7,6 +7,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.StoragePart
 import dev.ondt.zulix.ui.home.HomeView
 import dev.ondt.zulix.ui.person.ProfileListKind
+import dev.ondt.zulix.ui.settings.AppSetting
 import kotlinx.serialization.Serializable
 import dev.ondt.zulix.core.model.Search as MessageSearch
 
@@ -169,8 +170,8 @@ sealed interface Screen : NavKey {
 
     @Serializable data object AlertWords : Screen
 
-    /** Settings kept only on this phone. */
-    @Serializable data object AppSettings : Screen
+    /** Settings kept only on this phone. It opens at the row of [at], or at its top. */
+    @Serializable data class AppSettings(val at: AppSetting? = null) : Screen
 
     @Serializable data object About : Screen
 

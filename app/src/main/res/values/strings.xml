@@ -1871,7 +1871,8 @@
     <string name="push_log_summary">Whether they can reach this phone, a test, and why the last ones were shown or not</string>
     <string name="push_log_note">What came from Google, newest first. Kept on this phone only, and deleted when you log out. It has the IDs of messages and channels, but no text, names or topics.</string>
     <string name="push_registered">Registered with the server</string>
-    <string name="push_registered_failed">The last try failed. Settings says why at the top.</string>
+    <!-- "Settings", as a link -->
+    <string name="push_registered_failed">The last try failed. <xliff:g id="page">%s</xliff:g> says why at the top.</string>
     <string name="push_confirmed">Last confirmed <xliff:g id="time">%s</xliff:g></string>
     <string name="push_token">Push address from Google</string>
     <string name="push_token_note">What Google finds this phone by, as the server last confirmed it.</string>

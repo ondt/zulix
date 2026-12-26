@@ -60,6 +60,8 @@ class LeftScreens private constructor(private val left: List<Left>) {
                     // What's typed isn't saved.
                     is Screen.BrowseChannels -> Screen.BrowseChannels()
 
+                    is Screen.AppSettings -> Screen.AppSettings()
+
                     else -> screen
                 }
                 Left(plain, plain.topic?.let(newest))
@@ -91,7 +93,7 @@ class LeftScreens private constructor(private val left: List<Left>) {
                 is Screen.Drafts, Screen.Scheduled, Screen.Reminders, Screen.Settings, Screen.AccountSettings, Screen.EditProfile,
                 Screen.Preferences, Screen.Privacy, Screen.NotificationSettings, Screen.ChannelNotifications,
                 Screen.ConfiguredTopics, Screen.MutedPeople, Screen.AlertWords, Screen.LoginSettings, Screen.Uploads, Screen.Bots,
-                Screen.AppSettings, Screen.CustomizeTabs, Screen.MessageMenuSettings, Screen.GoingOnSettings, Screen.FormattingHelp,
+                is Screen.AppSettings, Screen.CustomizeTabs, Screen.MessageMenuSettings, Screen.GoingOnSettings, Screen.FormattingHelp,
                 Screen.About, Screen.Licenses, is Screen.Profile, is Screen.ProfileList,
                 -> true
 

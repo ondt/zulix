@@ -48,6 +48,7 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.TextWithLink
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -264,11 +265,31 @@ private fun MessageFileSections(file: MessageFile) {
     }
 }
 
-/** A name with its size, or another value, at the end of the line, and [note] below. */
+/** A name with its size, or another value, at the end of the line, and [note] below, whose part [link] does [onOpenLink]. */
 @Composable
-internal fun SizeRow(name: String, value: String, note: String? = null, isPath: Boolean = false) {
+internal fun SizeRow(
+    name: String,
+    value: String,
+    note: String? = null,
+    isPath: Boolean = false,
+    link: String? = null,
+    onOpenLink: () -> Unit = {},
+) {
     val style = if (isPath) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
-    GroupRow(below = note?.let { { Text(it) } }, end = { Value(value, style) }) { Text(name, style = style) }
+    GroupRow(
+        below = note?.let {
+            {
+                if (link ==
+                    null
+                ) {
+                    Text(it)
+                } else {
+                    TextWithLink(it, link, onOpenLink)
+                }
+            }
+        },
+        end = { Value(value, style) },
+    ) { Text(name, style = style) }
 }
 
 /** The size in a row is as important as its name, and not a small note as Material's text at the end of a row. */

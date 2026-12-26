@@ -46,6 +46,7 @@ import dev.ondt.zulix.ui.components.PlainChoice
 import dev.ondt.zulix.ui.components.QuestionsViewModel
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.compose.MessageBoxSettingsViewModel
 import dev.ondt.zulix.ui.compose.isReordered
 import dev.ondt.zulix.ui.feed.UnreadNoteViewModel
@@ -118,6 +119,8 @@ private fun PageRow(@StringRes title: Int, @DrawableRes icon: Int, @StringRes su
 fun AppSettingsScreen(
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
+    /** The setting it opens at, or null for the top. */
+    at: AppSetting? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
     inboxIndent: InboxIndentViewModel = hiltViewModel(),
     themes: ThemeViewModel = hiltViewModel(),
@@ -216,6 +219,7 @@ fun AppSettingsScreen(
         theme = theme ?: ThemeChoice.PHONE,
         onChooseTheme = themes::choose,
         desktopTheme = desktopTheme,
+        at = at,
     )
 }
 
@@ -251,7 +255,6 @@ fun AppSettingsContent(
     onSetShortNames: (Boolean) -> Unit = {},
     hasBouncyAnimations: Boolean = true,
     onSetBouncyAnimations: (Boolean) -> Unit = {},
-    /** From the newest message to the next unread conversation. */
     opening: OpeningChoices = OpeningChoices(),
     onSetStart: (StartOn) -> Unit = {},
     /** Null with a single organization. */
@@ -278,7 +281,8 @@ fun AppSettingsContent(
     onChooseTheme: (ThemeChoice) -> Unit = {},
     /** The account's own, or null before Zulix has heard it. */
     desktopTheme: ColorScheme? = null,
-) = SettingsPage(stringResource(R.string.settings_app), onBack) {
+    at: AppSetting? = null,
+) = SettingsPage(stringResource(R.string.settings_app), onBack, at = at) {
     GroupNote(stringResource(R.string.settings_app_note))
 
     GroupHeading(stringResource(R.string.settings_mark_read))
@@ -323,7 +327,7 @@ fun AppSettingsContent(
         )
         FeedLookRow(feedLook, onChooseFeedLook)
         CounterLookRow(counterLook, onChooseCounterLook)
-        ChannelTapRow(R.string.settings_channel_tap, channelTaps.channels, ChannelTaps.inChannels) { tap ->
+        ChannelTapRow(R.string.settings_channel_tap, channelTaps.channels, ChannelTaps.inChannels, AppSetting.CHANNEL_TAP) { tap ->
             onChangeChannelTaps { it.copy(channels = tap) }
         }
         ChannelTapRow(R.string.settings_inbox_tap, channelTaps.inbox, ChannelTaps.inInbox) { tap ->
@@ -472,6 +476,7 @@ private fun ThemeRow(selected: ThemeChoice, desktop: ColorScheme?, onSelect: (Th
     summary = {
         when {
             it != ThemeChoice.DESKTOP -> null
+
             desktop == null -> stringResource(R.string.settings_mark_read_desktop_unknown)
 
             else -> {
@@ -533,8 +538,13 @@ private fun AfterSwitchRow(selected: AfterSwitch, onSelect: (AfterSwitch) -> Uni
 
 /** What a tap on a channel does in one of the two lists of channels. */
 @Composable
-private fun ChannelTapRow(title: Int, selected: ChannelAction, choices: List<ChannelAction>, onSelect: (ChannelAction) -> Unit) =
-    DialogChoiceRow(stringResource(title), selected, choices, { stringResource(it.title) }, onSelect)
+private fun ChannelTapRow(
+    title: Int,
+    selected: ChannelAction,
+    choices: List<ChannelAction>,
+    setting: AppSetting? = null,
+    onSelect: (ChannelAction) -> Unit,
+) = DialogChoiceRow(stringResource(title), selected, choices, { stringResource(it.title) }, onSelect, setting = setting)
 
 /** The same for how feeds look. */
 @Composable
@@ -734,7 +744,7 @@ private fun SearchResultsRow(selected: SearchResults, onSelect: (SearchResults) 
     },
 )
 
-/** A row that shows what's [selected] and opens a dialog with the [choices]. */
+/** A row that shows what's [selected] and opens a dialog with the [choices]. Other pages can lead to it if it has a [setting]. */
 @Composable
 internal fun <T> DialogChoiceRow(
     title: String,
@@ -744,11 +754,15 @@ internal fun <T> DialogChoiceRow(
     onSelect: (T) -> Unit,
     summary: @Composable (T) -> String? = { null },
     isEnabled: Boolean = true,
+    setting: AppSetting? = null,
 ) {
     var isChoosing by rememberSaveable { mutableStateOf(false) }
     // A longer name may take another line.
     val growing = Modifier.animateContentSize(SteadyMotion.defaultSpatialSpec())
-    GroupRow(title, growing, summary = name(selected), onClick = { isChoosing = true }, isEnabled = isEnabled)
+    val shapes = groupShapes()
+    AskedSettingRow(setting, shapes.shape) {
+        GroupRow(title, growing, summary = name(selected), onClick = { isChoosing = true }, isEnabled = isEnabled, shapes = shapes)
+    }
     if (!isChoosing) return
     val saver = Saver<T, Int>({ choices.indexOf(it) }, { choices.getOrNull(it) })
     var chosen by rememberSaveable(stateSaver = saver) { mutableStateOf(selected) }

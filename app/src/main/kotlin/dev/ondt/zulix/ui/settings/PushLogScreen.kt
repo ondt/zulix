@@ -25,6 +25,7 @@ import dev.ondt.zulix.push.NotificationReason
 import dev.ondt.zulix.push.PushConditions
 import dev.ondt.zulix.push.PushConditionsReader
 import dev.ondt.zulix.push.PushRegistrar
+import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.AppIcon
@@ -78,18 +79,24 @@ class PushLogViewModel @Inject constructor(
 
 /** From Debug: what decides whether notifications come, a test, and what became of the last pushes. */
 @Composable
-fun PushLogScreen(onBack: () -> Unit, viewModel: PushLogViewModel = hiltViewModel()) {
+fun PushLogScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: PushLogViewModel = hiltViewModel()) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val conditions by viewModel.conditions.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         viewModel.refresh() // may have changed in Android's settings
         onPauseOrDispose {}
     }
-    PushLogContent(conditions, entries, viewModel.test, onBack, viewModel::clear, viewModel::sendTest)
+    PushLogContent(conditions, entries, viewModel.test, onBack, viewModel::clear, viewModel::sendTest) { onNavigate(Screen.Settings) }
 }
 
 /** A line about the state things are in. */
-private class Fact(val name: String, val value: String, val note: String? = null)
+private class Fact(
+    val name: String,
+    val value: String,
+    val note: String? = null,
+    /** The part of the [note] that opens Settings. */
+    val link: String? = null,
+)
 
 @Composable
 fun PushLogContent(
@@ -99,6 +106,7 @@ fun PushLogContent(
     onBack: () -> Unit,
     onClear: () -> Unit,
     onSendTest: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val resources = LocalResources.current
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
@@ -125,7 +133,7 @@ fun PushLogContent(
         item { TestRow(test, canSend = conditions.isRegistered && conditions.areAllowed, onSendTest) }
         for (group in facts) {
             item {
-                Group { for (fact in group) SizeRow(fact.name, fact.value, fact.note) }
+                Group { for (fact in group) SizeRow(fact.name, fact.value, fact.note, link = fact.link, onOpenLink = onOpenSettings) }
             }
         }
         item { GroupNote(stringResource(R.string.push_log_note)) }
@@ -165,10 +173,11 @@ private fun Resources.facts(now: PushConditions, entries: List<PushEntry>, time:
                 getString(R.string.push_registered),
                 yes(now.isRegistered),
                 when {
-                    now.hasFailed -> getString(R.string.push_registered_failed)
+                    now.hasFailed -> getString(R.string.push_registered_failed, getString(R.string.settings))
                     now.confirmedAt != null -> getString(R.string.push_confirmed, time(now.confirmedAt))
                     else -> null
                 },
+                link = if (now.hasFailed) getString(R.string.settings) else null,
             ),
             Fact(getString(R.string.push_token), yes(now.hasToken), getString(R.string.push_token_note)),
             Fact(

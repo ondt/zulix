@@ -884,14 +884,14 @@ private fun LoggedInApp(
                                 BotFormScreen(screen.botId, onClose = { if (backStack.lastOrNull() == screen) back() })
                             }
                             entry<Screen.IntegrationUrl> { IntegrationUrlScreen(it.botId, ::back) }
-                            entry<Screen.Preferences> { PreferencesScreen(::back) }
+                            entry<Screen.Preferences> { PreferencesScreen(::back, ::navigate) }
                             entry<Screen.Privacy> { PrivacyScreen(::back) }
                             entry<Screen.NotificationSettings> { NotificationSettingsScreen(::back, ::navigate) }
                             entry<Screen.ChannelNotifications> { ChannelNotificationsScreen(::back, ::navigate) }
                             entry<Screen.ConfiguredTopics> { ConfiguredTopicsScreen(::back, ::navigate) }
                             entry<Screen.MutedPeople> { MutedPeopleScreen(::back) }
                             entry<Screen.AlertWords> { AlertWordsScreen(::back) }
-                            entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate) }
+                            entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate, it.at) }
                             entry<Screen.About> {
                                 AboutScreen(::back, onOpenLink = links::open) { navigate(Screen.Licenses) }
                             }
@@ -900,7 +900,7 @@ private fun LoggedInApp(
                             entry<Screen.Storage> { StorageScreen(::back, onOpen = { navigate(Screen.StorageDetails(it)) }) }
                             entry<Screen.StorageDetails> { StorageDetailsScreen(it.part, ::back) }
                             entry<Screen.ConnectionLog> { ConnectionLogScreen(::back) }
-                            entry<Screen.PushLog> { PushLogScreen(::back) }
+                            entry<Screen.PushLog> { PushLogScreen(::back, ::navigate) }
                             entry<Screen.StartTimes> { StartTimesScreen(::back) }
                             entry<Screen.CrashReports> { CrashReportsScreen(::back, onOpen = { navigate(Screen.CrashReport(it)) }) }
                             entry<Screen.CrashReport> { CrashReportScreen(it.name, ::back) }

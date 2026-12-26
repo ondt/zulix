@@ -160,7 +160,8 @@
     <string name="channel_view_top_unread">Top unread topic</string>
     <string name="channel_view_topics">List of topics</string>
     <string name="channel_view_feed">Channel feed</string>
-    <string name="channel_view_note">For taps on this phone, see This app.</string>
+    <!-- The page "This app" of Zulix's own settings, as a link -->
+    <string name="channel_view_note">For taps on this phone, see <xliff:g id="page">%s</xliff:g>.</string>
     <string name="lists">Lists and counts</string>
     <string name="folders_inbox">Folders in the Inbox</string>
     <string name="folders_channels">Folders in Channels</string>

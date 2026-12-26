@@ -21,6 +21,7 @@ import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.emojiText
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.Group
@@ -62,13 +63,13 @@ private val COUNTS = mapOf(
  * The app has its own choice for Enter and for what counts as read.
  */
 @Composable
-fun PreferencesScreen(onBack: () -> Unit, viewModel: AccountSettingsViewModel = hiltViewModel()) {
+fun PreferencesScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: AccountSettingsViewModel = hiltViewModel()) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
-    PreferencesContent(realm, rememberAccountEditor(viewModel), onBack)
+    PreferencesContent(realm, rememberAccountEditor(viewModel), onBack, onNavigate)
 }
 
 @Composable
-fun PreferencesContent(realm: RealmState?, editor: AccountEditor?, onBack: () -> Unit) =
+fun PreferencesContent(realm: RealmState?, editor: AccountEditor?, onBack: () -> Unit, onNavigate: (Screen) -> Unit) =
     SettingsPage(stringResource(R.string.preferences), onBack) {
         if (realm == null || editor == null) {
             GroupNote(stringResource(R.string.settings_connecting))
@@ -77,7 +78,7 @@ fun PreferencesContent(realm: RealmState?, editor: AccountEditor?, onBack: () ->
         with(editor) {
             Look()
             Emoji(realm)
-            Navigation()
+            Navigation(onNavigate)
             Lists()
         }
     }
@@ -113,7 +114,7 @@ private fun AccountEditor.Emoji(realm: RealmState) {
 }
 
 @Composable
-private fun AccountEditor.Navigation() {
+private fun AccountEditor.Navigation(onNavigate: (Screen) -> Unit) {
     val home = AccountSettings.HOME_VIEW
     val sent = AccountSettings.GOES_TO_SENT
     val channel = AccountSettings.CHANNEL_VIEW
@@ -123,7 +124,10 @@ private fun AccountEditor.Navigation() {
         Switch(sent, stringResource(R.string.goes_to_sent), stringResource(R.string.goes_to_sent_summary))
         Choice(channel, stringResource(R.string.channel_view), CHANNEL_VIEWS)
     }
-    if (has(channel)) GroupNote(stringResource(R.string.channel_view_note))
+    if (has(channel)) {
+        val page = stringResource(R.string.settings_app)
+        GroupNote(stringResource(R.string.channel_view_note, page), page) { onNavigate(Screen.AppSettings(AppSetting.CHANNEL_TAP)) }
+    }
     Errors(home, sent, channel)
 }
 

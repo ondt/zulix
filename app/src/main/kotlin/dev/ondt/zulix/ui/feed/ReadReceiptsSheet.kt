@@ -8,21 +8,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Message
@@ -33,11 +22,10 @@ import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.TextWithLink
 import dev.ondt.zulix.ui.components.growingLater
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
-import dev.ondt.zulix.ui.content.opensNearLinks
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** Zulip's own bot, whose messages have no read receipts. */
 private const val NOTIFICATION_BOT = "notification-bot@zulip.com"
@@ -102,23 +90,5 @@ fun ReadReceiptsSheet(message: Message, realm: RealmState, readers: ServerConten
 private fun ReadBy(count: Int) {
     val open = LocalContentEnvironment.current.onOpenLink
     val read = stringResource(R.string.read_receipts_read)
-    val text = pluralStringResource(R.plurals.read_receipts_info, count, read, count)
-    val link = ZulixTheme.colors.link
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
-        remember(text, read, link, open) {
-            val start = text.indexOf(read)
-            buildAnnotatedString {
-                append(text.substring(0, start))
-                withLink(
-                    LinkAnnotation.Clickable("help", TextLinkStyles(SpanStyle(link, textDecoration = TextDecoration.Underline))) {
-                        open("/help/read-receipts")
-                    },
-                ) { append(read) }
-                append(text.substring(start + read.length))
-            }
-        },
-        Modifier.opensNearLinks { layout },
-        onTextLayout = { layout = it },
-    )
+    TextWithLink(pluralStringResource(R.plurals.read_receipts_info, count, read, count), read, { open("/help/read-receipts") })
 }

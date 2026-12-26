@@ -119,6 +119,17 @@ fun GroupNote(text: String, modifier: Modifier = Modifier, color: Color = Materi
     color = color,
 )
 
+/** A note whose part [link] opens something, such as the page it names. */
+@Composable
+fun GroupNote(text: String, link: String, onOpen: () -> Unit) = TextWithLink(
+    text,
+    link,
+    onOpen,
+    Modifier.fillMaxWidth().padding(start = TextMargin, end = TextMargin, bottom = GroupMargin),
+    MaterialTheme.colorScheme.onSurfaceVariant,
+    MaterialTheme.typography.bodyMedium,
+)
+
 /** Whether groups are on a sheet. */
 internal val LocalIsOnSheet = compositionLocalOf { false }
 

@@ -16,12 +16,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -211,7 +213,7 @@ fun SettingsContent(
                 stringResource(R.string.settings_app),
                 icon = R.drawable.ic_symbol_smartphone,
                 summary = stringResource(R.string.settings_app_summary),
-                onClick = { onNavigate(Screen.AppSettings) },
+                onClick = { onNavigate(Screen.AppSettings()) },
             )
         }
         val about = @Composable {
@@ -359,16 +361,18 @@ private fun rememberPushObstacle(): Int? {
     return obstacle
 }
 
-/** A page of Settings: a top bar with a back arrow, and the rest scrolling. */
+/** A page of Settings: a top bar with a back arrow, and the rest scrolling. It opens at the row of [at], if that's given. */
 @Composable
 internal fun SettingsPage(
     title: String,
     onBack: () -> Unit,
     snackbar: SnackbarHostState? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    at: AppSetting? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scroll = rememberScrollState()
+    val asked = rememberAskedSetting(at, scroll)
     val parts = rememberPartsOfPlace()
     Scaffold(
         topBar = { PageTopBar(title, onBack, actions = actions) },
@@ -376,11 +380,13 @@ internal fun SettingsPage(
     ) { padding ->
         val bars = padding.behindGestureBar()
         BuiltInParts(parts) {
-            Column(
-                Modifier.padding(bars).fillMaxSize().verticalScroll(scroll)
-                    .padding(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
-                content = content,
-            )
+            CompositionLocalProvider(LocalAskedSetting provides asked) {
+                Column(
+                    Modifier.padding(bars).fillMaxSize().onPlaced { asked?.page = it }.verticalScroll(scroll)
+                        .padding(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
+                    content = content,
+                )
+            }
         }
     }
 }

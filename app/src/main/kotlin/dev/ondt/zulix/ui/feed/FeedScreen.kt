@@ -578,7 +578,7 @@ fun FeedScreen(
     DetachedFilesDialog(viewModel, realm)
     // As it was when it was asked for, also once it changes.
     explainedReason?.let { reason ->
-        UnreadNoteSheet(reason, { onNavigate(Screen.AppSettings) }, viewModel::turnOffUnreadNote) { explainedReason = null }
+        UnreadNoteSheet(reason, { onNavigate(Screen.AppSettings()) }, viewModel::turnOffUnreadNote) { explainedReason = null }
     }
     val channel = viewModel.narrow.channelId?.takeIf { explainsUnsubscribed }?.let(realm::channel)
     if (channel != null) {
