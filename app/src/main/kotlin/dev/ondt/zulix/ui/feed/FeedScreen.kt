@@ -488,7 +488,9 @@ fun FeedScreen(
                 FeedActions(
                     viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
                     viewModel::markAllRead, viewModel::markAllReadBelow, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
-                    viewModel::toggleReaction, onShowReactors = { message, emoji -> viewModel.reactorsOf = message.id to emoji },
+                    viewModel::toggleReaction, viewModel::pickReaction, onShowReactors = { message, emoji ->
+                        viewModel.reactorsOf = message.id to emoji
+                    },
                     needsWhole = viewModel::needsWhole,
                     takeFocus = viewModel::takeFocus,
                     onList = { shownList.value = it },
@@ -583,6 +585,7 @@ fun FeedScreen(
         }
     }
     viewModel.scrollForm?.let { form -> ScrollToSheet(form, viewModel) { viewModel.scrollForm = null } }
+    viewModel.reactionPicker?.let { picker -> picker { viewModel.reactionPicker = null } }
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
     viewModel.reactorsOf?.let { (id, emoji) ->
         // Looked up each time, so the list stays current. When the last reaction goes, it stays as it was while it closes.
@@ -632,6 +635,8 @@ class FeedActions(
     val retrySend: (String) -> Unit = {},
     val discard: (String) -> Unit = {},
     val toggleReaction: (Message, Emoji) -> Unit = { _, _ -> },
+    /** Asks for an emoji to react to a message with. */
+    val pickReaction: (Message) -> Unit = {},
     val onShowReactors: (Message, Emoji) -> Unit = { _, _ -> },
     /** The image the image viewer showed last, once, for the list to show it as it comes back. */
     val takeFocus: () -> ViewedImage? = { null },
@@ -1490,6 +1495,9 @@ private fun MessageList(
                                     isBeingEdited = item.message.id in state.beingEdited,
                                     onOpenReminder = actions.onOpenReminder,
                                     onClick = found?.let { { openMessage(item.message) } },
+                                    onDoubleTap = { actions.pickReaction(item.message) }.takeIf {
+                                        realm.canReact(item.message, item.isHidden())
+                                    },
                                     pulse = asked?.takeIf { it.id == item.message.id }?.pulse?.strength,
                                 )
                             }

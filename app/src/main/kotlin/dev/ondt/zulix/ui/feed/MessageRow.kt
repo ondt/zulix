@@ -190,6 +190,8 @@ fun MessageRow(
     onOpenReminder: (Reminder) -> Unit = {},
     /** For a tap on the message itself, which otherwise does nothing. */
     onClick: (() -> Unit)? = null,
+    /** For two quick taps where a tap does nothing. */
+    onDoubleTap: (() -> Unit)? = null,
     /** How much of the tint of an [AskedMessage] shows. */
     pulse: (() -> Float)? = null,
 ) {
@@ -200,6 +202,7 @@ fun MessageRow(
     val react by rememberUpdatedState(onReact)
     val showReactors by rememberUpdatedState(onShowReactors)
     val expand by rememberUpdatedState(onExpand)
+    val doubleTap by rememberUpdatedState(onDoubleTap)
     val background = messageBackground(item)
     val line = if (item.hasLineAbove) Modifier.background(ZulixTheme.colors.topicBar).padding(top = 2.dp) else Modifier
     Box(modifier.fillMaxWidth().then(line)) {
@@ -211,6 +214,7 @@ fun MessageRow(
             statusEmoji,
             history = history, onOpenReminder = onOpenReminder, length = length, onExpand = remember { { expand() } }, canReact = canReact,
             opensPeople = true, onClick = onClick, isBeingEdited = isBeingEdited,
+            onDoubleTap = if (onDoubleTap == null || onClick != null) null else remember { { doubleTap?.invoke() } },
         )
         UnreadStrip(isShown = !item.message.isRead)
         if (pulse != null) PulseTint(pulse)
@@ -297,6 +301,7 @@ private fun MessageRowContent(
     opensPeople: Boolean = false,
     onClick: (() -> Unit)? = null,
     isBeingEdited: Boolean = false,
+    onDoubleTap: (() -> Unit)? = null,
 ) {
     val message = withPreviewsAsChosen(item.message)
     val isHidden = item.isHidden()
@@ -314,6 +319,8 @@ private fun MessageRowContent(
                 onClickLabel = if (onClick != null) stringResource(R.string.search_open_result) else null,
                 onClick = onClick ?: {},
                 onLongClick = longPress,
+                // A tap for something in the message is taken by that first, so it doesn't wait for a second one.
+                onDoubleClick = onDoubleTap,
                 indication = null,
                 interactionSource = null,
             )

@@ -810,6 +810,14 @@ class FeedViewModel @AssistedInject constructor(
         return { dismiss -> EmojiPickerSheet(realm, yours, choices, { toggleReaction(message, it) }, dismiss) }
     }
 
+    /** [emojiPicker] on its own, without the message's menu. */
+    var reactionPicker by mutableStateOf<(@Composable (dismiss: () -> Unit) -> Unit)?>(null)
+
+    fun pickReaction(message: Message) {
+        val realm = uiState.value?.realm ?: return
+        if (reactionPicker == null) reactionPicker = emojiPicker(message, realm)
+    }
+
     /** The message, and the reaction held, whose people show. */
     var reactorsOf by mutableStateOf<Pair<Long, Emoji>?>(null)
 

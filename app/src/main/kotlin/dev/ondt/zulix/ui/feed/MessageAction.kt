@@ -393,16 +393,17 @@ class MessageActionTarget(
 ) {
     val canSelectText: Boolean get() = !isHidden && message.hasSelectableText
 
-    /**
-     * The web app's should_display_add_reaction_option, but for its hover button, which a phone hasn't
-     * got. A channel you can't see counts as archived.
-     */
-    val canReact: Boolean
-        get() {
-            val conversation = message.conversation
-            return !message.isMeMessage && !isHidden &&
-                (conversation !is Conversation.Topic || realm.channel(conversation.channelId)?.isArchived == false)
-        }
+    val canReact: Boolean get() = realm.canReact(message, isHidden)
+}
+
+/**
+ * The web app's should_display_add_reaction_option, but for its hover button, which a phone hasn't
+ * got. A channel you can't see counts as archived. [isHidden]: whether it's from someone you muted, and not revealed.
+ */
+internal fun RealmState.canReact(message: Message, isHidden: Boolean): Boolean {
+    val conversation = message.conversation
+    return !message.isMeMessage && !isHidden &&
+        (conversation !is Conversation.Topic || channel(conversation.channelId)?.isArchived == false)
 }
 
 /** What an action works with. It runs at once, while the menu closes or goes to what the action shows. */
