@@ -1180,6 +1180,8 @@ private fun MessageList(
                         }
                     }
                 }
+            } else if (feed.hasOldest && items.isNotEmpty()) {
+                item(key = "oldest") { OldestNote(narrow, realm, onNavigate) }
             }
         }
     }
@@ -1359,8 +1361,12 @@ private fun openWithOthers(image: Image, items: List<FeedItem>, environment: Con
 
 /** While the server is asked about what's older or newer than the messages shown. */
 @Composable
-internal fun LoadingMore(@StringRes text: Int) = Text(
-    stringResource(text),
+internal fun LoadingMore(@StringRes text: Int) = QuietLine(stringResource(text))
+
+/** What there is to say at an end of the feed. */
+@Composable
+internal fun QuietLine(text: String) = Text(
+    text,
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
     style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant,

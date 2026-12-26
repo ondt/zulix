@@ -673,6 +673,18 @@
     <string name="topics_sort_name">Name</string>
     <string name="topics_by_name">By name</string>
     <string name="loading_older">Loading older messages…</string>
+    <!-- Where there's nothing older. -->
+    <string name="oldest">No older messages</string>
+    <string name="oldest_direct">No older direct messages</string>
+    <string name="oldest_mentions">No older mentions</string>
+    <string name="oldest_reactions">No older messages with reactions</string>
+    <string name="oldest_starred">No older starred messages</string>
+    <string name="oldest_results">No older results</string>
+    <!-- Messages in public channels from before you were in them aren't searched. -->
+    <string name="oldest_in_history">No older results in your message history</string>
+    <string name="oldest_combined">End of messages in your combined feed</string>
+    <string name="oldest_combined_public">View all messages in public channels</string>
+    <string name="oldest_combined_public_guest">View all messages in your public channels</string>
     <string name="loading_newer">Loading newer messages…</string>
     <string name="older_failed">Older messages can\'t be loaded now.</string>
     <string name="newer_failed">Newer messages can\'t be loaded now.</string>

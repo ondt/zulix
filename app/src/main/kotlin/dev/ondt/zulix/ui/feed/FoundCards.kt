@@ -305,6 +305,8 @@ internal fun FoundCards(
                     TextAction(stringResource(R.string.search_load_older), pages::goOn)
                 }
             }
+        } else if (feed.hasOldest && rows.isNotEmpty()) {
+            item(key = "oldest") { QuietLine(oldestText(narrow, realm)) }
         }
     }
 }
