@@ -26,11 +26,12 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.centeredOnLine
+import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.topicNameText
 
 /**
  * What names a conversation wherever there's room for more than one line: "# channel > topic" ([PathText]), or the
- * people of a direct one behind a picture or an icon. A topic's [mark] is right behind its name.
+ * people of a direct one behind a picture or an icon. The icon of a topic's state is right behind its name.
  */
 @Composable
 internal fun ConversationPath(
@@ -45,7 +46,7 @@ internal fun ConversationPath(
     names: AnnotatedString? = null,
     /** As of [PathText]. */
     splits: Boolean = false,
-    mark: (@Composable () -> Unit)? = null,
+    keepsStateRoom: Boolean = false,
 ) = when (conversation) {
     is Conversation.Topic -> PathText(
         channel,
@@ -56,7 +57,8 @@ internal fun ConversationPath(
         endWeight = weight,
         endStyle = conversation.nameStyle,
         splits = splits,
-        mark = mark,
+        state = shownVisibility(conversation, realm),
+        keepsStateRoom = keepsStateRoom,
     )
 
     is Conversation.Direct ->

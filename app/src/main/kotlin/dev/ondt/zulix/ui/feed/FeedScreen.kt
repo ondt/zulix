@@ -95,7 +95,6 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
-import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.Unreads
@@ -106,7 +105,6 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelPage
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.channel.channelInfoAction
-import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.channel.shownChannel
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -118,7 +116,6 @@ import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FloatingButtonSize
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.LoadingSpinner
-import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTitle
@@ -168,7 +165,6 @@ import dev.ondt.zulix.ui.home.StartupTasks
 import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.rememberHeld
-import dev.ondt.zulix.ui.home.symbol
 import dev.ondt.zulix.ui.move.TellMoves
 import dev.ondt.zulix.ui.orPlace
 import dev.ondt.zulix.ui.organizations.AboveWayBack
@@ -825,7 +821,6 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, act
 internal fun ConversationTitle(conversation: Conversation, realm: RealmState, modifier: Modifier = Modifier) {
     val topic = conversation as? Conversation.Topic
     val channel = topic?.let { realm.channel(it.channelId) }
-    val visibility = topic?.takeIf { channel?.isArchived != true }?.let(realm::visibility) ?: TopicVisibility.INHERIT
     ConversationPath(
         conversation,
         realm,
@@ -834,7 +829,6 @@ internal fun ConversationTitle(conversation: Conversation, realm: RealmState, mo
         channel = channel,
         splits = isLargeFont(),
         names = (conversation as? Conversation.Direct)?.let { AnnotatedString(conversationTitle(it, realm)) },
-        mark = if (visibility == TopicVisibility.INHERIT) null else ({ Mark(visibility.symbol, visibility.description) }),
     )
 }
 

@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -10,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
@@ -25,6 +27,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -51,6 +54,8 @@ import androidx.compose.ui.unit.takeOrElse
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
+import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.session.shownVisibility
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -59,8 +64,8 @@ import kotlin.math.roundToInt
  * chevron, and [end], which is the topic or what's shown of the channel. Without an [end] it's the channel alone.
  *
  * In [maxLines] lines, the start of [end] always shows: the channel's name is cut short once it would take the last of
- * them too, or once it's wider than [maxChannelWidth]. Then [end] is cut. The [mark], such as of a followed topic, comes
- * right behind the last word, or behind the "…" of what's cut, but never goes away and never to a line of its own.
+ * them too, or once it's wider than [maxChannelWidth]. Then [end] is cut. The icon of the [state], such as of a followed topic,
+ * comes right behind the last word, or behind the "…" of what's cut, but never goes away and never to a line of its own.
  *
  * Text can't measure what it cuts, so this lays the text out itself and draws it, with the symbols placed in it.
  */
@@ -82,7 +87,12 @@ fun PathText(
     hasSymbol: Boolean = true,
     /** As of the other [PathText]. */
     isSteady: Boolean = false,
-    mark: (@Composable () -> Unit)? = null,
+    /** Of the topic, or of a channel that's alone. */
+    state: TopicVisibility? = null,
+    /** Whether the [state] is the channel's although it has an [end], such as how its topics are filtered. */
+    isStateOfChannel: Boolean = false,
+    keepsStateRoom: Boolean = false,
+    onStateClick: (() -> Unit)? = null,
 ) {
     val name = channel?.name ?: stringResource(R.string.unknown_channel)
     val archived = if (channel?.isArchived == true) stringResource(R.string.archived_mark) else null
@@ -101,12 +111,15 @@ fun PathText(
         splits,
         isSteady,
         archived,
-        symbol = if (hasSymbol) ({ ChannelIcon(channel, size = it) }) else null,
-        mark = mark,
+        if (hasSymbol) ({ ChannelIcon(channel, size = it) }) else null,
+        state,
+        isStateOfChannel,
+        keepsStateRoom,
+        onStateClick,
     )
 }
 
-/** The same for what isn't in a channel, with its [name] in the channel's place. */
+/** The same for what isn't in a channel, with its [name] in the channel's place, or only the [end] if that's empty. */
 @Composable
 fun PathText(
     name: String,
@@ -126,19 +139,24 @@ fun PathText(
     isSteady: Boolean = false,
     archived: String? = null,
     symbol: (@Composable (Dp) -> Unit)? = null,
-    mark: (@Composable () -> Unit)? = null,
+    state: TopicVisibility? = null,
+    isStateOfName: Boolean = false,
+    /** Whether the icon's room is there also without a [state], so that nothing moves when it changes. */
+    keepsStateRoom: Boolean = false,
+    /** What a tap on the icon does. What it says is then up to the row it's in. */
+    onStateClick: (() -> Unit)? = null,
 ) {
     val details = rowDetailsColor
     val density = LocalDensity.current
     // They're characters of the text, so as large as it is.
     val chevron = with(density) { style.fontSize.takeOrElse { 16.sp }.toDp() }
     val symbolSize = chevron * 1.125f
-    val markSize = markSize
+    val hasMark = state != null || keepsStateRoom
     val measurer = rememberTextMeasurer()
     val color = style.color.takeOrElse { LocalContentColor.current }
     val path = remember(
         name, archived, end, maxLines, style, nameWeight, nameColor, endWeight, endStyle, maxNameWidth, splits, isSteady,
-        density, color, details, symbol != null, mark != null,
+        density, color, details, symbol != null, hasMark, isStateOfName,
     ) {
         fun styles(nameWeight: FontWeight, endWeight: FontWeight) = PathStyles(
             SpanStyle(nameColor, fontWeight = nameWeight),
@@ -159,7 +177,9 @@ fun PathText(
             // Spaces that don't break are around them. The first gets a little more.
             if (symbol == null) null else with(density) { slot((symbolSize + chevron / 8).toSp(), symbolSize.toSp()) },
             with(density) { slot(chevron.toSp(), chevron.toSp()) },
-            if (mark == null) null else with(density) { slot(markSize.toSp(), markSize.toSp()) },
+            if (hasMark) with(density) { slot(symbolSize.toSp(), symbolSize.toSp()) } else null,
+            isStateOfName,
+            with(density) { symbolSize.roundToPx() },
             measurer,
         )
     }
@@ -167,15 +187,33 @@ fun PathText(
     Layout(
         content = {
             if (symbol != null) symbol(symbolSize)
-            if (end != null) {
+            val mark = @Composable {
+                if (hasMark) {
+                    Box {
+                        if (state != null) {
+                            val touch = if (onStateClick == null) {
+                                Modifier
+                            } else {
+                                // Compose widens its touch target to 48dp.
+                                Modifier.clearAndSetSemantics {}.clip(MaterialTheme.shapes.extraSmall)
+                                    .onHold(onHold = onStateClick).clickable(onClick = onStateClick)
+                            }
+                            StateIcon(state, symbolSize, touch)
+                        }
+                    }
+                }
+            }
+            // In the order of their rooms in the text.
+            if (isStateOfName) mark()
+            if (end != null && name.isNotEmpty()) {
                 AppIcon(R.drawable.ic_symbol_chevron_right, size = chevron, tint = details)
             }
-            if (mark != null) Box { mark() }
+            if (!isStateOfName) mark()
         },
         modifier = modifier
             // One text: of several, only the first gets to TalkBack.
-            .semantics { text = AnnotatedString(listOfNotNull(spokenName, end?.text).joinToString()) }
-            .drawBehind { drawing.text?.let { drawText(it) } },
+            .semantics { text = AnnotatedString(listOfNotNull(spokenName.ifEmpty { null }, end?.text).joinToString()) }
+            .drawBehind { drawing.text?.let { drawText(it.text) } },
         measurePolicy = remember(path) { PathMeasurePolicy(path, drawing) },
     )
 }
@@ -197,18 +235,21 @@ fun ChannelBarTitle(channel: Channel?, modifier: Modifier = Modifier, filters: S
         channelWeight = if (filters.isEmpty()) FontWeight.Medium else FontWeight.Normal,
         channelColor = if (filters.isEmpty()) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
         splits = isLargeFont(),
+        state = channel.shownVisibility,
+        isStateOfChannel = true,
     )
 }
 
 private class Drawing {
-    var text by mutableStateOf<TextLayoutResult?>(null)
+    var text by mutableStateOf<Fitted?>(null)
 }
 
 private class PathMeasurePolicy(private val path: Path, private val drawing: Drawing) : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
-        val text = path.fit(constraints.maxWidth)
-        drawing.text = text
-        val width = text.size.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val fitted = path.fit(constraints.maxWidth)
+        val text = fitted.text
+        drawing.text = fitted
+        val width = fitted.width.coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = text.size.height.coerceIn(constraints.minHeight, constraints.maxHeight)
         val baselines =
             mapOf<AlignmentLine, Int>(FirstBaseline to text.firstBaseline.roundToInt(), LastBaseline to text.lastBaseline.roundToInt())
@@ -217,8 +258,12 @@ private class PathMeasurePolicy(private val path: Path, private val drawing: Dra
         return layout(width, height, baselines) {
             slots.forEachIndexed { index, slot ->
                 // Without a place if it's in what was cut.
-                val place = text.placeholderRects.getOrNull(index) ?: return@forEachIndexed
-                slot.place(place.left.roundToInt(), (place.center.y - slot.height / 2f).roundToInt())
+                val place = text.placeholderRects.getOrNull(index)
+                if (place != null) {
+                    slot.place(place.left.roundToInt(), (place.center.y - slot.height / 2f).roundToInt())
+                } else if (fitted.markLeft != null && index == measurables.lastIndex) {
+                    slot.place(fitted.markLeft, ((text.getLineTop(0) + text.getLineBottom(0) - slot.height) / 2f).roundToInt())
+                }
             }
         }
     }
@@ -228,9 +273,11 @@ private class PathMeasurePolicy(private val path: Path, private val drawing: Dra
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = path.maxWidth
 
-    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = path.fit(width).size.height
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
+        path.fit(width).text.size.height
 
-    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = path.fit(width).size.height
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
+        path.fit(width).text.size.height
 }
 
 /** A resolved topic's check stays on the line of the name's first word. */
@@ -249,6 +296,9 @@ private fun slot(width: TextUnit, height: TextUnit) = Placeholder(width, height,
 
 private class PathStyles(val name: SpanStyle, val end: SpanStyle)
 
+/** The [text] that fits. Its mark is behind it at [markLeft] where the text itself has no room for it, as it's cut there. */
+private class Fitted(val text: TextLayoutResult, val markLeft: Int? = null, val width: Int = text.size.width)
+
 /** The texts a [PathText] is made of, and how much of them fits. */
 private class Path(
     private val name: String,
@@ -265,13 +315,15 @@ private class Path(
     private val symbol: Placeholder?,
     private val chevron: Placeholder,
     private val mark: Placeholder?,
+    private val isMarkOfName: Boolean,
+    private val markWidth: Int,
     private val measurer: TextMeasurer,
 ) {
     private var width = -1
-    private var fitted: TextLayoutResult? = null
+    private var fitted: Fitted? = null
 
     /** The same again for the same [maxWidth]. */
-    fun fit(maxWidth: Int): TextLayoutResult = fitted?.takeIf { width == maxWidth } ?: cutFor(maxWidth).also {
+    fun fit(maxWidth: Int): Fitted = fitted?.takeIf { width == maxWidth } ?: cutFor(maxWidth).also {
         width = maxWidth
         fitted = it
     }
@@ -282,13 +334,15 @@ private class Path(
         ceil(text(name, end).measure(Constraints.Infinity).multiParagraph.intrinsics.minIntrinsicWidth).toInt()
     }
 
-    private fun cutFor(maxWidth: Int): TextLayoutResult {
+    private fun cutFor(maxWidth: Int): Fitted {
         var isSplit = false
         fun fits(name: String, end: AnnotatedString?, lines: Int = maxLines) =
             !text(name, end, isSplit).measure(maxWidth, lines).hasVisualOverflow
 
         fun drawn(name: String, end: AnnotatedString?, measured: TextLayoutResult? = null, overflow: TextOverflow = TextOverflow.Clip) =
-            draw(name, end, isSplit, maxWidth, overflow, measured ?: text(name, end, isSplit).measure(maxWidth, overflow = overflow))
+            Fitted(
+                draw(name, end, isSplit, maxWidth, overflow, measured ?: text(name, end, isSplit).measure(maxWidth, overflow = overflow)),
+            )
 
         val short = if (maxNameWidth == Constraints.Infinity) name else longest(name.length, name::cut) { nameWidth(it) <= maxNameWidth }
         var whole = text(short, end).measure(maxWidth)
@@ -297,12 +351,31 @@ private class Path(
             whole = text(short, end, isSplit).measure(maxWidth)
         }
         if (!whole.hasVisualOverflow) return drawn(short, end, whole)
+        val marksEnd = mark != null && !isMarkOfName
+        if (end == null && marksEnd && maxLines == 1) return cutBeforeMark(short, null, maxWidth)
         if (end == null) return drawn(longest(short.length, short::cut) { fits(it, null) }, null)
         // The last line is for what comes after the channel.
         val channel = longest(short.length, short::cut) { fits(it, NOTHING, if (isSplit) 1 else (maxLines - 1).coerceAtLeast(1)) }
         // Without a mark, the text can cut its end itself.
-        if (mark == null) return drawn(channel, end, overflow = TextOverflow.Ellipsis)
+        if (!marksEnd) return drawn(channel, end, overflow = TextOverflow.Ellipsis)
+        if (maxLines == 1) return cutBeforeMark(channel, end, maxWidth)
         return drawn(channel, longest(end.length, end::cut) { fits(channel, it) })
+    }
+
+    /** On a single line, the text can cut itself before the mark, which takes less than trying how much of it fits. */
+    private fun cutBeforeMark(name: String, end: AnnotatedString?, maxWidth: Int): Fitted {
+        val room = measurer.measure(AnnotatedString("$NO_BREAK$SLOT"), style, placeholders = listOf(AnnotatedString.Range(mark!!, 1, 2)))
+            .size.width
+        val width = (maxWidth - room).coerceAtLeast(0)
+        val layout = text(name, end, hasMark = false).measure(width, overflow = TextOverflow.Ellipsis)
+        val text = if (measured === shown) {
+            layout
+        } else {
+            text(name, end, styles = shown, hasMark = false).measure(width, overflow = TextOverflow.Ellipsis)
+        }
+        // The text is as wide as it may be, but what's left of it ends before that.
+        val right = ceil(text.getLineRight(0)).toInt().coerceAtMost(width)
+        return Fitted(text, right + room - markWidth, right + room)
     }
 
     /** What's [shown] of the text laid out as [layout], with the lines breaking in the same places. */
@@ -343,7 +416,13 @@ private class Path(
         measurer.measure(text, style, overflow, maxLines = maxLines, placeholders = slots, constraints = Constraints(maxWidth = maxWidth))
 
     /** The spaces that don't break keep each symbol on the line of the word beside it. */
-    private fun text(name: String, end: AnnotatedString?, isSplit: Boolean = false, styles: PathStyles = measured): Slotted {
+    private fun text(
+        name: String,
+        end: AnnotatedString?,
+        isSplit: Boolean = false,
+        styles: PathStyles = measured,
+        hasMark: Boolean = true,
+    ): Slotted {
         val slots = mutableListOf<AnnotatedString.Range<Placeholder>>()
         val text = buildAnnotatedString {
             fun append(slot: Placeholder) {
@@ -361,15 +440,21 @@ private class Path(
                     append(archived)
                 }
             }
-            if (end != null) {
+            if (mark != null && hasMark && isMarkOfName) {
                 append(NO_BREAK)
-                append(chevron)
-                // Two names written from right to left still follow each other from left to right.
-                append(LEFT_TO_RIGHT)
-                if (end !== NOTHING) append(if (isSplit) '\n' else ' ')
+                append(mark)
+            }
+            if (end != null) {
+                if (name.isNotEmpty()) {
+                    append(NO_BREAK)
+                    append(chevron)
+                    // Two names written from right to left still follow each other from left to right.
+                    append(LEFT_TO_RIGHT)
+                    if (end !== NOTHING) append(if (isSplit) '\n' else ' ')
+                }
                 withStyle(styles.end) { append(end) }
             }
-            if (mark != null && end !== NOTHING) {
+            if (mark != null && hasMark && !isMarkOfName && end !== NOTHING) {
                 append(NO_BREAK)
                 append(mark)
             }

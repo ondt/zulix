@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,10 +21,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -38,17 +33,16 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
-import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.isResolved
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
+import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
@@ -56,6 +50,7 @@ import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
+import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.timeColor
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
@@ -63,7 +58,6 @@ import dev.ondt.zulix.ui.feed.MutedAvatar
 import dev.ondt.zulix.ui.home.ConversationRow
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recentTime
-import dev.ondt.zulix.ui.home.symbol
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.use24HourTime
 import java.time.Instant
@@ -152,7 +146,7 @@ private fun NewTopic(row: ConversationRow, realm: RealmState, times: TopicTimes,
     }
     Column(Modifier.padding(vertical = 2.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NameText(row, topicNameText((row.conversation as Conversation.Topic).topic, realm), Modifier.weight(1f))
+            NameText(row, realm, topicNameText((row.conversation as Conversation.Topic).topic, realm), Modifier.weight(1f))
             if (!isLarge) time()
         }
         if (isLarge) time()
@@ -165,33 +159,18 @@ private fun NewTopic(row: ConversationRow, realm: RealmState, times: TopicTimes,
     }
 }
 
-/** A topic's [name] with the icon of its visibility right behind the last word, on whichever line that is. */
+/** All of a topic's [name], however many lines it takes. */
 @Composable
-private fun NameText(row: ConversationRow, name: AnnotatedString, modifier: Modifier) {
-    val text = if (row.visibility == TopicVisibility.INHERIT) {
-        name
-    } else {
-        buildAnnotatedString {
-            append(name)
-            append('\u00A0') // doesn't let the icon go to a line of its own
-            appendInlineContent(VISIBILITY, stringResource(row.visibility.description))
-        }
-    }
-    val icon = InlineTextContent(Placeholder(20.sp, 16.sp, PlaceholderVerticalAlign.TextCenter)) {
-        AppIcon(row.visibility.symbol, Modifier.padding(start = 2.dp), markSize, rowDetailsColor)
-    }
-    Text(
-        text,
-        modifier,
-        color = rowNameColor,
-        fontStyle = row.conversation.nameStyle,
-        fontWeight = if (row.unread > 0 && !row.isMuted) FontWeight.Bold else FontWeight.Normal,
-        inlineContent = mapOf(VISIBILITY to icon),
-        style = MaterialTheme.typography.bodyLarge,
-    )
-}
-
-private const val VISIBILITY = "visibility"
+private fun NameText(row: ConversationRow, realm: RealmState, name: AnnotatedString, modifier: Modifier) = NameWithState(
+    name,
+    shownVisibility(row.conversation, realm),
+    modifier,
+    maxLines = Int.MAX_VALUE,
+    style = MaterialTheme.typography.bodyLarge,
+    color = rowNameColor,
+    fontWeight = if (row.unread > 0 && !row.isMuted) FontWeight.Bold else FontWeight.Normal,
+    fontStyle = row.conversation.nameStyle,
+)
 
 /** Whose it is and how it starts, as in the other lists. Nothing of someone you muted. */
 @Composable
@@ -240,6 +219,7 @@ private fun ReadTopic(
         val topic = row.conversation as Conversation.Topic
         NameText(
             row,
+            realm,
             when (check) {
                 ResolvedCheck.AT_END -> AnnotatedString(realm.nameWithoutCheck(topic))
                 ResolvedCheck.BEFORE_NAME -> topicNameText(topic.topic, realm)
@@ -304,13 +284,6 @@ private fun Time(row: ConversationRow, section: TopicSection, times: TopicTimes,
         textAlign = align,
     )
 }
-
-internal val TopicVisibility.description
-    get() = when (this) {
-        TopicVisibility.MUTED -> R.string.muted
-        TopicVisibility.UNMUTED -> R.string.topic_unmuted
-        TopicVisibility.FOLLOWED, TopicVisibility.INHERIT -> R.string.recent_followed
-    }
 
 /** The height of the name's first line, for what's beside it. */
 private val nameLine: Dp @Composable get() = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }

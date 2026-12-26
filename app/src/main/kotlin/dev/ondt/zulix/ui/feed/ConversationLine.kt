@@ -7,19 +7,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.home.DirectPath
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recipientBarName
@@ -43,15 +43,9 @@ internal fun ConversationLine(
     val (plainName, icons) = recipientBarName(conversation, realm)
     val name = plainName.withMatches(matches)
     val channel = (conversation as? Conversation.Topic)?.takeIf { showsChannel }?.let { realm.channel(it.channelId) }
+    val state = shownVisibility(conversation, realm)
     val topic = @Composable { inner: Modifier, lines: Int ->
-        Text(
-            name,
-            inner,
-            fontStyle = conversation.nameStyle,
-            maxLines = lines,
-            overflow = TextOverflow.Ellipsis,
-            style = RecipientBarText,
-        )
+        NameWithState(name, state, inner, lines, RecipientBarText, fontStyle = conversation.nameStyle)
     }
     if (isLarge && conversation is Conversation.Topic && showsChannel) {
         Column(modifier, Arrangement.Center) {
@@ -91,6 +85,7 @@ internal fun ConversationLine(
                         endWeight = FontWeight.SemiBold,
                         endStyle = conversation.nameStyle,
                         maxChannelWidth = 130.dp,
+                        state = state,
                     )
                 } else {
                     topic(Modifier, lines)

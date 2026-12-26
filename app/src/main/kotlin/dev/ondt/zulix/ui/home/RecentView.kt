@@ -3,7 +3,6 @@ package dev.ondt.zulix.ui.home
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,7 +57,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
-import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.recent.FolderFilter
 import dev.ondt.zulix.core.recent.LeftOut
@@ -73,7 +70,6 @@ import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.EmptyMessage
@@ -81,7 +77,6 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.LoadingSpinner
-import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.PathText
@@ -93,18 +88,19 @@ import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.asPress
 import dev.ondt.zulix.ui.components.avatarShape
+import dev.ondt.zulix.ui.components.description
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isInMutedRow
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
-import dev.ondt.zulix.ui.components.onHold
 import dev.ondt.zulix.ui.components.quietTaps
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberVibrating
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
+import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.components.timeColor
 import dev.ondt.zulix.ui.components.topicNameText
@@ -392,7 +388,7 @@ private fun spokenDetails(row: RecentConversation, realm: RealmState, time: Stri
     val (shown, more) = participants(people)
     val muted = stringResource(R.string.recent_muted_user)
     return listOfNotNull(
-        topic?.let { shownVisibility(row, it, realm) }?.let { stringResource(it.description) },
+        shownVisibility(row.conversation, realm)?.let { stringResource(it.description) },
         if (row.hasMention) stringResource(R.string.mentioned) else null,
         if (row.unread > 0) pluralStringResource(R.plurals.unread_count, row.unread, row.unread) else null,
         leftOut?.let { stringResource(it.label) },
@@ -404,13 +400,6 @@ private fun spokenDetails(row: RecentConversation, realm: RealmState, time: Stri
         },
         if (more > 0) stringResource(R.string.recent_more_people, more) else null,
     ).joinToString()
-}
-
-/** What the icon after a topic's name says. It's muted also when only its channel is, as nothing else says why it's gray. */
-private fun shownVisibility(row: RecentConversation, topic: Conversation.Topic, realm: RealmState): TopicVisibility? = when {
-    realm.channel(topic.channelId)?.isArchived == true -> null
-    realm.isMuted(topic) -> TopicVisibility.MUTED
-    else -> row.visibility.takeIf { it != TopicVisibility.INHERIT }
 }
 
 /** What names the conversation, with a topic's visibility right behind it, which opens the topic's menu. */
@@ -441,7 +430,9 @@ private fun Name(
             endWeight = weight,
             endStyle = conversation.nameStyle,
             isSteady = true,
-            mark = shownVisibility(row, conversation, realm)?.let { { VisibilityMark(it, onMenu) } },
+            // It opens the menu, and TalkBack has it in [spokenDetails].
+            state = shownVisibility(conversation, realm),
+            onStateClick = onMenu,
         )
 
         is Conversation.Direct -> {
@@ -531,15 +522,6 @@ private fun DirectSymbol(
         )
     }
 }
-
-/** Follow, unmute or mute, as desktop marks them; tapping or holding it opens the topic menu. TalkBack has it in [spokenDetails]. */
-@Composable
-private fun VisibilityMark(visibility: TopicVisibility, onMenu: () -> Unit) = Mark(
-    visibility.symbol,
-    visibility.description,
-    // Compose widens its touch target to 48dp.
-    Modifier.clearAndSetSemantics {}.clip(MaterialTheme.shapes.extraSmall).onHold(onHold = onMenu).clickable(onClick = onMenu),
-)
 
 /**
  * Who wrote in it, most recent first: up to [max] pictures and "+N", or all of one more. A muted user is desktop's user icon;

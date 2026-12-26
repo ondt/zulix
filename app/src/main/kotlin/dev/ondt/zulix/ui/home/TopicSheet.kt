@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.home
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -50,6 +51,7 @@ import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberStepCloser
+import dev.ondt.zulix.ui.components.symbol
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import kotlinx.coroutines.launch
@@ -83,7 +85,15 @@ internal fun TopicSheet(
         val leave = rememberStepCloser()
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             SheetTitle { modifier ->
-                ConversationPath(topic, realm, modifier, maxLines = Int.MAX_VALUE, MaterialTheme.typography.titleLarge)
+                // Choosing another state below moves nothing.
+                ConversationPath(
+                    topic,
+                    realm,
+                    modifier,
+                    maxLines = Int.MAX_VALUE,
+                    MaterialTheme.typography.titleLarge,
+                    keepsStateRoom = isOpen,
+                )
             }
             // The web app's switcher; Unmute only where it means something, as there. Since Zulip 7.0.
             if (isOpen && topic.channelId in realm.channels && realm.featureLevel >= 170) {
@@ -230,14 +240,7 @@ internal fun conversationName(conversation: Conversation, realm: RealmState): An
     is Conversation.Direct -> AnnotatedString(realm.directNames(conversation).joinToString(", "))
 }
 
-@get:DrawableRes
-internal val TopicVisibility.symbol get() = when (this) {
-    TopicVisibility.MUTED -> R.drawable.ic_mute
-    TopicVisibility.UNMUTED -> R.drawable.ic_unmute
-    TopicVisibility.INHERIT -> R.drawable.ic_inherit
-    TopicVisibility.FOLLOWED -> R.drawable.ic_follow
-}
-
+@get:StringRes
 private val TopicVisibility.label get() = when (this) {
     TopicVisibility.MUTED -> R.string.topic_visibility_mute
     TopicVisibility.INHERIT -> R.string.topic_visibility_default

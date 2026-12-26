@@ -18,16 +18,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.em
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.session.shownVisibility
 
 // In a list whose rows are channels to look through or pick from, the symbol is in a column of its own, as in the Channels tab.
 // Where a channel's name is part of a text, such as a title or a sentence, the symbol is a character in front of the name.
 
-/** The [channel]'s name on one line, for the row of such a list. "(archived)" stays whole when the [name] is cut. */
+/** The [channel]'s name on one line, for the row of such a list. "(archived)" or the icon of a muted one stays when the [name] is cut. */
 @Composable
-fun ChannelName(channel: Channel, modifier: Modifier = Modifier, name: AnnotatedString = AnnotatedString(channel.name)) = Row(modifier) {
-    Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    if (channel.isArchived) Text(" " + stringResource(R.string.archived_mark), color = rowDetailsColor, maxLines = 1)
-}
+fun ChannelName(channel: Channel, modifier: Modifier = Modifier, name: AnnotatedString = AnnotatedString(channel.name)) =
+    if (channel.isArchived) {
+        Row(modifier) {
+            Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(" " + stringResource(R.string.archived_mark), color = rowDetailsColor, maxLines = 1)
+        }
+    } else {
+        NameWithState(name, channel.shownVisibility, modifier)
+    }
 
 /** What a channel's symbol is in a text: a separator that's invisible and that TalkBack doesn't read. */
 const val CHANNEL_SYMBOL = '\u2063'

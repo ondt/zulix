@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,8 +46,10 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canRead
+import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelSheet
@@ -59,9 +62,9 @@ import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
+import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.UnreadCount
@@ -287,13 +290,13 @@ private fun ChannelLine(
 ) { Row(verticalAlignment = Alignment.CenterVertically, content = content) }
 
 @Composable
-private fun ChannelName(name: String, isUnread: Boolean, modifier: Modifier = Modifier) {
-    Text(
-        name,
+private fun ChannelName(name: String, isUnread: Boolean, modifier: Modifier = Modifier, state: TopicVisibility? = null) {
+    NameWithState(
+        AnnotatedString(name),
+        state,
         modifier,
         fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Normal,
         maxLines = if (isLargeFont()) 2 else 1,
-        overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyLarge,
     )
 }
@@ -314,14 +317,12 @@ private fun SubscribedRow(
         Modifier.markReadAction(onMarkRead.takeIf { row.unread > 0 }),
         lead = { ChannelIcon(channel, size = 20.dp) },
     ) {
-        Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChannelName(
-                channel.name,
-                isUnread = row.unread > 0 && !row.countsOnlyMuted && !channel.isMuted,
-                Modifier.weight(1f, fill = false),
-            )
-            if (channel.isMuted) Mark(R.drawable.ic_mute, R.string.muted, Modifier.padding(start = 6.dp))
-        }
+        ChannelName(
+            channel.name,
+            isUnread = row.unread > 0 && !row.countsOnlyMuted && !channel.isMuted,
+            Modifier.weight(1f).padding(end = 8.dp),
+            channel.shownVisibility,
+        )
         MentionAndCount(row.hasMention, isMuted = row.countsOnlyMuted, onlyMuted = row.mentionsOnlyMuted) {
             UnreadCount(row.unread, isMuted = it, onMarkRead = onMarkRead) { onMenu(channel) }
         }

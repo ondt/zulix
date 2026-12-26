@@ -42,7 +42,9 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.description
 import dev.ondt.zulix.ui.components.groupShapes
+import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.feed.ConversationLine
@@ -81,6 +83,7 @@ internal fun WrittenCard(
     val colors = MaterialTheme.colorScheme
     val background = if (isSelected == true) colors.secondaryContainer else colors.surfaceContainer
     val name = if (conversation == null) noConversation else composeTarget(conversation, realm)
+    val state = conversation?.let { shownVisibility(it, realm) }?.let { stringResource(it.description) }
     val touches = remember { MutableInteractionSource() }
     val part = Modifier.fillMaxWidth().clip(groupShapes().shape).background(background)
     Group(
@@ -93,7 +96,7 @@ internal fun WrittenCard(
             onLongClick = onLongClick,
             onClick = onClick,
         ).semantics(mergeDescendants = true) {
-            contentDescription = listOfNotNull(name.toString(), stamp, error, text).joinToString(". ")
+            contentDescription = listOfNotNull(name.toString(), state, stamp, error, text).joinToString(". ")
             if (isSelected != null) selected = isSelected
         },
     ) {

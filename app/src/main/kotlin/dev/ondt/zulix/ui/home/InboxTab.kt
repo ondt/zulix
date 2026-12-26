@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +44,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,16 +54,16 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelSheet
-import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyState
-import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
+import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetFor
@@ -83,6 +82,7 @@ import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
+import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.feed.rememberRealmWithoutChannels
 import dev.ondt.zulix.ui.feed.rememberWhileSame
@@ -401,16 +401,15 @@ private fun InboxChannelHeader(
     val foldsByTap = tap == ChannelAction.FOLD && !item.channel.isGeneralChatOnly
     InboxHeader(
         item.channel.name,
+        // TODO: Make the icon tappable, opening the channel's mute setting as on desktop. Parked until
+        // muting and following are worked on as a feature.
+        item.channel.shownVisibility,
         modifier.then(if (foldsByTap) Modifier.foldState(isFolded) else Modifier)
             .channelClickable(channelPresses(item.channel, onNavigate, tap, onMenu, isFolded, onFold)).markReadAction(onMarkRead),
         icon = { ChannelIcon(item.channel, size = 22.dp) },
         // The arrow folds whatever the tap does.
         arrow = { FoldArrow(isFolded, onFold.takeUnless { foldsByTap }, onMenu, isSpoken = !foldsByTap) },
     ) {
-        // Its topics that are unmuted or followed show even while muted ones don't.
-        // TODO: Make the mark tappable, opening the channel's mute setting as on desktop. Parked until
-        // muting and following are worked on as a feature.
-        if (item.channel.isMuted) Mark(TopicVisibility.MUTED.symbol, TopicVisibility.MUTED.description)
         MentionAndCount(item.hasMention, isMuted = item.countsOnlyMuted, onlyMuted = item.mentionsOnlyMuted) {
             UnreadCount(
                 item.counted.sumOf { it.unread },
@@ -423,10 +422,11 @@ private fun InboxChannelHeader(
     }
 }
 
-/** The arrow is right after the name; the end is for the count and what goes with it. */
+/** The arrow is right after the name and the icon of its [state]; the end is for the count and what goes with it. */
 @Composable
 private fun InboxHeader(
     name: String,
+    state: TopicVisibility?,
     modifier: Modifier,
     icon: @Composable () -> Unit,
     arrow: @Composable () -> Unit,
@@ -438,13 +438,12 @@ private fun InboxHeader(
     Box(Modifier.width(InboxPicture), contentAlignment = Alignment.Center) { icon() }
     Spacer(Modifier.width(InboxPictureGap))
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            name,
+        NameWithState(
+            AnnotatedString(name),
+            state,
             Modifier.weight(1f, fill = false).padding(vertical = InboxRowPadding).semantics { heading() },
             color = rowNameColor,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge,
         )
         arrow()
@@ -507,19 +506,16 @@ private fun InboxRow(
 
             is Conversation.Topic -> if (isIndented) Spacer(Modifier.width(InboxPicture + InboxPictureGap))
         }
-        Text(
+        // TODO: Make the icon tappable, opening the topic's visibility menu as on desktop. Parked until
+        // muting and following are worked on as a feature.
+        NameWithState(
             conversationNameText(row.conversation, realm),
+            shownVisibility(row.conversation, realm),
             Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge,
             fontStyle = row.conversation.nameStyle,
         )
         InboxEnd {
-            // TODO: Make the mark tappable, opening the topic's visibility menu as on desktop. Parked until
-            // muting and following are worked on as a feature.
-            val visibility = if (row.isMuted) TopicVisibility.MUTED else row.visibility
-            if (visibility != TopicVisibility.INHERIT) Mark(visibility.symbol, visibility.description)
             MentionAndCount(row.hasMention) { UnreadCount(row.unread, isMuted = it, onMarkRead = onMarkRead, onHold = onHold) }
         }
     }

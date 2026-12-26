@@ -27,8 +27,8 @@ val markSize: Dp @Composable get() = (18.dp * LocalDensity.current.fontScale).co
 
 /** Such as that it's muted, followed or resolved. */
 @Composable
-fun Mark(@DrawableRes icon: Int, @StringRes description: Int, modifier: Modifier = Modifier) =
-    AppIcon(icon, modifier, markSize, rowDetailsColor, stringResource(description))
+fun Mark(@DrawableRes icon: Int, @StringRes description: Int, modifier: Modifier = Modifier, size: Dp = markSize) =
+    AppIcon(icon, modifier, size, rowDetailsColor, stringResource(description))
 
 /**
  * The @ of a row whose unread messages mention you, right before their [count]. It belongs to the count, not to the

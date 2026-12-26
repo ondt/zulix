@@ -34,6 +34,7 @@ import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
@@ -122,7 +123,16 @@ private fun MessageContent.start(): List<Inline> = blocks.takeWhile { it is Bloc
 /** Of a channel's sheet. Its symbol is a character of the name, as in top bars. */
 @Composable
 internal fun ChannelTitle(channel: Channel) = SheetTitle { modifier ->
-    PathText(channel, end = null, modifier, style = MaterialTheme.typography.titleLarge, channelColor = LocalContentColor.current)
+    PathText(
+        channel,
+        end = null,
+        modifier,
+        style = MaterialTheme.typography.titleLarge,
+        channelColor = LocalContentColor.current,
+        state = channel.shownVisibility,
+        // Muting it in the sheet moves nothing.
+        keepsStateRoom = !channel.isArchived,
+    )
 }
 
 /** All of the description. */
