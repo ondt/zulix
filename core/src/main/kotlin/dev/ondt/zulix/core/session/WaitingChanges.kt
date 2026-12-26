@@ -436,6 +436,8 @@ internal class WaitingChanges(
 
             is ChangeKey.User -> api.setUserMuted(key.userId, value.isOn)
 
+            ChangeKey.Status -> statusOf(value).let { api.setStatus(it.text, it.emoji) }
+
             is ChangeKey.Setting -> api.updateSettings(key.name to value.jsonPrimitive.content)
         }
         return emptySet()
@@ -608,7 +610,7 @@ internal class WaitingChanges(
         get() = when (this) {
             is ChangeKey.Flag -> flag == MessageFlag.STARRED || flag == MessageFlag.READ
             is ChangeKey.Reaction -> false
-            is ChangeKey.Topic, is ChangeKey.Channel, is ChangeKey.User, is ChangeKey.Setting -> true
+            is ChangeKey.Topic, is ChangeKey.Channel, is ChangeKey.User, ChangeKey.Status, is ChangeKey.Setting -> true
         }
 
     /**
@@ -661,7 +663,7 @@ internal class WaitingChanges(
                             )
                         }
 
-                        is ChangeKey.Topic, is ChangeKey.Channel, is ChangeKey.User, is ChangeKey.Setting -> row
+                        is ChangeKey.Topic, is ChangeKey.Channel, is ChangeKey.User, ChangeKey.Status, is ChangeKey.Setting -> row
                     }
                 }
             }

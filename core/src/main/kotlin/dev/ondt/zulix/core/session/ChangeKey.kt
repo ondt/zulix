@@ -8,9 +8,11 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.model.UserStatus
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
@@ -50,6 +52,11 @@ internal sealed interface ChangeKey {
     @SerialName("user")
     data class User(val userId: Int) : ChangeKey
 
+    /** Your status, as [toJson] writes it. */
+    @Serializable
+    @SerialName("status")
+    data object Status : ChangeKey
+
     /** One of the account's settings, by the API's name for it. */
     @Serializable
     @SerialName("setting")
@@ -61,8 +68,24 @@ internal val ChangeKey.messageId: Long?
     get() = when (this) {
         is ChangeKey.Flag -> messageId
         is ChangeKey.Reaction -> messageId
-        is ChangeKey.Topic, is ChangeKey.Channel, is ChangeKey.User, is ChangeKey.Setting -> null
+        is ChangeKey.Topic, is ChangeKey.Channel, is ChangeKey.User, ChangeKey.Status, is ChangeKey.Setting -> null
     }
+
+/** The value of [ChangeKey.Status]: the fields of an event. */
+internal fun UserStatus?.toJson(): JsonElement = JsonObject(
+    mapOf(
+        "status_text" to JsonPrimitive(this?.text.orEmpty()),
+        "emoji_name" to JsonPrimitive(this?.emoji?.name.orEmpty()),
+        "emoji_code" to JsonPrimitive(this?.emoji?.code.orEmpty()),
+        "reaction_type" to JsonPrimitive(this?.emoji?.type.orEmpty()),
+    ),
+)
+
+/** The other way round. */
+internal fun statusOf(value: JsonElement): UserStatus {
+    fun field(name: String) = (value as? JsonObject)?.get(name)?.jsonPrimitive?.content
+    return UserStatus(field("status_text").orEmpty(), UserStatus.of(field("emoji_name"), field("emoji_code"), field("reaction_type")))
+}
 
 /** What it has for one of [ChangeKey.Channel.PROPERTIES]. */
 internal fun Channel.valueOf(property: String): JsonPrimitive? = when (property) {
@@ -96,6 +119,16 @@ internal fun eventsOf(
 
             is ChangeKey.User -> events += Event.UserMuted(key.userId, value.isOn)
 
+            ChangeKey.Status -> statusOf(value).let {
+                events += Event.UserStatus(
+                    selfUserId,
+                    statusText = it.text,
+                    emojiName = it.emoji?.name.orEmpty(),
+                    emojiCode = it.emoji?.code.orEmpty(),
+                    reactionType = it.emoji?.type.orEmpty(),
+                )
+            }
+
             is ChangeKey.Setting -> events += Event.UserSettingUpdated(key.name, value)
         }
     }
@@ -122,6 +155,13 @@ internal fun Event.saidValues(selfUserId: Int, waiting: Set<ChangeKey>): Map<Cha
     // It has everyone you muted, so it also says who isn't.
     is Event.MutedUsers ->
         waiting.filterIsInstance<ChangeKey.User>().associate { key -> key to onOrOff(users.any { it.id == key.userId }) }
+
+    // With only one part, there's no telling the other.
+    is Event.UserStatus -> if (userId == selfUserId && statusText != null && emojiName != null) {
+        mapOf(ChangeKey.Status to UserStatus(statusText, UserStatus.of(emojiName, emojiCode, reactionType)).toJson())
+    } else {
+        emptyMap()
+    }
 
     is Event.UserSettingUpdated -> mapOf(ChangeKey.Setting(property) to value)
 
@@ -164,6 +204,7 @@ enum class ChangeKind {
     TOPIC_VISIBILITY,
     CHANNEL,
     USER_MUTED,
+    STATUS,
     SETTING,
     OTHER,
 }
@@ -185,6 +226,8 @@ internal val ChangeKey.kind: ChangeKind
         is ChangeKey.Channel -> ChangeKind.CHANNEL
 
         is ChangeKey.User -> ChangeKind.USER_MUTED
+
+        ChangeKey.Status -> ChangeKind.STATUS
 
         is ChangeKey.Setting -> ChangeKind.SETTING
     }

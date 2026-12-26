@@ -64,6 +64,8 @@ data class User(
     val role: Int = ROLE_MEMBER,
     /** Whose bot it is. Null for people, and for bots without an owner. */
     val botOwnerId: Int? = null,
+    /** Which kind of bot it is, one of [BOT_GENERIC] and the rest. Null for people. */
+    val botType: Int? = null,
     /** The real address. Null if this person doesn't let you see it. */
     val deliveryEmail: String? = null,
     /** Such as "Europe/Berlin". Empty if the server doesn't know it. */
@@ -100,6 +102,11 @@ data class User(
         const val ROLE_MODERATOR = 300
         const val ROLE_MEMBER = 400
         const val ROLE_GUEST = 600
+
+        const val BOT_GENERIC = 1
+        const val BOT_INCOMING_WEBHOOK = 2
+        const val BOT_OUTGOING_WEBHOOK = 3
+        const val BOT_EMBEDDED = 4
     }
 }
 

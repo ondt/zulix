@@ -87,6 +87,8 @@ data class MessageRules(
     val canMoveBetweenChannels: GroupSetting = GroupSetting.NOBODY,
     /** Who may subscribe others to any channel they can read. */
     val canAddSubscribers: GroupSetting = GroupSetting.NOBODY,
+    /** Who may change any user group, and who's in it. */
+    val canManageAllGroups: GroupSetting = GroupSetting.NOBODY,
     /** Who may mention everyone where that's many people. */
     val canMentionMany: GroupSetting = GroupSetting.NOBODY,
     /** Who may mark topics as resolved, and take that back. */
@@ -123,4 +125,5 @@ data class ChannelRules(
     val canSubscribe: GroupSetting = GroupSetting.NOBODY,
     val canAddSubscribers: GroupSetting = GroupSetting.NOBODY,
     val canResolveTopics: GroupSetting = GroupSetting.NOBODY,
+    val canRemoveSubscribers: GroupSetting = GroupSetting.NOBODY,
 )

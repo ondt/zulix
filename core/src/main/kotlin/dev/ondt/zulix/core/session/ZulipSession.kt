@@ -20,6 +20,7 @@ import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserSettings
+import dev.ondt.zulix.core.model.UserStatus
 import dev.ondt.zulix.core.model.WEB_EMOJI_ROW
 import dev.ondt.zulix.core.model.WEB_FREQUENT_ROWS
 import dev.ondt.zulix.core.model.emojiSections
@@ -273,6 +274,14 @@ class ZulipSession(
         val at = listOfNotNull(seen, user.joinedAt).maxOrNull() ?: return
         _lastActive.update { it + (user.id to Instant.ofEpochSecond(at)) }
     }
+
+    private val peoplesChannels = PeoplesChannels(api, confined)
+
+    /** The IDs of the channels people are subscribed to, for whom [findChannelsOf] found out, kept in step with events. */
+    val channelsOfPeople: StateFlow<Map<Int, Set<Int>>> get() = peoplesChannels.known
+
+    /** Finds out which channels someone is subscribed to, unless that's known. Ask again once connected again, as events may be missing. */
+    suspend fun findChannelsOf(userId: Int) = peoplesChannels.find(userId)
 
     private val presenceReporter = PresenceReporter(this, now)
 
@@ -786,9 +795,12 @@ class ZulipSession(
 
                 is ChangeKey.User -> onOrOff(key.userId in told.mutedUserIds)
 
+                ChangeKey.Status -> told.userStatus[told.selfUserId].toJson()
+
                 is ChangeKey.Setting -> snapshot.userSettings[key.name]
             }
         }
+        peoplesChannels.onRegister()
         val state = watch.over(told)
         watch.end()
         _state.value = state
@@ -1380,6 +1392,7 @@ class ZulipSession(
     private fun apply(event: Event) {
         val before = _state.value ?: return
         val after = before.reduce(event)
+        if (event is Event.SubscribersChanged) peoplesChannels.hear(event)
         _state.value = after
         val seq = store.onEvent(event, after.selfUserId) { after.channels[it]?.historyPublicToSubscribers } ?: 0
         store.onChannels(event, { before.channels[it]?.isPrivate == true }) { before.channel(it)?.historyPublicToSubscribers }
@@ -2391,6 +2404,26 @@ class ZulipSession(
             waiting.set(listOf(ChangeKey.User(userId)), onOrOff(isMuted)) {
                 // Nothing to change while there's no state.
                 onOrOff(_state.value?.let { userId in it.mutedUserIds } ?: isMuted)
+            }
+        }
+    }
+
+    /**
+     * Sets your status, or clears it with an empty one, on every device of yours, as one of the [WaitingChanges]. It doesn't
+     * wait for the server: [refusals] tells if it refuses.
+     */
+    suspend fun setStatus(text: String, emoji: Emoji?) {
+        withContext(confined + NonCancellable) {
+            val status = UserStatus(text, emoji).toJson()
+            waiting.set(listOf(ChangeKey.Status), status) { _state.value?.let { it.userStatus[it.selfUserId].toJson() } ?: status }
+        }
+    }
+
+    /** Whether others can see when you're active. Off is the web app's invisible mode. As [setStatus]. */
+    suspend fun setPresenceShared(isShared: Boolean) {
+        withContext(confined + NonCancellable) {
+            waiting.set(listOf(ChangeKey.Setting("presence_enabled")), JsonPrimitive(isShared)) {
+                JsonPrimitive(_state.value?.settings?.isPresenceShared ?: isShared)
             }
         }
     }

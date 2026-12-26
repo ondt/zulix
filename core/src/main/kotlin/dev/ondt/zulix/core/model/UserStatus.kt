@@ -24,6 +24,9 @@ data class UserStatus(val text: String = "", val emoji: Emoji? = null, val away:
     )
 
     companion object {
+        /** How long [text] can be, in Unicode code points: zerver/views/presence.py. */
+        const val MAX_LENGTH = 60
+
         /** An empty name means no emoji. Without a type it's a standard one. */
         fun of(emojiName: String?, emojiCode: String?, reactionType: String?): Emoji? = if (emojiName.isNullOrEmpty()) {
             null

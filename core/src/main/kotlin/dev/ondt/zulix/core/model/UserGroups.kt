@@ -20,6 +20,18 @@ data class UserGroup(
     val canMention: GroupSetting = GroupSetting.NOBODY,
     /** Plain text, and may be empty. */
     val description: String = "",
+    val rules: GroupRules = GroupRules(),
+)
+
+/** Who may change who's in a [UserGroup]. */
+@Serializable
+data class GroupRules(
+    /** Who may do all of the below, and change the group itself. */
+    val canManage: GroupSetting = GroupSetting.NOBODY,
+    val canAddMembers: GroupSetting = GroupSetting.NOBODY,
+    val canRemoveMembers: GroupSetting = GroupSetting.NOBODY,
+    val canJoin: GroupSetting = GroupSetting.NOBODY,
+    val canLeave: GroupSetting = GroupSetting.NOBODY,
 )
 
 /**

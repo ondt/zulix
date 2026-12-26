@@ -15,6 +15,7 @@ import dev.ondt.zulix.core.model.EditHistoryVisibility
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.GifSettings
+import dev.ondt.zulix.core.model.GroupRules
 import dev.ondt.zulix.core.model.GroupSetting
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
@@ -508,6 +509,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
                     description = event.data["description"].string ?: it.description,
                     isDeactivated = event.data["deactivated"].boolean ?: it.isDeactivated,
                     canMention = event.data["can_mention_group"]?.let(GroupSetting::of) ?: it.canMention,
+                    rules = it.rules.with(event.data),
                 ),
             ),
         )
@@ -585,6 +587,17 @@ private fun Map<Int, ProfileValue>.with(change: Event.UserUpdated.ProfileChange?
     change == null -> this
     change.value == null -> this - change.id
     else -> this + (change.id to ProfileValue(change.value, change.renderedValue))
+}
+
+private fun GroupRules.with(data: JsonObject): GroupRules {
+    fun of(name: String, before: GroupSetting) = data[name]?.let(GroupSetting::of) ?: before
+    return GroupRules(
+        canManage = of("can_manage_group", canManage),
+        canAddMembers = of("can_add_members_group", canAddMembers),
+        canRemoveMembers = of("can_remove_members_group", canRemoveMembers),
+        canJoin = of("can_join_group", canJoin),
+        canLeave = of("can_leave_group", canLeave),
+    )
 }
 
 private fun UserGroup.withMembers(members: Set<Int>) = if (members == this.members) this else copy(members = members)
@@ -683,6 +696,7 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
     "can_send_message_group" -> copy(rules = rules.copy(canSend = GroupSetting.of(value)))
     "can_subscribe_group" -> copy(rules = rules.copy(canSubscribe = GroupSetting.of(value)))
     "can_add_subscribers_group" -> copy(rules = rules.copy(canAddSubscribers = GroupSetting.of(value)))
+    "can_remove_subscribers_group" -> copy(rules = rules.copy(canRemoveSubscribers = GroupSetting.of(value)))
     "can_resolve_topics_group" -> copy(rules = rules.copy(canResolveTopics = GroupSetting.of(value)))
     else -> this
 }
@@ -722,6 +736,8 @@ private fun MessageRules.with(name: String, value: JsonElement): MessageRules = 
     "can_move_messages_between_channels_group" -> copy(canMoveBetweenChannels = GroupSetting.of(value))
 
     "can_add_subscribers_group" -> copy(canAddSubscribers = GroupSetting.of(value))
+
+    "can_manage_all_groups" -> copy(canManageAllGroups = GroupSetting.of(value))
 
     "can_mention_many_users_group" -> copy(canMentionMany = GroupSetting.of(value))
 

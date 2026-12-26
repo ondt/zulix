@@ -12,6 +12,7 @@ import dev.ondt.zulix.core.model.EditHistoryVisibility
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.GifProvider
 import dev.ondt.zulix.core.model.GifSettings
+import dev.ondt.zulix.core.model.GroupRules
 import dev.ondt.zulix.core.model.GroupSetting
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageRules
@@ -156,6 +157,7 @@ data class InitialSnapshot(
     @SerialName("realm_can_move_messages_between_topics_group") val canMoveBetweenTopics: JsonElement? = null,
     @SerialName("realm_can_move_messages_between_channels_group") val canMoveBetweenChannels: JsonElement? = null,
     @SerialName("realm_can_add_subscribers_group") val canAddSubscribers: JsonElement? = null,
+    @SerialName("realm_can_manage_all_groups") val canManageAllGroups: JsonElement? = null,
     @SerialName("realm_can_mention_many_users_group") val canMentionMany: JsonElement? = null,
     @SerialName("realm_can_resolve_topics_group") val canResolveTopics: JsonElement? = null,
     @SerialName("realm_direct_message_permission_group") val directMessagePermission: JsonElement? = null,
@@ -191,6 +193,7 @@ data class InitialSnapshot(
         canMoveBetweenTopics = GroupSetting.of(canMoveBetweenTopics),
         canMoveBetweenChannels = GroupSetting.of(canMoveBetweenChannels),
         canAddSubscribers = GroupSetting.of(canAddSubscribers),
+        canManageAllGroups = GroupSetting.of(canManageAllGroups),
         canMentionMany = GroupSetting.of(canMentionMany),
         canResolveTopics = GroupSetting.of(canResolveTopics),
         directMessagePermission = directMessagePermission?.let(GroupSetting::of),
@@ -305,6 +308,7 @@ data class ApiUser(
     val email: String = "",
     val role: Int = User.ROLE_MEMBER,
     @SerialName("bot_owner_id") val botOwnerId: Int? = null,
+    @SerialName("bot_type") val botType: Int? = null,
     /** Null if you may not see it. */
     @SerialName("delivery_email") val deliveryEmail: String? = null,
     @SerialName("timezone") val timeZone: String = "",
@@ -317,7 +321,7 @@ data class ApiUser(
     @SerialName("profile_data") val profile: Map<String, ApiProfileValue> = emptyMap(),
 ) {
     fun toUser(isActive: Boolean = this.isActive) = User(
-        id, fullName, avatarUrl, isBot, isActive, email, role, botOwnerId,
+        id, fullName, avatarUrl, isBot, isActive, email, role, botOwnerId, botType,
         deliveryEmail = deliveryEmail,
         timeZone = timeZone,
         joinedAt = dateJoined?.let(::seconds),
@@ -406,6 +410,7 @@ data class ApiSubscription(
     @SerialName("can_subscribe_group") val canSubscribe: JsonElement? = null,
     @SerialName("can_add_subscribers_group") val canAddSubscribers: JsonElement? = null,
     @SerialName("can_resolve_topics_group") val canResolveTopics: JsonElement? = null,
+    @SerialName("can_remove_subscribers_group") val canRemoveSubscribers: JsonElement? = null,
     @SerialName("rendered_description") val renderedDescription: String? = null,
     @SerialName("creator_id") val creatorId: Int? = null,
     @SerialName("date_created") val createdAt: Long? = null,
@@ -427,6 +432,7 @@ data class ApiSubscription(
             canSubscribe = GroupSetting.of(canSubscribe),
             canAddSubscribers = GroupSetting.of(canAddSubscribers),
             canResolveTopics = GroupSetting.of(canResolveTopics),
+            canRemoveSubscribers = GroupSetting.of(canRemoveSubscribers),
         ),
         renderedDescription = renderedDescription,
         creatorId = creatorId,
@@ -456,6 +462,11 @@ data class ApiUserGroup(
     val deactivated: Boolean = false,
     @SerialName("is_system_group") val isSystemGroup: Boolean = false,
     @SerialName("can_mention_group") val canMention: JsonElement? = null,
+    @SerialName("can_manage_group") val canManage: JsonElement? = null,
+    @SerialName("can_add_members_group") val canAddMembers: JsonElement? = null,
+    @SerialName("can_remove_members_group") val canRemoveMembers: JsonElement? = null,
+    @SerialName("can_join_group") val canJoin: JsonElement? = null,
+    @SerialName("can_leave_group") val canLeave: JsonElement? = null,
 ) {
     fun toUserGroup() = UserGroup(
         id,
@@ -466,6 +477,13 @@ data class ApiUserGroup(
         isSystemGroup,
         GroupSetting.of(canMention),
         description,
+        GroupRules(
+            canManage = GroupSetting.of(canManage),
+            canAddMembers = GroupSetting.of(canAddMembers),
+            canRemoveMembers = GroupSetting.of(canRemoveMembers),
+            canJoin = GroupSetting.of(canJoin),
+            canLeave = GroupSetting.of(canLeave),
+        ),
     )
 }
 

@@ -228,6 +228,10 @@ fun RealmState.canSubscribeOthers(channel: Channel): Boolean = canRead(channel) 
             allows(channel.rules.canAddSubscribers, guests = false)
         )
 
+/** Whether you may unsubscribe others from [channel] (stream_data.ts can_unsubscribe_others). */
+fun RealmState.canUnsubscribeOthers(channel: Channel): Boolean = users[selfUserId]?.isAdministrator == true ||
+    allows(channel.rules.canAdminister, guests = false) || allows(channel.rules.canRemoveSubscribers)
+
 /** Whether you may delete the message (message_delete.ts get_deletability). */
 fun RealmState.canDelete(message: Message, now: Instant): Boolean {
     if (!isInOpenConversation(message)) return false
@@ -270,7 +274,7 @@ fun canToggleLinkPreviews(message: Message): Boolean = !message.isCollapsed && h
  * settings never include guests, whatever groups they're in: those the server says can't be set
  * to everyone, which at 13.5 are the ones checked here with [guests] false.
  */
-private fun RealmState.allows(setting: GroupSetting, guests: Boolean = true): Boolean = (guests || users[selfUserId]?.isGuest != true) &&
+internal fun RealmState.allows(setting: GroupSetting, guests: Boolean = true): Boolean = (guests || users[selfUserId]?.isGuest != true) &&
     (selfUserId in setting.userIds || setting.groupIds.any { it in selfGroupIds })
 
 /** Whether you may mention [group] so that its people get a notification (user_groups.ts get_user_groups_allowed_to_mention). */

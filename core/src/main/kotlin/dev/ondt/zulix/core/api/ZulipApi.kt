@@ -454,6 +454,13 @@ class ZulipApi(
         }
     }
 
+    /** The channels someone is subscribed to, as far as you can see those, archived ones too. */
+    suspend fun channelsOf(userId: Int): Set<Int> {
+        @Serializable
+        class Result(@SerialName("subscribed_channel_ids") val ids: Set<Int>)
+        return call<Result>(HttpMethod.Get, "users/$userId/channels").ids
+    }
+
     /** Everyone subscribed to a channel, deactivated users left out. */
     suspend fun subscribers(channelId: Int): List<Int> {
         @Serializable
@@ -472,6 +479,13 @@ class ZulipApi(
     suspend fun unsubscribe(channelName: String) {
         call<JsonObject>(HttpMethod.Delete, "users/me/subscriptions") {
             form("subscriptions" to JsonArray(listOf(JsonPrimitive(channelName))).toString())
+        }
+    }
+
+    /** Unsubscribes someone else. */
+    suspend fun unsubscribe(channelName: String, userId: Int) {
+        call<JsonObject>(HttpMethod.Delete, "users/me/subscriptions") {
+            form("subscriptions" to JsonArray(listOf(JsonPrimitive(channelName))).toString(), "principals" to "[$userId]")
         }
     }
 
@@ -590,6 +604,23 @@ class ZulipApi(
         call<JsonObject>(HttpMethod.Post, "user_topics") {
             form("stream_id" to channelId.toString(), "topic" to topic, "visibility_policy" to policy.toString())
         }
+    }
+
+    /** Sets your status, both parts at once. Empty ones clear it. */
+    suspend fun setStatus(text: String, emoji: Emoji?) {
+        call<JsonObject>(HttpMethod.Post, "users/me/status") {
+            form(
+                "status_text" to text,
+                "emoji_name" to emoji?.name.orEmpty(),
+                "emoji_code" to emoji?.code.orEmpty(),
+                "reaction_type" to emoji?.type.orEmpty(),
+            )
+        }
+    }
+
+    /** Adds someone to a user group, or takes them out: for yourself, that's joining and leaving. Notification Bot tells others. */
+    suspend fun setGroupMember(groupId: Int, userId: Int, isMember: Boolean) {
+        call<JsonObject>(HttpMethod.Post, "user_groups/$groupId/members") { form((if (isMember) "add" else "delete") to "[$userId]") }
     }
 
     /** Changes your own settings, on every device. Each one's new value is sent the way the API documents it. */
