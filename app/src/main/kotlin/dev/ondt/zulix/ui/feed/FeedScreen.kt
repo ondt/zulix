@@ -1024,7 +1024,7 @@ private fun MessageList(
     val noteRows = if (note == null && !hasNoteRoom) 0 else 1
 
     // Who's typing shows below the newest message, in a line that's there all the time, so nothing moves for it.
-    val hasTyping = writing != null && found == null && narrow is Narrow.InConversation
+    val hasTyping = writing != null && found == null && (narrow is Narrow.InConversation || narrow == Narrow.AllDirect)
     val typingLine = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
     val typingRoom = if (hasTyping) typingLine else 0.dp
     // The room kept for the button to write is enough for that line too.
@@ -1291,6 +1291,7 @@ private fun MessageList(
                                     },
                                     statusEmoji = realm.statusEmojiOf(item.message.senderId),
                                     history = editHistoryLink(item.message, realm, onNavigate),
+                                    isBeingEdited = item.message.id in state.beingEdited,
                                     onOpenReminder = actions.onOpenReminder,
                                     onClick = found?.let { { openAt(item.message.conversation, item.message.id) } },
                                 )

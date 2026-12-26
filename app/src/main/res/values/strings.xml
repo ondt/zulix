@@ -702,6 +702,8 @@
     <string name="feed_empty">Nothing here yet</string>
     <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
     <string name="channel_archived">This channel has been archived.</string>
+    <!-- For TalkBack, in place of three moving dots beside a message that its sender is typing an edit of -->
+    <string name="being_edited">Being edited</string>
     <!-- Between two messages, where it happened -->
     <string name="feed_subscribed">You subscribed to this channel</string>
     <string name="feed_unsubscribed">You unsubscribed from this channel</string>

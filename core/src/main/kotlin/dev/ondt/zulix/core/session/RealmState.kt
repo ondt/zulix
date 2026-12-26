@@ -597,7 +597,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         changes.entries.fold(this) { state, (name, value) -> state.withRealmSetting(name, value) }
     }
 
-    is Event.Reaction, is Event.Submessage, is Event.Typing, Event.UploadsChanged, is Event.Ignored -> this
+    is Event.Reaction, is Event.Submessage, is Event.Typing, is Event.TypingInEdit, Event.UploadsChanged, is Event.Ignored -> this
 }
 
 /** Longest first, as the web app sorts them, so a longer phrase wins over a word inside it. */

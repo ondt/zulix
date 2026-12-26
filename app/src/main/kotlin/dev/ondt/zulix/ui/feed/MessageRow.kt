@@ -3,7 +3,12 @@ package dev.ondt.zulix.ui.feed
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.InteractionSource
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
@@ -39,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -50,12 +57,14 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
@@ -116,6 +125,7 @@ import dev.ondt.zulix.ui.theme.messageTextStyle
 import dev.ondt.zulix.ui.theme.webEm
 import dev.ondt.zulix.ui.widget.MessageBody
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlin.math.min
 
 /** 2.5em of the web app's 16px text (--message-box-avatar-height). */
@@ -174,6 +184,8 @@ fun MessageRow(
     statusEmoji: StatusEmoji? = null,
     /** What a tap on EDITED or MOVED opens. */
     history: EditHistoryLink? = null,
+    /** Someone is typing an edit of it. */
+    isBeingEdited: Boolean = false,
     onOpenReminder: (Reminder) -> Unit = {},
     /** For a tap on the message itself, which otherwise does nothing. */
     onClick: (() -> Unit)? = null,
@@ -195,7 +207,7 @@ fun MessageRow(
             onShowReactors = remember { { showReactors(it) } },
             statusEmoji,
             history = history, onOpenReminder = onOpenReminder, length = length, onExpand = remember { { expand() } }, canReact = canReact,
-            opensPeople = true, onClick = onClick,
+            opensPeople = true, onClick = onClick, isBeingEdited = isBeingEdited,
         )
         UnreadStrip(isShown = !item.message.isRead)
     }
@@ -280,6 +292,7 @@ private fun MessageRowContent(
     /** Whether a tap on the sender or a mention opens the person's card. */
     opensPeople: Boolean = false,
     onClick: (() -> Unit)? = null,
+    isBeingEdited: Boolean = false,
 ) {
     val message = withPreviewsAsChosen(item.message)
     val isHidden = item.isHidden()
@@ -334,6 +347,7 @@ private fun MessageRowContent(
                 statusEmoji = statusEmoji.takeUnless { isHidden },
                 noticeActions = history.takeIf { !item.isSaving }?.let { EditNoticeActions(it, longPress) },
                 hasRoomForStar = hasRoomForStar,
+                isBeingEdited = isBeingEdited && !isHidden,
                 onOpenSender = openPerson?.let { { it(message.senderId) } },
             ) {
                 if (isHidden) {
@@ -468,6 +482,33 @@ private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifi
     color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
+/** The web app's three dots for someone typing an edit (message_row.css .message-editing-animation), each a little after the last. */
+@Composable
+private fun EditingDots(modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.being_edited)
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val part by rememberInfiniteTransition("editing").animateFloat(
+        0f,
+        1f,
+        infiniteRepeatable(tween(DOTS_TIME, easing = LinearEasing)),
+        label = "dots",
+    )
+    Canvas(modifier.size(DotsWidth, DotSize * 2).semantics { contentDescription = label }) {
+        val radius = DotSize.toPx() / 2
+        repeat(3) { dot ->
+            // From nothing to full and back, going up a little.
+            val height = 1 - abs(2 * ((part - dot * 0.2f + 1) % 1) - 1)
+            val x = if (layoutDirection == LayoutDirection.Rtl) 2 - dot else dot
+            val center = Offset(radius + x * (size.width / 2 - radius), size.height - radius - height * radius)
+            drawCircle(color, radius, center, alpha = height)
+        }
+    }
+}
+
+private const val DOTS_TIME = 1000
+private val DotSize = 4.5.dp
+private val DotsWidth = 20.dp
+
 /**
  * The time is at the right edge of the sender's line, with a star to its left, as in
  * the web app. Unlike there, messages that don't repeat the sender have no time: it
@@ -494,6 +535,8 @@ private fun MessageLayout(
     /** Leaves the room beside the text that the star takes in a message without a sender line. */
     hasRoomForStar: Boolean = false,
     isMuted: Boolean = false,
+    /** Dots move in the notice's place then. Not in a /me message, whose text would wrap differently for them. */
+    isBeingEdited: Boolean = false,
     /** What a tap on the picture and the name does. */
     onOpenSender: (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -509,7 +552,11 @@ private fun MessageLayout(
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
             val firstLine = with(LocalDensity.current) { messageTextStyle.lineHeight.toDp() }
             Box(Modifier.width(AvatarColumn).height(firstLine).padding(end = 6.dp), contentAlignment = Alignment.CenterStart) {
-                if (notice != null) EditNotice(notice, noticeActions, Modifier, fits = true)
+                if (isBeingEdited) {
+                    EditingDots()
+                } else if (notice != null) {
+                    EditNotice(notice, noticeActions, Modifier, fits = true)
+                }
             }
         }
         CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface)) {
@@ -548,7 +595,11 @@ private fun MessageLayout(
                                         colors.botIcon,
                                     )
                                 }
-                                if (notice != null) EditNotice(notice, noticeActions, Modifier.padding(start = NoticeGap).alignByBaseline())
+                                if (isBeingEdited) {
+                                    EditingDots(Modifier.align(Alignment.CenterVertically).padding(start = NoticeGap))
+                                } else if (notice != null) {
+                                    EditNotice(notice, noticeActions, Modifier.padding(start = NoticeGap).alignByBaseline())
+                                }
                             }
                         }
                         if (isStarred) {

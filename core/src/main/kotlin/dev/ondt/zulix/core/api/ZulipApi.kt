@@ -1062,7 +1062,7 @@ class ZulipApi(
         private val EVENT_TYPES = listOf(
             "message", "update_message", "update_message_flags", "delete_message",
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
-            "user_settings", "typing", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
+            "user_settings", "typing", "typing_edit_message", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields",
             "scheduled_messages", "saved_snippets", "onboarding_steps", "attachment",
         )

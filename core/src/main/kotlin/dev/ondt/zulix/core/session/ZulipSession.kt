@@ -259,6 +259,10 @@ class ZulipSession(
 
     private val _typing = MutableStateFlow<Map<Conversation, Set<Int>>>(emptyMap())
     val typing: StateFlow<Map<Conversation, Set<Int>>> = _typing.asStateFlow()
+    private val _beingEdited = MutableStateFlow<Set<Long>>(emptySet())
+
+    /** The messages someone is typing an edit of right now. */
+    val beingEdited: StateFlow<Set<Long>> = _beingEdited.asStateFlow()
 
     /** Who is around. Collecting this is what asks the server, so stop when nobody can see it. */
     val presence: Flow<Presence?> = PresenceWatcher(this, now).presence
@@ -818,6 +822,7 @@ class ZulipSession(
         tasks.end(Task.LoadingAccount())
         debugLog("Register: ${times.done()}")
         _typing.value = emptyMap()
+        _beingEdited.value = emptySet()
         // Sent ones the store doesn't have yet stay until it does: until its catch-up at the latest.
         val sent = _outgoing.value.mapNotNullTo(HashSet()) { it.sentId }
         if (!isFromSaved) {
@@ -1409,6 +1414,8 @@ class ZulipSession(
         if (lookingUp.isNotEmpty()) changedWhileLookingUp += event.messageIds().filter { it in lookingUp }
         when (event) {
             is Event.Typing -> applyTyping(event, after)
+
+            is Event.TypingInEdit -> applyTypingInEdit(event, after)
 
             Event.UploadsChanged -> _uploadsChanged.tryEmit(Unit)
 
@@ -2005,6 +2012,19 @@ class ZulipSession(
         typingExpiry[key] = scope.launch(confined) {
             delay(state.typingTimes.expireAfter) // in case the "stop" event never comes
             stopTyping(conversation, event.sender.id)
+        }
+    }
+
+    private val editExpiry = HashMap<Long, Job>()
+
+    private fun applyTypingInEdit(event: Event.TypingInEdit, state: RealmState) {
+        editExpiry.remove(event.messageId)?.cancel()
+        if (event.op != "start") return _beingEdited.update { it - event.messageId }
+        _beingEdited.update { it + event.messageId }
+        editExpiry[event.messageId] = scope.launch(confined) {
+            delay(state.typingTimes.expireAfter) // as above
+            editExpiry -= event.messageId
+            _beingEdited.update { it - event.messageId }
         }
     }
 

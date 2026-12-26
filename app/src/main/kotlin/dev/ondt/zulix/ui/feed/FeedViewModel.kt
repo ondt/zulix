@@ -108,6 +108,8 @@ data class FeedUiState(
     val isElsewhere: Boolean = false,
     /** Why messages stay unread here, once there are any. */
     val unreadReason: UnreadReason? = null,
+    /** The messages someone is typing an edit of. */
+    val beingEdited: Set<Long> = emptySet(),
 )
 
 /** Why messages seen in a feed aren't marked read by themselves (unread_ui.ts update_unread_banner). */
@@ -247,6 +249,7 @@ class FeedViewModel @AssistedInject constructor(
         typing: Set<Int>,
         saving: Set<Long>,
         reason: UnreadReason?,
+        beingEdited: Set<Long>,
     ): FeedUiState {
         val (open, feed) = opened
         val channelId = narrow.channelId
@@ -267,12 +270,21 @@ class FeedViewModel @AssistedInject constructor(
             endsSubscribed = feed.hasNewest && realm.channels[channelId]?.isArchived == false,
         )
         lastItems = reuseUnchanged(lastItems, items)
-        val shownTyping = if (realm.settings[AccountSettings.SHOWS_TYPING] == false) emptySet() else typing
+        val showsTyping = realm.settings[AccountSettings.SHOWS_TYPING] != false
         val read = timesRead.value
         if (read != lastTimesRead) hadUnread = false
         lastTimesRead = read
         if (feed.messages.any { !it.isRead }) hadUnread = true
-        return FeedUiState(realm, feed, lastItems, shownTyping, open.opening, open.isElsewhere, reason.takeIf { hadUnread })
+        return FeedUiState(
+            realm,
+            feed,
+            lastItems,
+            if (showsTyping) typing else emptySet(),
+            open.opening,
+            open.isElsewhere,
+            reason.takeIf { hadUnread },
+            if (showsTyping) beingEdited else emptySet(),
+        )
     }
 
     /** Whether what's written to [to] shows here, however the feed is narrowed. */
@@ -307,7 +319,12 @@ class FeedViewModel @AssistedInject constructor(
         }
     }
 
-    private fun typingHere(typing: Map<Conversation, Set<Int>>) = conversation?.let(typing::get).orEmpty()
+    /** Of the feed of all direct messages, in any of them (typing_events.ts get_users_typing_for_narrow). */
+    private fun typingHere(typing: Map<Conversation, Set<Int>>): Set<Int> = if (narrow == Narrow.AllDirect) {
+        typing.filterKeys { it is Conversation.Direct }.values.flatMapTo(HashSet()) { it }
+    } else {
+        conversation?.let(typing::get).orEmpty()
+    }
     private fun savingIds(edits: List<MessageEdit>) = edits.filter { it.isSaving }.mapTo(HashSet()) { it.message.id }
 
     /** A feed that's loaded already shows from the first frame, without a moment of the spinner. */
@@ -321,6 +338,7 @@ class FeedViewModel @AssistedInject constructor(
             typingHere(session.typing.value),
             savingIds(session.edits.all.value),
             unreadReason(session.markReadOnScroll.value, realm, isReadingPaused.value),
+            session.beingEdited.value,
         )
     }
 
@@ -334,8 +352,11 @@ class FeedViewModel @AssistedInject constructor(
             session.edits.all.map(::savingIds).distinctUntilChanged(),
             combine(session.markReadOnScroll, session.state, isReadingPaused, ::unreadReason).distinctUntilChanged(),
             timesRead,
-        ) { saving, reason, _ -> saving to reason },
-    ) { realm, opened, outgoing, typing, (saving, reason) -> buildState(realm, opened, outgoing, typing, saving, reason) }.flowOn(
+            session.beingEdited,
+        ) { saving, reason, _, beingEdited -> Triple(saving, reason, beingEdited) },
+    ) { realm, opened, outgoing, typing, (saving, reason, beingEdited) ->
+        buildState(realm, opened, outgoing, typing, saving, reason, beingEdited)
+    }.flowOn(
         Dispatchers.Default,
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), loadedState())
 

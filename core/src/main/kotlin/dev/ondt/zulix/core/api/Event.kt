@@ -257,6 +257,10 @@ sealed interface Event {
         data class Person(@SerialName("user_id") val id: Int)
     }
 
+    /** Someone started or stopped typing an edit of a message. Since feature level 351. */
+    @Serializable
+    data class TypingInEdit(val op: String, @SerialName("message_id") val messageId: Long) : Event
+
     /** A vote, a new option, a task checked and so on, on a poll or to-do list: see [dev.ondt.zulix.core.widget.Widgets]. */
     @Serializable
     data class Submessage(
@@ -356,6 +360,7 @@ sealed interface Event {
                 "saved_snippets" to "add", "saved_snippets" to "update" -> SnippetSaved.serializer()
                 "saved_snippets" to "remove" -> SnippetRemoved.serializer()
                 "typing" to "start", "typing" to "stop" -> Typing.serializer()
+                "typing_edit_message" to "start", "typing_edit_message" to "stop" -> TypingInEdit.serializer()
                 "submessage" to null -> Submessage.serializer()
                 else -> return Ignored(type)
             }
