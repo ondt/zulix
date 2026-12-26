@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.home
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -181,6 +182,10 @@ fun RecentList(
                 focusManager.clearFocus()
                 onNavigate(row.conversation.toScreen())
             },
+            onNewest = {
+                focusManager.clearFocus()
+                onNavigate(row.conversation.toScreen().copy(opensAtNewest = true))
+            },
             onMarkRead = { reader.read(row.conversation) },
             onMenu = { menuFor.value = row.conversation },
         )
@@ -342,6 +347,7 @@ private fun RecentRow(
     shapes: ListItemShapes,
     presenceOf: (User) -> PresenceStatus?,
     onClick: () -> Unit,
+    onNewest: () -> Unit,
     onMarkRead: () -> Unit,
     onMenu: () -> Unit,
 ) = MutedRow(realm.isMuted(row.conversation)) {
@@ -374,7 +380,13 @@ private fun RecentRow(
                     Participants(row, realm, if (leftOut == null && !isLarge) MAX_AVATARS else 2, onMenu)
                 }
                 if (leftOut != null && !isLarge) Quiet(stringResource(leftOut.label), Modifier.padding(start = 8.dp))
-                TimeText(time, unread)
+                // As in the web app, it leads to the message it's the time of, rather than to the first unread one.
+                val newest = if (unread) {
+                    Modifier.combinedClickable(null, null, onLongClick = onMenu, onClick = onNewest)
+                } else {
+                    Modifier
+                }
+                TimeText(time, unread, newest.padding(start = 8.dp))
                 Counts(row, container, onMarkRead, onMenu)
             }
         }
