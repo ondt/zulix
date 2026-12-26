@@ -97,6 +97,7 @@ import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MenuGroup
+import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
@@ -106,6 +107,7 @@ import dev.ondt.zulix.ui.components.TopicCheckOutput
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.pickFrom
 import dev.ondt.zulix.ui.components.rememberTopicLimit
+import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.composeTarget
@@ -411,7 +413,14 @@ private fun TopicField(
                         DropdownMenuItem(
                             onClick = { pick(topic) },
                             modifier = Modifier.opensHeld(HasSheet.Talk(Conversation.Topic(check.to.channelId, topic))),
-                            text = { Text(topicNameText(topic, realm), fontStyle = if (topic.isEmpty()) FontStyle.Italic else null) },
+                            text = {
+                                NameWithState(
+                                    topicNameText(topic, realm),
+                                    shownVisibility(Conversation.Topic(check.to.channelId, topic), realm),
+                                    maxLines = Int.MAX_VALUE,
+                                    fontStyle = if (topic.isEmpty()) FontStyle.Italic else null,
+                                )
+                            },
                             shape = MenuDefaults.itemShape(index, suggestions.size).shape,
                             colors = with(MaterialTheme.colorScheme) {
                                 if (index == mark.index) {

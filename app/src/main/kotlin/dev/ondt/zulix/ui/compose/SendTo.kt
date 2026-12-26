@@ -95,6 +95,7 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.TopicCheckOutput
@@ -108,6 +109,7 @@ import dev.ondt.zulix.ui.components.putBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberTopicLimit
+import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.takesEnter
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -452,11 +454,11 @@ internal fun SendToContent(
                         takesEnter = takesEnter,
                         lead = { AppIcon(R.drawable.ic_symbol_topic) },
                     ) {
-                        Text(
+                        NameWithState(
                             topicNameText(row.name, realm).marked(if (typed == form.firstTopic) "" else typed),
-                            fontStyle = if (row.name.isEmpty()) FontStyle.Italic else null,
+                            channel?.let { shownVisibility(Conversation.Topic(it.id, row.name), realm) },
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            fontStyle = if (row.name.isEmpty()) FontStyle.Italic else null,
                         )
                     }
 

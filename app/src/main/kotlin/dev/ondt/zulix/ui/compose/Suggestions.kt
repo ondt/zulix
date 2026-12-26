@@ -66,6 +66,7 @@ import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.groupRowColor
 import dev.ondt.zulix.ui.components.isPlainEnter
 import dev.ondt.zulix.ui.components.pillFieldColor
+import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.ContentDirectory
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -392,14 +393,16 @@ private fun SuggestionRow(
                     ChannelName(channel)
                 } else {
                     val name = topicNameText(topic, realm)
+                    val conversation = Conversation.Topic(channel.id, topic)
                     PathText(
                         channel,
                         if (topic.isEmpty()) name else name.marked(typed),
                         maxLines = 1,
-                        endStyle = Conversation.Topic(channel.id, topic).nameStyle,
+                        endStyle = conversation.nameStyle,
                         // Leaves room for the topic.
                         maxChannelWidth = 130.dp,
                         hasSymbol = false,
+                        state = if (suggestion.isNew) null else shownVisibility(conversation, realm),
                     )
                 }
             }

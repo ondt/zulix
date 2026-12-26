@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -50,9 +51,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
+import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.core.session.topicToSend
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.LocalPlace
@@ -62,6 +65,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.FormField
+import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PickField
@@ -297,7 +301,13 @@ private fun RecipientPicker(
             item(key = "channels") { SectionTitle(stringResource(R.string.section_channels)) }
             items(shownChannels, key = { "c${it.value.id}" }) { choice ->
                 val channel = choice.value
-                PickerRow(channel.name, { onPickChannel(channel) }, HasSheet.InChannel(channel.id), takesEnter = channel === marked) {
+                PickerRow(
+                    channel.name,
+                    { onPickChannel(channel) },
+                    HasSheet.InChannel(channel.id),
+                    takesEnter = channel === marked,
+                    state = channel.shownVisibility,
+                ) {
                     // In line with the people's pictures.
                     Box(Modifier.size(28.dp), Alignment.Center) { ChannelIcon(channel, size = 20.dp) }
                 }
@@ -345,10 +355,12 @@ internal fun PickerRow(
     held: HasSheet,
     status: StatusEmoji? = null,
     takesEnter: Boolean = false,
+    /** Of a channel. */
+    state: TopicVisibility? = null,
     icon: @Composable () -> Unit,
 ) = PlainRow(onClick, icon, takesEnter = takesEnter, hold = rememberHold(held)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        NameWithState(AnnotatedString(name), state, Modifier.weight(1f, fill = false))
         // As in the web app's typeahead_list_item.hbs.
         if (status != null) StatusEmojiView(status)
     }

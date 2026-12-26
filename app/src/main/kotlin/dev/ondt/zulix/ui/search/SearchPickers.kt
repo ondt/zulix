@@ -53,6 +53,7 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.SheetTitle
@@ -62,6 +63,7 @@ import dev.ondt.zulix.ui.components.growingLater
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.feed.LoadingMore
@@ -291,11 +293,11 @@ private fun Topics(channel: Channel, topics: SearchViewModel.TopicChoices?, real
                 takesEnter = topic === shown.getOrNull(mark.index),
                 end = topic.lastAt?.let { { Text(recentTime(it, now, use24Hour), style = MaterialTheme.typography.bodySmall) } },
             ) {
-                Text(
+                val conversation = Conversation.Topic(channel.id, topic.name)
+                NameWithState(
                     topicNameText(topic.name, realm),
-                    fontStyle = Conversation.Topic(channel.id, topic.name).nameStyle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    shownVisibility(conversation, realm),
+                    fontStyle = conversation.nameStyle,
                 )
             }
         }
