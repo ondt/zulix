@@ -15,6 +15,7 @@ import dev.ondt.zulix.core.model.IsKind
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.Search
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.store.Change
 import dev.ondt.zulix.core.store.StoredMessage
@@ -288,7 +289,54 @@ class SearchWindow internal constructor(
 
             is Event.Submessage -> publish()
 
+            is Event.UserTopic -> if (goesByVisibility) {
+                checkAll(
+                    listOf(SearchTerm.InChannel(event.channelId), SearchTerm.Topic(event.topic)),
+                )
+            }
+
+            is Event.ChannelChanged ->
+                if (event.property == "is_muted" && goesByVisibility) checkAll(listOf(SearchTerm.InChannel(event.channelId)))
+
             else -> Unit
+        }
+    }
+
+    /** Whether muting or following a topic changes what's found. */
+    private val goesByVisibility
+        get() = search.terms.any { it is SearchTerm.Is && (it.kind == IsKind.FOLLOWED || it.kind == IsKind.MUTED) }
+
+    /**
+     * What's found in one topic or channel [place] changed: takes out what doesn't belong here any more, and asks the server for
+     * what does now, as the phone may not have it. The web app loads all of the results again (message_events.ts
+     * update_current_view_for_topic_visibility), which would move what you're reading.
+     */
+    private fun checkAll(place: List<SearchTerm>) {
+        val there = Search(place)
+        scope.launch(session.confined) {
+            val realm = session.state.value ?: return@launch
+            check(ids.filter { id -> session.cache[id]?.let { realm.shows(it, Narrow.Search(there)) } == true })
+            val both = Narrow.Search(Search(search.terms.filterNot { it is SearchTerm.Near || it is SearchTerm.Date } + place))
+            var anchor: Anchor = if (hasNewest) Anchor.Newest else Anchor.At(high)
+            try {
+                repeat(MOST_PAGES) {
+                    val result = ask { session.api.messages(both, realm.selfUserId, anchor, PAGE, 0) }
+                    val found = result.messages.map { it.id }.filter { (it >= low || hasOldest) && (it <= high || hasNewest) }
+                    if (found.isNotEmpty()) {
+                        high = maxOf(high, found.max())
+                        low = minOf(low, found.min())
+                        show(found)
+                        publish()
+                    }
+                    val oldest = result.messages.minOfOrNull { it.id }
+                    if (result.foundOldest || oldest == null || (oldest <= low && !hasOldest)) return@launch
+                    anchor = Anchor.At(oldest)
+                }
+            } catch (_: ZulipException) {
+                // What's shown stays as it is. Searching again finds the rest.
+            } catch (_: IOException) {
+                // The same.
+            }
         }
     }
 
@@ -458,6 +506,7 @@ class SearchWindow internal constructor(
         const val AROUND = 50
         const val PAGE = 100
         const val BATCH = 200
+        const val MOST_PAGES = 10
         val GATHERING = 500.milliseconds
         const val MOST_FAILURES = 5
         val SHORT_TROUBLE = 5.seconds
