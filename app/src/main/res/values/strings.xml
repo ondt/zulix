@@ -1588,6 +1588,8 @@
     <string name="settings_mark_read_desktop">Same as desktop</string>
     <string name="settings_mark_read_desktop_now">Follows your Zulip account, now: <xliff:g id="choice">%s</xliff:g></string>
     <string name="settings_mark_read_desktop_unknown">Follows your Zulip account</string>
+    <string name="settings_read_whole">Only when all of it was on screen</string>
+    <string name="settings_read_whole_summary">Turned off, seeing the first or last lines is enough</string>
     <string name="settings_unread_note">Note when messages stay unread</string>
     <string name="settings_mark_read_note">A conversation view is one topic or one direct message conversation. Channel feeds, the Combined feed, Mentions, Reactions and Starred messages are not.</string>
     <string name="settings_look">Look</string>

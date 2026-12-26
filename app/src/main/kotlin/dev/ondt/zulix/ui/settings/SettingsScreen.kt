@@ -103,6 +103,10 @@ class SettingsViewModel @Inject constructor(
     /** Kept on this phone by [MarkReadStore]; the server never hears of it. */
     fun setMarkReadOnScroll(policy: MarkReadOnScroll) = markReads.choose(login.account, policy)
 
+    val readsOnlyWhole: StateFlow<Boolean> = markReads.needsWhole
+
+    fun setReadsOnlyWhole(isOn: Boolean) = markReads.setNeedsWhole(isOn)
+
     /** Null for a moment at startup. */
     val channelTaps: StateFlow<ChannelTaps?> = channelTapSettings.taps
 

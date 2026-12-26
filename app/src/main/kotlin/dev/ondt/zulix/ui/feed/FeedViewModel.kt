@@ -43,6 +43,7 @@ import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.StoredMessage
+import dev.ondt.zulix.data.MarkReadStore
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.OpenConversation
@@ -190,6 +191,7 @@ class FeedViewModel @AssistedInject constructor(
     private val testNotification: TestNotification,
     private val unreadNote: UnreadNoteSetting,
     private val unseenFailures: UnseenFailures,
+    private val markReads: MarkReadStore,
     unfinished: UnfinishedForms,
     saved: SavedStateHandle,
 ) : ViewModel() {
@@ -607,6 +609,9 @@ class FeedViewModel @AssistedInject constructor(
     fun onSeen(messageIds: List<Long>) {
         if (!isReadingPaused.value) session.markSeen(narrow, messageIds)
     }
+
+    /** Whether a message counts as seen only once all of it was on the screen. */
+    fun needsWhole() = markReads.needsWhole.value
 
     /** What sending a message leads to, as far as this feed goes. */
     enum class After {

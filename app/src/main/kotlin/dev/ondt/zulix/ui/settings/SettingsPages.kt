@@ -154,6 +154,7 @@ fun AppSettingsScreen(
     val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
     val counterLook by counterLooks.chosen.collectAsStateWithLifecycle()
     val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
+    val readsOnlyWhole by viewModel.readsOnlyWhole.collectAsStateWithLifecycle()
     val desktopMarkReadOnScroll by viewModel.desktopMarkReadOnScroll.collectAsStateWithLifecycle()
     AppSettingsContent(
         markReadOnScroll,
@@ -199,6 +200,8 @@ fun AppSettingsScreen(
         onChooseNewMessageLayout = newMessageLayouts::choose,
         differences = differences,
         onChooseDifferences = webDifferences::choose,
+        readsOnlyWhole = readsOnlyWhole,
+        onSetReadsOnlyWhole = viewModel::setReadsOnlyWhole,
         hasUnreadNote = hasUnreadNote,
         onSetUnreadNote = unreadNote::set,
         onResetAll = reset::reset,
@@ -254,6 +257,8 @@ fun AppSettingsContent(
     onChooseProfileLook: (ProfileLook) -> Unit = {},
     differences: Differences = Differences(),
     onChooseDifferences: (Differences) -> Unit = {},
+    readsOnlyWhole: Boolean = true,
+    onSetReadsOnlyWhole: (Boolean) -> Unit = {},
     hasUnreadNote: Boolean = true,
     onSetUnreadNote: (Boolean) -> Unit = {},
     onResetAll: () -> Unit = {},
@@ -262,6 +267,12 @@ fun AppSettingsContent(
 
     GroupHeading(stringResource(R.string.settings_mark_read))
     MarkReadChoices(markReadOnScroll, desktopMarkReadOnScroll, onSetMarkReadOnScroll) {
+        GroupSwitch(
+            stringResource(R.string.settings_read_whole),
+            readsOnlyWhole,
+            onSetReadsOnlyWhole,
+            summary = stringResource(R.string.settings_read_whole_summary),
+        )
         GroupSwitch(stringResource(R.string.settings_unread_note), hasUnreadNote, onSetUnreadNote)
     }
     GroupNote(stringResource(R.string.settings_mark_read_note))

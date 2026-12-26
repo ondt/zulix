@@ -4,6 +4,9 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -44,12 +47,17 @@ internal class FeedViewport(
 ) {
     private var holding: Job? = null
     private var held: Held? = null
+        set(value) {
+            field = value
+            isHolding = value != null
+        }
 
     /** An [edge] of the row with [key], [index]th in the list, and where it goes, as an offset in the list. */
     private class Held(val key: Any, val edge: PinnedEdge, var index: Int, val isBroughtUp: Boolean, val place: () -> Int)
 
     /** Whether a message that changes its size is kept in its place right now. */
-    val isHolding get() = held != null
+    var isHolding by mutableStateOf(false)
+        private set
 
     /** The list itself, for places in it. */
     var coordinates: LayoutCoordinates? = null

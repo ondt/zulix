@@ -451,6 +451,7 @@ fun FeedScreen(
                     viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
                     viewModel::markAllRead, viewModel::markAllReadBelow, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
                     viewModel::toggleReaction, onShowReactors = { message, emoji -> viewModel.reactorsOf = message.id to emoji },
+                    needsWhole = viewModel::needsWhole,
                     takeFocus = viewModel::takeFocus,
                     onList = { shownList.value = it },
                     onOpenReminder = viewModel::openReminder,
@@ -619,6 +620,8 @@ class FeedActions(
     val explainUnread: (UnreadReason) -> Unit = {},
     /** The bar above a conversation's messages was held, with the ID of one of them. */
     val onHoldBar: (Conversation, messageId: Long?) -> Unit = { _, _ -> },
+    /** Whether a message counts as seen only once all of it was on the screen. */
+    val needsWhole: () -> Boolean = { true },
 )
 
 @Composable
@@ -1181,7 +1184,9 @@ private fun MessageList(
 
     val arrivals = rememberArrivals(list, items, feed.hasNewest, isInPlace, onSentShown = { writing?.onRowShown(it) })
     if (isInPlace) HoldPlace(list, items, rowsBefore, viewport)
-    MarkSeen(list, stuckBar, items, isPaused = pressed != null || found?.isReading == false, page, actions.onSeen)
+    val isPaused = pressed != null || found?.isReading == false
+    val parts = rememberSaveable(list, saver = SeenParts.Saver) { SeenParts() }
+    MarkSeen(list, viewport, stuckBar, items, parts, isPaused, page, width, bottomPadding, noticeHeight, actions)
     LoadAtEdges(list, isSubscribed = narrow.channelId?.let { it in state.realm.channels } == true, actions)
     if (isInPlace) {
         FollowNewest(list, items, feed.hasNewest, viewport, arrivals)
@@ -1809,19 +1814,26 @@ private val BELOW_NEWEST = setOf<Any>(NEWER_ROW, UNSUBSCRIBED_NOTE, UNREAD_NOTE)
 /** Fewer rows than a list looks through by itself for the one it's held to. */
 private const val FAR = 90
 
-/** How much of a message has to show for it to count as seen, unless it's all there is. */
+/** How much of a message has to show for it to count as seen where not all of it has to, unless it's all there is. */
 private val SeenHeight = 24.dp
 
 /** Reports messages as seen only while the app is really in front. */
 @Composable
 private fun MarkSeen(
     list: LazyListState,
+    viewport: FeedViewport,
     stuckBar: StuckBar?,
     items: List<FeedItem>,
+    parts: SeenParts,
     /** While a message's menu covers the feed: hiding the keyboard for it brings more messages into the list. */
     isPaused: Boolean,
     page: ChannelPage?,
-    onSeen: (List<Long>) -> Unit,
+    /** What the heights of the rows depend on. */
+    layoutKey: String,
+    /** What the bars and the button to write with take of the feed's bottom. */
+    bottomPadding: () -> Dp,
+    noticeHeight: Int,
+    actions: FeedActions,
 ) {
     // Looked up by the visible rows' keys, so a scroll frame doesn't walk the whole window.
     val messages = remember(items) {
@@ -1830,21 +1842,41 @@ private fun MarkSeen(
     val latestMessages by rememberUpdatedState(messages)
     val paused by rememberUpdatedState(isPaused)
     val owner = LocalLifecycleOwner.current
-    val enough = with(LocalDensity.current) { SeenHeight.roundToPx() }
-    LaunchedEffect(list, stuckBar, page, owner, enough) {
+    val density = LocalDensity.current
+    val enough = with(density) { SeenHeight.roundToPx() }
+    val latestNoticeHeight by rememberUpdatedState(noticeHeight)
+    val latestActions by rememberUpdatedState(actions)
+    LaunchedEffect(list, viewport, stuckBar, page, owner, density, parts, layoutKey, bottomPadding) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
+                val needsWhole = latestActions.needsWhole()
+                // A message that opens or closes comes into view while it's shorter than it will be.
+                val isChanging = needsWhole && viewport.isHolding
                 // A feed that peeks in during a swipe from the topics isn't open yet.
-                val byKey = if (paused || page?.isOpen == false) emptyMap() else latestMessages
+                val byKey = if (paused || page?.isOpen == false || isChanging) emptyMap() else latestMessages
                 val layout = list.layoutInfo
                 // What the stuck bar covers isn't seen.
                 val top = layout.viewportEndOffset - (stuckBar?.bottom ?: 0)
+                val wholeTop = top - latestNoticeHeight
+                val bottom = layout.viewportStartOffset + with(density) { bottomPadding().roundToPx() }
                 layout.visibleItemsInfo.mapNotNull { row ->
-                    // One that came below the newest you were reading peeks out by a few pixels.
-                    val shown = minOf(row.offset + row.size, top) - maxOf(row.offset, layout.viewportStartOffset)
-                    byKey[row.key]?.takeIf { !it.isRead && row.size > 0 && shown >= minOf(row.size, enough) }?.id
+                    val message = byKey[row.key]?.takeIf { row.size > 0 } ?: return@mapNotNull null
+                    if (message.isRead) {
+                        // Marked as unread later, it has to be seen again.
+                        parts.forget(message.id)
+                        return@mapNotNull null
+                    }
+                    val end = row.offset + row.size
+                    val isSeen = if (needsWhole) {
+                        // Adding the same again changes nothing, so it doesn't matter how often this runs.
+                        parts.add(message.id, row.size, layoutKey, from = end - minOf(end, wholeTop), to = end - maxOf(row.offset, bottom))
+                    } else {
+                        // One that came below the newest you were reading peeks out by a few pixels.
+                        minOf(end, top) - maxOf(row.offset, layout.viewportStartOffset) >= minOf(row.size, enough)
+                    }
+                    message.id.takeIf { isSeen }
                 }
-            }.distinctUntilChanged().filter { it.isNotEmpty() }.collect(onSeen)
+            }.distinctUntilChanged().filter { it.isNotEmpty() }.collect { latestActions.onSeen(it) }
         }
     }
 }

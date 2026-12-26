@@ -1,10 +1,12 @@
 package dev.ondt.zulix.data
 
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.ChoiceFile
 import dev.ondt.zulix.data.ChoiceStores
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,5 +30,14 @@ class MarkReadStore @Inject constructor(stores: ChoiceStores) {
 
     fun choose(account: Account, policy: MarkReadOnScroll) = store.change { it[key(account)] = policy.stored }
 
+    /** Whether a message counts as read only once all of its height was on the screen. The same for all accounts. */
+    val needsWhole: StateFlow<Boolean> = store.state { it[NEEDS_WHOLE] ?: true }
+
+    fun setNeedsWhole(needsWhole: Boolean) = store.change { it[NEEDS_WHOLE] = needsWhole }
+
     private fun key(account: Account) = stringPreferencesKey(account.key.name)
+
+    private companion object {
+        val NEEDS_WHOLE = booleanPreferencesKey("needs_whole")
+    }
 }
