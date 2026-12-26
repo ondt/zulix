@@ -228,7 +228,7 @@
     <string name="recent_days_ago"><xliff:g id="days">%d</xliff:g> days ago</string>
     <string name="topic_unmuted">You have unmuted this topic.</string>
     <string name="topic_visibility_mute">Mute</string>
-    <string name="topic_visibility_default">Default</string>
+    <string name="topic_visibility_same">Same as %1$s</string>
     <string name="topic_visibility_unmute">Unmute</string>
     <string name="topic_visibility_follow">Follow</string>
     <string name="copy_link_to_topic">Copy link to topic</string>

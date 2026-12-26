@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.home
 
 import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -40,18 +39,15 @@ import dev.ondt.zulix.core.session.canResolveTopics
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
-import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.HalfOpenSheet
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
-import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberStepCloser
-import dev.ondt.zulix.ui.components.symbol
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import kotlinx.coroutines.launch
@@ -95,24 +91,9 @@ internal fun TopicSheet(
                     keepsStateRoom = isOpen,
                 )
             }
-            // The web app's switcher; Unmute only where it means something, as there. Since Zulip 7.0.
+            // The web app's switcher. Since Zulip 7.0.
             if (isOpen && topic.channelId in realm.channels && realm.featureLevel >= 170) {
-                val visibility = realm.visibility(topic)
-                val choices = listOfNotNull(
-                    TopicVisibility.MUTED,
-                    TopicVisibility.INHERIT,
-                    TopicVisibility.UNMUTED.takeIf { channel.isMuted || visibility == TopicVisibility.UNMUTED },
-                    TopicVisibility.FOLLOWED,
-                )
-                Column(Modifier.padding(horizontal = SheetMargin)) {
-                    ChoiceGroup(
-                        choices.map { it to stringResource(it.label) },
-                        visibility,
-                        { onVisibility(topic, it) },
-                        icon = { it.symbol },
-                        sheetMargins = SheetMargin * 2,
-                    )
-                }
+                TopicStateChoice(realm.visibility(topic), channel) { onVisibility(topic, it) }
             }
             Column(Modifier.padding(top = 8.dp, bottom = 8.dp)) {
                 if (hasUnread) {
@@ -238,12 +219,4 @@ internal class TopicSheetViewModel @Inject constructor(shown: ShownLogin, privat
 internal fun conversationName(conversation: Conversation, realm: RealmState): AnnotatedString = when (conversation) {
     is Conversation.Topic -> topicNameText(conversation.topic, realm)
     is Conversation.Direct -> AnnotatedString(realm.directNames(conversation).joinToString(", "))
-}
-
-@get:StringRes
-private val TopicVisibility.label get() = when (this) {
-    TopicVisibility.MUTED -> R.string.topic_visibility_mute
-    TopicVisibility.INHERIT -> R.string.topic_visibility_default
-    TopicVisibility.UNMUTED -> R.string.topic_visibility_unmute
-    TopicVisibility.FOLLOWED -> R.string.topic_visibility_follow
 }
