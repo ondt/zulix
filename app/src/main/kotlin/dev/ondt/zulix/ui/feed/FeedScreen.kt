@@ -428,7 +428,7 @@ fun FeedScreen(
                 onReact = { viewModel.toggleReaction(message, it) },
                 newEmojiPicker = { viewModel.emojiPicker(message, realm) },
                 onAction = { action ->
-                    val with = MessageActionScope(message, realm, text, viewModel, current, clipboard, onNavigate) {
+                    val with = MessageActionScope(message, realm, text, viewModel, current, clipboard, onNavigate, found?.onOpened ?: {}) {
                         viewModel.actionDialog = it
                     }
                     viewModel.run(action, with)
@@ -1057,6 +1057,7 @@ private fun MessageList(
         found?.onOpened?.invoke()
         onNavigate(conversation.toScreen().copy(messageId = messageId, place = messageId?.let(list::placeOf)))
     }
+    if (pressed != null) SideEffect { pressed.place = { list.placeOf(pressed.message.id) } }
     val feedBar: @Composable (Conversation, LocalDate, () -> Long?, Modifier) -> Unit = { conversation, date, messageBelow, modifier ->
         RecipientHeader(
             conversation,

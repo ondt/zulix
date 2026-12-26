@@ -722,7 +722,8 @@
     <string name="action_star">Star</string>
     <string name="action_unstar">Unstar</string>
     <string name="action_mark_unread">Mark as unread from here</string>
-    <string name="action_open_conversation">Go to conversation</string>
+    <string name="action_open_conversation">Open conversation</string>
+    <string name="action_open_conversation_short">Open</string>
     <string name="action_mark_unread_short">Mark unread</string>
     <string name="action_remind">Remind me about this</string>
     <string name="action_remind_short">Remind me</string>

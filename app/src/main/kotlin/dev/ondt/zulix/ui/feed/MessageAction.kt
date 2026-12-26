@@ -32,18 +32,19 @@ import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.move.moveMessages
+import dev.ondt.zulix.ui.toScreen
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Everything the menu of a message can do, in the menu's order, which is the web app's
  * (web/templates/popovers/message_actions_popover.hbs at 13.5). What the web app has elsewhere or
- * not at all (Reply here, Star, Copy text) has a place of its own. [MessageActionsSheet] shows the ones chosen
+ * not at all (Reply here, Open conversation, Star, Copy text) has a place of its own. [MessageActionsSheet] shows the ones chosen
  * in Settings as tiles and the rest as a list, and Settings offers all but the debug one as
  * tiles, so an action is here only once it works.
  *
  * To add one:
- * 1. Add an entry at its place in the full order: reply, quote, forward; edit, move, delete, report;
+ * 1. Add an entry at its place in the full order: reply, open_conversation, quote, forward; edit, move, delete, report;
  *    star; mark_unread, remind, link_previews, collapse; view_source, read_receipts, edit_history,
  *    copy_link; copy_text, select_text. Its [id] is what Settings saves, so it never changes.
  * 2. Port its condition from get_actions_popover_content_context (web/src/popover_menus_data.ts)
@@ -71,6 +72,15 @@ enum class MessageAction(
         Look(R.string.action_reply, R.drawable.ic_symbol_reply, R.string.notification_reply),
         isShown = { !isInConversation && realm.canWriteIn(message.conversation) },
         run = { viewModel.writing.reply(message.conversation, message.id) },
+    ),
+
+    /** The web app has it as a click on the bar above the messages. */
+    OPEN_CONVERSATION(
+        "open_conversation",
+        Group.REPLY,
+        Look(R.string.action_open_conversation, R.drawable.ic_symbol_forum, R.string.action_open_conversation_short),
+        isShown = { !isInConversation },
+        run = { openConversation() },
     ),
 
     QUOTE(
@@ -405,6 +415,8 @@ class MessageActionScope(
     val pressed: PressedMessage,
     private val clipboard: Clipboard,
     private val onOpen: (Screen) -> Unit,
+    /** Something a search found is being opened. */
+    private val onFoundOpened: () -> Unit,
     private val onAsk: (@Composable (dismiss: () -> Unit) -> Unit) -> Unit,
 ) {
     /** How much of it the feed shows. */
@@ -416,6 +428,12 @@ class MessageActionScope(
     fun open(screen: Screen) {
         pressed.leave()
         onOpen(screen)
+    }
+
+    /** Opens the message in its conversation, at the same height on the screen, as a tap on its bar in the feed does. */
+    fun openConversation() {
+        onFoundOpened()
+        open(message.conversation.toScreen().copy(messageId = message.id, place = pressed.place()))
     }
 
     /**

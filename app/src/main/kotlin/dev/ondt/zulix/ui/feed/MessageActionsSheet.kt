@@ -123,6 +123,7 @@ import dev.ondt.zulix.ui.BuiltInParts
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.LocalEntryTransition
+import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Hold
@@ -207,6 +208,9 @@ class PressedMessage(val message: Message, internal val changes: MessageChanges)
 
     /** Its row in the feed, or null while the feed doesn't show it. */
     internal var row: PressedRow? by mutableStateOf(null)
+
+    /** Finds where its row is in the feed's list now, if it's on screen. */
+    internal var place: () -> MessagePlace? = { null }
 
     /** Where the text starts in the row, from the row's top. */
     internal var rowBody by mutableIntStateOf(0)
