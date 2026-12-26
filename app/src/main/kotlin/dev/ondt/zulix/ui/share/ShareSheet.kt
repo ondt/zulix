@@ -55,6 +55,7 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.rememberContentDirectory
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
+import dev.ondt.zulix.ui.theme.DifferencesViewModel
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.use24HourTime
 
@@ -68,8 +69,9 @@ fun ShareSheet(viewModel: ShareViewModel, onLogIn: () -> Unit, onDismiss: () -> 
     val target = viewModel.target?.takeIf { it.login.account.key == account }
     val realm = target?.login?.session?.state?.collectAsStateWithLifecycle()?.value
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
+    val differences by hiltViewModel<DifferencesViewModel>().chosen.collectAsStateWithLifecycle()
     var choosesOrganization by rememberSaveable { mutableStateOf(false) }
-    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, isBouncy = isBouncy) {
+    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, isBouncy = isBouncy, differences = differences) {
         CompositionLocalProvider(LocalContentEnvironment provides rememberEnvironment(account, realm)) {
             val title = stringResource(R.string.send_to_title)
             AppBottomSheet(onDismiss, rememberFullSheetState(), title) {

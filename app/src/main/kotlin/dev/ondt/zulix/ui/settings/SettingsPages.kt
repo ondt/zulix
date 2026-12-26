@@ -71,6 +71,8 @@ import dev.ondt.zulix.ui.search.SearchStart
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
 import dev.ondt.zulix.ui.theme.CounterLook
 import dev.ondt.zulix.ui.theme.CounterLookViewModel
+import dev.ondt.zulix.ui.theme.Differences
+import dev.ondt.zulix.ui.theme.DifferencesViewModel
 import dev.ondt.zulix.ui.theme.FeedLook
 import dev.ondt.zulix.ui.theme.FeedLookViewModel
 import dev.ondt.zulix.ui.theme.MessageFont
@@ -207,6 +209,7 @@ fun AppSettingsScreen(
     messageBox: MessageBoxSettingsViewModel = hiltViewModel(),
     shortcutNames: ShortcutNamesViewModel = hiltViewModel(),
     bouncyAnimations: BouncyAnimationsViewModel = hiltViewModel(),
+    webDifferences: DifferencesViewModel = hiltViewModel(),
     questions: QuestionsViewModel = hiltViewModel(),
     openings: OpeningViewModel = hiltViewModel(),
     reset: SettingsResetViewModel = hiltViewModel(),
@@ -214,6 +217,7 @@ fun AppSettingsScreen(
     val questionsOff by questions.off.collectAsStateWithLifecycle()
     val opening by openings.choices.collectAsStateWithLifecycle()
     val hasBouncyAnimations by bouncyAnimations.isOn.collectAsStateWithLifecycle()
+    val differences by webDifferences.chosen.collectAsStateWithLifecycle()
     val hasShortNames by shortcutNames.areShort.collectAsStateWithLifecycle()
     val tools by messageBox.tools.collectAsStateWithLifecycle()
     val entersSend by messageBox.enterSends.collectAsStateWithLifecycle()
@@ -267,6 +271,8 @@ fun AppSettingsScreen(
         entersSend = entersSend,
         onSetEnterSends = messageBox::setEnterSends,
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
+        differences = differences,
+        onChooseDifferences = webDifferences::choose,
         onResetAll = reset::reset,
     )
 }
@@ -314,6 +320,8 @@ fun AppSettingsContent(
     onSetEnterSends: (Boolean) -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
     onResetTools: (() -> Unit)? = null,
+    differences: Differences = Differences(),
+    onChooseDifferences: (Differences) -> Unit = {},
     onResetAll: () -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     GroupNote(stringResource(R.string.settings_app_note))
@@ -408,6 +416,17 @@ fun AppSettingsContent(
             )
         }
     }
+
+    GroupHeading(stringResource(R.string.settings_differences))
+    Group {
+        GroupSwitch(
+            stringResource(R.string.settings_topics_follow_channel),
+            differences.topicsFollowChannel,
+            { onChooseDifferences(differences.copy(topicsFollowChannel = it)) },
+            summary = stringResource(R.string.settings_topics_follow_channel_summary),
+        )
+    }
+    GroupNote(stringResource(R.string.settings_differences_note))
 
     Group {
         GroupRow(

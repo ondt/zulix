@@ -1447,6 +1447,10 @@
     <string name="settings_source_sans_summary">The font of Zulip\'s web app</string>
     <string name="settings_bouncy_animations">Bouncy animations</string>
     <string name="settings_bouncy_animations_summary">Buttons, switches and menus spring a little as they move</string>
+    <string name="settings_differences">Differences from the web app</string>
+    <string name="settings_differences_note">Turn one off to get the web app\'s behavior.</string>
+    <string name="settings_topics_follow_channel">Mute icon on topics of muted channels</string>
+    <string name="settings_topics_follow_channel_summary">The web app shows it only on topics you muted yourself</string>
     <string name="settings_feed_look">Feed colors</string>
     <string name="settings_feed_look_messages">Messages stand out</string>
     <string name="settings_feed_look_messages_summary">Shaded messages, plain bars above them</string>

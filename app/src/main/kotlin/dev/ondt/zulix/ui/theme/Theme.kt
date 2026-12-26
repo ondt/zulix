@@ -12,6 +12,7 @@ import dev.ondt.zulix.core.model.ColorScheme
 
 private val LocalZulixColors = staticCompositionLocalOf { LightColors }
 private val LocalMessageFont = staticCompositionLocalOf { MessageFont.ROBOTO }
+private val LocalDifferences = staticCompositionLocalOf { Differences() }
 
 object ZulixTheme {
     val colors: ZulixColors
@@ -21,6 +22,10 @@ object ZulixTheme {
     val messageFont: MessageFont
         @Composable @ReadOnlyComposable
         get() = LocalMessageFont.current
+
+    val differences: Differences
+        @Composable @ReadOnlyComposable
+        get() = LocalDifferences.current
 }
 
 /** Follows the theme chosen in your Zulip settings, or the phone's if that's automatic. */
@@ -31,6 +36,7 @@ fun ZulixTheme(
     counterLook: CounterLook = CounterLook.GRAY,
     messageFont: MessageFont = MessageFont.ROBOTO,
     isBouncy: Boolean = false,
+    differences: Differences = Differences(),
     content: @Composable () -> Unit,
 ) {
     val isDark = when (scheme) {
@@ -42,6 +48,7 @@ fun ZulixTheme(
     CompositionLocalProvider(
         LocalZulixColors provides remember(colors, feedLook, counterLook) { counterLook.on(feedLook.on(colors)) },
         LocalMessageFont provides messageFont,
+        LocalDifferences provides differences,
     ) {
         MaterialTheme(
             colorScheme = if (isDark) DarkRoles else LightRoles,

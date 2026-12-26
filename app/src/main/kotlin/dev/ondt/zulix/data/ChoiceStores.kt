@@ -49,6 +49,7 @@ enum class ChoiceFile(val fileName: String, val stays: (key: String) -> Boolean 
     COUNTER_LOOK("counter_look"),
     MESSAGE_FONT("message_font"),
     BOUNCY_ANIMATIONS("bouncy_animations"),
+    DIFFERENCES("web_differences"),
     INBOX_INDENT("inbox_indent"),
     SHORTCUT_NAMES("shortcut_names"),
 
