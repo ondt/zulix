@@ -3,6 +3,8 @@ package dev.ondt.zulix.ui.components
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -54,6 +56,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.lerp
 import androidx.navigationevent.NavigationEvent
@@ -201,6 +204,9 @@ internal open class SheetSteps(
     private fun stay(at: Step) = Move(at, at, isFollowing = false, 1f, 1f, 0, 0)
 
     fun isTop(step: Step) = move.to === step
+
+    /** Whether the sheet is at the same step as when this was asked for, or on its way to it. */
+    fun stays(): () -> Boolean = move.to.let { step -> { isTop(step) } }
 
     fun alpha(step: Step): Float = when {
         isRestoring -> 0f
@@ -594,7 +600,7 @@ internal fun SheetContent(
                 }
             }
         },
-        modifier.clipToBounds().nestedScroll(remember(steps) { SheetFlings(steps) }),
+        modifier.clipToBounds().endsTouchWithStep(steps).nestedScroll(remember(steps) { SheetFlings(steps) }),
     ) { measurables, constraints ->
         // Below the status bar, the sheet has as much more room as that is high, and loses it again on its way to the top. A step
         // that fills the sheet doesn't get it: a list scrolled to its end would lose its place.
@@ -643,6 +649,22 @@ private fun LeaveFields() {
 /** On its way out, there's nothing in it to press. */
 private fun Modifier.untouchable() = pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.fastForEach { it.consume() } }
+}
+
+/**
+ * Once the sheet goes to another step, a finger that's still down does nothing more, such as the one that held a row to get there.
+ * The sheet moves under it, which Material would take for a drag, and close the sheet. The step it touched can't see to that: it
+ * may be out of the layout before the finger is up.
+ */
+private fun Modifier.endsTouchWithStep(steps: SheetSteps) = pointerInput(steps) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+        val stays = steps.stays()
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (!stays()) event.changes.fastForEach { it.consume() }
+        } while (event.changes.fastAny { it.pressed })
+    }
 }
 
 /** What Material's sheet gets of a flick in the sheet, once the finger has let go. */
