@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -52,5 +53,5 @@ internal val chipIconSize
 
 /** A chip's label. It has room above and below for when large text makes the chip taller than Material's 32 dp. */
 @Composable
-fun ChipText(text: AnnotatedString, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(vertical = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun ChipText(text: AnnotatedString, modifier: Modifier = Modifier, inlineContent: Map<String, InlineTextContent> = emptyMap()) =
+    Text(text, modifier.padding(vertical = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, inlineContent = inlineContent)

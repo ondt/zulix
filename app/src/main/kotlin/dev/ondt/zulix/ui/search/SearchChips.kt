@@ -29,8 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.search.SearchSuggestion
 import dev.ondt.zulix.core.search.TypedSearch
@@ -40,9 +42,13 @@ import dev.ondt.zulix.core.search.toText
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.ChipText
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.appendSymbol
+import dev.ondt.zulix.ui.components.channelSymbols
 import dev.ondt.zulix.ui.components.fadingEnds
+import dev.ondt.zulix.ui.components.topicNameText
 
 // The row under the search field: the filters, or suggestions while you type.
 
@@ -196,20 +202,49 @@ internal fun RepairChips(term: TypedTerm, realm: RealmState, onReplace: (SearchT
     }
 }
 
-/** A topic with its channel has the channel's name after its own, so that the topics can be told apart. */
+/**
+ * A channel has its symbol in front of its name, and a topic with its channel has that after its own name, so that the topics
+ * can be told apart. Nothing else needs an icon there.
+ */
 @Composable
 private fun TermsChip(terms: List<SearchTerm>, realm: RealmState, onClick: () -> Unit) {
     val channel = terms.firstNotNullOfOrNull { term -> (term as? SearchTerm.InChannel)?.takeIf { !it.isNegated } }
     val topic = terms.firstNotNullOfOrNull { it as? SearchTerm.Topic }
     val isTopic = topic != null && channel != null && terms.size == 2
-    val text = (if (isTopic) listOf(topic) else terms).map { typedText(it.toText(realm)) }
-    val name = channel?.let { realm.channel(it.channelId)?.name }
+    val inTopic = channel?.takeIf { isTopic }?.let { realm.channel(it.channelId) }
+    val text = (if (isTopic) listOf(topic) else terms).map { termText(it, realm) }
     TextChip(
         text.reduce { all, term -> all + AnnotatedString(" ") + term },
         onClick,
-        end = if (isTopic && name != null) stringResource(R.string.search_suggested_topic_channel, name) else null,
-    ) {
-        SearchIcon(channel ?: topic ?: terms.lastOrNull(), realm, 20.dp, ButtonDefaults.ExtraSmallIconSize, R.drawable.ic_symbol_search)
+        channels = remember(terms, realm) {
+            terms.mapNotNull { (it as? SearchTerm.InChannel)?.let { term -> realm.channel(term.channelId) } }
+        },
+        end = inTopic?.let { stringResource(R.string.search_suggested_topic_channel, "$CHANNEL_SYMBOL${it.name}") },
+        icon = if (channel != null) {
+            null
+        } else {
+            {
+                SearchIcon(topic ?: terms.lastOrNull(), realm, 20.dp, ButtonDefaults.ExtraSmallIconSize, R.drawable.ic_symbol_search)
+            }
+        },
+    )
+}
+
+/** As it's typed, but a channel and a topic as in the field's pills: `channel: mobile`. */
+@Composable
+private fun termText(term: SearchTerm, realm: RealmState): AnnotatedString {
+    val channel = (term as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }
+    if (channel == null && term !is SearchTerm.Topic) return typedText(term.toText(realm))
+    val operator = typedText("${if (term.isNegated) "-" else ""}${term.operator}:")
+    return buildAnnotatedString {
+        append(operator)
+        append(' ')
+        if (channel != null) {
+            appendSymbol(channel)
+            append(channel.name)
+        } else if (term is SearchTerm.Topic) {
+            append(topicNameText(term.topic, realm))
+        }
     }
 }
 
@@ -227,7 +262,14 @@ private val OPERATOR = Regex("^-?[a-z-]+:")
 
 /** Material has small buttons in place of its suggestion chips now, in the square form, which looks like a chip. */
 @Composable
-private fun TextChip(text: AnnotatedString, onClick: () -> Unit, end: String? = null, icon: @Composable () -> Unit) {
+private fun TextChip(
+    text: AnnotatedString,
+    onClick: () -> Unit,
+    /** Those whose symbols are in the text or the [end]. */
+    channels: List<Channel> = emptyList(),
+    end: String? = null,
+    icon: (@Composable () -> Unit)?,
+) {
     val colors = MaterialTheme.colorScheme
     val height = ButtonDefaults.ExtraSmallContainerHeight
     OutlinedButton(
@@ -236,15 +278,22 @@ private fun TextChip(text: AnnotatedString, onClick: () -> Unit, end: String? = 
         Modifier.heightIn(min = height).widthIn(max = MostWidth),
         // As AppFilterChip's label.
         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
-        contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = true),
+        contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = icon != null),
     ) {
-        icon()
-        Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
-        ChipText(text, Modifier.weight(1f, fill = false))
-        if (end !=
-            null
-        ) {
-            ChipText(AnnotatedString(end, SpanStyle(colors.onSurfaceVariant)), Modifier.padding(start = 4.dp).widthIn(max = 100.dp))
+        if (icon != null) {
+            icon()
+            Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+        }
+        val symbols = channelSymbols(channels)
+        ChipText(text, Modifier.weight(1f, fill = false), symbols)
+        if (end != null) {
+            val shown = buildAnnotatedString {
+                append(end.substringBefore(CHANNEL_SYMBOL))
+                channels.firstOrNull()?.let(::appendSymbol)
+                append(end.substringAfter(CHANNEL_SYMBOL))
+                addStyle(SpanStyle(colors.onSurfaceVariant), 0, length)
+            }
+            ChipText(shown, Modifier.padding(start = 4.dp).widthIn(max = 120.dp), symbols)
         }
     }
 }
