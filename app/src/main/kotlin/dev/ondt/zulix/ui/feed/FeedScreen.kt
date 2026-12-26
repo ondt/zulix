@@ -85,7 +85,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,6 +113,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.session.ConnectionStatus
+import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.Unreads
 import dev.ondt.zulix.core.session.canPostIn
@@ -210,7 +210,9 @@ import dev.ondt.zulix.ui.toMessage
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.widget.copyText
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
@@ -486,6 +488,7 @@ fun FeedScreen(
             state = state, status = status, changes = changes, snackbar = snackbar,
             actions = remember(viewModel) {
                 FeedActions(
+                    viewModel.presence,
                     viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
                     viewModel::markAllRead, viewModel::markAllReadBelow, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
                     viewModel::toggleReaction, viewModel::pickReaction, onShowReactors = { message, emoji ->
@@ -624,6 +627,8 @@ private fun AboutSheet(viewModel: FeedViewModel, realm: RealmState, onNavigate: 
 }
 
 class FeedActions(
+    /** Who is around, asked for only while the title shows it. */
+    val presence: Flow<Presence?> = emptyFlow(),
     val loadOlder: () -> Unit = {},
     val loadNewer: () -> Unit = {},
     val retry: () -> Unit = {},
@@ -952,15 +957,15 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, act
 
         Narrow.AllDirect -> title(stringResource(R.string.direct_message_feed))
 
-        is Narrow.SentBy -> title(
-            if (narrow.userId == realm?.selfUserId) {
+        is Narrow.SentBy -> if (realm != null) {
+            val person = Conversation.Direct.of(listOf(narrow.userId), realm.selfUserId)
+            val text = if (narrow.userId == realm.selfUserId) {
                 stringResource(R.string.messages_sent_by_you)
             } else {
-                val person = realm?.let { conversationTitle(Conversation.Direct.of(listOf(narrow.userId), it.selfUserId), it) }
-                stringResource(R.string.messages_sent_by, person.orEmpty())
-            },
-            Modifier.opensPerson(narrow.userId),
-        )
+                stringResource(R.string.messages_sent_by, conversationTitle(person, realm))
+            }
+            DirectBarTitle(person, realm, actions.presence, Modifier.opensPerson(narrow.userId), text)
+        }
 
         is Narrow.InChannel -> ChannelBarTitle(
             channel,
@@ -977,7 +982,7 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, act
                 val label = if (conversation is Conversation.Topic) R.string.topic_options else R.string.group_people
                 Modifier.barTitle(stringResource(label), actions.link, links, actions.onTitle)
             }
-            CompositionLocalProvider(LocalNameLinks provides links) { ConversationTitle(conversation, realm, opens) }
+            CompositionLocalProvider(LocalNameLinks provides links) { ConversationTitle(conversation, realm, actions.presence, opens) }
         }
 
         // The search screen has it in its field instead.
@@ -987,18 +992,15 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, act
 
 /** The title of a top bar about a conversation. */
 @Composable
-internal fun ConversationTitle(conversation: Conversation, realm: RealmState, modifier: Modifier = Modifier) {
-    val topic = conversation as? Conversation.Topic
-    val channel = topic?.let { realm.channel(it.channelId) }
-    ConversationPath(
-        conversation,
-        realm,
-        modifier,
-        maxLines = barTitleLines,
-        channel = channel,
-        splits = isLargeFont(),
-        names = (conversation as? Conversation.Direct)?.let { AnnotatedString(conversationTitle(it, realm)) },
-    )
+internal fun ConversationTitle(
+    conversation: Conversation,
+    realm: RealmState,
+    /** For someone's picture. */
+    presence: Flow<Presence?> = emptyFlow(),
+    modifier: Modifier = Modifier,
+) = when (conversation) {
+    is Conversation.Direct -> DirectBarTitle(conversation, realm, presence, modifier)
+    is Conversation.Topic -> ConversationPath(conversation, realm, modifier, maxLines = barTitleLines, splits = isLargeFont())
 }
 
 /** In the menu of a conversation or channel. */

@@ -403,8 +403,9 @@ private fun Names(
     }
 }
 
+/** How many people are in a group, you included, after their names. */
 @Composable
-private fun GroupSize(people: Int) {
+internal fun GroupSize(people: Int) {
     val spoken = pluralStringResource(R.plurals.direct_people, people, people)
     Row(
         Modifier.padding(start = 8.dp).clearAndSetSemantics { contentDescription = spoken },

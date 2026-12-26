@@ -100,7 +100,7 @@ internal fun FeedBox(
             current,
             remember(current.id, current.source) { viewModel.editText(current) },
             realm,
-            { ConversationTitle(home, realm) },
+            { ConversationTitle(home, realm, viewModel.presence) },
             writing.box,
             drafts,
             listOfNotNull(behindEditNotice(writing.text)),
@@ -151,7 +151,7 @@ internal fun FeedBox(
     ComposeBox(
         writing.text,
         if (to == null) AnnotatedString(stringResource(R.string.compose_placeholder_unknown)) else composePlaceholder(to, realm),
-        title = { if (to == null) Text(stringResource(R.string.send_to_choose)) else ConversationTitle(to, realm) },
+        title = { if (to == null) Text(stringResource(R.string.send_to_choose)) else ConversationTitle(to, realm, viewModel.presence) },
         writing.box,
         realm,
         to,
