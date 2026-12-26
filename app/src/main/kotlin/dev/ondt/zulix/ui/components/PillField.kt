@@ -22,6 +22,7 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** A top bar that is a [PillField]. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,8 +56,8 @@ val PillIconInset = 4.dp
 
 /** The color of a [PillField], and of the other fields that look like it. */
 @Composable
-fun pillFieldColor(isActive: Boolean) =
-    if (isActive) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh
+@ReadOnlyComposable
+fun pillFieldColor(isActive: Boolean) = with(ZulixTheme.colors) { if (isActive) fieldInUse else fieldAtRest }
 
 /** Those of Material's search bar, for a text field: a plain fill, without the line of Material's filled field under it. */
 @Composable
@@ -77,7 +79,7 @@ fun pillFieldColors(isActive: Boolean = false): TextFieldColors {
 
 /**
  * Material's search bar: a 56dp pill that searches, or finds something in the list below it. While it
- * [isActive] it's a step lighter. Once it has text, a cross that clears it is at its end, in place of [end].
+ * [isActive] it's brighter. Once it has text, a cross that clears it is at its end, in place of [end].
  *
  * Not SearchBarDefaults.InputField: that one always has the keyboard's Search key, and belongs to a bar that
  * expands over the screen, while this one filters what's under it.

@@ -204,7 +204,7 @@ fun Avatar(
             ImageRequest.Builder(context).data(url).untilShown(shown).size(pixels).precision(Precision.INEXACT).build()
         }
     }
-    val placeholder = ZulixTheme.colors.code
+    val placeholder = ZulixTheme.colors.placeholder
     val filter = if (isInMutedRow) ZulixTheme.colors.muted.pictureFilter else null
     // Read only while drawing, so the picture's arrival redraws this avatar and nothing else.
     var cover by remember(url, pixels) { mutableFloatStateOf(1f) }
@@ -282,7 +282,7 @@ fun UnreadCount(
     val (height, padding, corner) = with(LocalDensity.current) {
         listOf(18.5.sp.toDp(), 4.sp.toDp(), 4.sp.toDp())
     }
-    val colors = ZulixTheme.colors.counter(isMuted)
+    val colors = ZulixTheme.colors.counter(isMuted, background)
     val touch = if (onMarkRead == null) {
         Modifier
     } else {
@@ -427,7 +427,7 @@ fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.
         modifier = modifier,
         size = size,
         tint = when {
-            channel == null || isInMutedRow -> rowDetailsColor
+            channel == null || isInMutedRow -> rowIconColor
             fill.isSpecified -> colors.channelIconOn(fill, channel.color)
             else -> colors.channelIcon(channel.color)
         },

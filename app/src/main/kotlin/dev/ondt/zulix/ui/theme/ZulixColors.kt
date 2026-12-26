@@ -5,8 +5,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.colorspace.connect
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import dev.ondt.zulix.core.api.DEFAULT_CHANNEL_COLOR
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -17,148 +19,213 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Colors with a meaning Material's roles (ColorRoles.kt) have no name for. Most are the web app's, from
- * app_variables.css, and most are for messages.
+ * Colors by what they're for, where Material's roles (ColorRoles.kt) have no name for it. All come from the [Palette]. Most
+ * are for messages.
  */
 @Immutable
-data class ZulixColors(
-    val isDark: Boolean,
-    /** It and the other backgrounds in a feed are a [FeedLook]'s. */
-    val messageBackground: Color,
-    /** In messages, for names and titles: a bit stronger than their text. */
-    val textStrong: Color,
-    /** Of unread counters on rows and tabs. [CounterLook] has both sets. */
-    val counter: CounterColors,
-    /** Fainter, if it only counts what's muted. */
-    val mutedCounter: CounterColors,
-    /** In the place of an emoji that takes long to load. */
-    val emojiPlaceholder: Color,
-    /** The bar above each conversation's messages in a feed. */
-    val topicBar: Color,
-    /** Behind a feed's messages, so between them and the next [topicBar]. */
-    val feedBackground: Color,
-    /** A row with something new in it, among others without: lighter than them on dark, and the same on light. */
-    val unreadCard: Color,
-    /** A shape on [unreadCard], as far from it as surfaceContainerHighest is from the other rows. */
-    val unreadCardHighest: Color,
-    /** Of a muted row, also in a list where others stand out for what's unread. */
-    val muted: MutedColors,
-    /** The emoji picker above a message box, and what's around the box then: one step from the messages. */
-    val pickerPanel: Color,
-    /** The message box on the [pickerPanel]. */
-    val boxOnPanel: Color,
-    /** The rows of emoji found there. */
-    val rowOnPanel: Color,
-    /** Links in messages (--color-markdown-link); their underline is this at 30%. */
-    val link: Color,
-    /** A link's text while it's pressed (--color-markdown-link-active). */
-    val linkActive: Color,
-    /** Behind an alert word in a message (--color-background-alert-word). */
-    val alertWord: Color,
-    /** An alert word's text (--color-text-alert-word): the text's own color on light, black on dark. */
-    val alertWordText: Color,
-    /**
-     * An alert word inside a link (--color-markdown-link-alert-word), and at 30% the underline
-     * of a link with one (--color-markdown-link-highlight-decoration).
-     */
-    val linkAlertWord: Color,
-    /** What an edit put in, in a message's history (--color-message-edit-history-text-inserted and -background-inserted). */
-    val insertedText: Color,
-    val inserted: Color,
-    /** What an edit took out (--color-message-edit-history-text-deleted and -background-deleted). */
-    val deletedText: Color,
-    val deleted: Color,
-    /** A link in either (message_edit_history.css). */
-    val changedLink: Color,
-    /** Inline code in a message that mentions you (--color-markdown-code-background-mentions). */
-    val codeInMention: Color,
-    /** Inline code (--color-markdown-code-background and -code-text). */
-    val code: Color,
-    val codeText: Color,
-    val codeBlock: Color,
-    val quoteBar: Color,
-    /** The buttons of a message's audio player, and how much of it has played. */
-    val audioPlayer: Color,
-    val tableHeader: Color,
-    val tableBorder: Color,
-    val timeChip: Color,
-    /** The 1px ring around a time (--color-box-shadow-rendered-markdown-time). */
-    val timeRing: Color,
-    val directMentionBackground: Color,
-    val groupMentionBackground: Color,
-    val directMentionChip: Color,
-    val groupMentionChip: Color,
-    val directMentionText: Color,
-    /** A mention of someone else (--color-text-other-mention, unset in light so the message text). */
-    val otherMentionText: Color,
-    val groupMentionText: Color,
-    val star: Color,
-    val reactionBackground: Color,
-    val reactionBackgroundYours: Color,
-    val reactionBorder: Color,
-    val reactionBorderYours: Color,
-    val reactionText: Color,
-    /** The group icon in a notification: the web app's --color-left-sidebar-dm-partners-icon. */
-    val dmPartnersIcon: Color,
-    /** The bot icon by a bot's name: the web app's --color-icon-bot (components.css). */
-    val botIcon: Color,
-    /** The icon and the background of something to think about before going on, for which Material has no role. */
-    val warning: Color,
-    val warningContainer: Color,
-    val presenceActive: Color,
-    val presenceIdle: Color,
-    val presenceOffline: Color,
-    val presenceDeactivated: Color,
+class ZulixColors internal constructor(
+    private val palette: Palette,
+    feedLook: FeedLook = FeedLook.MESSAGES,
+    counterLook: CounterLook = CounterLook.STEP,
 ) {
-    /**
-     * Every shade of a channel's color comes from one scale, the web app's recipient
-     * bar (stream_color.ts): the theme's base, black or #F9F9F9, mixed in CIELAB toward
-     * a channel color kept readable. 0 is the base and 1 the full color.
-     */
-    private fun channelShade(toward: Color, amount: ChannelShade): Color = if (isDark) {
-        lerpLab(Color.Black, toward, amount.dark)
-    } else {
-        lerpLab(Color(0xFFF9F9F9), toward, amount.light)
+    val isDark = palette.isDark
+
+    // Messages, and what's around them in a feed.
+
+    private val backgrounds = feedLook.backgrounds(palette)
+    val messageBackground = backgrounds.message
+
+    /** The bar above each conversation's messages in a feed. */
+    val topicBar = backgrounds.bar
+
+    /** Behind a feed's messages, so between them and the next [topicBar]. */
+    val feedBackground = backgrounds.gap
+    val directMentionBackground = palette.violetTint
+    val groupMentionBackground = palette.tealTint
+
+    /** Beside a message that's new. */
+    val unreadStrip = palette.unreadMark
+
+    /** For names and titles: a bit stronger than the text beside them. */
+    val textStrong = palette.strongText
+
+    /** The icon by a bot's name. */
+    val botIcon = palette.outline
+    val star = palette.star
+
+    /** Of a message by someone muted. */
+    val mutedSender = palette.mutedText
+
+    // Lists.
+
+    /** A row with something new in it, among others without. */
+    val unreadCard = palette.unread
+
+    /** A shape on [unreadCard]. */
+    val unreadCardHighest = palette.unreadMore
+
+    /** Of a muted row, also in a list where others stand out for what's unread. */
+    val muted = MutedColors(
+        row = palette.page,
+        name = palette.mutedText,
+        icon = palette.mutedIcon,
+        pictureAlpha = if (isDark) 0.4f else 0.45f,
+    )
+    private val mutedCounter = CounterColors(
+        fill = palette.faint,
+        digits = palette.mutedText,
+        mention = palette.mutedIcon,
+        time = palette.mutedText,
+    )
+    private val counter = counterLook.colors(palette, isOnUnread = false)
+    private val counterOnUnread = counterLook.colors(palette, isOnUnread = true)
+
+    /** Of an unread counter that's on [background], fainter if it only counts what's muted. */
+    fun counter(isMuted: Boolean = false, background: Color = Color.Unspecified): CounterColors = when {
+        isMuted -> mutedCounter
+        background == unreadCard -> counterOnUnread
+        else -> counter
     }
 
-    /** The tint behind a symbol in [icon], as a recipient bar is behind its channel's icon. */
-    fun iconShade(icon: Color): Color = channelShade(icon, ChannelShade.BAR)
+    /** That there's something new in another organization. */
+    val newsDot = palette.unreadMark
 
-    /** The tint behind a channel's messages headers. */
-    fun recipientBar(channelColor: String): Color = channelShade(readable(channelColor), ChannelShade.BAR)
+    // Fields and what opens from them. A field in use is always the brighter one.
+
+    /** A field on the page, and a bar on messages. */
+    val fieldAtRest = palette.raisedOnRow
+    val fieldInUse = palette.brightest
+
+    /** The emoji picker above a message box, and what's around the box then. */
+    val pickerPanel = if (isDark) palette.raised else palette.sheet
+
+    /** The message box and rows of emoji on the [pickerPanel]. */
+    val onPickerPanel = palette.brightest
+
+    // In messages.
+
+    /** Links in messages, in topic names, and wherever else something looks like one. */
+    val link = palette.blue
+
+    /** Below a [link], or below one in a [color] of its own. */
+    fun linkUnderline(color: Color = link): Color = color.copy(alpha = 0.35f)
+
+    /** A link's text while it's pressed. */
+    val linkActive = palette.text
+
+    /** Behind an alert word and a word that was searched for. */
+    val foundWord = palette.amberTint
+
+    /** What an edit put in, in a message's history. */
+    val insertedText = palette.green
+    val inserted = palette.greenTint
+
+    /** What an edit took out. */
+    val deletedText = palette.red
+    val deleted = palette.redTint
+
+    /** Inline code. */
+    val code = palette.soft
+    val codeText = palette.text
+    val codeBlock = palette.faint
+
+    /** The bar beside a quote, and every line drawn in a message. */
+    val line = palette.line
+    val tableHeader = palette.faint
+    val timeChip = palette.soft
+
+    /** Behind a picture or video that isn't there, and around one. */
+    val mediaFrame = palette.faint
+
+    /** In the place of an emoji or a profile picture that isn't there. */
+    val placeholder = palette.soft
+
+    /** Behind "Show more" and an audio player, whose text and buttons are Material's primary. */
+    val messageButton = palette.soft
+
+    /** A mention of you. */
+    val directMentionText = palette.violet
+
+    /** Behind a mention of a person, whoever it is. */
+    val directMentionChip = palette.violetSoft
+
+    /** A mention of someone else, or of a group you aren't in. */
+    val otherMentionText = palette.text
+    val groupMentionText = palette.teal
+    val groupMentionChip = palette.tealFill
+    val reactionBackground = palette.sunken
+    val reactionBorder = palette.line
+    val reactionBackgroundYours = palette.strong
+    val reactionBorderYours = palette.quietText
+    val reactionText = palette.text
+
+    /** Math that KaTeX can't read, shown as it was written. */
+    val brokenMath = palette.quietText
+
+    // Polls, to-do lists and their forms.
+
+    /** The number of votes, ticks, and "Add". */
+    val vote = palette.teal
+
+    /** Behind the number of votes, if one is yours. */
+    val yourVote = palette.tealFill
+
+    /** Around that number and "Add". */
+    val voteBorder = palette.tealFill
+
+    /** On [vote]. */
+    val onVote = palette.onViolet
+
+    /** Behind the buttons of a poll or to-do list. */
+    val widgetButton = palette.soft
+
+    /** Around a box to tick, and a field to add something. */
+    val widgetEdge = palette.outline
+
+    // Everything else.
+
+    /** The group icon in a notification. */
+    val dmPartnersIcon = palette.violet
+
+    /** What stands in for someone's picture in a notification. */
+    val noPicture = palette.quietText
+
+    /** The icon and the background of something to think about before going on. */
+    val warning = palette.amber
+    val warningContainer = palette.amberTint
+    val presenceActive = palette.greenMark
+    val presenceIdle = palette.amberMark
+    val presenceOffline = palette.outline
+    val presenceDeactivated = palette.outline
+
+    // Channels, whose colors people choose from more than the palette has.
+
+    /** The tint behind a symbol in [icon], where it stands alone: the page with some of it. */
+    fun iconShade(icon: Color): Color = lerpLab(palette.page, icon, if (isDark) 0.38f else 0.22f)
+
+    /** The same for a channel's. */
+    fun recipientBar(channelColor: String): Color = iconShade(channelIcon(channelColor))
 
     /**
-     * The web app's privacy icon color: a channel's own color, the readable one on dark and 12 points
-     * darker in HSL on light.
+     * The color of a channel's symbol. On dark it's the channel's own, made lighter only where black, navy and the like would
+     * nearly disappear. On light it's a little darker and stronger, see [lightIcon].
      */
-    private fun webChannelIcon(channelColor: String): Color = readable(channelColor).let { if (isDark) it else darkenedHsl(it, 0.12f) }
-
-    /** The lightest of the backgrounds channel symbols are drawn on. */
-    private val lightestBehindIcons: Color = if (isDark) DarkRoles.surfaceContainerHighest else LightRoles.surface
-
-    /**
-     * The color of a channel's symbol: [webChannelIcon]. On dark, black, navy and the like would nearly disappear
-     * on that, so they're made lighter until they stand out from [lightestBehindIcons] by [MIN_ICON_CONTRAST].
-     * On light even the palest are about as visible as those Zulip gives channels itself.
-     */
-    fun channelIcon(channelColor: String): Color = channelIcons.getOrPut(channelColor to lightestBehindIcons) {
-        val icon = webChannelIcon(channelColor)
-        if (isDark) shiftedUntilVisible(icon, lightestBehindIcons, isLighter = true) else icon
+    fun channelIcon(channelColor: String): Color = channelIcons.getOrPut(channelColor to palette.raisedMore) {
+        val color = parseHex(channelColor)
+        if (isDark) shiftedUntilVisible(color, palette.raisedMore, isLighter = true) else lightIcon(color)
     }
 
-    /**
-     * The same on [fill], a strong color of its own that sets it off from the list it's in, such as a pill's. It has to stand
-     * out a little more there, as that has a hue too.
-     */
+    /** The same on [fill], a strong color of its own that sets it off from the list it's in, such as a pill's. */
     fun channelIconOn(fill: Color, channelColor: String): Color = channelIcons.getOrPut(channelColor to fill) {
-        shiftedUntilVisible(webChannelIcon(channelColor), fill, isDark, MIN_ICON_CONTRAST_ON_FILL)
+        shiftedUntilVisible(channelIcon(channelColor), fill, isDark)
     }
-
-    /** A small shape's [color], lighter on dark or darker on light until it stands out from every row by [MIN_ICON_CONTRAST]. */
-    fun visible(color: Color): Color = visibleColors.getOrPut(color to unreadCard) { shiftedUntilVisible(color, unreadCard, isDark) }
-
-    fun counter(isMuted: Boolean): CounterColors = if (isMuted) mutedCounter else counter
 }
+
+/** Nothing is further from the page: a field in use, and the box and rows on a panel. */
+private val Palette.brightest get() = if (isDark) raisedMore else row
+
+/** What has to be told from a row it's on. */
+internal val Palette.raisedOnRow get() = if (isDark) raised else raisedMore
 
 /** An unread counter and the @ beside it, which belong together, and the time in the same row. */
 @Immutable
@@ -172,17 +239,17 @@ data class CounterColors(
 )
 
 /**
- * Every color of a muted row but its counter's, [ZulixColors.mutedCounter]. All are grays, so that it can't be taken for a
+ * Every color of a muted row but its counter's, which [ZulixColors.counter] has. All are grays, so that it can't be taken for a
  * row with something new in it.
  */
 @Immutable
 data class MutedColors(
     /** Behind it: the page's own color, so it looks like less than the rows around it. */
     val row: Color,
-    /** Of what it's called: 4.6:1. */
+    /** Of all its text. */
     val name: Color,
-    /** Of everything else: 3.1:1. */
-    val details: Color,
+    /** Of its icons, but for the pictures. */
+    val icon: Color,
     /** How much is left of a person's picture. */
     val pictureAlpha: Float,
 ) {
@@ -205,53 +272,69 @@ data class MutedColors(
     }
 }
 
-/** How much of a channel's color a shade gets, on the dark and light theme, on the web app's scale. [BAR] is its recipient bar. */
-private enum class ChannelShade(val dark: Float, val light: Float) {
-    BAR(0.38f, 0.22f),
-}
-
-/** By the channel's color and the lightest background behind it, which differs by theme. Each is worked out once and kept. */
+/** By the channel's color and what the symbol is on, which differs by theme. Each is worked out once and kept. */
 private val channelIcons = ConcurrentHashMap<Pair<String, Color>, Color>()
 
-/** By the color and what it's on. */
-private val visibleColors = ConcurrentHashMap<Pair<Color, Color>, Color>()
+private const val MIN_ICON_CONTRAST = 3f
 
-/**
- * On the lightest background. Just under the weakest color Zulip gives channels itself, #a47462 with 3.26:1, so that all
- * of those stay as they are and no other is harder to see. On the darker backgrounds, which most rows have, it's more.
- */
-private const val MIN_ICON_CONTRAST = 3.25f
-
-private const val MIN_ICON_CONTRAST_ON_FILL = 3.9f
-
-/** The color, lighter or darker in small steps of HSL lightness, which keeps blue blue, until its contrast on [behind] is [enough]. */
-private fun shiftedUntilVisible(color: Color, behind: Color, isLighter: Boolean, enough: Float = MIN_ICON_CONTRAST): Color {
-    if (contrast(color, behind) >= enough) return color
+/** The color, lighter or darker in small steps of HSL lightness, which keeps blue blue, until it can be seen on [behind]. */
+private fun shiftedUntilVisible(color: Color, behind: Color, isLighter: Boolean): Color {
+    if (contrast(color, behind) >= MIN_ICON_CONTRAST) return color
     for (step in 1..100) {
         val candidate = darkenedHsl(color, (if (isLighter) -step else step) / 100f)
-        if (contrast(candidate, behind) >= enough) return candidate
+        if (contrast(candidate, behind) >= MIN_ICON_CONTRAST) return candidate
     }
     return if (isLighter) Color.White else Color.Black
 }
+
+/** On white. The name beside a symbol is easy to read, so it needs less than the 3:1 of one that's alone. */
+private const val MIN_LIGHT_ICON_CONTRAST = 2.2f
+
+/**
+ * A channel's color on light: close to the real one, only as much darker as it has to be, and a fifth stronger. All of them get
+ * a lightness from 0.585 to 0.75 in OKLCH, a lighter one still a lighter one. Orange stays a little lighter, as it looks brown
+ * sooner than the rest, and yellow turns a little towards it, or it would become olive.
+ */
+private fun lightIcon(color: Color): Color {
+    val (lightness, a, b) = ToOklab.transform(color.red, color.green, color.blue)
+    val ownChroma = hypot(a, b)
+    val ownHue = Math.toDegrees(atan2(b, a).toDouble()).toFloat().mod(360f)
+    val hue = if (ownHue > 60 && ownHue < 112) ownHue - (ownHue - 60) * 0.16f else ownHue
+    val chroma = if (ownChroma > 0.03f) min(ownChroma * 1.2f, 0.2f) else ownChroma
+    val nearOrange = max(0f, 1 - abs(ownHue - 68) / 20)
+    var target = 0.585f + ((lightness - 0.6f) / 0.32f).coerceIn(0f, 1f) * 0.165f + 0.035f * nearOrange
+    while (true) {
+        val icon = oklch(target, chroma, hue)
+        if (contrast(icon, Color.White) >= MIN_LIGHT_ICON_CONTRAST) return icon
+        target -= 0.003f
+    }
+}
+
+/** With as much of the [chroma] as sRGB has at that [lightness]. */
+private fun oklch(lightness: Float, chroma: Float, hue: Float): Color {
+    val angle = Math.toRadians(hue.toDouble()).toFloat()
+    var strength = chroma
+    while (true) {
+        val rgb = FromOklab.transform(lightness, strength * cos(angle), strength * sin(angle))
+        if (strength == 0f || rgb.all { it in -0.001f..1.001f }) {
+            return Color(rgb[0].coerceIn(0f, 1f), rgb[1].coerceIn(0f, 1f), rgb[2].coerceIn(0f, 1f))
+        }
+        strength = max(0f, strength - 0.001f)
+    }
+}
+
+private val ToOklab = ColorSpaces.Srgb.connect(ColorSpaces.Oklab)
+private val FromOklab = ColorSpaces.Oklab.connect(ColorSpaces.ExtendedSrgb)
 
 private fun contrast(a: Color, b: Color): Float = contrast(a.luminance(), b.luminance())
 
 /** The contrast of two colors by their luminance, from 1 to 21. */
 internal fun contrast(a: Float, b: Float): Float = (max(a, b) + 0.05f) / (min(a, b) + 0.05f)
 
-/** Keeps very pale and very dark channel colors within a visible lightness, as the web app does. */
-private fun readable(hex: String): Color {
-    val lab = parseHex(hex).convert(ColorSpaces.CieLab)
-    val lightness = lab.red.coerceIn(20f, 75f)
-    if (lightness == lab.red) return parseHex(hex)
-    val chroma = hypot(lab.green, lab.blue)
-    val hue = atan2(lab.blue, lab.green)
-    return Color(lightness, chroma * cos(hue), chroma * sin(hue), 1f, ColorSpaces.CieLab).convert(ColorSpaces.Srgb)
-}
+private fun parseHex(hex: String): Color =
+    Color(0xFF000000 or (hex.removePrefix("#").toLongOrNull(16) ?: DEFAULT_CHANNEL_COLOR.removePrefix("#").toLong(16)))
 
-private fun parseHex(hex: String): Color = hex.removePrefix("#").toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Color(0xFFC2C2C2)
-
-/** Mixes two colors in CIELAB, as the web app's colord does for recipient bars. */
+/** Mixes two colors in CIELAB. */
 private fun lerpLab(from: Color, to: Color, amount: Float): Color {
     val a = from.convert(ColorSpaces.CieLab)
     val b = to.convert(ColorSpaces.CieLab)
@@ -278,141 +361,6 @@ private fun darkenedHsl(color: Color, amount: Float): Color {
     return Color.hsl(hue, saturation.coerceIn(0f, 1f), (lightness - amount).coerceIn(0f, 1f))
 }
 
-private fun hsl(hue: Int, saturation: Int, lightness: Number, alpha: Int = 100) =
-    Color.hsl(hue.toFloat(), saturation / 100f, lightness.toFloat() / 100f, alpha / 100f)
-
-val LightColors = ZulixColors(
-    isDark = false,
-    messageBackground = LightRoles.surfaceContainer,
-    textStrong = Color.Black,
-    counter = CounterLook.GRAY.light,
-    mutedCounter = CounterColors(
-        fill = hsl(240, 10, 50, 12),
-        digits = Color(0xFF757579),
-        mention = Color(0xFF8A8A90),
-        time = Color(0xFF8A8A90),
-    ),
-    emojiPlaceholder = hsl(240, 10, 50, 20),
-    topicBar = LightRoles.surface,
-    feedBackground = LightRoles.surface,
-    unreadCard = LightRoles.surfaceContainer,
-    unreadCardHighest = LightRoles.surfaceContainerHighest,
-    muted = MutedColors(
-        row = LightRoles.surface,
-        name = Color(0xFF757579),
-        details = Color(0xFF929296),
-        pictureAlpha = 0.45f,
-    ),
-    pickerPanel = LightRoles.surfaceContainerHigh,
-    boxOnPanel = LightRoles.surfaceDim, // 4.6:1 with a hint in it
-    rowOnPanel = LightRoles.surfaceContainerLow,
-    link = hsl(200, 100, 32), // 36 in the web app, too light on a mention's background
-    linkActive = hsl(200, 100, 26),
-    alertWord = hsl(18, 100, 84),
-    alertWordText = Color.Unspecified,
-    linkAlertWord = hsl(200, 100, 40),
-    insertedText = hsl(122, 72, 30),
-    inserted = hsl(120, 64, 95),
-    deletedText = hsl(0, 100, 50),
-    deleted = hsl(7, 90, 92),
-    changedLink = hsl(200, 100, 36),
-    codeInMention = hsl(0, 0, 0, 7),
-    code = hsl(0, 0, 0, 6),
-    codeText = Color.Black,
-    codeBlock = hsl(0, 0, 0, 4),
-    quoteBar = hsl(0, 0, 15, 25),
-    audioPlayer = hsl(240, 30, 40),
-    tableHeader = hsl(0, 0, 93),
-    tableBorder = hsl(0, 0, 80),
-    timeChip = hsl(0, 0, 93),
-    timeRing = hsl(0, 0, 80),
-    directMentionBackground = Color(0xFFE8E6FF),
-    groupMentionBackground = Color(0xFFD6EDEB),
-    directMentionChip = hsl(240, 70, 70, 20),
-    groupMentionChip = hsl(183, 60, 45, 18),
-    directMentionText = hsl(240, 52, 45),
-    otherMentionText = hsl(0, 0, 15),
-    groupMentionText = hsl(183, 52, 26),
-    star = hsl(41, 100, 47),
-    reactionBackground = Color.White,
-    reactionBackgroundYours = Color.White,
-    reactionBorder = hsl(0, 0, 0, 10),
-    reactionBorderYours = hsl(0, 0, 0, 45),
-    reactionText = hsl(210, 20, 25),
-    dmPartnersIcon = hsl(240, 30, 60),
-    botIcon = hsl(180, 8, 65),
-    warning = Color(0xFF7A5200), // 5.9:1
-    warningContainer = Color(0xFFF6ECD3),
-    presenceActive = Color(0xFF43A35E),
-    presenceIdle = Color(0xFFF5B266),
-    presenceOffline = Color(0xFF858999), // darker than the web app's, whose thin ring is hard to see here
-    presenceDeactivated = hsl(0, 0, 50),
-)
-
-val DarkColors = ZulixColors(
-    isDark = true,
-    messageBackground = DarkRoles.surfaceContainer,
-    textStrong = Color.White,
-    counter = CounterLook.GRAY.dark,
-    mutedCounter = CounterColors(
-        fill = hsl(240, 10, 50, 22),
-        digits = Color(0xFF7E7E82),
-        mention = Color(0xFF6C6C72),
-        time = Color(0xFF6C6C72),
-    ),
-    emojiPlaceholder = hsl(240, 10, 50, 35),
-    topicBar = DarkRoles.surface,
-    feedBackground = DarkRoles.surface,
-    unreadCard = Color(0xFF292935), // 1.2:1 from the other rows
-    unreadCardHighest = Color(0xFF3B3B4A),
-    muted = MutedColors(
-        row = DarkRoles.surface,
-        name = Color(0xFF7E7E82),
-        details = Color(0xFF636367),
-        pictureAlpha = 0.4f,
-    ),
-    pickerPanel = Color(0xFF25252B), // surfaceContainerHigh is too near the box on it
-    boxOnPanel = DarkRoles.surfaceContainerHighest,
-    rowOnPanel = DarkRoles.surfaceContainerHighest,
-    link = hsl(200, 100, 50),
-    linkActive = hsl(200, 100, 80),
-    alertWord = hsl(18, 100, 75),
-    alertWordText = Color.Black,
-    linkAlertWord = hsl(210, 100, 25),
-    insertedText = hsl(122, 100, 81),
-    inserted = hsl(120, 64, 95, 30),
-    deletedText = hsl(0, 90, 67),
-    deleted = hsl(7, 54, 62, 38),
-    changedLink = hsl(200, 100, 85.49),
-    codeInMention = hsl(0, 0, 100, 8),
-    code = hsl(0, 0, 100, 8),
-    codeText = hsl(0, 0, 100, 85),
-    codeBlock = hsl(0, 0, 100, 4),
-    quoteBar = hsl(0, 0, 87, 40),
-    audioPlayer = hsl(240, 35, 68),
-    tableHeader = hsl(0, 0, 0, 50),
-    tableBorder = hsl(0, 0, 33),
-    timeChip = hsl(0, 0, 0, 20),
-    timeRing = hsl(0, 0, 0, 40),
-    directMentionBackground = Color(0xFF2A2A3D),
-    groupMentionBackground = Color(0xFF1F3232),
-    directMentionChip = hsl(240, 52, 60, 25),
-    groupMentionChip = hsl(183, 52, 40, 20),
-    directMentionText = hsl(240, 100, 88),
-    otherMentionText = hsl(0, 0, 100, 80),
-    groupMentionText = hsl(184, 52, 63),
-    star = hsl(41, 100, 47),
-    reactionBackground = hsl(0, 0, 0, 30),
-    reactionBackgroundYours = hsl(0, 0, 0, 80),
-    reactionBorder = hsl(0, 0, 100, 15),
-    reactionBorderYours = hsl(0, 0, 100, 70),
-    reactionText = hsl(0, 0, 100, 80),
-    dmPartnersIcon = hsl(240, 35, 58),
-    botIcon = hsl(180, 5, 50),
-    warning = Color(0xFFF2C76B), // 8.2:1
-    warningContainer = Color(0xFF3A2F14),
-    presenceActive = Color(0xFF4CDC75),
-    presenceIdle = Color(0xFFAE640A),
-    presenceOffline = Color(0xFFA3A6B5), // lighter than the web app's, for the same reason
-    presenceDeactivated = hsl(0, 0, 50),
-)
+/** Without what's chosen in the settings, for where there's no [ZulixTheme], such as notifications. */
+val LightColors = ZulixColors(LightPalette)
+val DarkColors = ZulixColors(DarkPalette)

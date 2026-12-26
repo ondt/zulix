@@ -140,13 +140,13 @@ internal val LocalIsInDialog = compositionLocalOf { false }
 
 /**
  * Material's fill, surfaceContainer, is hard to see on a dark page and can't be told from a sheet, so it's that of a
- * [PillField]. In a dialog only the brightest surface stands out, on dark and on light.
+ * [PillField]. A dialog has that color itself, on dark, or that of a field in use, on light.
  */
 @Composable
 internal fun formFieldColors(): TextFieldColors {
     val colors = TextFieldDefaults.tonalColors()
     val isInDialog = LocalIsInDialog.current
-    val fill = if (isInDialog) MaterialTheme.colorScheme.surfaceBright else pillFieldColor(isActive = false)
+    val fill = if (isInDialog) MaterialTheme.colorScheme.surfaceContainerHighest else pillFieldColor(isActive = false)
     val focused = if (isInDialog) fill else pillFieldColor(isActive = true)
     return colors.copy(
         focusedContainerColor = focused,

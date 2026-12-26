@@ -38,7 +38,6 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TextAction
-import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -82,7 +81,7 @@ private fun NoticeCard(notice: Notice, more: Int = 0, onMore: () -> Unit = {}) {
     val (container, tint) = when (notice.kind) {
         Notice.Kind.ERROR -> colors.errorContainer to colors.onErrorContainer
         Notice.Kind.WARNING -> ZulixTheme.colors.warningContainer to ZulixTheme.colors.warning
-        Notice.Kind.NEWS -> pillFieldColor(isActive = true) to colors.primary
+        Notice.Kind.NEWS -> colors.surfaceContainerHighest to colors.primary
     }
     val content = colors.onSurface
     val hasActions = notice.actions.isNotEmpty() || more > 0

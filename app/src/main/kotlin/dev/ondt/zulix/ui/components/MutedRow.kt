@@ -38,6 +38,10 @@ fun rowContainer(isUnread: Boolean = false): Color = when {
 val rowNameColor: Color
     @Composable get() = if (isInMutedRow) ZulixTheme.colors.muted.name else MaterialTheme.colorScheme.onSurface
 
-/** The rest of a row's text, and its icons. */
+/** The rest of a row's text. */
 val rowDetailsColor: Color
-    @Composable get() = if (isInMutedRow) ZulixTheme.colors.muted.details else MaterialTheme.colorScheme.onSurfaceVariant
+    @Composable get() = if (isInMutedRow) ZulixTheme.colors.muted.name else MaterialTheme.colorScheme.onSurfaceVariant
+
+/** The icons beside it. */
+val rowIconColor: Color
+    @Composable get() = if (isInMutedRow) ZulixTheme.colors.muted.icon else MaterialTheme.colorScheme.onSurfaceVariant

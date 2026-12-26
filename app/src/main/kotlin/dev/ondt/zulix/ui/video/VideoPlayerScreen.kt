@@ -42,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +77,7 @@ import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.image.ViewerButton
 import dev.ondt.zulix.ui.playerLength
 import dev.ondt.zulix.ui.playerTime
+import dev.ondt.zulix.ui.theme.OnPicture
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import kotlin.math.roundToInt
@@ -134,7 +134,7 @@ fun VideoPlayerScreen(
     FullScreen(activity, showsBars = controlsShown, landscape = model.landscape, keepsScreenOn = model.isPlaying)
 
     val isOnBarEdge = rememberBarEdges()
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(OnPicture.behind)) {
         VideoSurface(model)
         Box(
             Modifier.fillMaxSize().pointerInput(isOnBarEdge) {
@@ -160,17 +160,17 @@ fun VideoPlayerScreen(
         )
         when {
             model.failed -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.video_failed), color = Color.White)
-                TextButton(onOpenExternally) { Text(stringResource(R.string.open_in_other_app), color = Color.White) }
+                Text(stringResource(R.string.video_failed), color = OnPicture.text)
+                TextButton(onOpenExternally) { Text(stringResource(R.string.open_in_other_app), color = OnPicture.text) }
             }
 
             !model.isPrepared || model.isBuffering ->
-                CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+                CircularProgressIndicator(Modifier.align(Alignment.Center), color = OnPicture.text)
         }
         FadeVisibility(controlsShown, Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
                 Row(
-                    Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.5f))
+                    Modifier.fillMaxWidth().background(OnPicture.bar)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -178,7 +178,7 @@ fun VideoPlayerScreen(
                     Text(
                         title,
                         Modifier.weight(1f).padding(horizontal = 8.dp),
-                        color = Color.White,
+                        color = OnPicture.text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -198,28 +198,28 @@ fun VideoPlayerScreen(
                             model.toggle()
                             touched++
                         },
-                        Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).then(
+                        Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(OnPicture.bar).then(
                             name.hold(),
                         ),
                     ) {
                         AppIcon(
                             if (model.isPlaying) R.drawable.ic_symbol_pause_filled else R.drawable.ic_symbol_play_arrow_filled,
                             size = 36.dp,
-                            tint = Color.White,
+                            tint = OnPicture.text,
                             contentDescription = label,
                         )
                         name.Tooltip(label, 64.dp)
                     }
                 }
                 Row(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.5f))
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(OnPicture.bar)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                         .padding(start = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val duration = model.duration
                     val shown = dragging?.let { (it * duration).toInt() } ?: position
-                    Text(playerTime(shown), color = Color.White, fontSize = 12.sp)
+                    Text(playerTime(shown), color = OnPicture.text, fontSize = 12.sp)
                     Slider(
                         value = dragging ?: if (duration > 0) shown.toFloat() / duration else 0f,
                         onValueChange = { dragging = it },
@@ -233,13 +233,13 @@ fun VideoPlayerScreen(
                         },
                         enabled = model.isPrepared && duration > 0,
                         colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                            thumbColor = OnPicture.text,
+                            activeTrackColor = OnPicture.text,
+                            inactiveTrackColor = OnPicture.track,
                         ),
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
-                    Text(if (duration > 0) playerLength(duration) else "-:--", color = Color.White, fontSize = 12.sp)
+                    Text(if (duration > 0) playerLength(duration) else "-:--", color = OnPicture.text, fontSize = 12.sp)
                     ViewerButton(
                         R.drawable.ic_symbol_screen_rotation,
                         stringResource(R.string.rotate_video),

@@ -65,6 +65,7 @@ import dev.ondt.zulix.core.content.KatexMeasurer
 import dev.ondt.zulix.core.content.MathBox
 import dev.ondt.zulix.core.content.MathOp
 import dev.ondt.zulix.core.content.layoutKatex
+import dev.ondt.zulix.ui.theme.ZulixColors
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.webEm
 import java.util.EnumMap
@@ -80,9 +81,6 @@ import kotlin.math.max
 
 /** The size of KaTeX's font next to the text around it: `.katex { font: normal 1.21em KaTeX_Main }`. */
 private const val KATEX_EM = 1.21f
-
-/** The web app's .tex-error: hsl(0deg 0% 50%) in both themes. */
-private val TexErrorColor = Color(0xFF808080)
 
 /** KaTeX's fonts, bundled in assets/katex, and their widths for the layout. */
 internal class KatexFonts private constructor(private val assets: AssetManager) : KatexMeasurer {
@@ -294,9 +292,9 @@ internal class InlineMath(
     private val tall: Boolean,
 ) {
     /** Writes [math] into [out]; false if it can't be drawn, for the caller to show its source. */
-    fun append(out: AnnotatedString.Builder, math: Inline.Math, inLink: Boolean): Boolean {
+    fun append(out: AnnotatedString.Builder, math: Inline.Math, inLink: Boolean, colors: ZulixColors): Boolean {
         if (math.isError) {
-            out.withStyle(SpanStyle(color = TexErrorColor)) { append(math.tex) }
+            out.withStyle(SpanStyle(color = colors.brokenMath)) { append(math.tex) }
             return true
         }
         val keys = math.katexHtml?.let { pieces[Triple(it, math.firstEquation, inLink)] } ?: return false

@@ -65,7 +65,6 @@ import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.groupRowColor
 import dev.ondt.zulix.ui.components.isPlainEnter
-import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.ContentDirectory
@@ -509,9 +508,8 @@ private fun Symbol(icon: @Composable () -> Unit) = Box(Modifier.width(PictureSiz
 @Composable
 private fun ItemIcon(@DrawableRes icon: Int) = Symbol { AppIcon(icon) }
 
-/** That of the field it belongs to. */
 @Composable
-private fun itemColor() = pillFieldColor(isActive = true)
+private fun itemColor() = MaterialTheme.colorScheme.surfaceContainerHighest
 
 private val ItemPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 

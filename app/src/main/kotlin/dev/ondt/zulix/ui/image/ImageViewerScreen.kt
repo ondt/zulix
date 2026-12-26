@@ -84,7 +84,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -164,6 +163,7 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.file
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.home.loadingSemantics
+import dev.ondt.zulix.ui.theme.OnPicture
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -490,7 +490,7 @@ fun ImageViewerScreen(
             // Thinning with a drag, so the feed below shows through.
             .drawBehind {
                 val open = if (isDragClosing) closing.value.coerceIn(0f, 1f) else morph?.progress ?: 1f
-                drawRect(Color.Black, alpha = 1f - (1f - open * fade()) * belowShown())
+                drawRect(OnPicture.behind, alpha = 1f - (1f - open * fade()) * belowShown())
             },
     ) {
         HorizontalPager(
@@ -603,10 +603,10 @@ fun ImageViewerScreen(
             },
             windowInsets = insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Black.copy(alpha = 0.5f),
-                titleContentColor = Color.White,
-                navigationIconContentColor = Color.White,
-                actionIconContentColor = Color.White,
+                containerColor = OnPicture.bar,
+                titleContentColor = OnPicture.text,
+                navigationIconContentColor = OnPicture.text,
+                actionIconContentColor = OnPicture.text,
             ),
         )
         SnackbarHost(
@@ -834,7 +834,7 @@ private fun ImagePage(
                             },
                         ),
                         Modifier.padding(horizontal = 32.dp),
-                        color = Color.White,
+                        color = OnPicture.text,
                         style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
                         textAlign = TextAlign.Center,
                     )
@@ -853,7 +853,7 @@ private fun ImagePage(
             ) {
                 Text(
                     stringResource(if (isGone) R.string.image_preview_gone else R.string.image_full_failed),
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = OnPicture.quietText,
                     style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
                     textAlign = TextAlign.Center,
                 )
@@ -863,13 +863,13 @@ private fun ImagePage(
             hasFull -> {}
 
             else -> {
-                if (!isDrawn) Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Color.White) }
+                if (!isDrawn) Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = OnPicture.text) }
                 if (request != null && (!isDrawn || isLate) && !isMoving) {
                     StatusLine(insets) {
                         Text(
                             loadingText(bytes, isWaiting = isWaiting && bytes == null, full = isDrawn),
                             Modifier.loadingSemantics(),
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = OnPicture.quietText,
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
@@ -1002,7 +1002,7 @@ private fun BoxScope.Notice(
                 alpha = shown * fade() * opened
             }
             .fadingWith(morph, layer)
-            .background(Color.Black.copy(alpha = 0.5f))
+            .background(OnPicture.bar)
             .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
             .padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1168,7 +1168,7 @@ private fun FailureCause(cause: String) {
                 })
             },
         style = MaterialTheme.typography.bodySmall,
-        color = Color.White.copy(alpha = 0.7f),
+        color = OnPicture.quietText,
         textAlign = TextAlign.Center,
     )
 }
@@ -1292,7 +1292,7 @@ private fun EndPage(older: Boolean) = Box(Modifier.fillMaxSize().padding(32.dp),
     Text(
         stringResource(if (older) R.string.loading_older_images else R.string.loading_newer_images),
         style = MaterialTheme.typography.bodySmall,
-        color = Color.White.copy(alpha = 0.7f),
+        color = OnPicture.quietText,
         textAlign = TextAlign.Center,
     )
 }

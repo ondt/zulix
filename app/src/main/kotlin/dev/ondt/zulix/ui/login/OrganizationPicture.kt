@@ -23,6 +23,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.theme.DarkRoles
+import dev.ondt.zulix.ui.theme.LightRoles
 import dev.ondt.zulix.ui.theme.contrast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -96,7 +97,7 @@ private class Look(picture: Bitmap) {
         val lost = lostOn(background)
         // With only its corners see-through, it brings its own background, on which the rest is seen.
         if (lost <= if (seeThrough < LOGO_SEE_THROUGH) 0.95f else 0.5f) return null
-        return listOf(Color.White, DarkRoles.surface).minBy(::lostOn).takeIf { lostOn(it) < lost }
+        return listOf(LightRoles.surfaceContainer, DarkRoles.surface).minBy(::lostOn).takeIf { lostOn(it) < lost }
     }
 }
 

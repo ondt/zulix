@@ -194,7 +194,7 @@ fun PathText(
     val drawing = remember { Drawing() }
     // Marked in the end by [withLinks].
     val links = LocalNameLinks.current?.takeIf { end != null && end.hasStringAnnotations(NAME_LINK, 0, end.length) }
-    val linkColor = ZulixTheme.colors.link
+    val underline = ZulixTheme.colors.linkUnderline()
     val linkActions = links?.links?.map { link ->
         val label = stringResource(R.string.topic_open_link, end!!.text.substring(link.start, link.end))
         CustomAccessibilityAction(label) {
@@ -225,7 +225,7 @@ fun PathText(
             // In the order of their rooms in the text.
             if (isStateOfName) mark()
             if (end != null && name.isNotEmpty()) {
-                AppIcon(R.drawable.ic_symbol_chevron_right, size = chevron, tint = details)
+                AppIcon(R.drawable.ic_symbol_chevron_right, size = chevron, tint = rowIconColor)
             }
             if (!isStateOfName) mark()
         },
@@ -240,7 +240,7 @@ fun PathText(
                 val fitted = drawing.text ?: return@drawBehind
                 for (link in fitted.links) if (link.url == drawing.pressedLink) drawRect(pressShade, link.place.topLeft, link.place.size)
                 drawText(fitted.text)
-                for (link in fitted.links) drawRect(linkColor.copy(alpha = 0.3f), link.underline.topLeft, link.underline.size)
+                for (link in fitted.links) drawRect(underline, link.underline.topLeft, link.underline.size)
             },
         measurePolicy = remember(path) { PathMeasurePolicy(path, drawing) },
     )

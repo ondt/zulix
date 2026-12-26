@@ -70,6 +70,7 @@ import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
+import dev.ondt.zulix.ui.components.rowIconColor
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.rememberRealmOfRows
 import dev.ondt.zulix.ui.feed.rememberWhileSame
@@ -324,7 +325,7 @@ private fun Names(
     val others = conversation.otherUserIds
     if (others.size > 1) GroupSize(others.size + 1)
     if (others.size == 1 && realm.users[others.single()]?.isBot == true) {
-        val tint = if (isMuted) rowDetailsColor else ZulixTheme.colors.botIcon
+        val tint = if (isMuted) rowIconColor else ZulixTheme.colors.botIcon
         AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, tint, stringResource(R.string.bot))
     }
     if (isMuted) {
@@ -344,7 +345,7 @@ private fun GroupSize(people: Int) {
         AppIcon(
             R.drawable.ic_symbol_person,
             size = with(LocalDensity.current) { 16.sp.toDp() },
-            tint = rowDetailsColor,
+            tint = rowIconColor,
         )
         Text("$people", color = rowDetailsColor, maxLines = 1, style = MaterialTheme.typography.bodySmall)
     }

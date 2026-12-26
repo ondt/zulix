@@ -268,7 +268,7 @@ private fun PartLine(part: StartPart, begin: Long, time: Long, scale: Long, colu
  */
 @Composable
 private fun PartBar(part: StartPart, begin: Long, time: Long, scale: Long, modifier: Modifier) {
-    val color = if (part == StartPart.WAITING) BarColors.current.waiting else BarColors.current.work
+    val color = with(MaterialTheme.colorScheme) { if (part == StartPart.WAITING) onSurfaceVariant else primary }
     Canvas(modifier.height(12.dp)) {
         val isCut = begin + time > scale
         val narrowest = (if (isCut) 14.dp else 3.dp).toPx()

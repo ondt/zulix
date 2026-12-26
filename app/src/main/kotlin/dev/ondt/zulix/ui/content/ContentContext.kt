@@ -94,17 +94,15 @@ data class MessageContext(
     val isChannelWildcardMentioned: Boolean = false,
     val isTopicWildcardMentioned: Boolean = false,
     val hasAlertWord: Boolean = false,
-    val isMentionTinted: Boolean = false,
     /** Where it was sent, for a message in a feed, where a tap on someone opens their card. */
     val conversation: Conversation? = null,
 ) {
     companion object {
-        fun of(flags: Set<String>, isMentionTinted: Boolean, conversation: Conversation? = null) = MessageContext(
+        fun of(flags: Set<String>, conversation: Conversation? = null) = MessageContext(
             // "wildcard_mentioned" is the name servers before feature level 224 gave it.
             isChannelWildcardMentioned = "stream_wildcard_mentioned" in flags || "wildcard_mentioned" in flags,
             isTopicWildcardMentioned = "topic_wildcard_mentioned" in flags,
             hasAlertWord = "has_alert_word" in flags,
-            isMentionTinted = isMentionTinted,
             conversation = conversation,
         )
     }

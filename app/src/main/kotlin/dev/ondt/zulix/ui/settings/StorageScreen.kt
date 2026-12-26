@@ -24,6 +24,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -42,6 +43,7 @@ import dev.ondt.zulix.data.StoragePart
 import dev.ondt.zulix.data.StorageReport
 import dev.ondt.zulix.data.VideoFrameFetcher
 import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.ui.channel.ChannelPalette
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
@@ -156,7 +158,7 @@ private fun SharesBar(report: StorageReport?) {
             if (share >= SMALLEST_DRAWN) Box(Modifier.weight(share).fillMaxHeight().background(colors.getValue(part)))
         }
         val rest = shares.filter { it.second < SMALLEST_DRAWN }.map { it.second }.sum()
-        if (rest > 0) Box(Modifier.weight(rest.coerceAtLeast(SMALLEST_DRAWN)).fillMaxHeight().background(BarColors.current.rest))
+        if (rest > 0) Box(Modifier.weight(rest.coerceAtLeast(SMALLEST_DRAWN)).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
     }
 }
 
@@ -335,13 +337,22 @@ private val HISTORY = HistoryLimits()
 /** Parts with less of the total than this are drawn as one: about 4 dp of the bar on a phone. */
 private const val SMALLEST_DRAWN = 0.01f
 
+/** Of the largest parts, by their size. They're channel colors as they are, as darker ones for light would turn the yellow brown. */
+private val PartColors: List<Color> = listOf(
+    ChannelPalette[2][3], // blue
+    ChannelPalette[1][0], // light green
+    ChannelPalette[1][5], // yellow
+    ChannelPalette[0][3], // orange red
+    ChannelPalette[3][4], // purple
+).map { Color(it.toColorInt()) }
+
 /** The largest parts have a color each, by their place in the list, and the small ones are all grey. */
 @Composable
 private fun StorageReport.colors(): Map<StoragePart, Color> {
-    val rest = BarColors.current.rest
+    val rest = MaterialTheme.colorScheme.outline
     return parts.withIndex().associate { (index, usage) ->
         val isDrawn = usage.bytes >= total * SMALLEST_DRAWN
-        usage.part to (BarColors.parts.getOrNull(index)?.takeIf { isDrawn } ?: rest)
+        usage.part to (PartColors.getOrNull(index)?.takeIf { isDrawn } ?: rest)
     }
 }
 

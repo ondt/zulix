@@ -83,7 +83,6 @@ internal fun PollView(poll: Poll, names: (List<Int>) -> String, send: SendWidget
 
 @Composable
 private fun OptionRow(option: PollOption, names: (List<Int>) -> String, onVote: (() -> Unit)?) {
-    val colors = widgetColors
     val label = stringResource(if (option.isYourVote) R.string.poll_unvote else R.string.poll_vote)
     Row(
         Modifier
@@ -97,7 +96,7 @@ private fun OptionRow(option: PollOption, names: (List<Int>) -> String, onVote: 
         val text = buildAnnotatedString {
             withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = ZulixTheme.colors.textStrong)) { append(option.text) }
             if (option.voterIds.isNotEmpty()) {
-                withStyle(SpanStyle(color = colors.names)) {
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
                     append("  (${names(option.voterIds)})")
                 }
             }
@@ -112,13 +111,13 @@ private fun OptionRow(option: PollOption, names: (List<Int>) -> String, onVote: 
  */
 @Composable
 private fun VoteCount(count: Int, isYours: Boolean, modifier: Modifier) {
-    val colors = widgetColors
+    val colors = ZulixTheme.colors
     val shape = RoundedCornerShape(4.dp)
     val description = pluralStringResource(R.plurals.poll_votes, count, count)
     Box(
         modifier
             .defaultMinSize(minWidth = 26.5.dp, minHeight = 26.5.dp)
-            .background(if (isYours) colors.yourVote else colors.button, shape)
+            .background(if (isYours) colors.yourVote else colors.widgetButton, shape)
             .border(2.dp, colors.voteBorder, shape)
             .padding(horizontal = 6.dp)
             .semantics { contentDescription = description },

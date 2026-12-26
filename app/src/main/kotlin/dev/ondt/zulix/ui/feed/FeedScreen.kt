@@ -1205,7 +1205,7 @@ private fun MessageList(
         SmallFloatingActionButton(
             onClick = { if (feed.hasNewest) scope.launch { list.animateScrollToItem(0) } else actions.jumpToNewest() },
             name.hold(),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = MaterialTheme.colorScheme.primary,
         ) {
             AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = label)

@@ -13,14 +13,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.ui.theme.Veil
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -85,8 +81,8 @@ internal object ScreenMotion {
     /*
      * Material Components for Android's MaterialContainerTransform, as its Material 3 theme sets
      * it up (maybeApplyThemeValues): motionDurationLong2 (500ms) opening, motionDurationMedium4
-     * (400ms) going back, both with motionEasingEmphasizedInterpolator; its default thresholds and
-     * its 32% black scrim.
+     * (400ms) going back, both with motionEasingEmphasizedInterpolator; and its default
+     * thresholds. Its scrim is the [Veil], as is that of a back gesture.
      */
 
     /** Opening a screen from a spot, and going back to it: both screens hold still while [ContainerTransform] draws, for as long as it does. */
@@ -118,9 +114,6 @@ internal object ScreenMotion {
 
     fun containerSpec(opening: Boolean): FiniteAnimationSpec<Float> =
         tween(if (opening) CONTAINER_OPEN_MILLIS else CONTAINER_CLOSE_MILLIS, easing = EmphasizedEasing)
-
-    /** MaterialContainerTransform's default scrim, 0x52000000. */
-    const val CONTAINER_SCRIM_ALPHA = 0x52 / 255f
 
     /** A part of the progress, from [start] to [end], over which something happens. */
     class Span(val start: Float, val end: Float) {
@@ -174,14 +167,6 @@ internal object ScreenMotion {
         val eased = 1f - (1f - ratio) * (1f - ratio)
         return most * eased * if (rawDelta < 0f) -1f else 1f
     }
-
-    /** The veil over the screen below during a back gesture: Material's scrim, lighter on a light theme. */
-    val scrim: Color
-        @Composable @ReadOnlyComposable
-        get() {
-            val isDark = MaterialTheme.colorScheme.onSurface.luminance() > 0.5f
-            return MaterialTheme.colorScheme.scrim.copy(alpha = if (isDark) 0.8f else 0.2f)
-        }
 
     // endregion
 }

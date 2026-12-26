@@ -601,7 +601,7 @@ fun MessageBox(
         pill = {
             Box(
                 Modifier.drawBehind {
-                    val color = if (left < 0) fill else lerp(fill, colors.boxOnPanel, part())
+                    val color = if (left < 0) fill else lerp(fill, colors.onPickerPanel, part())
                     drawRoundRect(color, cornerRadius = CornerRadius(PillHeight.toPx() / 2))
                 },
             )

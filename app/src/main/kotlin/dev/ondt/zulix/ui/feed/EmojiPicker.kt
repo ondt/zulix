@@ -333,7 +333,7 @@ private fun FoundEmoji(
             key = { "${it.type} ${it.code}" },
         ) { emoji, takesEnter ->
             if (isInBox) {
-                EmojiRow(emoji, typed, realm, takesEnter, ZulixTheme.colors.rowOnPanel) { onPick(emoji) }
+                EmojiRow(emoji, typed, realm, takesEnter, ZulixTheme.colors.onPickerPanel) { onPick(emoji) }
             } else {
                 EmojiRow(emoji, typed, realm, takesEnter) { onPick(emoji) }
             }

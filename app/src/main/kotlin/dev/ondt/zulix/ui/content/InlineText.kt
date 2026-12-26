@@ -361,7 +361,6 @@ private class InlineWriter(
     private var inWhole = false
     private var inLink = false
     private var inCode = false
-    private var linkHasAlertWord = false
 
     /** The color of the change being written, if any. */
     private var changeColor: Color? = null
@@ -431,7 +430,7 @@ private class InlineWriter(
 
             is Inline.Math -> holds(HeldMath(inline.tex)) {
                 var isDrawn = false
-                copiedAs(inline.tex) { isDrawn = math.append(out, inline, inLink) }
+                copiedAs(inline.tex) { isDrawn = math.append(out, inline, inLink, colors) }
                 if (!isDrawn) code(inline.tex)
             }
 
@@ -456,8 +455,7 @@ private class InlineWriter(
 
     /**
      * Text, with its alert words highlighted when the message has one, as the web app's
-     * alert_words.ts does (rendered_markdown.css .alert-word): a square background, the text in
-     * --color-text-alert-word, and inside a link the link's alert word color at weight 500.
+     * alert_words.ts does (rendered_markdown.css .alert-word): a square background, and inside a link at weight 500.
      */
     private fun writeText(text: String) {
         val found = alertWords?.find(text).orEmpty()
@@ -465,20 +463,14 @@ private class InlineWriter(
         for (range in found) {
             out.append(text, from, range.first)
             val start = out.length
-            val style = if (inLink) {
-                SpanStyle(color = colors.linkAlertWord, fontWeight = FontWeight.Medium)
-            } else {
-                SpanStyle(color = colors.alertWordText)
-            }
-            out.withStyle(style) { append(text, range.first, range.last + 1) }
+            out.withStyle(SpanStyle(fontWeight = if (inLink) FontWeight.Medium else null)) { append(text, range.first, range.last + 1) }
             marks += Background(
                 start,
                 out.length,
                 if (inCode) BoxFont.SPAN_IN_CODE else BoxFont.SPAN,
-                colors.alertWord,
+                colors.foundWord,
                 radius = 0f,
             )
-            if (inLink) linkHasAlertWord = true
             from = range.last + 1
         }
         out.append(text, from, text.length)
@@ -533,9 +525,8 @@ private class InlineWriter(
         val start = out.length
         val emojiBefore = emoji.size
         inLink = true
-        linkHasAlertWord = false
         val write: AnnotatedString.Builder.() -> Unit = {
-            withStyle(SpanStyle(color = if (changeColor == null) colors.link else colors.changedLink)) {
+            withStyle(SpanStyle(color = colors.link)) {
                 val target = link.channel
                 val channel = target?.let { directory.channel(it.channelId) }
                 if (target != null && channel != null) channelLink(target, channel) else writeAll(link.children)
@@ -551,8 +542,7 @@ private class InlineWriter(
         if (isSelectable) out.write() else out.withLink(annotation) { write() }
         inLink = false
         held += WrittenHeld(environment.held(link), start, out.length)
-        // A link with an alert word in it (rendered_markdown.css a:has(.alert-word)).
-        val decoration = (changeColor ?: if (linkHasAlertWord) colors.linkAlertWord else colors.link).copy(alpha = 0.3f)
+        val decoration = colors.linkUnderline(changeColor ?: colors.link)
         var from = start
         for (gap in emoji.subList(emojiBefore, emoji.size)) {
             if (gap.first > from) marks += Underline(from, gap.first, decoration)
@@ -607,14 +597,14 @@ private class InlineWriter(
     }
 
     // The web app's inline code (rendered_markdown.css code): 0.825em, in the link color inside a
-    // link. In a message tinted for a mention, on a little more grey (--color-markdown-code-background-mentions).
+    // link.
     // It reads left to right in any message, as there (unicode-bidi: embed; direction: ltr), so
     // "f(x)" in a right-to-left message doesn't come out as "(f(x". Here it's an isolate, which
     // lays out the same and leaves the text around it as it would be without the code. The PDI
     // follows a word joiner: after a space, it would otherwise allow a break before itself (UAX #14
     // LB10), and the code's end padding could start the next line alone.
     private fun code(text: String, changes: List<Pair<IntRange, Inline.Style>> = emptyList(), number: Int? = null) =
-        background(BoxFont.CODE, if (message.isMentionTinted) colors.codeInMention else colors.code, padding = Padding.CODE) {
+        background(BoxFont.CODE, colors.code, padding = Padding.CODE) {
             inCode = true
             out.withStyle(
                 SpanStyle(
@@ -711,7 +701,7 @@ private class InlineWriter(
     // the text's size, centered on the line, 3px before the date.
     private fun time(time: Inline.Time) {
         pad(Padding.TIME_MARGIN)
-        background(BoxFont.TEXT, colors.timeChip, colors.timeRing, Padding.TIME) {
+        background(BoxFont.TEXT, colors.timeChip, colors.line, Padding.TIME) {
             icon(
                 InlineIcon(R.drawable.ic_clock, size = 1f, middle = WebFont.MIDDLE, color = textColor, after = 3 * WEB_PX),
                 Joined.AFTER,
@@ -968,12 +958,12 @@ private fun List<Inline>.emoji(): List<Inline> = flatMap {
 @Composable
 fun codeText(tokens: List<CodeToken>): AnnotatedString {
     val colors = ZulixTheme.colors
-    val palette = if (colors.isDark) CodeColors.dark else CodeColors.light
-    return remember(tokens, palette) {
+    val syntax = CodeColors.of(colors)
+    return remember(tokens, syntax) {
         buildAnnotatedString {
             for (token in tokens) {
                 // "nf" falls back to "n", as the stylesheet's more general rules would.
-                val style = token.type?.let { palette[it] ?: palette[it.take(1)] }
+                val style = token.type?.let { syntax[it] ?: syntax[it.take(1)] }
                 val change = token.change?.let { changeStyle(it, colors.changeText(it), colors.change(it)) }
                 // As in the web app, the language's colors go over the change's.
                 val whole = change?.merge(style) ?: style
@@ -991,13 +981,13 @@ private fun changeStyle(change: Inline.Style, color: Color, background: Color = 
 
 private fun ZulixColors.changeText(change: Inline.Style) = when (change) {
     Inline.Style.DELETED -> deletedText
-    Inline.Style.MATCHED -> alertWordText
+    Inline.Style.MATCHED -> Color.Unspecified
     else -> insertedText
 }
 
 private fun ZulixColors.change(change: Inline.Style) = when (change) {
     Inline.Style.DELETED -> deleted
-    Inline.Style.MATCHED -> alertWord
+    Inline.Style.MATCHED -> foundWord
     else -> inserted
 }
 

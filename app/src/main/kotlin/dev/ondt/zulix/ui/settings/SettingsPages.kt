@@ -208,7 +208,7 @@ fun AppSettingsContent(
     onSetSourceSans: (Boolean) -> Unit = {},
     feedLook: FeedLook = FeedLook.MESSAGES,
     onChooseFeedLook: (FeedLook) -> Unit = {},
-    counterLook: CounterLook = CounterLook.GRAY,
+    counterLook: CounterLook = CounterLook.STEP,
     onChooseCounterLook: (CounterLook) -> Unit = {},
     channelTaps: ChannelTaps = ChannelTaps(),
     onChangeChannelTaps: ((ChannelTaps) -> ChannelTaps) -> Unit = {},
@@ -481,8 +481,8 @@ private fun CounterLookRow(selected: CounterLook, onSelect: (CounterLook) -> Uni
     name = {
         stringResource(
             when (it) {
-                CounterLook.GRAY -> R.string.settings_counter_look_gray
-                CounterLook.VIOLET -> R.string.settings_counter_look_violet
+                CounterLook.STEP -> R.string.settings_counter_look_step
+                CounterLook.EVERYWHERE -> R.string.settings_counter_look_everywhere
             },
         )
     },
@@ -490,8 +490,8 @@ private fun CounterLookRow(selected: CounterLook, onSelect: (CounterLook) -> Uni
     summary = {
         stringResource(
             when (it) {
-                CounterLook.GRAY -> R.string.settings_counter_look_gray_summary
-                CounterLook.VIOLET -> R.string.settings_counter_look_violet_summary
+                CounterLook.STEP -> R.string.settings_counter_look_step_summary
+                CounterLook.EVERYWHERE -> R.string.settings_counter_look_everywhere_summary
             },
         )
     },

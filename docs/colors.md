@@ -98,5 +98,9 @@ its name or a shape of its own beside it.
 ## Two choices in the settings
 
 `FeedLook` (the backgrounds in feeds) and `CounterLook` (unread numbers) each choose among palette colors. In the look with
-lighter bars, messages on light are page and not row, as nothing is lighter than white. Both choices are temporary, and the
-one that stays goes into `ZulixColors`.
+lighter bars, messages on light are page and not row, as nothing is lighter than white.
+
+Unread numbers, with their @ and time, are by default one step from what they're on: violet on rows with something unread,
+gray elsewhere. In the other look they have unreadFill and unreadMark everywhere.
+
+Both choices are temporary, and the one that stays goes into `ZulixColors`.

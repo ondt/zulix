@@ -81,7 +81,7 @@ internal fun TodoView(list: TodoList, send: SendWidgetEvent?) {
 
 @Composable
 private fun TaskRow(task: Task, onToggle: (() -> Unit)?) {
-    val colors = widgetColors
+    val colors = ZulixTheme.colors
     val style = LocalTextStyle.current
     val line = with(LocalDensity.current) { style.lineHeight.toDp() }
     Row(
@@ -109,11 +109,11 @@ private fun TaskRow(task: Task, onToggle: (() -> Unit)?) {
                 Modifier.size(CheckboxWidth, line).wrapContentSize(unbounded = true),
                 enabled = onToggle != null,
                 colors = CheckboxDefaults.colors(
-                    checkedColor = colors.checkboxChecked,
-                    uncheckedColor = colors.checkboxBorder,
-                    checkmarkColor = Color.White,
-                    disabledCheckedColor = colors.checkboxChecked,
-                    disabledUncheckedColor = colors.checkboxBorder,
+                    checkedColor = colors.vote,
+                    uncheckedColor = colors.widgetEdge,
+                    checkmarkColor = colors.onVote,
+                    disabledCheckedColor = colors.vote,
+                    disabledUncheckedColor = colors.widgetEdge,
                 ),
             )
         }

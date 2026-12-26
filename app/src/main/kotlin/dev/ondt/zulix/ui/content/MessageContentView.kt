@@ -260,16 +260,12 @@ private fun BlockView(block: Block) {
 }
 
 /**
- * The web app's rule (rendered_markdown.css hr): two 1px borders of hsl(0 0% 87%), so a 2px line,
- * which the dark theme draws at 20% opacity (dark_theme.css hr).
+ * The web app's rule (rendered_markdown.css hr): two 1px borders, so a 2px line.
  */
 @Composable
 private fun Rule() = Box(
-    Modifier.fillMaxWidth().height(2.dp)
-        .background(RuleColor.copy(alpha = if (ZulixTheme.colors.isDark) 0.2f else 1f)),
+    Modifier.fillMaxWidth().height(2.dp).background(ZulixTheme.colors.line),
 )
-
-private val RuleColor = Color.hsl(0f, 0f, 0.87f)
 
 @Composable
 private fun headingStyle(level: Int): TextStyle {
@@ -365,7 +361,7 @@ private fun PlaygroundButton(code: String, playgrounds: List<CodePlayground>) {
     Box {
         CodeButton(
             icon = R.drawable.ic_external_link,
-            tint = if (ZulixTheme.colors.isDark) CodeButtonDark else CodeButtonLight,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             label = if (single != null) {
                 stringResource(R.string.view_in_playground_named, single.name)
             } else {
@@ -412,7 +408,7 @@ private fun CodeButton(@DrawableRes icon: Int, tint: Color, label: String, onCli
             Modifier
                 .clip(shape)
                 .background(colors.codeBlock.compositeOver(colors.messageBackground).copy(alpha = 0.9f))
-                .border(1.dp, if (colors.isDark) CodeButtonBorderDark else CodeButtonBorderLight, shape)
+                .border(1.dp, colors.line, shape)
                 .indication(interaction, ripple())
                 .padding(iconSize * 0.125f),
         ) {
@@ -420,13 +416,6 @@ private fun CodeButton(@DrawableRes icon: Int, tint: Color, label: String, onCli
         }
     }
 }
-
-// app_variables.css --color-copy-button and --color-copy-button-square-bg-active: --grey-600 and
-// --grey-400 at 70%, at 11% and 18%.
-private val CodeButtonLight = Color.hsl(229f, 0.09f, 0.36f, 0.7f)
-private val CodeButtonDark = Color.hsl(229f, 0.10f, 0.70f, 0.7f)
-private val CodeButtonBorderLight = Color.hsl(229f, 0.09f, 0.36f, 0.11f)
-private val CodeButtonBorderDark = Color.hsl(229f, 0.09f, 0.60f, 0.18f)
 
 /**
  * The web app's quote (rendered_markdown.css blockquote): a 4px bar of the quote color 0.2188em in,
@@ -442,7 +431,7 @@ private fun QuoteBlock(block: Block.Quote) {
     Blocks(
         block.blocks,
         Modifier
-            .quoteBar(ZulixTheme.colors.quoteBar, quoteBarInset(), quoteBarWidth())
+            .quoteBar(ZulixTheme.colors.line, quoteBarInset(), quoteBarWidth())
             .padding(start = listTextStart(BULLET_TEXT_START_EM)),
     )
 }
@@ -588,7 +577,7 @@ private fun SpoilerBlock(block: Block.Spoiler) {
             .pictureToShow(toShow)
             .fillMaxWidth()
             .clip(shape)
-            .border(1.dp, SpoilerBorder, shape)
+            .border(1.dp, ZulixTheme.colors.line, shape)
             .padding(start = px * 10, end = px * 8, top = px * 2, bottom = px * 2),
     ) {
         val toggle = {
@@ -631,7 +620,7 @@ private fun SpoilerBlock(block: Block.Spoiler) {
                 exit = shrinkVertically(SpoilerMotion, shrinkTowards = Alignment.Top),
             ) {
                 Column(Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = SpoilerBorder)
+                    HorizontalDivider(color = ZulixTheme.colors.line)
                     Column(Modifier.padding(px * 5)) {
                         Spacer(Modifier.height(InterelementSpace * leadingSpaces(block.content)))
                         CompositionLocalProvider(LocalItemMarker provides "") { Blocks(block.content) }
@@ -643,13 +632,12 @@ private fun SpoilerBlock(block: Block.Spoiler) {
     }
 }
 
-private val SpoilerBorder = Color.hsl(0f, 0f, 0.5f)
 private const val SPOILER_MILLIS = 400
 private val SpoilerMotion = tween<IntSize>(durationMillis = SPOILER_MILLIS, easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f))
 
 /**
- * The web app's spoiler arrow (rendered_markdown.css .spoiler-arrow): two 12px by 3px bars of
- * hsl(0 0% 83%), in both themes, meeting at a square corner, as a chevron pointing down when
+ * The web app's spoiler arrow (rendered_markdown.css .spoiler-arrow): two 12px by 3px bars
+ * meeting at a square corner, as a chevron pointing down when
  * closed and up when open. It turns over 0.4s, ease. It takes the arrow's 15px and the button's
  * 3px of padding, and as there its corner sits 8.9px from its start.
  */
@@ -661,6 +649,7 @@ private fun SpoilerArrow(isOpen: Boolean) {
         label = "spoiler arrow",
     )
     val px = webPx()
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(Modifier.padding(start = px * 3).size(px * 18, px * 12)) {
         val unit = px.toPx()
         val center = Offset(8.9f * unit, size.height / 2)
@@ -673,12 +662,10 @@ private fun SpoilerArrow(isOpen: Boolean) {
                 lineTo(center.x, center.y + depth)
                 lineTo(center.x + arm, center.y + depth - arm)
             }
-            drawPath(path, SpoilerArrowColor, style = Stroke(width = 3 * unit, join = StrokeJoin.Miter))
+            drawPath(path, color, style = Stroke(width = 3 * unit, join = StrokeJoin.Miter))
         }
     }
 }
-
-private val SpoilerArrowColor = Color.hsl(0f, 0f, 0.83f)
 
 /**
  * The web app's table (rendered_markdown.css table, th, td), its px sizes scaled as [webPx]: 5px in
@@ -746,7 +733,7 @@ private fun TableLayout(columns: Int, padding: Dp, margin: Dp, content: @Composa
                 val (topLeft, size) = cell.topLeft.toOffset() to cell.size.toSize()
                 // In the room around it, the same line as its neighbors'.
                 drawRect(
-                    colors.tableBorder,
+                    colors.line,
                     topLeft - Offset(border / 2, border / 2),
                     Size(size.width + border, size.height + border),
                     style = Stroke(border),

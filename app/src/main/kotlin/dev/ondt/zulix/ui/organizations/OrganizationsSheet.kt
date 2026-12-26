@@ -1,7 +1,9 @@
 package dev.ondt.zulix.ui.organizations
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,12 +16,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountKey
@@ -93,6 +100,13 @@ fun OrganizationsSheet(
     }
 }
 
+/** With an icon, as on the open one's violet it can't be red. */
+@Composable
+private fun LoggedOut(color: Color) = Row(Modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    AppIcon(R.drawable.ic_symbol_error, size = with(LocalDensity.current) { 16.sp.toDp() }, tint = color)
+    Text(stringResource(R.string.organization_logged_out), color = color)
+}
+
 @Composable
 private fun OrganizationRow(account: Account, isOpen: Boolean, email: String?, name: String, onClick: () -> Unit, onLogOut: () -> Unit) =
     Box {
@@ -103,7 +117,7 @@ private fun OrganizationRow(account: Account, isOpen: Boolean, email: String?, n
             val color = if (isOpen) colors.onPrimaryContainer else colors.onSurfaceVariant
             Column {
                 when {
-                    account.hasEnded -> Text(stringResource(R.string.organization_logged_out), color = colors.error)
+                    account.hasEnded -> LoggedOut(if (isOpen) color else colors.error)
                     account.realmName.isNotBlank() -> Text(account.serverAddress.breakingAfterDots(), color = color)
                 }
                 if (email != null) Text(email, color = color)

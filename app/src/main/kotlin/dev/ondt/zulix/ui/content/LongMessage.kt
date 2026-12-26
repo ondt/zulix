@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -511,11 +512,10 @@ private fun lengthToggleHeight(): Dp = em() * 1.714f
 
 /**
  * The web app's "Show more" and "Show less" (message_row.css .message_length_toggle): the width of
- * the message, 1.714em tall, 4px rounding, in all small caps of the text's size, in its colors.
+ * the message, 1.714em tall, 4px rounding, in all small caps of the text's size.
  */
 @Composable
 private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val dark = ZulixTheme.colors.isDark
     val style = LocalTextStyle.current
     val hasSmallCaps = style.messageFont.hasSmallCaps
     val text = stringResource(if (isCondensed) R.string.show_more else R.string.show_less)
@@ -526,7 +526,7 @@ private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, on
             .fillMaxWidth()
             .height(lengthToggleHeight())
             .clip(shape)
-            .background(Color.hsl(240f, 0.44f, 0.56f, if (dark) 0.15f else 0.08f))
+            .background(ZulixTheme.colors.messageButton)
             .tapArea(onClick, presses)
             .leavesLongPress()
             .clickable(role = Role.Button, interactionSource = presses, onClick = onClick),
@@ -543,7 +543,7 @@ private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, on
                     textAlign = TextAlign.Center,
                 )
             },
-            color = if (dark) Color.hsl(240f, 0.30f, 0.70f) else Color.hsl(240f, 0.52f, 0.53f),
+            color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

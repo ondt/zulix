@@ -30,6 +30,7 @@ import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.em
 import dev.ondt.zulix.ui.content.leavesLongPress
+import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** Whether a message shows neither who sent it nor what's in it, as you muted them and didn't reveal it. */
 @Composable
@@ -38,15 +39,15 @@ internal fun FeedItem.Posted.isHidden(): Boolean = isFromMuted && LocalMessageCh
 /** In place of the picture of someone you muted, as in the lists of people. */
 @Composable
 internal fun MutedAvatar(size: Dp, modifier: Modifier = Modifier) = Box(modifier.size(size), Alignment.Center) {
-    AppIcon(R.drawable.ic_user, size = size * 0.6f, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+    AppIcon(R.drawable.ic_user, size = size * 0.6f, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** In place of the picture of someone you muted, beside a message: the web app's gray picture (muted-sender.png), at half opacity. */
+/** In place of the picture of someone you muted, beside a message: a gray one, as in the web app (muted-sender.png). */
 @Composable
 internal fun MutedSenderPicture(size: Dp, modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.onSurface
-    Box(modifier.size(size).background(color.copy(alpha = 0.2f), RoundedCornerShape(4.dp)), Alignment.Center) {
-        AppIcon(R.drawable.ic_symbol_person, size = size * 0.75f, tint = color.copy(alpha = 0.5f))
+    val colors = ZulixTheme.colors
+    Box(modifier.size(size).background(colors.placeholder, RoundedCornerShape(4.dp)), Alignment.Center) {
+        AppIcon(R.drawable.ic_symbol_person, size = size * 0.75f, tint = colors.muted.icon)
     }
 }
 

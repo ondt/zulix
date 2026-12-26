@@ -11,46 +11,35 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The backgrounds of messages and of what's between them, in feeds and conversations. [ZulixTheme] puts the chosen
- * ones into [ZulixColors], and nothing else knows which are chosen. They're all steps from the page, which is also
- * behind the top bar and the message box. Messages that mention you are the same in each.
+ * The backgrounds of messages and of what's between them, in feeds and conversations. [ZulixColors] has the chosen ones,
+ * and nothing else knows which are chosen. Messages that mention you are the same in each.
  *
- * TODO: Only one of these will stay. Then its colors go into [LightColors] and [DarkColors], and this file, the
- * parameter of [ZulixTheme] and the row in the settings go.
+ * TODO: Only one of these will stay. Then its colors go into [ZulixColors], and this file, the parameter of [ZulixTheme]
+ * and the row in the settings go.
  */
-enum class FeedLook(private val dark: Backgrounds, private val light: Backgrounds) {
-    /** The bars and the gaps above them have the background of the top bar, and the messages are blocks on it. */
-    MESSAGES(
-        dark = Backgrounds(message = DarkRoles.surfaceContainer, bar = DarkRoles.surface, gap = DarkRoles.surface),
-        light = Backgrounds(message = LightRoles.surfaceContainer, bar = LightRoles.surface, gap = LightRoles.surface),
-    ),
+enum class FeedLook {
+    /** Bars darker than messages: they and the gaps above them have the top bar's background, and the messages are blocks on it. */
+    MESSAGES,
 
-    /** The messages and the gaps are one background, with the bars on it. */
-    BARS(
-        dark = Backgrounds(
-            message = DarkRoles.surfaceContainer,
-            bar = DarkRoles.surfaceContainerHigh,
-            gap = DarkRoles.surfaceContainer,
-        ),
-        light = Backgrounds(message = LightRoles.surface, bar = LightRoles.surfaceContainerHigh, gap = LightRoles.surface),
-    ),
+    /**
+     * Bars lighter than messages. The messages and the gaps are one background, with the bars on it. On light it has to be the
+     * page, as nothing is lighter than the usual white of messages.
+     */
+    BARS,
 
     /** Bars on their messages, one block with them, and the page in the gap above each. */
-    GAPS(
-        dark = Backgrounds(message = DarkRoles.surfaceContainer, bar = DarkRoles.surfaceContainerHigh, gap = DarkRoles.surface),
-        light = Backgrounds(
-            message = LightRoles.surfaceContainer,
-            bar = LightRoles.surfaceContainerHighest,
-            gap = LightRoles.surface,
-        ),
-    ),
+    GAPS,
     ;
 
-    fun on(colors: ZulixColors): ZulixColors = with(if (colors.isDark) dark else light) {
-        colors.copy(messageBackground = message, topicBar = bar, feedBackground = gap)
+    internal fun backgrounds(palette: Palette): Backgrounds = with(palette) {
+        when (this@FeedLook) {
+            MESSAGES -> Backgrounds(message = row, bar = page, gap = page)
+            BARS -> (if (isDark) row else page).let { Backgrounds(message = it, bar = raised, gap = it) }
+            GAPS -> Backgrounds(message = row, bar = raisedOnRow, gap = page)
+        }
     }
 
-    private class Backgrounds(val message: Color, val bar: Color, val gap: Color)
+    internal class Backgrounds(val message: Color, val bar: Color, val gap: Color)
 }
 
 /** The chosen [FeedLook], kept on this phone. */

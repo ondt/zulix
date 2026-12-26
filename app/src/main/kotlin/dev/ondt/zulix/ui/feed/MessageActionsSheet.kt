@@ -140,6 +140,7 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.MessageChanges
 import dev.ondt.zulix.ui.content.MessageLength
+import dev.ondt.zulix.ui.theme.Veil
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -273,7 +274,6 @@ private val CardTop = 8.dp
 /** What always shows of a message: its sender and two lines. Grows with the text size. */
 private val CardMinHeight = 100.dp
 private val CardFade = 36.dp
-private const val SCRIM_ALPHA = 0.62f
 
 /** From here on the row counts as lifted: the message has moved by less than a pixel or so. */
 private const val LIFTED = 0.001f
@@ -405,7 +405,7 @@ fun MessageActionsSheet(
         val closeLabel = stringResource(R.string.dismiss)
         Box(
             Modifier.fillMaxSize()
-                .drawBehind { drawRect(Color.Black, alpha = SCRIM_ALPHA * sheet.lift) }
+                .drawBehind { drawRect(Veil, alpha = sheet.lift) }
                 .clickable(interactionSource = null, indication = null, onClick = ::dismiss)
                 .semantics {
                     contentDescription = closeLabel
@@ -558,7 +558,7 @@ private fun PressedCard(
     modifier: Modifier,
 ) {
     val background = messageBackground(item)
-    val outline = if (ZulixTheme.colors.isDark) Color.White.copy(alpha = 0.1f) else Color.Transparent
+    val outline = if (ZulixTheme.colors.isDark) MaterialTheme.colorScheme.outlineVariant else Color.Transparent
     val time = Times.time(item.message.sentAt, LocalContentEnvironment.current.use24HourTime)
     val description = if (item.isHidden()) {
         stringResource(R.string.message_in_menu, stringResource(R.string.widget_muted_user), time, stringResource(R.string.muted_message))

@@ -154,7 +154,6 @@ private fun IconCards(selected: LauncherIcon, onSelect: (LauncherIcon) -> Unit) 
 @Composable
 private fun IconCard(isSelected: Boolean, modifier: Modifier, onSelect: () -> Unit, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val scheme = MaterialTheme.colorScheme
     Surface(
         isSelected,
         onSelect,
@@ -162,7 +161,7 @@ private fun IconCard(isSelected: Boolean, modifier: Modifier, onSelect: () -> Un
         shape = MaterialTheme.shapes.large,
         color = if (isSelected) colors.primaryContainer else Color.Transparent,
         contentColor = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) scheme.primary else scheme.outline),
+        border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) colors.onPrimaryContainer else colors.outline),
         content = content,
     )
 }

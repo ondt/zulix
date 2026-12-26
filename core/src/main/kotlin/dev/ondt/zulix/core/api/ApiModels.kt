@@ -420,12 +420,15 @@ data class ApiUserStatus(
     fun toUserStatus() = UserStatus(statusText, UserStatus.of(emojiName, emojiCode, reactionType), away)
 }
 
+/** The web app's color for a channel it knows nothing about. */
+const val DEFAULT_CHANNEL_COLOR = "#c2c2c2"
+
 @Serializable
 data class ApiSubscription(
     @SerialName("stream_id") val id: Int,
     val name: String,
     val description: String = "",
-    val color: String = "#c2c2c2",
+    val color: String = DEFAULT_CHANNEL_COLOR,
     @SerialName("invite_only") val inviteOnly: Boolean = false,
     @SerialName("is_web_public") val isWebPublic: Boolean = false,
     @SerialName("is_muted") val isMuted: Boolean = false,

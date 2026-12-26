@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation3.runtime.NavEntryDecorator
@@ -33,6 +32,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import dev.ondt.zulix.ui.components.SteadyMotion
+import dev.ondt.zulix.ui.theme.Veil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -313,15 +313,14 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
      * its way in. Outside a gesture this draws them as they are.
      */
     fun <T : Any> decorator(): NavEntryDecorator<T> = NavEntryDecorator { entry ->
-        val scrim = ScreenMotion.scrim
         val margin = with(LocalDensity.current) { ScreenMotion.DisplayMargin.toPx() }
         val transition = checkNotNull(LocalEntryTransition.current) { "Not on a screen" }
-        Box(entryLayer({ transition.currentState }, { transition.targetState }, scrim, margin), propagateMinConstraints = true) {
+        Box(entryLayer({ transition.currentState }, { transition.targetState }, margin), propagateMinConstraints = true) {
             entry.Content()
         }
     }
 
-    private fun entryLayer(current: () -> EnterExitState, target: () -> EnterExitState, scrim: Color, margin: Float): Modifier = Modifier
+    private fun entryLayer(current: () -> EnterExitState, target: () -> EnterExitState, margin: Float): Modifier = Modifier
         .graphicsLayer {
             val scale = ScreenMotion.gestureScale(amount)
             if (target() == EnterExitState.PostExit) {
@@ -337,7 +336,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
         }
         .drawWithContent {
             drawContent()
-            if (veil > 0f && current() == EnterExitState.PreEnter) drawRect(scrim, alpha = scrim.alpha * veil)
+            if (veil > 0f && current() == EnterExitState.PreEnter) drawRect(Veil, alpha = veil)
         }
 
     fun dispose() {

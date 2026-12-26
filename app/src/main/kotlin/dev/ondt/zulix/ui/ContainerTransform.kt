@@ -55,6 +55,7 @@ import androidx.compose.ui.util.lerp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavEntryDecorator
 import coil3.memory.MemoryCache
+import dev.ondt.zulix.ui.theme.Veil
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -602,7 +603,7 @@ private fun ContentDrawScope.drawContainer(
 
     // The scrim follows how open the container is. After a back gesture, the gesture's own veil
     // is already over the screen below, fading as it goes.
-    if (!morph.afterGesture) drawRect(Color.Black, alpha = ScreenMotion.CONTAINER_SCRIM_ALPHA * p)
+    if (!morph.afterGesture) drawRect(Veil, alpha = p)
 
     fun DrawScope.drawSpot(alpha: Float) {
         drawRect(look.color, frame.mask.topLeft, frame.mask.size, alpha = alpha)

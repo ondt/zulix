@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -30,6 +29,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.recent.RelativeTime
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.theme.OnPicture
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
@@ -44,7 +44,7 @@ import java.util.Locale
  */
 @Composable
 internal fun SentLine(sender: String, sentAt: Long?) {
-    val style = MaterialTheme.typography.bodySmall.copy(color = Color.White.copy(alpha = 0.7f))
+    val style = MaterialTheme.typography.bodySmall.copy(color = OnPicture.quietText)
     val name = @Composable { modifier: Modifier -> Text(sender, modifier, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     if (sentAt == null) return name(Modifier)
     val ago = sentAgo(Instant.ofEpochSecond(sentAt))

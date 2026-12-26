@@ -99,6 +99,7 @@ import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberVibrating
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
+import dev.ondt.zulix.ui.components.rowIconColor
 import dev.ondt.zulix.ui.components.rowNameColor
 import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.tapRipple
@@ -546,13 +547,12 @@ private fun Participants(row: RecentConversation, realm: RealmState, max: Int, o
             }
         }
     }
-    val faded = if (isInMutedRow) rowDetailsColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
     Layout(
         content = {
-            if (shown.isEmpty()) PersonIcon(R.drawable.ic_symbol_group, faded)
+            if (shown.isEmpty()) PersonIcon(R.drawable.ic_symbol_group, rowIconColor)
             shown.forEachIndexed { index, id ->
                 if (id in realm.mutedUserIds) {
-                    PersonIcon(R.drawable.ic_symbol_person, faded)
+                    PersonIcon(R.drawable.ic_symbol_person, rowIconColor)
                 } else {
                     Avatar(
                         realm.users[id]?.avatarUrl?.let { absoluteUrl(it) },

@@ -204,7 +204,7 @@ fun MessageRow(
 @Composable
 private fun BoxScope.UnreadStrip(isShown: Boolean) {
     val color by animateColorAsState(
-        if (isShown) MaterialTheme.colorScheme.primary else Color.Transparent,
+        if (isShown) ZulixTheme.colors.unreadStrip else Color.Transparent,
         tween(durationMillis = 300, easing = EaseOut),
         label = "unread",
     )
@@ -305,7 +305,7 @@ private fun MessageRowContent(
             .padding(top = if (item.isBelowBar) BelowBarSpace else 0.dp)
             .padding(MessagePadding),
     ) {
-        val context = MessageContext.of(message.flags, isMentionTinted = item.tint != null, message.conversation.takeIf { opensPeople })
+        val context = MessageContext.of(message.flags, message.conversation.takeIf { opensPeople })
         val currentLongPress by rememberUpdatedState(longPress)
         val pressLink = remember { { currentLongPress() } }
         CompositionLocalProvider(
@@ -527,7 +527,7 @@ private fun MessageLayout(
                                     Modifier.weight(1f, fill = false).alignByBaseline().opensSender(onOpenSender) { tapRipple(it) },
                                     fontWeight = FontWeight.Bold,
                                     // The web app's .user-name.muted.
-                                    color = if (isMuted) colors.textStrong.copy(alpha = 0.5f) else colors.textStrong,
+                                    color = if (isMuted) colors.mutedSender else colors.textStrong,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

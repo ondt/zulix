@@ -28,7 +28,7 @@ val markSize: Dp @Composable get() = (18.dp * LocalDensity.current.fontScale).co
 /** Such as that it's muted, followed or resolved. */
 @Composable
 fun Mark(@DrawableRes icon: Int, @StringRes description: Int, modifier: Modifier = Modifier, size: Dp = markSize) =
-    AppIcon(icon, modifier, size, rowDetailsColor, stringResource(description))
+    AppIcon(icon, modifier, size, rowIconColor, stringResource(description))
 
 /**
  * The @ of a row whose unread messages mention you, right before their [count]. It belongs to the count, not to the
@@ -59,8 +59,7 @@ fun MentionAndCount(
 /** Of the time in a row, which goes with the unread counter's color. */
 @Composable
 fun timeColor(isUnread: Boolean): Color = when {
-    isInMutedRow -> ZulixTheme.colors.mutedCounter.time
-    isUnread -> ZulixTheme.colors.counter.time
+    isInMutedRow || isUnread -> ZulixTheme.colors.counter(isInMutedRow).time
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
@@ -68,5 +67,5 @@ fun timeColor(isUnread: Boolean): Color = when {
 @Composable
 fun NewsDot(@StringRes description: Int) {
     val spoken = stringResource(description)
-    Badge(Modifier.semantics { contentDescription = spoken }, containerColor = MaterialTheme.colorScheme.primary)
+    Badge(Modifier.semantics { contentDescription = spoken }, containerColor = ZulixTheme.colors.newsDot)
 }

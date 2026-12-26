@@ -671,9 +671,9 @@ private fun PersonChip(userId: Int, realm: RealmState, onRemove: () -> Unit) {
         trailingIcon = { AppIcon(R.drawable.ic_symbol_close, size = InputChipDefaults.IconSize) },
         colors = with(MaterialTheme.colorScheme) {
             InputChipDefaults.inputChipColors(
-                selectedContainerColor = primaryContainer,
-                selectedLabelColor = onPrimaryContainer,
-                selectedTrailingIconColor = onPrimaryContainer,
+                selectedContainerColor = secondaryContainer,
+                selectedLabelColor = onSecondaryContainer,
+                selectedTrailingIconColor = onSecondaryContainer,
             )
         },
     )

@@ -33,7 +33,7 @@ object ZulixTheme {
 fun ZulixTheme(
     scheme: ColorScheme = ColorScheme.AUTOMATIC,
     feedLook: FeedLook = FeedLook.MESSAGES,
-    counterLook: CounterLook = CounterLook.GRAY,
+    counterLook: CounterLook = CounterLook.STEP,
     messageFont: MessageFont = MessageFont.ROBOTO,
     isBouncy: Boolean = false,
     differences: Differences = Differences(),
@@ -44,9 +44,10 @@ fun ZulixTheme(
         ColorScheme.DARK -> true
         ColorScheme.LIGHT -> false
     }
-    val colors = if (isDark) DarkColors else LightColors
     CompositionLocalProvider(
-        LocalZulixColors provides remember(colors, feedLook, counterLook) { counterLook.on(feedLook.on(colors)) },
+        LocalZulixColors provides remember(isDark, feedLook, counterLook) {
+            ZulixColors(if (isDark) DarkPalette else LightPalette, feedLook, counterLook)
+        },
         LocalMessageFont provides messageFont,
         LocalDifferences provides differences,
     ) {

@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -73,7 +72,7 @@ fun PresenceDot(
     }
 }
 
-/** Proportions and colors from user-circle-*.svg and user_circles.css, except offline's color, which is easier to see here. */
+/** Proportions from the web app's user-circle-*.svg. */
 private fun DrawScope.drawPresence(
     status: PresenceStatus,
     colors: ZulixColors,
@@ -83,18 +82,16 @@ private fun DrawScope.drawPresence(
     isAlone: Boolean,
 ) {
     fun shown(color: Color) = muted?.inPicture(color) ?: color
-    // The two that are too pale on light. The other two stand out as they are.
-    val active = shown(colors.presenceActive.let { if (isAlone) colors.visible(it) else it })
-    val idle = shown(colors.presenceIdle.let { if (isAlone) colors.visible(it) else it })
+    val idle = shown(colors.presenceIdle)
     fun ring(color: Color, width: Float) = drawCircle(color, radius - width / 2, style = Stroke(width))
     when (status) {
-        PresenceStatus.ACTIVE -> drawCircle(active, radius)
+        PresenceStatus.ACTIVE -> drawCircle(shown(colors.presenceActive), radius)
 
         // Fades out to the right, so it looks half full.
         PresenceStatus.IDLE -> drawCircle(
             Brush.horizontalGradient(
                 0.05f to idle,
-                0.25f to if (colors.isDark || isAlone) idle else idle.copy(alpha = 0.789f).compositeOver(background),
+                0.25f to idle,
                 1f to background,
                 startX = center.x - radius,
                 endX = center.x + radius,

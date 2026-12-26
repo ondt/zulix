@@ -113,6 +113,7 @@ import dev.ondt.zulix.ui.playerLength
 import dev.ondt.zulix.ui.playerTime
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.theme.MessageTypography
+import dev.ondt.zulix.ui.theme.OnPicture
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageFont
 import dev.ondt.zulix.ui.theme.webEm
@@ -135,7 +136,7 @@ private fun emDp(style: TextStyle = LocalTextStyle.current): Dp {
 
 /** --color-background-image-thumbnail: shows through the 3px frame around each preview. */
 @Composable
-private fun frameColor() = if (ZulixTheme.colors.isDark) Color.White.copy(alpha = 0.03f) else Color.Black.copy(alpha = 0.03f)
+private fun frameColor() = ZulixTheme.colors.mediaFrame
 
 /**
  * The size the web app gives a preview of an image [width] by [height] pixels, which are dp here:
@@ -481,7 +482,7 @@ private fun request(data: Any): ImageRequest {
 @Composable
 private fun VideoFrameImage(url: String, onSuccess: () -> Unit, onError: (ErrorResult) -> Unit) {
     var hasFrame by remember(url) { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().then(if (hasFrame) Modifier else Modifier.background(Color.Black.copy(alpha = 0.6f)))) {
+    Box(Modifier.fillMaxSize().then(if (hasFrame) Modifier else Modifier.background(OnPicture.bar))) {
         AsyncImage(
             request(VideoFrame(url)),
             contentDescription = null,
@@ -732,7 +733,7 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
     var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Row(
         Modifier
-            .quoteBar(colors.quoteBar, inset, bar)
+            .quoteBar(colors.line, inset, bar)
             .padding(start = inset + bar)
             .leavesLongPress()
             .clip(MaterialTheme.shapes.small)
@@ -787,6 +788,7 @@ internal fun AudioPlayer(media: Block.Media) {
     val context = LocalContext.current
     val playback = remember { AudioPlayback.get(context) }
     val colors = ZulixTheme.colors
+    val played = MaterialTheme.colorScheme.primary
     val url = environment.absolute(media.url)
     val state by playback.state.collectAsStateWithLifecycle()
     val isThis = state.url == url
@@ -818,13 +820,13 @@ internal fun AudioPlayer(media: Block.Media) {
                 .widthIn(max = 320.dp)
                 .height(40.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(colors.code)
+                .background(colors.messageButton)
                 .semantics { contentDescription = media.title },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                 if (isThis && state.isPreparing) {
-                    WhileAwake { CircularProgressIndicator(Modifier.size(18.dp), color = colors.audioPlayer, strokeWidth = 2.dp) }
+                    WhileAwake { CircularProgressIndicator(Modifier.size(18.dp), color = played, strokeWidth = 2.dp) }
                 } else {
                     val playing = isThis && state.isPlaying
                     AudioButton(
@@ -861,7 +863,7 @@ internal fun AudioPlayer(media: Block.Media) {
                         drawRect(small.color.copy(alpha = 0.3f), Offset(0f, top), Size(size.width, height))
                         val filled = size.width * fraction
                         val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - filled
-                        drawRect(colors.audioPlayer, Offset(x, top), Size(filled, height))
+                        drawRect(played, Offset(x, top), Size(filled, height))
                     },
             )
         }
@@ -876,4 +878,4 @@ internal fun AudioPlayer(media: Block.Media) {
 /** With a smaller icon than Material's, on a line of text. */
 @Composable
 private fun AudioButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit) =
-    IconButton(onClick) { AppIcon(icon, size = 20.dp, tint = ZulixTheme.colors.audioPlayer, contentDescription = label) }
+    IconButton(onClick) { AppIcon(icon, size = 20.dp, tint = MaterialTheme.colorScheme.primary, contentDescription = label) }

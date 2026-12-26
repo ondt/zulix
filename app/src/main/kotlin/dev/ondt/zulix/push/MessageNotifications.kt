@@ -57,6 +57,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.BubbleActivity
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ZulixActivity
+import dev.ondt.zulix.core.api.DEFAULT_CHANNEL_COLOR
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
@@ -1083,10 +1084,11 @@ class MessageNotifications @Inject constructor(
     private fun symbol(look: ChannelLooks.Look?): Symbol {
         val colors = if (isSystemDark()) DarkColors else LightColors
         val color = look?.color ?: DEFAULT_CHANNEL_COLOR
+        val fill = colors.recipientBar(color)
         return Symbol(
             channelSymbol(look?.isPrivate == true, look?.isWebPublic == true, look?.isArchived == true),
-            color = colors.channelIcon(color),
-            fill = colors.recipientBar(color),
+            color = colors.channelIconOn(fill, color), // no name beside it says the same
+            fill = fill,
         )
     }
 
@@ -1098,8 +1100,8 @@ class MessageNotifications @Inject constructor(
         val colors = if (isSystemDark()) DarkColors else LightColors
         return Symbol(
             R.drawable.ic_symbol_person,
-            colors.textStrong.copy(alpha = 0.5f),
-            colors.code.compositeOver(colors.messageBackground),
+            colors.noPicture,
+            colors.placeholder.compositeOver(colors.messageBackground),
         )
     }
 
@@ -1302,8 +1304,6 @@ class MessageNotifications @Inject constructor(
         /** About what fits in a launcher's menu, in characters. A short label that isn't longer names more people. */
         private const val SHORT_LENGTH = 26
 
-        /** The web app's color for a channel it knows nothing about. */
-        private const val DEFAULT_CHANNEL_COLOR = "#c2c2c2"
         private const val EXTRA_MESSAGE_ID = "message_id"
 
         /** On the one message a bubble's notification keeps once everything in it was read. */

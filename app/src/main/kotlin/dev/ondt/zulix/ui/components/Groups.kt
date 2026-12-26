@@ -115,14 +115,13 @@ fun GroupNote(text: String, modifier: Modifier = Modifier, color: Color = Materi
     color = color,
 )
 
-/** Whether groups are on a sheet, which on dark has their usual color. */
+/** Whether groups are on a sheet. */
 internal val LocalIsOnSheet = compositionLocalOf { false }
 
 @Composable
 private fun groupContainer(): Color {
     if (isInMutedRow) return ZulixTheme.colors.muted.row
-    val isLighter = LocalIsOnSheet.current && ZulixTheme.colors.isDark
-    return with(MaterialTheme.colorScheme) { if (isLighter) surfaceContainerHigh else surfaceContainer }
+    return with(MaterialTheme.colorScheme) { if (LocalIsOnSheet.current) surfaceContainerHigh else surfaceContainer }
 }
 
 @Composable
@@ -130,11 +129,12 @@ private fun groupColors(
     container: Color = groupContainer(),
     content: Color = MaterialTheme.colorScheme.onSurface,
     details: Color = rowDetailsColor,
+    icons: Color = rowIconColor,
 ): ListItemColors = ListItemDefaults.segmentedColors(
     containerColor = container,
     contentColor = content,
-    leadingContentColor = details,
-    trailingContentColor = details,
+    leadingContentColor = icons,
+    trailingContentColor = icons,
     supportingContentColor = details,
     disabledContainerColor = container,
     selectedContainerColor = container,
@@ -220,7 +220,9 @@ fun GroupRow(
 ) {
     val colors = when {
         // The usual gray is hard to read on it.
-        takesEnter || isMarked -> with(MaterialTheme.colorScheme) { groupColors(primaryContainer, onPrimaryContainer, onPrimaryContainer) }
+        takesEnter || isMarked -> with(MaterialTheme.colorScheme) {
+            groupColors(primaryContainer, onPrimaryContainer, onPrimaryContainer, onPrimaryContainer)
+        }
 
         else -> groupColors(container, color.takeOrElse { rowNameColor })
     }

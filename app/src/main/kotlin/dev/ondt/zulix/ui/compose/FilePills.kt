@@ -476,6 +476,9 @@ private fun stateDescription(file: AttachedFile): String? = when (val state = fi
     UploadState.Done -> null
 }
 
+/** How much of the ring shows where the upload hasn't got to. */
+private const val TRACK_ALPHA = 0.3f
+
 @Composable
 private fun FilePill(
     file: AttachedFile,
@@ -490,7 +493,7 @@ private fun FilePill(
     val shape = MaterialTheme.shapes.small
     Row(
         modifier.clip(shape).background(if (hasFailed) colors.errorContainer else colors.primaryContainer)
-            .then(if (isMarked) Modifier.border(2.dp, colors.primary, shape) else Modifier)
+            .then(if (isMarked) Modifier.border(2.dp, content, shape) else Modifier)
             .indication(interactions, ripple())
             .padding(start = PillStart, end = PillEnd),
         Arrangement.spacedBy(PillGap),
@@ -504,7 +507,8 @@ private fun FilePill(
                 state == UploadState.Waiting -> WhileAwake {
                     CircularProgressIndicator(
                         Modifier.size(PillRing.asDp()),
-                        trackColor = colors.outline,
+                        color = content,
+                        trackColor = content.copy(alpha = TRACK_ALPHA),
                         strokeWidth = 2.dp,
                         gapSize = 1.dp,
                     )
@@ -514,8 +518,9 @@ private fun FilePill(
                     progress = { (file.state as? UploadState.Running)?.part ?: 1f },
                     // Material's is too big and thick for a line of text, and waves can't be told apart at this size.
                     Modifier.size(PillRing.asDp()),
-                    // Material's is the color of the pill.
-                    trackColor = colors.outline,
+                    // Material's are made for the page.
+                    color = content,
+                    trackColor = content.copy(alpha = TRACK_ALPHA),
                     strokeWidth = 2.dp,
                     gapSize = 1.dp,
                 )

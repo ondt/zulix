@@ -80,7 +80,7 @@ import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.onHold
 import dev.ondt.zulix.ui.components.rowContainer
-import dev.ondt.zulix.ui.components.rowDetailsColor
+import dev.ondt.zulix.ui.components.rowIconColor
 import dev.ondt.zulix.ui.components.rowNameColor
 import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.tapRipple
@@ -472,7 +472,7 @@ private fun FoldArrow(isFolded: Boolean, onFold: (() -> Unit)?, onHold: () -> Un
             R.drawable.ic_symbol_keyboard_arrow_down,
             Modifier.tapRipple(presses, PaddingValues(4.dp)).graphicsLayer { rotationZ = turn },
             markSize,
-            rowDetailsColor,
+            rowIconColor,
             label.takeIf { isSpoken },
         )
     }
@@ -497,7 +497,7 @@ private fun InboxRow(
         when (val conversation = row.conversation) {
             is Conversation.Direct -> {
                 if (conversation.otherUserIds.size > 1) {
-                    AppIcon(R.drawable.ic_symbol_group, size = InboxPicture, tint = rowDetailsColor)
+                    AppIcon(R.drawable.ic_symbol_group, size = InboxPicture, tint = rowIconColor)
                 } else {
                     DirectAvatar(conversation, realm, InboxPicture.value.toInt())
                 }

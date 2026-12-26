@@ -55,8 +55,7 @@ data class FoundFeed(
 @Composable
 internal fun AnnotatedString.withMatches(matches: List<IntRange>): AnnotatedString {
     if (matches.isEmpty()) return this
-    val colors = ZulixTheme.colors
-    val style = SpanStyle(background = colors.alertWord, color = colors.alertWordText)
+    val style = SpanStyle(background = ZulixTheme.colors.foundWord)
     return buildAnnotatedString {
         append(this@withMatches)
         for (match in matches) if (match.last < this@withMatches.length) addStyle(style, match.first, match.last + 1)

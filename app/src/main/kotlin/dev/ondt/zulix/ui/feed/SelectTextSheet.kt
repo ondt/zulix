@@ -193,7 +193,7 @@ fun SelectTextSheet(
                                 // The copy button of a code block has its own text to copy.
                                 LocalClipboard provides clipboard,
                                 LocalContentEnvironment provides textOnly,
-                                LocalMessageContext provides MessageContext.of(message.flags, isMentionTinted = false),
+                                LocalMessageContext provides MessageContext.of(message.flags),
                                 LocalSelectable provides texts,
                                 LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                             ) {
