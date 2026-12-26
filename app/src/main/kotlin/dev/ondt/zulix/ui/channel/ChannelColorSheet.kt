@@ -26,7 +26,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +59,7 @@ import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
@@ -78,21 +81,43 @@ private val Palette = listOf(
 internal fun ChannelColorSheet(channel: Channel, onChoose: (String) -> Unit, onDismiss: () -> Unit) {
     val title = stringResource(R.string.channel_change_color)
     LaunchedEffect(Unit) { withContext(Dispatchers.Default) { prepareMorphs() } }
+    var chosen by remember { mutableStateOf(channel.color) }
+    // Also back to the old one if the server refuses it.
+    LaunchedEffect(channel.color) { chosen = channel.color }
+    val scope = rememberCoroutineScope()
+
+    /** The swatches change first, and everything else with the channel's color a frame later: together they'd take longer than one has. */
+    fun choose(color: String) {
+        chosen = color
+        scope.launch {
+            try {
+                withFrameNanos {}
+            } finally {
+                // Also if the sheet has just closed.
+                onChoose(color)
+            }
+        }
+    }
+
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
         SheetTitle(AnnotatedString(title), start = { ChannelIcon(channel, size = 24.dp) })
-        val names = stringArrayResource(R.array.channel_color_names)
-        Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).selectableGroup()
-                .padding(start = SheetMargin, end = SheetMargin, bottom = 12.dp),
-        ) {
-            Palette.forEachIndexed { row, colors ->
-                Row(Modifier.fillMaxWidth()) {
-                    colors.forEachIndexed { column, color ->
-                        Box(Modifier.weight(1f).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                            Swatch(color, names[row * colors.size + column], color.equals(channel.color, ignoreCase = true)) {
-                                onChoose(color)
-                            }
-                        }
+        Swatches(chosen, ::choose, Modifier.weight(1f, fill = false))
+    }
+}
+
+/** By itself, so that it isn't composed again when the channel has the color that's [chosen] here already. */
+@Composable
+private fun Swatches(chosen: String, onChoose: (String) -> Unit, modifier: Modifier) {
+    val names = stringArrayResource(R.array.channel_color_names)
+    Column(
+        modifier.verticalScroll(rememberScrollState()).selectableGroup()
+            .padding(start = SheetMargin, end = SheetMargin, bottom = 12.dp),
+    ) {
+        Palette.forEachIndexed { row, colors ->
+            Row(Modifier.fillMaxWidth()) {
+                colors.forEachIndexed { column, color ->
+                    Box(Modifier.weight(1f).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                        Swatch(color, names[row * colors.size + column], color.equals(chosen, ignoreCase = true)) { onChoose(color) }
                     }
                 }
             }

@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -159,6 +160,8 @@ private fun ChannelActions(
     val close = rememberSheetCloser()
     val copy = rememberCopy(R.string.link_copied)
     val id = channel.id
+    // Only looked up in a tap, or the rows would all be composed again with each color you try.
+    val current by rememberUpdatedState(channel)
     // As it opened. The rows would move as you go to touch them.
     val offer = remember(id) { realm.offer(channel, viewModel.canAddToHomeScreen(), views) }
     var showsColors by rememberSaveable { mutableStateOf(false) }
@@ -180,14 +183,14 @@ private fun ChannelActions(
 
         ChannelDeed.COLOR -> showsColors = true
 
-        ChannelDeed.ADD_TO_HOME_SCREEN -> close { viewModel.addToHomeScreen(channel) }
+        ChannelDeed.ADD_TO_HOME_SCREEN -> close { viewModel.addToHomeScreen(current) }
 
         ChannelDeed.UNSUBSCRIBE -> isAsking = true
     }
 
     val beside = Modifier.fillMaxWidth().padding(horizontal = SheetMargin)
     if (offer.isYours) {
-        MuteAndPin(channel, { viewModel.setMuted(id, it) }, { viewModel.setPinned(id, it) }, beside)
+        MuteAndPin(channel.isMuted, channel.isPinned, { viewModel.setMuted(id, it) }, { viewModel.setPinned(id, it) }, beside)
     } else if (offer.canSubscribe) {
         Button({ close { viewModel.subscribe(channel) } }, ButtonDefaults.shapes(), beside) {
             AppIcon(R.drawable.ic_symbol_add_circle, size = ButtonDefaults.IconSize)
@@ -210,7 +213,7 @@ private fun ChannelActions(
 
 /** Two connected buttons, each half as wide whatever it says, so that nothing moves as you press them. */
 @Composable
-private fun MuteAndPin(channel: Channel, onMute: (Boolean) -> Unit, onPin: (Boolean) -> Unit, modifier: Modifier) =
+private fun MuteAndPin(isMuted: Boolean, isPinned: Boolean, onMute: (Boolean) -> Unit, onPin: (Boolean) -> Unit, modifier: Modifier) =
     BoxWithConstraints(modifier) {
         val labels = listOf(R.string.channel_mute, R.string.channel_muted, R.string.channel_pin, R.string.channel_pinned)
             .map { stringResource(it) }
@@ -239,17 +242,17 @@ private fun MuteAndPin(channel: Channel, onMute: (Boolean) -> Unit, onPin: (Bool
             }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) {
             Toggle(
-                channel.isMuted,
+                isMuted,
                 onMute,
-                labels[if (channel.isMuted) 1 else 0],
+                labels[if (isMuted) 1 else 0],
                 R.drawable.ic_mute,
                 ButtonGroupDefaults.connectedLeadingButtonShapes(),
             )
             Toggle(
-                channel.isPinned,
+                isPinned,
                 onPin,
-                labels[if (channel.isPinned) 3 else 2],
-                if (channel.isPinned) R.drawable.ic_symbol_keep_filled else R.drawable.ic_symbol_keep,
+                labels[if (isPinned) 3 else 2],
+                if (isPinned) R.drawable.ic_symbol_keep_filled else R.drawable.ic_symbol_keep,
                 ButtonGroupDefaults.connectedTrailingButtonShapes(),
             )
         }

@@ -47,22 +47,26 @@ class ContentDirectory(
     }
 }
 
-/** The [ContentDirectory] for [realm], made again only when one of the parts it uses changes. */
+/**
+ * The [ContentDirectory] for [realm], made again only when one of the parts it uses changes, as every message on screen is composed
+ * again with it. The color of a channel isn't one: no message shows it.
+ */
 @Composable
 fun rememberContentDirectory(realm: RealmState?): ContentDirectory {
     val resources = LocalContext.current.resources
     val users = realm?.users
     val groups = realm?.userGroups
     val channels = realm?.channels
+    val looks = remember(channels) { channels?.mapValues { (_, channel) -> channel.copy(color = "") } }
     val otherChannels = realm?.otherChannels
     val showsGuests = realm?.guestIndicator ?: false
     val emptyTopicName = realm?.emptyTopicName ?: "general chat"
-    return remember(resources, users, groups, channels, otherChannels, showsGuests, emptyTopicName) {
+    return remember(resources, users, groups, looks, otherChannels, showsGuests, emptyTopicName) {
         if (realm == null) return@remember ContentDirectory.EMPTY
         ContentDirectory(
             users = users.orEmpty(),
             userGroups = groups.orEmpty(),
-            channel = { id -> channels?.get(id) ?: otherChannels?.get(id) },
+            channel = { id -> looks?.get(id) ?: otherChannels?.get(id) },
             showsGuests = showsGuests,
             emptyTopicName = emptyTopicName,
             guestName = { resources.getString(R.string.mention_guest, it) },

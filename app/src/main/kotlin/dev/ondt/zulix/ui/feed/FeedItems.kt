@@ -11,6 +11,7 @@ import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.withoutUnreads
+import kotlinx.collections.immutable.persistentHashMapOf
 import java.time.LocalDate
 
 sealed interface FeedItem {
@@ -145,6 +146,11 @@ internal fun <T> rememberWhileSame(value: T, what: (T) -> Any?): T {
 /** [realm] for rows that don't show its unread counts, which change all the time. */
 @Composable
 internal fun rememberRealmOfRows(realm: RealmState): RealmState = rememberWhileSame(realm, RealmState::withoutUnreads)
+
+/** The same for rows that show nothing of a channel either, such as its color, which you may be trying out over them. */
+@Composable
+internal fun rememberRealmWithoutChannels(realm: RealmState): RealmState =
+    rememberWhileSame(realm) { it.withoutUnreads().copy(channels = persistentHashMapOf()) }
 
 /** What the server will decide once it has the message. */
 val OutgoingMessage.isMeMessage get() = content.startsWith("/me ")

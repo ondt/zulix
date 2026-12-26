@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,7 +82,7 @@ import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
 import dev.ondt.zulix.ui.components.tapRipple
-import dev.ondt.zulix.ui.feed.rememberRealmOfRows
+import dev.ondt.zulix.ui.feed.rememberRealmWithoutChannels
 import dev.ondt.zulix.ui.feed.rememberWhileSame
 import dev.ondt.zulix.ui.toScreen
 
@@ -146,18 +147,23 @@ internal fun InboxTab(
             InboxEmpty(onOpenView)
             return@Column
         }
-        val rows = InboxRows(
-            rememberRealmOfRows(state.realm),
-            lists,
-            isIndented,
-            reader,
-            onHold = { row ->
-                val conversation = row.conversation
-                held = HeldConversation(conversation, state.realm.unreads.newest[conversation])
-            },
-            onMenu = { menuFor = it.channel.id },
-            onNavigate,
-        )
+        val current by rememberUpdatedState(state)
+        val realm = rememberRealmWithoutChannels(state.realm)
+        // The same one again for as long as it can be, or every row would be composed again.
+        val rows = remember(realm, lists, isIndented, reader, onNavigate) {
+            InboxRows(
+                realm,
+                lists,
+                isIndented,
+                reader,
+                onHold = { row ->
+                    val conversation = row.conversation
+                    held = HeldConversation(conversation, current.realm.unreads.newest[conversation])
+                },
+                onMenu = { menuFor = it.channel.id },
+                onNavigate,
+            )
+        }
         FilteredColumn(
             view to found?.query,
             filter,
@@ -247,10 +253,11 @@ private fun LazyListScope.inboxRows(
             heading(section.foldKey, channels.flatMap { it.topics }, unread) { sectionName(section) }
         }
         if (section.foldKey in folded) continue
-        for (channel in channels) {
-            val key = channel.foldKey
+        for (next in channels) {
+            val key = next.foldKey
             val isFolded = key in folded
             item(key = part + key, contentType = "channel") {
+                val channel = rememberWhileSame(next) { it }
                 InboxChannelHeader(
                     channel,
                     rows.lists.taps.inbox,
@@ -262,7 +269,7 @@ private fun LazyListScope.inboxRows(
                     rows.onNavigate,
                 )
             }
-            conversations(if (isFolded) emptyList() else channel.topics)
+            conversations(if (isFolded) emptyList() else next.topics)
         }
     }
 }

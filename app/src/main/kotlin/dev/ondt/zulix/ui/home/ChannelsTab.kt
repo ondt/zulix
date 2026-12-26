@@ -70,6 +70,7 @@ import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.rememberNotYet
+import dev.ondt.zulix.ui.feed.rememberWhileSame
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import javax.inject.Inject
@@ -173,7 +174,8 @@ internal fun ChannelsTab(
                     }
                 }
                 if (!isFolded) {
-                    channels(group, isExpanded = key in expanded, onExpand = { expanded = expanded + key }) { row, shapes ->
+                    channels(group, isExpanded = key in expanded, onExpand = { expanded = expanded + key }) { next, shapes ->
+                        val row = rememberWhileSame(next) { it }
                         SubscribedRow(row, tap, shapes, open, onMenu) { reader.read(row.channel, row.counted) }
                     }
                 }

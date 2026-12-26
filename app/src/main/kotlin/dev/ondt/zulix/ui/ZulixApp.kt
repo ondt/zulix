@@ -361,7 +361,7 @@ private fun ThemeOf(login: SessionState.LoggedIn?, content: @Composable () -> Un
     val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
-    val realm = login?.session?.state?.collectWithoutUnreads()?.value
+    val realm = login?.session?.state?.collectWithoutUnreadsAndColors()?.value
     ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, messageFont, isBouncy, content)
 }
 
@@ -407,7 +407,10 @@ private fun LoggedInApp(
     val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
-    val realm by state.session.state.collectWithoutUnreads()
+    val realm by state.session.state.collectWithoutUnreadsAndColors()
+
+    /** Only for the sheets, which show channels too. */
+    val realmOfSheets by state.session.state.collectWithoutUnreads()
     // Starts with what a notification opens, rather than showing the home screen first.
     val asked = if (bubble == null) request?.let { it.screen ?: it.conversation?.toScreen() } else bubble.conversation.toScreen()
     val left = remember { newStart?.left?.takeIf { asked == null } }
@@ -597,13 +600,13 @@ private fun LoggedInApp(
     val personCards: PersonCards = remember(state) {
         { userId, conversation, onDismiss ->
             val card = remember(userId, conversation) { OpenCard(state, userId, conversation) }
-            realm?.let { PersonCardSheet(card, it, ::here, people, ::navigate, onDismiss) }
+            realmOfSheets?.let { PersonCardSheet(card, it, ::here, people, ::navigate, onDismiss) }
         }
     }
 
     val groupSheets: GroupSheets = remember(state) {
         { groupId, conversation, onDismiss ->
-            realm?.let { UserGroupSheet(groupId, conversation, it, state.session.presence, onDismiss) }
+            realmOfSheets?.let { UserGroupSheet(groupId, conversation, it, state.session.presence, onDismiss) }
         }
     }
 
@@ -779,7 +782,7 @@ private fun LoggedInApp(
                     )
                 }
                 people.card?.takeIf { it.session === state.session }?.let { card ->
-                    realm?.let { PersonCardSheet(card, it, ::here, people, ::navigate) { people.card = null } }
+                    realmOfSheets?.let { PersonCardSheet(card, it, ::here, people, ::navigate) { people.card = null } }
                 }
                 people.group?.takeIf { it.login.session === state.session }?.let { group ->
                     groupSheets(group.groupId, group.conversation) { people.group = null }

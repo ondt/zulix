@@ -84,6 +84,7 @@ import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.LoadingMore
+import dev.ondt.zulix.ui.feed.rememberRealmWithoutChannels
 import dev.ondt.zulix.ui.home.ConversationRow
 import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.countReader
@@ -579,6 +580,7 @@ private fun ChannelTopicsList(
         else -> {
             val now by rememberNow()
             val times = rememberTopicTimes(state.realm, now)
+            val realm = rememberRealmWithoutChannels(state.realm)
             val check by hiltViewModel<ResolvedCheckViewModel>().place.collectAsStateWithLifecycle()
             // Once the line about the rest was there, its room stays: at the end of the list, the rows would move down into it.
             var restHeight by remember { mutableIntStateOf(0) }
@@ -601,7 +603,7 @@ private fun ChannelTopicsList(
                         TopicRow(
                             row,
                             section,
-                            state.realm,
+                            realm,
                             times,
                             check,
                             shapes,
