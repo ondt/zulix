@@ -903,7 +903,7 @@ private fun FeedScaffold(
                         // It stays where it is, and the box comes over it.
                         val pushed = (opening.risen - bar.roundToPx()).coerceAtLeast(0)
                         IntOffset(0, pushed - (snackbarRoom + barBehind).roundToPx())
-                    },
+                    }.then(page?.run { with(button) { Modifier.button() } } ?: Modifier),
                 ) { WriteButton(narrow.channelId, onNavigate) { writing?.open(narrow.channelId) } }
                 // At the top of messages, as their bottom is where you read and write.
                 // A search that couldn't start says it itself.

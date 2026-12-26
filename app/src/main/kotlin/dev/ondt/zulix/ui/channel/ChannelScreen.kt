@@ -122,7 +122,11 @@ fun ChannelScreen(
         still.await()
         hasBoth = true
     }
-    pages.forEach { page -> LaunchedEffect(page) { page.watch() } }
+    LaunchedEffect(switching) { switching.watch() }
+    pages.forEach { page ->
+        LaunchedEffect(page) { page.watch() }
+        page.button.Remember()
+    }
     val bars = rememberBarsAround()
     Scaffold(
         Modifier.screenAround(bars),
@@ -132,7 +136,7 @@ fun ChannelScreen(
         val top = PaddingValues(top = padding.calculateTopPadding())
         HorizontalPager(
             pager,
-            Modifier.fillMaxSize().overBars(bars),
+            Modifier.fillMaxSize().overBars(bars).drawButtons(switching, pages.map { it.button }),
             beyondViewportPageCount = if (hasBoth) 1 else 0,
             // The page to write on is the whole screen, with nothing beside it. And a change in place is over in a moment.
             userScrollEnabled = !bars.isCovered && !switching.isFading,
@@ -149,7 +153,8 @@ fun ChannelScreen(
             ) {
                 // The pager itself goes up to the top, as it cuts off what's outside it.
                 val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-                Box(with(switching) { Modifier.changing(index, side) }.padding(top).consumeWindowInsets(top).nestedScroll(still)) {
+                val view = with(page.button) { with(switching) { Modifier.changing(index, side) }.view() }
+                Box(view.padding(top).consumeWindowInsets(top).nestedScroll(still)) {
                     if (index == TOPICS) {
                         val bar = WindowInsets.navigationBars.asPaddingValues()
                         AboveWayBack(below = bar::calculateBottomPadding) {
@@ -255,6 +260,8 @@ class ChannelPage internal constructor(
     private val still: Stillness,
     hasShown: Boolean = false,
 ) : BuiltAhead {
+    internal val button = CornerButton(switching, index)
+
     /** What the view leaves out or sorts differently, in words, or nothing. */
     var filters: String by mutableStateOf("")
 

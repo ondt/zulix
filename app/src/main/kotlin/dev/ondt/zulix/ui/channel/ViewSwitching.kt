@@ -6,9 +6,12 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -18,6 +21,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 /** Which of a channel's two views is open, and how a tap goes from one to the other, by a [SwitchMotion]. */
 @Stable
@@ -36,6 +40,22 @@ internal class ViewSwitching(val pager: PagerState) {
     /** 0 at the topics, 1 at the feed, and between them during a swipe or a change. */
     val position: Float
         get() = (if (isFading) moved.value else pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+
+    /** Whether both views show, on their way in a swipe or a change. */
+    val isMoving: Boolean by derivedStateOf { isFading || pager.currentPageOffsetFraction != 0f }
+
+    /** The view that was open when they began to move. */
+    private var from by mutableIntStateOf(pager.currentPage)
+
+    suspend fun watch() {
+        snapshotFlow { if (isMoving) null else pager.currentPage }.collect { if (it != null) from = it }
+    }
+
+    /**
+     * How much of the floating button of the view at [index] there is, from 0 to 1, while they move. The one that was there
+     * is gone halfway, and the other one only comes when its view is nearly in place. Turning back takes the same way.
+     */
+    fun shownOf(index: Int): Float = (1f - abs(position - index) / (if (index == from) GONE_AFTER else COMES_WITHIN)).coerceAtLeast(0f)
 
     /** Opens the other view, or the one it was coming from. */
     suspend fun toggle(motion: SwitchMotion, slide: AnimationSpec<Float>) {
@@ -76,6 +96,10 @@ internal class ViewSwitching(val pager: PagerState) {
     }
 
     private companion object {
+        /** Parts of the way from one view to the other. */
+        const val GONE_AFTER = 0.5f
+        const val COMES_WITHIN = 0.25f
+
         /** The default of slideInHorizontally, for a part of the way and not for pixels. */
         val Slide = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.001f)
     }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingToolbarDefaults.floatingToolbarVerticalNestedScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallExtendedFloatingActionButton
@@ -22,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -484,28 +484,34 @@ private fun ChannelTopicsContent(
     val canStart = state?.realm?.let { realm ->
         realm.channels[channelId]?.let { !it.isGeneralChatOnly && realm.canPostIn(it) && realm.canCreateTopics(it) }
     } == true
-    // Not canScrollBackward, which is false until the first layout, also for a list that comes back scrolled.
-    val isScrolled by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+    // Folded away while you scroll down, and back as you scroll up or once you're at the top.
+    var isUnfolded by rememberSaveable { mutableStateOf(true) }
+    val unfold = remember { { isUnfolded = true } }
+    val fold = remember { { isUnfolded = false } }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }.collect { if (it) unfold() }
     }
     val buttonWidth = remember { mutableIntStateOf(0) }
     Scaffold(
+        Modifier.floatingToolbarVerticalNestedScroll(isUnfolded, unfold, fold),
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // The new topic grows out of it (a container transform).
             if (canStart) {
                 val spot = rememberMorphSpot("new topic $channelId", fabLook())
                 val label = stringResource(R.string.new_topic)
-                WithComposeMenu(spot, onNavigate, channelId) { modifier ->
-                    SmallExtendedFloatingActionButton(
-                        text = { Text(label) },
-                        // Material leaves the text out for TalkBack.
-                        icon = { AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label) },
-                        onClick = { spot.open { onNavigate(Screen.NewTopic(channelId)) } },
-                        modifier.onSizeChanged { buttonWidth.intValue = it.width },
-                        // Out of the way of the rows' ends, once you're looking for one.
-                        expanded = !isScrolled && !isLargeFont(),
-                    )
+                Box(with(page.button) { Modifier.button() }) {
+                    WithComposeMenu(spot, onNavigate, channelId) { modifier ->
+                        SmallExtendedFloatingActionButton(
+                            text = { Text(label) },
+                            // Material leaves the text out for TalkBack.
+                            icon = { AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label) },
+                            onClick = { spot.open { onNavigate(Screen.NewTopic(channelId)) } },
+                            modifier.onSizeChanged { buttonWidth.intValue = it.width },
+                            // Out of the way of the rows' ends, while you're looking for one.
+                            expanded = isUnfolded && !isLargeFont(),
+                        )
+                    }
                 }
             }
         },
