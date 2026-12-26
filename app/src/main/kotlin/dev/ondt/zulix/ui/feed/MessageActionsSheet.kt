@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.feed
 
-import android.view.WindowManager
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -94,7 +93,6 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -110,7 +108,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.zIndex
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Emoji
@@ -343,6 +340,7 @@ fun MessageActionsSheet(
             // Composing the next screen takes a moment, in which the feed would show again.
             if (pressed.isLeaving) {
                 withTimeoutOrNull(LEAVING_WAITS) { snapshotFlow { screen?.targetState }.first { it == EnterExitState.PostExit } }
+                sheet.isGoing = true
             }
             try {
                 sheet.state.hide()
@@ -371,15 +369,6 @@ fun MessageActionsSheet(
 
     // The screen turned while it was closing, or the feed left before it had.
     DisposableEffect(pressed) { onDispose { if (pressed.isClosing) onDismiss() } }
-    if (pressed.isLeaving) {
-        val view = LocalView.current
-        // The next screen gets back and touches, and may show the keyboard, before the menu is out of sight.
-        SideEffect {
-            (view.parent as? DialogWindowProvider)?.window
-                ?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-        }
-    }
-    // For a step that leads on.
     GivesWay(sheet)
     val card = remember { BuiltInParts(isShown = sheet.menuState.isVisible) }
     LaunchedEffect(Unit) {
@@ -439,7 +428,7 @@ fun MessageActionsSheet(
                         }
                     }
                 },
-                gesturesEnabled = !sheet.isLeaving,
+                gesturesEnabled = !sheet.isLeaving && !pressed.isLeaving,
                 contentWindowInsets = { topInset },
             ) {
                 val maxHeight = with(density) { (height - top - cardMin - gap).toDp() } - HandleHeight

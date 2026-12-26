@@ -390,7 +390,6 @@ internal open class SheetSteps(
 
     /** That screen is coming in, and the sheet is on its way down over it. */
     var isGoing by mutableStateOf(false)
-        private set
 
     /** See [rememberSheetLeaver]. */
     fun leaveTo(changes: ScreenChanges?, navigate: () -> Unit) {
