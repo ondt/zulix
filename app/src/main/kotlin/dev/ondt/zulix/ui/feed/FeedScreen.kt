@@ -1099,12 +1099,15 @@ private fun MessageList(
     // The note on an unsubscribed channel tells itself that more load, so that no row comes and goes above it.
     val isLoadingLine = feed.isLoadingNewer && note != UNSUBSCRIBED_NOTE
     val rowsBefore = (if (isLoadingLine || newerError != null) 1 else 0) + noteRows
-    // By the row above, as the date's isn't measured yet. If there is none, the feed starts there.
-    val openingIndex = (dateIndex?.plus(if (dateTop != null) 1 else 0) ?: anchorIndex)?.plus(rowsBefore) ?: 0
+    // Its top is in view however tall it is, as it only counts as read once all of it was.
+    val anchorTop = if (dateIndex != null || placedBottom != null) null else maxOf(height / 4, bar + noticeHeight)
+    // By the row above, as the date's or the message's own isn't measured yet. If there is none, the feed starts there.
+    val openingIndex = (dateIndex?.plus(if (dateTop != null) 1 else 0) ?: anchorIndex?.plus(if (anchorTop != null) 1 else 0))
+        ?.plus(rowsBefore) ?: 0
     val openingOffset = when {
         dateTop != null -> dateTop - end
         dateIndex != null -> -dateBottom
-        anchorIndex != null -> placedBottom ?: -(height * 3 / 4)
+        anchorIndex != null -> placedBottom ?: ((anchorTop ?: 0) - end)
         else -> 0
     }
     val list = rememberLazyListState(openingIndex, openingOffset)
