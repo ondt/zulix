@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -114,16 +115,16 @@ private fun RecentRow(search: Search, scope: List<SearchTerm>, realm: RealmState
     val resources = LocalResources.current
     // The heading says where those looked.
     val words = remember(search, scope, realm, resources) { (search.terms - scope.toSet()).inWords(resources, realm) }
+    val (first, others) = words.channels.partition { it.id == (words.main as? SearchTerm.InChannel)?.channelId }
     GroupRow(
-        words.title,
         Modifier.heightIn(min = 56.dp),
-        summary = words.rest,
-        lead = { SearchIcon(words.main, realm) },
         onClick = onSearch,
+        lead = { SearchIcon(words.main, realm) },
+        below = words.rest?.let { { WordsText(it, others) } },
         buttons = {
             AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.search_recent_remove, words.whole), onForget)
         },
-    )
+    ) { WordsText(words.title, first, Modifier.padding(vertical = 6.dp)) }
 }
 
 /** Ways to narrow a search, as the web app's search suggestions offer. */

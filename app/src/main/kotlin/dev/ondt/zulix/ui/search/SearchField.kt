@@ -349,7 +349,7 @@ private fun Words(state: SearchFieldState, wrong: TypedTerm?, hint: String?, onS
 private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark: () -> Unit, onRemove: (person: Int?) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val resources = LocalResources.current
-    val inWords = remember(pill, realm, resources) { listOf(pill).inWords(resources, realm).title }
+    val inWords = remember(pill, realm, resources) { listOf(pill).inWords(resources, realm).whole }
     val style = MaterialTheme.typography.bodyLarge
     val height = with(LocalDensity.current) { style.lineHeight.toDp() } + 6.dp
     val people = pill.people
