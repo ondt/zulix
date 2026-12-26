@@ -140,6 +140,10 @@ class MovePartlyAllowedException(message: String, httpStatus: Int, val firstMova
     }
 }
 
+/** Marking messages unread left those of these channels read, as you aren't subscribed to them. */
+class SkippedChannelsException(val channelIds: Set<Int>, message: String = "You aren't subscribed to this channel.") :
+    ZulipException("NOT_SUBSCRIBED", message, httpStatus = 200)
+
 /** The topic to change has no messages, or none anymore, as someone else moved or deleted them. */
 class EmptyTopicException : ZulipException("EMPTY_TOPIC", "There are no messages in this topic.", httpStatus = 400)
 
@@ -837,8 +841,11 @@ class ZulipApi(
 
     private fun typingOp(isStart: Boolean) = if (isStart) "start" else "stop"
 
-    /** Marks up to 1000 messages after [anchor] as read, or as unread. Returns where to continue, or null when done. */
-    suspend fun markNarrow(narrow: Narrow, selfUserId: Int, anchor: Long?, isRead: Boolean): Long? {
+    /**
+     * Marks up to 1000 messages after [anchor] as read, or as unread. Returns where to continue, or null when done.
+     * [onSkipped] gets the channels whose messages stayed read, as in [updateFlag].
+     */
+    suspend fun markNarrow(narrow: Narrow, selfUserId: Int, anchor: Long?, isRead: Boolean, onSkipped: (Set<Int>) -> Unit = {}): Long? {
         val result = call<NarrowFlagsResult>(HttpMethod.Post, "messages/flags/narrow") {
             form(
                 "narrow" to narrow.toApi(selfUserId).toString(),
@@ -850,6 +857,7 @@ class ZulipApi(
                 "flag" to "read",
             )
         }
+        onSkipped(result.ignored)
         return result.lastProcessedId.takeIf { !result.foundNewest }
     }
 
@@ -857,6 +865,7 @@ class ZulipApi(
     private class NarrowFlagsResult(
         @SerialName("last_processed_id") val lastProcessedId: Long? = null,
         @SerialName("found_newest") val foundNewest: Boolean,
+        @SerialName("ignored_because_not_subscribed_channels") val ignored: Set<Int> = emptySet(),
     )
 
     suspend fun topics(channelId: Int): List<ApiTopic> {

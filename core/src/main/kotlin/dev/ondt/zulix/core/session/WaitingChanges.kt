@@ -1,6 +1,7 @@
 package dev.ondt.zulix.core.session
 
 import dev.ondt.zulix.core.api.Event
+import dev.ondt.zulix.core.api.SkippedChannelsException
 import dev.ondt.zulix.core.api.UnreadableAnswerException
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
@@ -395,7 +396,7 @@ internal class WaitingChanges(
             error == null -> {
                 val (refused, done) = changes.partition { it.key.isRead && it.place?.channelId in ignored }
                 done.forEach { confirm(it, value) }
-                refused.forEach { refuse(it, value, ZulipException("NOT_SUBSCRIBED", "You aren't subscribed to this channel.", 200)) }
+                refused.forEach { refuse(it, value, SkippedChannelsException(ignored)) }
             }
 
             // Told to wait, which goes for every request.

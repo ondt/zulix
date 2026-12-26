@@ -3,6 +3,7 @@ package dev.ondt.zulix.core.session
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.Progress
+import dev.ondt.zulix.core.api.SkippedChannelsException
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.api.ZulipJson
@@ -2205,12 +2206,24 @@ class ZulipSession(
      * knows which messages those are: they show as unread once it says so. Finishes even if the caller goes away.
      */
     suspend fun markAllUnread(narrow: Narrow) = withContext(confined + NonCancellable) {
+        val skipped = HashSet<Int>()
         val self = _state.value?.selfUserId ?: return@withContext
         _madeUnread.emit(narrow)
         var anchor: Long? = null
         do {
-            anchor = api.markNarrow(narrow, self, anchor, isRead = false)
+            anchor = api.markNarrow(narrow, self, anchor, isRead = false) { skipped += it }
         } while (anchor != null)
+        if (skipped.isNotEmpty()) throw naming(skipped)
+    }
+
+    /** That messages in these channels stayed read (unread_ops.ts handle_skipped_unsubscribed_streams). */
+    private fun naming(skipped: Set<Int>): SkippedChannelsException {
+        val names = skipped.mapNotNull { id ->
+            _state.value?.channel(id)?.let { if (it.isArchived) "#${it.name} (archived)" else "#${it.name}" }
+        }
+        if (names.isEmpty()) return SkippedChannelsException(skipped)
+        val message = "Messages in unsubscribed channels (${names.joinToString(", ")}) were not marked as unread."
+        return SkippedChannelsException(skipped, message)
     }
 
     /** The messages of [narrow] known to be unread. */
@@ -2239,19 +2252,23 @@ class ZulipSession(
 
     /**
      * Marks messages unread, as [WaitingChanges]. Returns once the server has it, or throws why it
-     * refused, such as for a channel you aren't in.
+     * refused some, with [SkippedChannelsException] for channels you aren't in.
      */
-    suspend fun markUnread(messageIds: Collection<Long>) = waiting.makeAndWait {
-        loadIntoCache(messageIds)
-        val realm = _state.value ?: return@makeAndWait emptyList()
-        val keys = messageIds.filter { it !in realm.unreads }.map { ChangeKey.Flag(it, MessageFlag.READ) }
-        waiting.set(
-            keys,
-            OFF,
-            place = { key ->
-                cache[key.messageId!!]?.let { it.conversation.place(realm.isUnreadMention(it.flags, it.conversation)) }
-            },
-        ) { ON }
+    suspend fun markUnread(messageIds: Collection<Long>) = try {
+        waiting.makeAndWait {
+            loadIntoCache(messageIds)
+            val realm = _state.value ?: return@makeAndWait emptyList()
+            val keys = messageIds.filter { it !in realm.unreads }.map { ChangeKey.Flag(it, MessageFlag.READ) }
+            waiting.set(
+                keys,
+                OFF,
+                place = { key ->
+                    cache[key.messageId!!]?.let { it.conversation.place(realm.isUnreadMention(it.flags, it.conversation)) }
+                },
+            ) { ON }
+        }
+    } catch (e: SkippedChannelsException) {
+        throw naming(e.channelIds)
     }
 
     /** Stars a message, or takes the star off, as [setFlag] does. That also marks it read, so that no starred message is unread. */
