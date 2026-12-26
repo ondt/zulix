@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -79,7 +78,6 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.channel.description
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
@@ -97,7 +95,6 @@ import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.asPress
 import dev.ondt.zulix.ui.components.avatarShape
-import dev.ondt.zulix.ui.components.centeredOnLine
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isInMutedRow
@@ -332,10 +329,6 @@ internal fun recentTime(sentAt: Instant, now: Instant, use24Hour: Boolean): Stri
 private val AvatarSize = 20.dp
 private val AvatarGap = 2.dp
 
-/** Of the symbol a row starts with, and what's between it and the text. */
-private val SymbolSize = 20.sp
-private val SymbolGap = 8.dp
-
 /**
  * The web app's row on two lines: "# channel > topic" or "DM > names" as one text that wraps, then who wrote in it, when it
  * was, the @ and the unread count. One with unread messages has the background of unread topics, a bold name and a violet time,
@@ -374,30 +367,23 @@ private fun RecentRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
         val density = LocalDensity.current
-        val symbol = with(density) { SymbolSize.toDp() }.coerceAtMost(28.dp)
         val isLarge = isLargeFont()
-        Row(horizontalArrangement = Arrangement.spacedBy(SymbolGap)) {
-            Box(
-                Modifier.centeredOnLine(MaterialTheme.typography.bodyLarge).width(symbol),
-                contentAlignment = Alignment.Center,
-            ) { Symbol(conversation, realm, symbol, presenceOf, container) }
-            Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                Name(row, realm, onMenu, maxLines = if (isLarge) 6 else 3)
-                if (leftOut != null && isLarge) Quiet(stringResource(leftOut.label), Modifier.clearAndSetSemantics {})
-                val spoken = spokenDetails(row, realm, time, leftOut)
-                // The count is the tallest of these with large text. Its room stays when it goes.
-                val height = maxOf(AvatarSize, with(density) { 18.5.sp.toDp() })
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = height).clearAndSetSemantics { contentDescription = spoken },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.weight(1f)) {
-                        Participants(row, realm, if (leftOut == null && !isLarge) MAX_AVATARS else 2, openMenu)
-                    }
-                    if (leftOut != null && !isLarge) Quiet(stringResource(leftOut.label), Modifier.padding(start = 8.dp))
-                    TimeText(time, unread)
-                    Counts(row, container, onMarkRead, onMenu)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Name(row, realm, presenceOf, container, onMenu, maxLines = if (isLarge) 6 else 3)
+            if (leftOut != null && isLarge) Quiet(stringResource(leftOut.label), Modifier.clearAndSetSemantics {})
+            val spoken = spokenDetails(row, realm, time, leftOut)
+            // The count is the tallest of these with large text. Its room stays when it goes.
+            val height = maxOf(AvatarSize, with(density) { 18.5.sp.toDp() })
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = height).clearAndSetSemantics { contentDescription = spoken },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    Participants(row, realm, if (leftOut == null && !isLarge) MAX_AVATARS else 2, openMenu)
                 }
+                if (leftOut != null && !isLarge) Quiet(stringResource(leftOut.label), Modifier.padding(start = 8.dp))
+                TimeText(time, unread)
+                Counts(row, container, onMarkRead, onMenu)
             }
         }
     }
@@ -434,7 +420,14 @@ private fun shownVisibility(row: RecentConversation, topic: Conversation.Topic, 
 
 /** What names the conversation, with a topic's visibility right behind it, which opens the topic's menu. */
 @Composable
-private fun Name(row: RecentConversation, realm: RealmState, onMenu: () -> Unit, maxLines: Int) {
+private fun Name(
+    row: RecentConversation,
+    realm: RealmState,
+    presenceOf: (User) -> PresenceStatus?,
+    background: Color,
+    onMenu: () -> Unit,
+    maxLines: Int,
+) {
     val isMuted = isInMutedRow
     val unread = row.unread > 0 && !isMuted
     val color = if (unread) ZulixTheme.colors.textStrong else rowNameColor
@@ -452,7 +445,6 @@ private fun Name(row: RecentConversation, realm: RealmState, onMenu: () -> Unit,
             channelColor = placeColor,
             endWeight = weight,
             endStyle = conversation.nameStyle,
-            hasSymbol = false,
             isSteady = true,
             mark = shownVisibility(row, conversation, realm)?.let { { VisibilityMark(it, onMenu) } },
         )
@@ -474,6 +466,7 @@ private fun Name(row: RecentConversation, realm: RealmState, onMenu: () -> Unit,
                 nameColor = placeColor,
                 endWeight = weight,
                 isSteady = true,
+                symbol = { DirectSymbol(conversation, realm, it, presenceOf, background) },
             )
         }
     }
@@ -508,39 +501,39 @@ private fun Counts(row: RecentConversation, background: Color, onMarkRead: () ->
     }
 }
 
-/** What a row starts with: the channel's symbol in its color, the other person's activity, or the icon of a group or a bot. */
+/** In front of a direct conversation's name: the other person's activity, or the icon of a group or a bot. */
 @Composable
-private fun Symbol(conversation: Conversation, realm: RealmState, size: Dp, presenceOf: (User) -> PresenceStatus?, background: Color) {
-    when (conversation) {
-        is Conversation.Topic -> ChannelIcon(realm.channel(conversation.channelId), size = size)
+private fun DirectSymbol(
+    conversation: Conversation.Direct,
+    realm: RealmState,
+    size: Dp,
+    presenceOf: (User) -> PresenceStatus?,
+    background: Color,
+) = Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+    val person = realm.users[conversation.recipientIds(realm.selfUserId).singleOrNull()]
+    when {
+        conversation.otherUserIds.size > 1 -> AppIcon(
+            R.drawable.ic_symbol_group,
+            size = size,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
-        is Conversation.Direct -> {
-            val person = realm.users[conversation.recipientIds(realm.selfUserId).singleOrNull()]
-            when {
-                conversation.otherUserIds.size > 1 -> AppIcon(
-                    R.drawable.ic_symbol_group,
-                    size = size,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        person == null -> Unit
 
-                person == null -> Unit
+        // Without a name beside it, the usual color of bots would be too pale on light.
+        person.isBot -> AppIcon(
+            R.drawable.ic_bot,
+            size = size,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            contentDescription = stringResource(R.string.bot),
+        )
 
-                // Without a name beside it, the usual color of bots would be too pale on light.
-                person.isBot -> AppIcon(
-                    R.drawable.ic_bot,
-                    size = size,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    contentDescription = stringResource(R.string.bot),
-                )
-
-                else -> PresenceDot(
-                    remember(presenceOf, person) { { presenceOf(person) } },
-                    background,
-                    size = size * 0.55f,
-                    isAlone = true,
-                )
-            }
-        }
+        else -> PresenceDot(
+            remember(presenceOf, person) { { presenceOf(person) } },
+            background,
+            size = size * 0.55f,
+            isAlone = true,
+        )
     }
 }
 
