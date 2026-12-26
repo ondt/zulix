@@ -48,6 +48,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.FirstShown
+import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.UnfinishedForms
@@ -516,17 +517,25 @@ class FeedViewModel @AssistedInject constructor(
     /** After a refusal the icon goes back to what it was. */
     fun setVisibility(topic: Conversation.Topic, visibility: TopicVisibility) = attempt { session.setTopicVisibility(topic, visibility) }
 
-    /** Whether marking the combined feed read was asked for and waits for a yes. */
+    /** What to ask before all of this feed is marked read, where that's many conversations. A channel's is marked at once. */
+    val markAllReadQuestion = when (narrow) {
+        Narrow.CombinedFeed -> Question.MARK_COMBINED_FEED_READ
+        Narrow.AllDirect -> Question.MARK_DIRECT_MESSAGES_READ
+        else -> null
+    }
+
+    /** Whether marking all read was asked for and [markAllReadQuestion] waits for a yes. */
     var asksToMarkAllRead by mutableStateOf(false)
 
-    /** Asks before it does that in the combined feed, whose messages are of all conversations. */
-    fun markAllRead() = if (narrow == Narrow.CombinedFeed && mayHaveUnread()) asksToMarkAllRead = true else markRead()
+    fun markAllRead() = if (markAllReadQuestion != null && mayHaveUnread()) asksToMarkAllRead = true else markRead()
 
     fun markRead() = attempt { session.markAllRead(narrow) }
 
-    /** Whether the combined feed has anything unread, as far as that's known. */
+    /** Whether the combined feed or that of all direct messages has anything unread, as far as that's known. */
     private fun mayHaveUnread() = session.state.value?.let { realm ->
-        realm.oldUnreadsMissing || realm.unreads.byConversation.keys.any { !realm.isMuted(it) }
+        realm.oldUnreadsMissing || realm.unreads.byConversation.keys.any {
+            !realm.isMuted(it) && (narrow == Narrow.CombinedFeed || it is Conversation.Direct)
+        }
     } == true
 
     /** Asks to put this conversation or channel on the home screen. Null where the launcher can't, or for another kind of feed. */

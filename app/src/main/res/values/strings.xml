@@ -657,9 +657,10 @@
     <string name="add_to_home_screen">Add to home screen</string>
     <string name="added_to_home_screen">Added to the home screen</string>
     <string name="add_to_home_screen_failed">Couldn\'t add it to the home screen</string>
-    <!-- In the menu of the Inbox tab, and the question that it and the combined feed ask -->
+    <!-- In the menu of the Inbox tab, and the question that it and the feeds of many conversations ask -->
     <string name="inbox_mark_all_read">Mark all as read</string>
     <string name="mark_read_title">Mark all as read?</string>
+    <string name="mark_read_title_direct">Mark all direct messages as read?</string>
     <string name="mark_read_confirm">Mark as read</string>
     <plurals name="mark_read_count">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> message will be marked as read.</item>

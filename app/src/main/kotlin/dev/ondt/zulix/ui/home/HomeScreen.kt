@@ -104,6 +104,7 @@ import dev.ondt.zulix.ui.components.GroupSquare
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
@@ -186,7 +187,7 @@ fun HomeScreen(
         val close = { viewModel.asksToMarkAllRead = false }
         MarkAllReadDialog(
             realm,
-            withMuted = true,
+            Question.MARK_ALL_READ,
             onConfirm = {
                 close()
                 viewModel.markAllRead()

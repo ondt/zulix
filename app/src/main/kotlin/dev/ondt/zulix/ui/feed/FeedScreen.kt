@@ -330,11 +330,12 @@ fun FeedScreen(
     TellMoves(viewModel, snackbar, onNavigate)
     TellSent(viewModel, snackbar, onBack)
     val realmToRead = state?.realm
-    if (viewModel.asksToMarkAllRead && realmToRead != null) {
+    val markAllReadQuestion = viewModel.markAllReadQuestion
+    if (viewModel.asksToMarkAllRead && markAllReadQuestion != null && realmToRead != null) {
         val close = { viewModel.asksToMarkAllRead = false }
         MarkAllReadDialog(
             realmToRead,
-            withMuted = false,
+            markAllReadQuestion,
             onConfirm = {
                 close()
                 viewModel.markRead()

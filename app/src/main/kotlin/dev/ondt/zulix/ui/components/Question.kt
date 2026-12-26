@@ -54,6 +54,9 @@ enum class Question(
     /** From the Inbox tab, also what's muted. */
     MARK_ALL_READ(isOffAtFirst = true),
     MARK_COMBINED_FEED_READ(isOffAtFirst = true),
+
+    /** From the feed of all direct messages. */
+    MARK_DIRECT_MESSAGES_READ(isOffAtFirst = true),
     RESOLVE_TOPIC(isOffAtFirst = true),
 
     /** One that you can subscribe to again. */
