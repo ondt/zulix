@@ -481,6 +481,8 @@ data class ApiSubscription(
     @SerialName("date_created") val createdAt: Long? = null,
     /** Since feature level 394. */
     @SerialName("subscriber_count") val subscriberCount: Int? = null,
+    /** Only comes when you're subscribed while connected. Then the count is the one from before, without you. */
+    val subscribers: List<Int>? = null,
     @SerialName("stream_weekly_traffic") val weeklyTraffic: Int? = null,
     // Null is as for all channels.
     @SerialName("push_notifications") val pushNotifications: Boolean? = null,
@@ -509,7 +511,7 @@ data class ApiSubscription(
         renderedDescription = renderedDescription,
         creatorId = creatorId,
         createdAt = createdAt,
-        subscriberCount = subscriberCount,
+        subscriberCount = subscribers?.size ?: subscriberCount,
         weeklyTraffic = weeklyTraffic,
         notifications = buildMap {
             pushNotifications?.let { put(ChannelNotification.PUSH, it) }
