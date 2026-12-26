@@ -44,6 +44,9 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.LocalBuiltInParts
+import dev.ondt.zulix.ui.rememberSlices
+import dev.ondt.zulix.ui.slicedToRows
 
 /**
  * Which of the rows that a field finds Enter takes: the one at [start], usually the first, as that's the best one, until
@@ -212,7 +215,7 @@ internal fun <T> FoundList(
     val list = remember(typed) { LazyListState() }
     ShowMarked(mark, list)
     LazyColumn(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).semantics {
+        modifier.slicedToRows(rememberSlices(Unit, LocalBuiltInParts.current)).fillMaxWidth().clip(MaterialTheme.shapes.large).semantics {
             liveRegion = LiveRegionMode.Polite
             contentDescription = said
             isTraversalGroup = true

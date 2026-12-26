@@ -55,6 +55,7 @@ import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.BackBeforeKeyboard
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FoundList
@@ -269,6 +270,12 @@ internal fun rememberSuggesting(text: TextFieldState, state: MessageBoxState, re
     val directory by rememberUpdatedState(LocalContentEnvironment.current.directory)
     LaunchedEffect(suggesting, data) { suggesting.follow({ latestRealm }, data) { directory } }
     return suggesting
+}
+
+/** What reads [Suggesting.shown] is composed again with each letter, so it's apart from the message box. */
+@Composable
+internal fun CloseBeforeKeyboard(suggesting: Suggesting) {
+    if (suggesting.shown != null) BackBeforeKeyboard(suggesting::close)
 }
 
 /** The suggestions with the best one right at the text: above it, or below it where that takes the whole page. */

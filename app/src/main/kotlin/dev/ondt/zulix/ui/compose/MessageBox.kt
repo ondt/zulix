@@ -117,6 +117,7 @@ import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.ui.BuiltInParts
+import dev.ondt.zulix.ui.InPartsWhileThere
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.BackBeforeKeyboard
@@ -225,7 +226,6 @@ fun MessageBox(
     val turn = rememberPreviewTurn(state.preview)
     val suggesting = rememberSuggesting(text, state, realm, suggestions)
     val canSuggest = !use.isReadOnly && !isPreviewing && state.finding == null
-    val suggested = suggesting.shown.takeIf { canSuggest }
     var lines by remember { mutableIntStateOf(1) }
     var asksForLink by remember { mutableStateOf(false) }
     var showsEmojiSheet by remember { mutableStateOf(false) }
@@ -490,7 +490,7 @@ fun MessageBox(
     if (state.finding != null) BackBeforeKeyboard(::stopFinding)
     // A quote, for example. It must not come unseen.
     LaunchedEffect(message) { snapshotFlow { message.blocks }.drop(1).collect { if (state.finding != null) stopFinding() } }
-    if (suggested != null) BackBeforeKeyboard(suggesting::close)
+    if (canSuggest) CloseBeforeKeyboard(suggesting)
     LaunchedEffect(staysClosed, state.finding == null) { if (staysClosed && state.finding == null) focus.requestFocus() }
     LaunchedEffect(room.hasKeyboard) { if (room.hasKeyboard) staysClosed = false }
     // Turned or left, the screen has the message again.
@@ -583,8 +583,8 @@ fun MessageBox(
             }
         },
         suggestions = {
-            if (suggested != null) {
-                SuggestionList(suggested, realm, suggestions, isAboveField = !isExpanded, onPick = { pickSuggestion(suggested.query, it) })
+            InPartsWhileThere(suggesting.shown.takeIf { canSuggest }) { now ->
+                SuggestionList(now, realm, suggestions, isAboveField = !isExpanded, onPick = { pickSuggestion(now.query, it) })
             }
         },
         corners = { Box(Modifier.background(colors.messageBackground)) },
@@ -649,7 +649,7 @@ fun MessageBox(
                             // Something else wants to write in the message, such as an answer. What's typed must not go there unseen.
                             .onFocusChanged { if (it.isFocused) state.finding = null }
                             .contentReceiver(receiver)
-                            .backBeforeKeyboard(suggested != null, suggesting::close)
+                            .backBeforeKeyboard(suggesting::close) { canSuggest && suggesting.shown != null }
                             .onPreviewKeyEvent { event ->
                                 val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
                                 (isEnter && message.isEnterForPick(event.nativeKeyEvent.downTime)) ||
@@ -1251,7 +1251,7 @@ private fun BoxLayout(
         val most = minOf(listMax, rest / 2)
         list = lists.measureAll(Constraints(maxWidth = pillWidth, maxHeight = most))
         // Below the text, its best row is at the top, and keeps its place there however many there are.
-        listRoom = if (list.isEmpty()) 0 else most + margin
+        listRoom = if (list.sumHeight() == 0) 0 else most + margin
         val page = Constraints.fixed(width, (rest - listRoom).coerceAtLeast(0))
         fieldNow = fields.firstOrNull()?.measure(page)
         previewNow = previews.measureAll(page)
@@ -1271,7 +1271,7 @@ private fun BoxLayout(
         pickerShown = (pickerNow.sumHeight() * open).roundToInt()
         val rest = (height - around - pickerShown - pillHeight - margin).coerceAtLeast(0)
         list = lists.measureAll(Constraints(maxWidth = pillWidth, maxHeight = minOf(listMax, rest)))
-        listRoom = if (list.isEmpty()) 0 else list.sumHeight() + margin
+        listRoom = if (list.sumHeight() == 0) 0 else list.sumHeight() + margin
     }
     val pillNow = pills.measureAll(Constraints.fixed(pillWidth, pillHeight))
     above.shown = pickerShown

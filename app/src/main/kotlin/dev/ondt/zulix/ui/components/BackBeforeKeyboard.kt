@@ -33,12 +33,12 @@ internal fun BackBeforeKeyboard(onBack: () -> Unit) {
 }
 
 /** For a field, before Android 13: there a back press is a key that goes to the keyboard first. */
-internal fun Modifier.backBeforeKeyboard(isOn: Boolean, onBack: () -> Unit) =
-    if (!isOn || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+internal fun Modifier.backBeforeKeyboard(onBack: () -> Unit, isOn: () -> Boolean = { true }) =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         this
     } else {
         onInterceptKeyBeforeSoftKeyboard { event ->
-            if (event.key != Key.Back) return@onInterceptKeyBeforeSoftKeyboard false
+            if (event.key != Key.Back || !isOn()) return@onInterceptKeyBeforeSoftKeyboard false
             if (event.type == KeyEventType.KeyUp) onBack()
             true
         }

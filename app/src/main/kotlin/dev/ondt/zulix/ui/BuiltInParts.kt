@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,10 @@ import kotlinx.coroutines.flow.first
 @Stable
 internal class BuiltInParts(isShown: Boolean = false) : BuiltAhead {
     override var isShown by mutableStateOf(isShown)
+        private set
+
+    /** Shown before, and out of sight now. */
+    internal var isGone by mutableStateOf(false)
         private set
 
     internal val layout = SubcomposeLayoutState()
@@ -88,6 +93,11 @@ internal class BuiltInParts(isShown: Boolean = false) : BuiltAhead {
 
     fun show() {
         isShown = true
+    }
+
+    /** Takes it out of sight, but not apart yet. */
+    fun hide() {
+        isGone = true
     }
 
     /** For what someone waits for, with nothing moving meanwhile: builds it in the next frames, and shows it. */
@@ -146,8 +156,31 @@ internal fun BuiltInParts(built: BuiltInParts, content: @Composable () -> Unit) 
         built.constraints = constraints
         if (!built.isShown) return@SubcomposeLayout layout(constraints.maxWidth, 0) {}
         val placeables = subcompose(Unit, stable).fastMap { it.measure(constraints) }
+        if (built.isGone) return@SubcomposeLayout layout(constraints.maxWidth, 0) {}
         layout(constraints.maxWidth, placeables.maxOfOrNull { it.height } ?: 0) { placeables.fastForEach { it.place(0, 0) } }
     }
+}
+
+/**
+ * What's there while [value] isn't null, if coming and going each take longer than a frame has: it's built in parts before
+ * it shows, and out of sight a frame before it's taken apart.
+ */
+@Composable
+internal fun <T : Any> InPartsWhileThere(value: T?, content: @Composable (T) -> Unit) {
+    var parts by remember { mutableStateOf<BuiltInParts?>(null) }
+    val last = remember { arrayOf<Any?>(null) }
+    SideEffect { if (value != null) last[0] = value else parts?.hide() }
+    LaunchedEffect(value != null) {
+        if (value != null) {
+            BuiltInParts().also { parts = it }.buildAndShow()
+        } else if (parts != null) {
+            withFrameNanos {}
+            parts = null
+        }
+    }
+    @Suppress("UNCHECKED_CAST")
+    val shown = value ?: last[0] as T? ?: return
+    parts?.let { key(it) { BuiltInParts(it) { content(shown) } } }
 }
 
 /**

@@ -139,6 +139,16 @@ internal fun Modifier.sliced(slices: Slices, fromBottom: Boolean = false) = this
         layout(list.width, constraints.maxHeight) { list.place(0, if (fromBottom) constraints.maxHeight - height else 0) }
     }
 
+/** For a list that's only as high as its rows, up to the height it may have. */
+internal fun Modifier.slicedToRows(slices: Slices) = this
+    .then(SlicedElement(slices))
+    .layout { measurable, constraints ->
+        slices.hasList = true
+        if (slices.part == 0f) return@layout layout(constraints.maxWidth, 0) {}
+        val list = measurable.measure(constraints.copy(minHeight = 0, maxHeight = (constraints.maxHeight * slices.part).toInt()))
+        layout(list.width, list.height) { list.place(0, 0) }
+    }
+
 private data class SlicedElement(private val slices: Slices) : RemeasurementModifier {
     override fun onRemeasurementAvailable(remeasurement: Remeasurement) {
         slices.remeasurement = remeasurement

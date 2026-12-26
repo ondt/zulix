@@ -169,7 +169,7 @@ internal fun EmojiFindField(
             InterceptPlatformTextInput(remember(finding) { BackspaceInterceptor { finding.onBackspace() } }) {
                 BasicTextField(
                     finding.field,
-                    Modifier.fillMaxSize().focusRequester(focus).backBeforeKeyboard(true, onBack).onPreviewKeyEvent { event ->
+                    Modifier.fillMaxSize().focusRequester(focus).backBeforeKeyboard(onBack).onPreviewKeyEvent { event ->
                         val isDown = event.type == KeyEventType.KeyDown
                         when (event.key) {
                             Key.Backspace -> isDown && finding.onBackspace()
