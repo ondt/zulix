@@ -5,7 +5,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.session.SavedParts
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,17 +57,7 @@ class SavedAccounts @Inject constructor(@ApplicationContext private val context:
 
         override fun write(part: SavedParts.Part, bytes: ByteArray?) {
             val file = file(part)
-            if (bytes == null) {
-                file.delete()
-                return
-            }
-            file.parentFile?.mkdirs() // "Clear cache" takes the cache's too
-            val temporary = File(file.path + ".new")
-            temporary.writeBytes(bytes)
-            if (!temporary.renameTo(file)) {
-                temporary.delete()
-                throw IOException("Couldn't replace ${file.name}")
-            }
+            if (bytes == null) file.delete() else file.replaceWith(bytes)
         }
     }
 

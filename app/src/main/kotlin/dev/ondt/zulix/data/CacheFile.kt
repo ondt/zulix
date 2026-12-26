@@ -56,10 +56,7 @@ class CacheFile(context: Context, name: String) {
             JsonObject(values.mapValues { JsonPrimitive(it.value) }).toString()
         }
         runCatching {
-            file.parentFile?.mkdirs()
-            val temporary = File(file.path + ".new")
-            temporary.writeText(text)
-            if (!temporary.renameTo(file)) temporary.delete()
+            file.replaceWith(text)
         }
     }
 

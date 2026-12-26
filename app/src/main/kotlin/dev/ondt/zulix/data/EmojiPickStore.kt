@@ -1,10 +1,8 @@
 package dev.ondt.zulix.data
 
 import android.content.Context
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.model.EmojiPick
 import dev.ondt.zulix.core.session.ZulipSession
@@ -20,7 +18,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class EmojiPickStore @Inject constructor(@ApplicationContext context: Context) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("emoji_picks") }
+    private val store = preferencesStore(context, "emoji_picks")
 
     /** Gives [session] what was kept for [account], then keeps every change. Runs until cancelled. */
     suspend fun keep(session: ZulipSession, account: Account) {

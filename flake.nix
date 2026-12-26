@@ -346,8 +346,9 @@
                 PATH="$PATH:${pkgs.util-linux}/bin" bash ${./nix}/sign-release-test.sh "$root/keystore/dev.keystore"
                 cd "$root"
                 # "Reset all settings" resets what ChoiceStores opens. These others keep nothing that is a choice, or have a reset of their own.
-                if git grep -nE '[pP]referencesDataStore|getSharedPreferences' -- 'app/src/main/*.kt' \
-                  ':!*/ChoiceStores.kt' ':!*/DebugOptions.kt' ':!*/EmojiPickStore.kt' ':!*/RecentSearches.kt' ':!*/AppStorage.kt'; then
+                if git grep -nE '[pP]referencesDataStore|preferencesStore\(|getSharedPreferences' -- 'app/src/main/*.kt' \
+                  ':!*/ChoiceStores.kt' ':!*/DebugOptions.kt' ':!*/EmojiPickStore.kt' ':!*/RecentSearches.kt' ':!*/AppStorage.kt' \
+                  ':!*/StoredFiles.kt'; then
                   echo 'Open it through ChoiceStores, or "Reset all settings" would miss it.' >&2
                   exit 1
                 fi

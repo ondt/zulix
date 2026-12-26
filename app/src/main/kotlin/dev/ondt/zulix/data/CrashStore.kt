@@ -165,8 +165,7 @@ class CrashStore @Inject constructor(@ApplicationContext private val context: Co
     }
 
     private fun writeState(state: State) {
-        folder.mkdirs()
-        stateFile.writeText("seen=${state.seen}\nchecked=${state.checked}\n" + (state.version?.let { "version=$it\n" } ?: ""))
+        stateFile.replaceWith("seen=${state.seen}\nchecked=${state.checked}\n" + (state.version?.let { "version=$it\n" } ?: ""))
     }
 
     private companion object {

@@ -2,6 +2,7 @@ package dev.ondt.zulix.data
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -12,6 +13,8 @@ import javax.inject.Singleton
 
 interface ByteCipher {
     fun encrypt(plaintext: ByteArray): ByteArray
+
+    /** Throws a [GeneralSecurityException] if [ciphertext] is damaged, also if it's empty or cut short. */
     fun decrypt(ciphertext: ByteArray): ByteArray
 }
 
@@ -39,6 +42,7 @@ class KeystoreCipher @Inject constructor() : ByteCipher {
     }
 
     override fun decrypt(ciphertext: ByteArray): ByteArray {
+        if (ciphertext.size <= IV_BYTES) throw GeneralSecurityException("Too short to be encrypted")
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, ciphertext, 0, IV_BYTES))
         return cipher.doFinal(ciphertext, IV_BYTES, ciphertext.size - IV_BYTES)

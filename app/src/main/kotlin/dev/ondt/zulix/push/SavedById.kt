@@ -2,6 +2,7 @@ package dev.ondt.zulix.push
 
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.SavedAccounts
+import dev.ondt.zulix.data.replaceWith
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -50,10 +51,7 @@ internal class SavedById<T>(private val file: File, value: KSerializer<T>) {
 
     private fun write(values: Map<Int, T>) {
         runCatching {
-            file.parentFile?.mkdirs()
-            val temporary = File(file.path + ".new")
-            temporary.writeText(Json.encodeToString(serializer, values))
-            if (!temporary.renameTo(file)) temporary.delete()
+            file.replaceWith(Json.encodeToString(serializer, values))
         }
     }
 }

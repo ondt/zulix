@@ -1,6 +1,7 @@
 package dev.ondt.zulix.data.debug
 
 import android.util.Log
+import dev.ondt.zulix.data.replaceWith
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -130,9 +131,7 @@ class LogFile<T : Any>(
             val count = (lines ?: readLines().size) + new.size
             if (count > keep + keep / 2) {
                 val kept = (readLines() + new).takeLast(keep)
-                val temporary = File(file.path + ".new")
-                temporary.writeText(kept.joinToString("") { "\n" + it })
-                if (!temporary.renameTo(file)) throw IOException()
+                file.replaceWith(kept.joinToString("") { "\n" + it })
                 lines = kept.size
             } else {
                 file.parentFile?.mkdirs()

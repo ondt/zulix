@@ -2,10 +2,8 @@ package dev.ondt.zulix.data
 
 import android.content.Context
 import android.util.Log
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.model.Search
 import kotlinx.coroutines.flow.Flow
@@ -22,7 +20,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class RecentSearches @Inject constructor(@ApplicationContext context: Context) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("recent_searches") }
+    private val store = preferencesStore(context, "recent_searches")
 
     fun of(account: Account): Flow<List<Search>> = store.data.map { read(it[key(account)]) }.catch {
         if (it !is IOException) throw it

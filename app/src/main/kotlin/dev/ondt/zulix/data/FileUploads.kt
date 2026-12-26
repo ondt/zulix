@@ -195,9 +195,7 @@ private class UploadFolders(private val context: Context) {
 
     fun saveInfo(id: String, info: UploadInfo) {
         try {
-            val file = infoOf(id)
-            checkNotNull(file.parentFile).mkdirs()
-            file.writeText(UPLOAD_JSON.encodeToString(info))
+            infoOf(id).replaceWith(UPLOAD_JSON.encodeToString(info))
         } catch (e: IOException) {
             Log.w("FileUploads", "Couldn't save an upload", e) // it only won't go on if Android stops the app
         }
@@ -487,6 +485,7 @@ class FileUploads(
                         if (size > limit) throw TooBigException(null)
                         to.write(buffer, 0, count)
                     }
+                    to.fd.sync() // before what's kept about it says that it's whole
                 }
             }
             if (size < saidSize) throw EOFException()

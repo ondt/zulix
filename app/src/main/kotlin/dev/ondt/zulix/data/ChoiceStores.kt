@@ -4,10 +4,8 @@ import android.content.Context
 import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -79,7 +77,7 @@ class ChoiceStores @Inject constructor(
     private val stores = ConcurrentHashMap<ChoiceFile, ChoiceStore>()
 
     operator fun get(file: ChoiceFile): ChoiceStore = stores.computeIfAbsent(file) {
-        ChoiceStore(it, PreferenceDataStoreFactory.create { context.preferencesDataStoreFile(it.fileName) }, scope, ::isResetting)
+        ChoiceStore(it, preferencesStore(context, it.fileName), scope, ::isResetting)
     }
 
     /** Until all are read, screens would show defaults that change right after. */

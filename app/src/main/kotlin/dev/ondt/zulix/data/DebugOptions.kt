@@ -5,13 +5,11 @@ import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.runtime.compositionLocalOf
 import androidx.datastore.preferences.core.MutablePreferences
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
 import dev.ondt.zulix.data.debug.Simulation
@@ -74,7 +72,7 @@ val LocalDebugOptions = compositionLocalOf { DebugSettings() }
  */
 @Singleton
 class DebugOptions @Inject constructor(@ApplicationContext context: Context, @AppScope scope: CoroutineScope) {
-    private val store = PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("debug") }
+    private val store = preferencesStore(context, "debug")
 
     // One change after the other, in the order they were asked for.
     private val inOrder = CoroutineScope(scope.coroutineContext + Dispatchers.Default.limitedParallelism(1))
