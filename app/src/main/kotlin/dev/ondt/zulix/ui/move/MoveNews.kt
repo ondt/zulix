@@ -11,12 +11,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.PropagateMode
-import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.TopicSnackbar
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.feed.FeedViewModel
+import dev.ondt.zulix.ui.toMessage
 import kotlinx.coroutines.flow.filterNotNull
 
 /**
@@ -45,7 +45,7 @@ fun TellMoves(viewModel: FeedViewModel, snackbar: SnackbarHostState, onNavigate:
                     ),
                 )
                 if (result == SnackbarResult.ActionPerformed) {
-                    onNavigate(Screen.Feed(Narrow.InConversation(move.to), move.messageId))
+                    onNavigate(move.to.toMessage(move.messageId))
                 }
             }
         }

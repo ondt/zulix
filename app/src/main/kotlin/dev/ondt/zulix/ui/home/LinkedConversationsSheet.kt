@@ -13,7 +13,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.store.LinkedConversation
 import dev.ondt.zulix.core.store.LinkedConversations
@@ -26,6 +25,8 @@ import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.rememberHold
+import dev.ondt.zulix.ui.toMessage
+import dev.ondt.zulix.ui.toScreen
 
 /**
  * The topics that a topic links to and that link to it, as in the web app's left_sidebar_topic_links_popover.hbs. A tap opens
@@ -38,7 +39,7 @@ internal fun LinkedConversationsSheet(links: LinkedConversations, realm: RealmSt
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
         val close = rememberSheetCloser()
         val open = { linked: LinkedConversation ->
-            close { onNavigate(Screen.Feed(Narrow.InConversation(linked.topic), linked.messageId)) }
+            close { onNavigate(linked.messageId?.let(linked.topic::toMessage) ?: linked.topic.toScreen()) }
         }
         SheetTitle(AnnotatedString(title), below = { Text(stringResource(R.string.topic_links_saved_only)) })
         LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 8.dp)) {

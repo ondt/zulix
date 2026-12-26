@@ -28,7 +28,7 @@ import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.scheduled.LaterCard
 import dev.ondt.zulix.ui.scheduled.LaterPage
 import dev.ondt.zulix.ui.scheduled.tell
-import dev.ondt.zulix.ui.toScreen
+import dev.ondt.zulix.ui.toMessage
 import kotlinx.coroutines.launch
 
 /**
@@ -56,7 +56,7 @@ fun RemindersScreen(
             place?.untilShown()
             fun say(text: String) = scope.launch { snackbar.tell(text) }
             when (effect) {
-                is ReminderEffect.Open -> latestOnNavigate(effect.conversation.toScreen().copy(messageId = effect.messageId))
+                is ReminderEffect.Open -> latestOnNavigate(effect.conversation.toMessage(effect.messageId))
                 ReminderEffect.MessageGone -> say(resources.getString(R.string.reminder_message_gone))
                 is ReminderEffect.Failed -> say(resources.errorMessage(effect.error))
             }

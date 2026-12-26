@@ -206,6 +206,7 @@ import dev.ondt.zulix.ui.search.searchHereAction
 import dev.ondt.zulix.ui.sliced
 import dev.ondt.zulix.ui.swipesToSide
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.toMessage
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.widget.copyText
@@ -857,7 +858,7 @@ private fun FeedScaffold(
                             onLongPress,
                             onOpen = { conversation, messageId ->
                                 found.onOpened()
-                                onNavigate(conversation.toScreen().copy(messageId = messageId))
+                                onNavigate(conversation.toMessage(messageId))
                             },
                             cardsPadding,
                         )
@@ -1160,9 +1161,10 @@ private fun MessageList(
     val height = if (page.orPlace?.isShown == false) room.height else Snapshot.withoutReadObservation { room.height }
     // Opens with the first unread message about a quarter of the way down, the newest at the bottom
     // otherwise. A message opened from another feed stays where it was there, unless the text box
-    // would cover its start.
+    // would cover its start, or its top was out of view and it's the one that was asked for.
     val placedBottom = with(LocalDensity.current) {
         opened?.place?.takeIf { opened.messageId == feed.initialAnchor && it.top + 48.dp.toPx() <= height }
+            ?.takeIf { !opened.pulses || it.top >= barHeight.roundToPx() + noticeHeight }
             ?.let { it.bottom - (it.height ?: height) + endRoomNow.roundToPx() }
     }
     val anchorIndex = feed.initialAnchor
@@ -1266,6 +1268,8 @@ private fun MessageList(
         isThere[0] = true
     }
     val isInPlace = hasShown && slices.isWhole
+    val askedId = opened?.messageId?.takeIf { it == feed.initialAnchor && !state.isElsewhere }
+    val asked = rememberAskedMessage(askedId, opened?.pulses == true, list, width, isInPlace, page.orPlace)
 
     val arrivals = rememberArrivals(list, items, feed.hasNewest, isInPlace, onSentShown = { writing?.onRowShown(it) })
     if (isInPlace) HoldPlace(list, items, rowsBefore, viewport)
@@ -1361,6 +1365,10 @@ private fun MessageList(
         found?.onOpened?.invoke()
         onNavigate(conversation.toScreen().copy(messageId = messageId, place = messageId?.let(list::placeOf)))
     }
+    val openMessage = { message: Message ->
+        found?.onOpened?.invoke()
+        onNavigate(message.conversation.toMessage(message.id, list.placeOf(message.id)))
+    }
     if (pressed != null) SideEffect { pressed.place = { list.placeOf(pressed.message.id) } }
     val feedBar: @Composable (Conversation, LocalDate, () -> Long?, Modifier) -> Unit = { conversation, date, messageBelow, modifier ->
         RecipientHeader(
@@ -1396,6 +1404,7 @@ private fun MessageList(
                         hasArrived[0] = true
                         reading.arrive()
                     }
+                    if (anchorTop != null) asked?.onLaidOut(scope, anchorTop, covered)
                     place.onLaidOut(scope)
                     sizes.onLaidOut()
                 }.then(sizes),
@@ -1480,7 +1489,8 @@ private fun MessageList(
                                     history = editHistoryLink(item.message, realm, onNavigate),
                                     isBeingEdited = item.message.id in state.beingEdited,
                                     onOpenReminder = actions.onOpenReminder,
-                                    onClick = found?.let { { openAt(item.message.conversation, item.message.id) } },
+                                    onClick = found?.let { { openMessage(item.message) } },
+                                    pulse = asked?.takeIf { it.id == item.message.id }?.pulse?.strength,
                                 )
                             }
                         }

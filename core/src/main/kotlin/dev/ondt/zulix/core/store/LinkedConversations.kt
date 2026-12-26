@@ -126,7 +126,7 @@ class ConversationLinks internal constructor(private val store: MessageStore, pr
         val link = parseInternalLink(url, realmUrl, selfUserId)
         val topic = (link?.narrow as? Narrow.InConversation)?.conversation as? Conversation.Topic ?: return@mapNotNull null
         // A link "with" a message is to the topic, wherever that message is now.
-        Link(topic, link.messageId, isToMessage = "/near/" in url)
+        Link(topic, link.messageId, isToMessage = link.isToMessage)
     }.toList()
 
     /** Where a link leads now, or null if that's a direct conversation. */

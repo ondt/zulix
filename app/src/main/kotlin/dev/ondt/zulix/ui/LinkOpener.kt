@@ -115,7 +115,7 @@ class LinkOpener(
     private val realmUrl = api.credentials.realmUrl
 
     private fun screen(link: String): Screen? {
-        parseInternalLink(link, realmUrl, selfUserId)?.let { return Screen.Feed(it.narrow, it.messageId) }
+        parseInternalLink(link, realmUrl, selfUserId)?.let { return Screen.Feed(it.narrow, it.messageId, pulses = it.isToMessage) }
         webAppPlace(link, realmUrl)?.let(WebAppPlaces::screenOf)?.let { return it }
         val search = realm()?.let { parseSearchLink(link, realmUrl, it) } ?: return null
         val narrow = search.toNarrow(selfUserId)

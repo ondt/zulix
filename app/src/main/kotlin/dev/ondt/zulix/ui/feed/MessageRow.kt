@@ -91,6 +91,7 @@ import dev.ondt.zulix.ui.components.HoldAreas
 import dev.ondt.zulix.ui.components.LocalHoldAreas
 import dev.ondt.zulix.ui.components.LocalNameLinks
 import dev.ondt.zulix.ui.components.LocalTapAreas
+import dev.ondt.zulix.ui.components.PulseTint
 import dev.ondt.zulix.ui.components.TapAreas
 import dev.ondt.zulix.ui.components.asPress
 import dev.ondt.zulix.ui.components.avatarShape
@@ -189,6 +190,8 @@ fun MessageRow(
     onOpenReminder: (Reminder) -> Unit = {},
     /** For a tap on the message itself, which otherwise does nothing. */
     onClick: (() -> Unit)? = null,
+    /** How much of the tint of an [AskedMessage] shows. */
+    pulse: (() -> Float)? = null,
 ) {
     // Only the strip shows whether it's been read. All that's on the screen is marked as read at once.
     val shown = rememberWhileSame(item) { it.copy(message = it.message.copy(flags = it.message.flags - MessageFlag.READ)) }
@@ -210,6 +213,7 @@ fun MessageRow(
             opensPeople = true, onClick = onClick, isBeingEdited = isBeingEdited,
         )
         UnreadStrip(isShown = !item.message.isRead)
+        if (pulse != null) PulseTint(pulse)
     }
 }
 

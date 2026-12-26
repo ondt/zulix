@@ -31,7 +31,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ApiAttachment
 import dev.ondt.zulix.core.api.ApiAttachments
-import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.FileDownloads
@@ -61,6 +60,7 @@ import dev.ondt.zulix.ui.content.FileAction
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.file
 import dev.ondt.zulix.ui.home.NothingFiltered
+import dev.ondt.zulix.ui.toMessage
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -106,7 +106,7 @@ class UploadsViewModel @Inject constructor(shown: ShownLogin, private val failur
         asked.start {
             val place = session.savedPlace(messageId) ?: session.api.message(messageId).place(self)
             // Its sheet may be closed by now, and another file's open.
-            if (finding === asked) found = Screen.Feed(Narrow.InConversation(place.conversation), messageId)
+            if (finding === asked) found = place.conversation.toMessage(messageId)
         }
     }
 

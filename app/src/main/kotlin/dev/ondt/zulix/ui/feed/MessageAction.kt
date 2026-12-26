@@ -32,7 +32,7 @@ import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.move.moveMessages
-import dev.ondt.zulix.ui.toScreen
+import dev.ondt.zulix.ui.toMessage
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 
@@ -433,7 +433,7 @@ class MessageActionScope(
     /** Opens the message in its conversation, at the same height on the screen, as a tap on its bar in the feed does. */
     fun openConversation() {
         onFoundOpened()
-        open(message.conversation.toScreen().copy(messageId = message.id, place = pressed.place()))
+        open(message.conversation.toMessage(message.id, pressed.place()))
     }
 
     /**

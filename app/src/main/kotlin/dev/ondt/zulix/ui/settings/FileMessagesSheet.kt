@@ -30,7 +30,6 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ApiMessage
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
-import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.ui.Screen
@@ -47,6 +46,7 @@ import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.reminders.GoneStatus
+import dev.ondt.zulix.ui.toMessage
 import dev.ondt.zulix.ui.use24HourTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.onSubscription
@@ -165,7 +165,7 @@ internal fun FileMessagesSheet(messages: FileMessages?, realm: RealmState, onNav
                     firstUnknown in 0..<index -> LineRow("", "")
 
                     place != null -> PlaceRow(place, realm) {
-                        close { onNavigate(Screen.Feed(Narrow.InConversation(place.conversation), id)) }
+                        close { onNavigate(place.conversation.toMessage(id)) }
                     }
                 }
             }

@@ -7,7 +7,12 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 
 /** A link into Zulip itself, such as `/#narrow/channel/7-design/topic/lunch/near/123`. */
-data class InternalLink(val narrow: Narrow, val messageId: Long?)
+data class InternalLink(
+    val narrow: Narrow,
+    val messageId: Long?,
+    /** Whether it's to that message, and not to a conversation, which has one only to be found by after it has moved. */
+    val isToMessage: Boolean = false,
+)
 
 /** The operators and operands of a link to messages on your server, one after the other. Null for any other link. */
 internal fun narrowParts(url: String, realmUrl: String): List<String>? {
@@ -27,6 +32,7 @@ fun parseInternalLink(url: String, realmUrl: String, selfUserId: Int): InternalL
     var topic: String? = null
     var direct: Conversation.Direct? = null
     var messageId: Long? = null
+    var isToMessage = false
     var flag: String? = null
     var senderId: Int? = null
     for ((operator, operand) in parts.chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }) {
@@ -40,7 +46,10 @@ fun parseInternalLink(url: String, realmUrl: String, selfUserId: Int): InternalL
                 direct = Conversation.Direct.of(ids, selfUserId)
             }
 
-            "near" -> messageId = operand.toLongOrNull()
+            "near" -> {
+                messageId = operand.toLongOrNull()
+                isToMessage = messageId != null
+            }
 
             "with" -> messageId = operand.toLongOrNull()
 
@@ -63,7 +72,7 @@ fun parseInternalLink(url: String, realmUrl: String, selfUserId: Int): InternalL
         flag == "dm" || flag == "private" -> Narrow.AllDirect
         else -> return null
     }
-    return InternalLink(narrow, messageId)
+    return InternalLink(narrow, messageId, isToMessage)
 }
 
 /** The person a link such as `/#user/11` or `/#user/11/profile` is to, or null for anything else. */

@@ -45,6 +45,8 @@ sealed interface Screen : NavKey {
         val step: TrailStep? = null,
         /** Whether a list of conversations led here, and not a notification, link or search, which are about one message or conversation. */
         val isFromList: Boolean = false,
+        /** Whether the message is what was asked for, and not only where the feed opens. It pulses once then. */
+        val pulses: Boolean = false,
     ) : Screen
 
     /** One of the home screen's lists that aren't feeds, opened from More. */
@@ -233,6 +235,9 @@ fun Conversation.toScreen(isFromList: Boolean = false) = Screen.Feed(Narrow.InCo
 
 /** The conversation on screen, if it's one. */
 internal val LocalHere = staticCompositionLocalOf<() -> Conversation?> { { null } }
+
+/** To one message in its conversation. */
+fun Conversation.toMessage(id: Long, place: MessagePlace? = null) = toScreen().copy(messageId = id, place = place, pulses = true)
 
 /** A view that isn't a tab opens as its own screen: a feed, or the same list the tab shows. */
 fun HomeView.toScreen(): Screen = when {
