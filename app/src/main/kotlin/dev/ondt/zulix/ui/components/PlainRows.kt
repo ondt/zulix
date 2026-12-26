@@ -149,6 +149,7 @@ fun PlainPick(
     isOneOfMany: Boolean,
     takesEnter: Boolean,
     summary: String? = null,
+    hold: Hold? = null,
     picture: (@Composable () -> Unit)? = null,
 ) = ListItem(
     onClick,
@@ -156,6 +157,8 @@ fun PlainPick(
         role = if (isOneOfMany) Role.Checkbox else Role.RadioButton
         if (isOneOfMany) toggleableState = ToggleableState(isChosen) else selected = isChosen
     },
+    onLongClick = hold?.onHold,
+    onLongClickLabel = hold?.label,
     leadingContent = {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (isOneOfMany) Checkbox(isChosen, onCheckedChange = null) else RadioButton(isChosen, onClick = null)

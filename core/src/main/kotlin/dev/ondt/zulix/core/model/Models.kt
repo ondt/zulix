@@ -103,11 +103,6 @@ data class User(
         const val ROLE_MODERATOR = 300
         const val ROLE_MEMBER = 400
         const val ROLE_GUEST = 600
-
-        const val BOT_GENERIC = 1
-        const val BOT_INCOMING_WEBHOOK = 2
-        const val BOT_OUTGOING_WEBHOOK = 3
-        const val BOT_EMBEDDED = 4
     }
 }
 

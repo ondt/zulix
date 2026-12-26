@@ -44,6 +44,7 @@ import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.bots.typeName
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
@@ -126,14 +127,7 @@ private const val MINUTE = 60_000L
 /** What only the full profile says about [user]. */
 @Composable
 internal fun MoreFacts(user: User, copy: (String) -> Unit) {
-    val type = when (user.botType) {
-        User.BOT_GENERIC -> R.string.profile_bot_generic
-        User.BOT_INCOMING_WEBHOOK -> R.string.profile_bot_incoming
-        User.BOT_OUTGOING_WEBHOOK -> R.string.profile_bot_outgoing
-        User.BOT_EMBEDDED -> R.string.profile_bot_embedded
-        else -> null
-    }
-    if (user.isBot && type != null) Fact(null, stringResource(type), stringResource(R.string.profile_bot_type))
+    user.botType?.let { Fact(null, stringResource(typeName(it)), stringResource(R.string.profile_bot_type)) }
     user.joinedAt?.let {
         val label = when {
             user.isBot -> R.string.profile_created

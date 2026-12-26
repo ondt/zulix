@@ -357,10 +357,6 @@
     <string name="profile_user_id">User ID</string>
     <string name="profile_copy_user_id">Copy user ID</string>
     <string name="profile_bot_type">Bot type</string>
-    <string name="profile_bot_generic">Generic bot</string>
-    <string name="profile_bot_incoming">Incoming webhook</string>
-    <string name="profile_bot_outgoing">Outgoing webhook</string>
-    <string name="profile_bot_embedded">Embedded bot</string>
     <string name="profile_filter_channels">Filter channels</string>
     <string name="profile_shared_channels">Shared with you</string>
     <string name="profile_other_channels">Other channels</string>

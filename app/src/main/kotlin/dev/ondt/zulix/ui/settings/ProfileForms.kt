@@ -66,6 +66,8 @@ import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
+import dev.ondt.zulix.ui.person.rememberHold
+import dev.ondt.zulix.ui.person.sheet
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
@@ -292,6 +294,7 @@ private fun PeopleSheet(field: ProfileField, now: List<Int>, realm: RealmState, 
                         { toggle(user) },
                         isOneOfMany = true,
                         takesEnter = user === shown.getOrNull(mark.index),
+                        hold = rememberHold(user.sheet()),
                     ) { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 32.dp) }
                 }
                 if (shown.isEmpty()) item { NoMatches() }
