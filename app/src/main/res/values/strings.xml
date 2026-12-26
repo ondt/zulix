@@ -296,11 +296,7 @@
     <string name="role_member">Member</string>
     <string name="role_guest">Guest</string>
     <string name="person_no_status_text">No status text</string>
-    <string name="person_send_dm">Send direct message</string>
-    <string name="person_send_dm_short">Send DM</string>
-    <string name="person_view_dms">View direct messages</string>
-    <string name="person_view_dms_short">View DMs</string>
-    <string name="person_view_own_dms">View messages with yourself</string>
+    <string name="person_message">Message</string>
     <string name="person_messages_sent">View messages sent</string>
     <string name="person_messages_sent_short">Messages sent</string>
     <string name="person_mention">Mention</string>
@@ -324,11 +320,7 @@
     </plurals>
     <string name="person_active_date">Active <xliff:g id="date">%s</xliff:g></string>
     <string name="person_local_time"><xliff:g id="time">%s</xliff:g> local time</string>
-    <string name="person_time_ahead"><xliff:g id="local_time">%1$s</xliff:g>, <xliff:g id="difference">%2$s</xliff:g> ahead</string>
-    <string name="person_time_behind"><xliff:g id="local_time">%1$s</xliff:g>, <xliff:g id="difference">%2$s</xliff:g> behind</string>
-    <string name="person_hours"><xliff:g id="hours">%d</xliff:g> h</string>
-    <string name="person_minutes"><xliff:g id="minutes">%d</xliff:g> min</string>
-    <string name="person_hours_minutes"><xliff:g id="hours">%1$d</xliff:g> h <xliff:g id="minutes">%2$d</xliff:g> min</string>
+    <string name="person_active_and_time"><xliff:g id="active">%1$s</xliff:g>, <xliff:g id="local_time">%2$s</xliff:g></string>
     <string name="person_full_profile">Full profile</string>
     <string name="person_full_profile_text">With channels and groups</string>
     <string name="status_set">Set status</string>
@@ -348,18 +340,43 @@
     <string name="status_invisible">Invisible mode</string>
     <string name="status_invisible_text">Others can\'t see when you\'re active</string>
     <string name="profile_edit">Edit your profile</string>
+    <string name="profile_edit_short">Edit profile</string>
+    <string name="profile_enlarge">Enlarge</string>
     <string name="profile_copy_link">Copy link to profile</string>
-    <string name="profile_tab">Profile</string>
     <string name="profile_channels">Channels</string>
     <string name="profile_groups">Groups</string>
-    <string name="profile_created">Created</string>
-    <string name="profile_imported">Account imported</string>
-    <string name="profile_user_id">User ID</string>
+    <string name="profile_channels_and_groups">Channels and groups</string>
+    <plurals name="profile_channel_count">
+        <item quantity="one">%d channel</item>
+        <item quantity="other">%d channels</item>
+    </plurals>
+    <plurals name="profile_group_count">
+        <item quantity="one">%d group</item>
+        <item quantity="other">%d groups</item>
+    </plurals>
+    <string name="profile_both"><xliff:g id="channels">%1$s</xliff:g> and <xliff:g id="groups">%2$s</xliff:g></string>
+    <string name="profile_all">All <xliff:g id="channels_and_groups">%s</xliff:g></string>
+    <string name="profile_you_share">You share</string>
+    <string name="profile_none">None</string>
+    <string name="profile_share_none">None shared with you</string>
+    <string name="profile_share_count"><xliff:g id="count">%d</xliff:g> shared with you</string>
+    <string name="profile_and_more"><xliff:g id="names">%1$s</xliff:g>, <xliff:g id="count">%2$d</xliff:g> more</string>
+    <string name="profile_channels_you">Your channels</string>
+    <string name="profile_channels_of">Channels of <xliff:g id="name">%s</xliff:g></string>
+    <string name="profile_groups_you">Your groups</string>
+    <string name="profile_groups_of">Groups of <xliff:g id="name">%s</xliff:g></string>
+    <string name="profile_joined_on">Joined <xliff:g id="date">%s</xliff:g></string>
+    <string name="profile_created_on">Created <xliff:g id="date">%s</xliff:g></string>
+    <string name="profile_imported_on">Account imported <xliff:g id="date">%s</xliff:g></string>
+    <string name="profile_user_id">User ID <xliff:g id="id">%s</xliff:g></string>
     <string name="profile_copy_user_id">Copy user ID</string>
     <string name="profile_bot_type">Bot type</string>
     <string name="profile_filter_channels">Filter channels</string>
-    <string name="profile_shared_channels">Shared with you</string>
+    <string name="profile_filter_all">Filter channels and groups</string>
+    <string name="profile_channels_shared">Channels you share</string>
+    <string name="profile_groups_shared">Groups you share</string>
     <string name="profile_other_channels">Other channels</string>
+    <string name="profile_other_groups">Other groups</string>
     <string name="profile_no_channels">No channel subscriptions</string>
     <string name="profile_no_channels_you">You aren\'t subscribed to any channels</string>
     <string name="profile_channels_deactivated">Channels aren\'t shown for deactivated users</string>
@@ -370,8 +387,6 @@
     <string name="profile_unsubscribe_text">They won\'t get its messages anymore.</string>
     <string name="profile_unsubscribe_private_text">They won\'t get its messages anymore. The channel is private, so they may not be able to rejoin.</string>
     <string name="profile_filter_groups">Filter groups</string>
-    <string name="profile_shared_groups">Shared with you</string>
-    <string name="profile_other_groups">Other groups</string>
     <string name="profile_no_groups">Not a member of any groups</string>
     <string name="profile_no_groups_you">You aren\'t a member of any groups</string>
     <string name="profile_group_through">Member through <xliff:g id="groups">%s</xliff:g></string>
@@ -389,6 +404,7 @@
     <string name="mute_user_title">Mute <xliff:g id="name">%s</xliff:g>?</string>
     <string name="mute_user_text">Their messages will be hidden and marked as read, and will never trigger notifications.</string>
     <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
     <string name="person_deactivated">This user has been deactivated.</string>
     <string name="person_bot_deactivated">This bot has been deactivated.</string>
     <string name="person_deleted">This user has been deleted.</string>
@@ -1539,6 +1555,11 @@
     <string name="settings_search_results_feed_summary">Whole messages, the newest at the bottom</string>
     <string name="settings_search_results_cards">By conversation</string>
     <string name="settings_search_results_cards_summary">A card for each conversation with its newest matches</string>
+    <string name="settings_profile_look">Profiles of people</string>
+    <string name="settings_profile_look_page">On a page</string>
+    <string name="settings_profile_look_page_summary">A short card first, which leads to the full profile</string>
+    <string name="settings_profile_look_card">On the card</string>
+    <string name="settings_profile_look_card_summary">Everything at once, with no page after it</string>
     <string name="settings_start_tab">When Zulix opens</string>
     <string name="settings_start_tab_desktop">Same as desktop</string>
     <string name="settings_after_switch">When you switch organizations</string>

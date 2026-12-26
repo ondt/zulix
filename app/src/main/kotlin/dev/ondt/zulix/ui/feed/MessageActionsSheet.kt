@@ -512,7 +512,7 @@ internal class TopInset(private val insets: WindowInsets, private val sheet: Men
 @OptIn(ExperimentalMaterial3Api::class)
 @Stable
 private class SheetPlace(private val sheet: MenuSteps, private val backShrinking: () -> Float) {
-    /** The edge the message stands on. It stays where the menu has it as the sheet goes to a step. */
+    /** The edge the message standsOut on. It stays where the menu has it as the sheet goes to a step. */
     val cardEdge: Float get() = if (sheet.isStepped) sheet.menuEdge.toFloat() else min(sheet.edge, sheet.opened)
     val lift: Float get() = sheet.lift
 
@@ -882,11 +882,19 @@ private val IconInset = 1.5.dp
 
 /** Its content is centered by what's seen, from the top of the icon to the label's baseline, and starts [shift] down. */
 @Composable
-internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int, hold: Hold? = null, onClick: () -> Unit) {
+internal fun Tile(
+    look: MessageAction.Look,
+    isDestructive: Boolean,
+    shift: () -> Int,
+    hold: Hold? = null,
+    isMain: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val standsOut = look.isOn || isMain
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
     Box(
-        Modifier.tileShape(look.isOn, interactions).background(if (look.isOn) colors.primaryContainer else colors.surfaceContainerHigh)
+        Modifier.tileShape(look.isOn, interactions).background(if (standsOut) colors.primaryContainer else colors.surfaceContainerHigh)
             .combinedClickable(
                 interactions,
                 ripple(),
@@ -895,7 +903,7 @@ internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () ->
                 onLongClick = hold?.onHold,
                 onClick = onClick,
             ),
-    ) { TileContent(look, isDestructive, shift) }
+    ) { TileContent(look, isDestructive, standsOut, shift) }
 }
 
 /** As Material's buttons, which can't be held: round while it's on, with corners that tighten while it's pressed. Its size stays. */
@@ -913,7 +921,7 @@ private fun Modifier.tileShape(isOn: Boolean, interactions: InteractionSource): 
 }
 
 @Composable
-private fun TileContent(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int) {
+private fun TileContent(look: MessageAction.Look, isDestructive: Boolean, standsOut: Boolean, shift: () -> Int) {
     val colors = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp).layout { measurable, constraints ->
@@ -930,7 +938,7 @@ private fun TileContent(look: MessageAction.Look, isDestructive: Boolean, shift:
             look.icon,
             tint = when {
                 isDestructive -> colors.error
-                look.isOn -> colors.onPrimaryContainer
+                standsOut -> colors.onPrimaryContainer
                 else -> colors.onSurfaceVariant
             },
         )
@@ -938,7 +946,7 @@ private fun TileContent(look: MessageAction.Look, isDestructive: Boolean, shift:
             stringResource(look.short),
             color = when {
                 isDestructive -> colors.error
-                look.isOn -> colors.onPrimaryContainer
+                standsOut -> colors.onPrimaryContainer
                 else -> colors.onSurface
             },
             textAlign = TextAlign.Center,

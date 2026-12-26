@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItemShapes
@@ -54,7 +53,6 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.EmptyMessage
-import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -86,9 +84,9 @@ import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
 import java.text.Collator
 
-/** What a profile's list has: what you're in too, and the rest. On your own profile all of it is [others]. */
-private class Shared<T>(val shared: List<Choice<T>>, val others: List<Choice<T>>) {
-    val isEmpty get() = shared.isEmpty() && others.isEmpty()
+/** What someone is in: what you're in too, and the rest. On your own profile all of it is [others]. */
+internal class Shared<T>(val shared: List<Choice<T>>, val others: List<Choice<T>>) {
+    val count get() = shared.size + others.size
 }
 
 private fun <T> List<T>.split(name: (T) -> String, isShared: (T) -> Boolean): Shared<T> {
@@ -98,37 +96,195 @@ private fun <T> List<T>.split(name: (T) -> String, isShared: (T) -> Boolean): Sh
     return Shared(shared, others)
 }
 
-/** A profile's channels or groups: a field that filters them, what they can be added to, and the rows, shared ones first. */
+/** Whether the server tells which channels [user] is in: only about people who are active. */
+internal fun hasChannels(user: User) = user.isActive && !user.isDeleted
+
+/** The channels [user] is in, or null until the server has told. This asks it, and nothing while events have kept the list right. */
 @Composable
-private fun <T> SharedList(
-    all: Shared<T>,
-    filter: TextFieldState,
-    @StringRes hint: Int,
-    @StringRes shared: Int,
-    @StringRes others: Int,
-    @StringRes none: Int,
-    icon: Int,
-    key: (T) -> Any,
-    below: Dp,
-    add: (@Composable () -> Unit)?,
-    row: @Composable (T, ListItemShapes) -> Unit,
-) = Column(Modifier.fillMaxSize()) {
-    val typed = filter.text.toString()
-    if (!all.isEmpty) {
-        FilterField(filter, stringResource(hint), Modifier.padding(horizontal = GroupMargin).padding(top = 12.dp, bottom = 4.dp))
+internal fun rememberChannelsOf(user: User, realm: RealmState, viewModel: ProfileViewModel): Shared<Channel>? {
+    val isYou = user.id == realm.selfUserId
+    val theirs by viewModel.channelIds.collectAsStateWithLifecycle()
+    if (!isYou && hasChannels(user)) {
+        val status by viewModel.status.collectAsStateWithLifecycle()
+        LaunchedEffect(status) { if (status == ConnectionStatus.LIVE) viewModel.channels.load() else viewModel.channels.start() }
     }
-    val words = remember(typed) { filterWords(typed) }
-    val (yours, rest) = remember(all, words) { listOf(all.shared, all.others).map { list -> list.matching(words).map { it.value } } }
-    LazyColumn(Modifier.fillMaxSize(), rememberFilteredListState(typed), PaddingValues(top = 8.dp, bottom = below + 4.dp)) {
-        if (add != null && words.isEmpty()) item("add") { Group { add() } }
-        section(shared.takeIf { yours.isNotEmpty() }, yours, key, row)
-        section(others.takeIf { all.shared.isNotEmpty() && rest.isNotEmpty() }, rest, key, row)
-        when {
-            all.isEmpty -> item("none") { EmptyMessage(icon, stringResource(none)) }
-            yours.isEmpty() && rest.isEmpty() -> item("none") { NoMatches() }
+    val ids = when {
+        isYou -> realm.channels.keys
+        hasChannels(user) -> theirs
+        else -> emptySet()
+    } ?: return null
+    return remember(ids, realm.channels, realm.otherChannels) {
+        ids.mapNotNull(realm::channel).filter { !it.isArchived }.split({ it.name }) { !isYou && it.id in realm.channels }
+    }
+}
+
+@Composable
+internal fun rememberGroupsOf(user: User, realm: RealmState): Shared<UserGroup> {
+    val directory = LocalContentEnvironment.current.directory
+    return remember(realm.userGroups, realm.selfGroupIds, user.id, directory) {
+        realm.openGroups().filter { isUserInGroup(realm.userGroups, it.id, user.id) }.split(directory::groupName) {
+            user.id != realm.selfUserId && it.id in realm.selfGroupIds
         }
     }
 }
+
+private fun RealmState.openGroups() = userGroups.values.filter { !it.isSystemGroup && !it.isDeactivated }
+
+internal enum class ProfileList { CHANNELS, GROUPS }
+
+/**
+ * The channels and groups [user] is in, those of the [lists]: a field that filters them, what they can be added to, and the
+ * rows, shared ones first. What takes you elsewhere goes through [onNavigate].
+ */
+@Composable
+internal fun ProfileLists(
+    user: User,
+    realm: RealmState,
+    viewModel: ProfileViewModel,
+    lists: Set<ProfileList>,
+    onNavigate: (Screen) -> Unit,
+    modifier: Modifier = Modifier,
+    below: Dp = 0.dp,
+) {
+    val isYou = user.id == realm.selfUserId
+    val directory = LocalContentEnvironment.current.directory
+    val hasChannels = ProfileList.CHANNELS in lists
+    val hasGroups = ProfileList.GROUPS in lists
+    val channels = if (hasChannels) rememberChannelsOf(user, realm, viewModel) else NoneShared
+    val failed = stringResource(R.string.profile_channels_failed)
+    // Without the channels, the groups are still known. Then they stay on top, so that they don't move once the channels come.
+    var groupsFirst by remember { mutableStateOf(false) }
+    if (channels == null) {
+        if (hasGroups && viewModel.channels.error != null) groupsFirst = true
+        if (!groupsFirst) {
+            ServerContentView(viewModel.channels, modifier.fillMaxSize(), failed) {}
+            return
+        }
+    }
+    val groups = if (hasGroups) rememberGroupsOf(user, realm) else NoneShared
+    var leavingChannel by rememberSaveable { mutableStateOf<Int?>(null) }
+    var leavingGroup by rememberSaveable { mutableStateOf<Int?>(null) }
+    var adding by rememberSaveable { mutableStateOf<ProfileList?>(null) }
+    val moreChannels = remember(channels, realm.channels, realm.otherChannels, realm.selfGroupIds, user) {
+        if (hasChannels && channels != null && (isYou || realm.isYourBot(user)) && user.isActive && !user.isSystemBot) {
+            val ids = (channels.shared + channels.others).mapTo(HashSet()) { it.value.id }
+            (realm.channels.values + realm.otherChannels.values).filter { it.id !in ids && realm.canSubscribe(user, it) }
+                .sortedWith(compareBy(Collator.getInstance()) { it.name })
+        } else {
+            emptyList()
+        }
+    }
+    val moreGroups = remember(realm.userGroups, realm.selfGroupIds, user) {
+        if (hasGroups && user.isActive) realm.openGroups().filter { user.id !in it.members && realm.canAddTo(it) } else emptyList()
+    }
+
+    val filter = rememberTextFieldState()
+    val typed = filter.text.toString()
+    val words = remember(typed) { filterWords(typed) }
+    val shownChannels = remember(channels, words) { channels?.matching(words) }
+    val shownGroups = remember(groups, words) { groups.matching(words) }
+    val count = (channels?.count ?: 0) + groups.count
+    val isMixed = hasChannels && hasGroups
+    Column(modifier.fillMaxSize()) {
+        if (count > 0) {
+            val hint = when {
+                isMixed -> R.string.profile_filter_all
+                hasChannels -> R.string.profile_filter_channels
+                else -> R.string.profile_filter_groups
+            }
+            FilterField(filter, stringResource(hint), Modifier.padding(horizontal = GroupMargin).padding(top = 12.dp, bottom = 4.dp))
+        }
+        LazyColumn(Modifier.fillMaxSize(), rememberFilteredListState(typed), PaddingValues(top = 8.dp, bottom = below + 4.dp)) {
+            if (words.isEmpty() && (moreChannels.isNotEmpty() || moreGroups.isNotEmpty())) {
+                item("add") {
+                    Group {
+                        if (moreChannels.isNotEmpty()) AddRow(R.string.profile_subscribe) { adding = ProfileList.CHANNELS }
+                        if (moreGroups.isNotEmpty()) AddRow(R.string.profile_add_to_group) { adding = ProfileList.GROUPS }
+                    }
+                }
+            }
+            val channelParts: LazyListScope.() -> Unit = {
+                if (shownChannels == null) {
+                    item("failed") { ServerContentView(viewModel.channels, Modifier.fillMaxWidth(), failed, isCompact = true) {} }
+                } else {
+                    val heading = R.string.profile_channels_shared
+                    val isOnly = isMixed && channels?.shared.isNullOrEmpty()
+                    val rest = if (isOnly) R.string.profile_channels else R.string.profile_other_channels
+                    val row = @Composable { channel: Channel, shapes: ListItemShapes ->
+                        ChannelRow(channel, shapes, user, realm, viewModel, onNavigate) { leavingChannel = channel.id }
+                    }
+                    section(heading, shownChannels.first, { "channel ${it.id}" }, row)
+                    section(
+                        rest.takeIf { isMixed || channels?.shared?.isNotEmpty() == true },
+                        shownChannels.second,
+                        { "channel ${it.id}" },
+                        row,
+                    )
+                }
+            }
+            val groupParts: LazyListScope.() -> Unit = {
+                val heading = R.string.profile_groups_shared
+                val rest = if (isMixed && groups.shared.isEmpty()) R.string.profile_groups else R.string.profile_other_groups
+                val row = @Composable { group: UserGroup, shapes: ListItemShapes ->
+                    UserGroupRow(group, shapes, user, realm, viewModel) { leavingGroup = group.id }
+                }
+                section(heading, shownGroups.first, { "group ${it.id}" }, row)
+                section(rest.takeIf { isMixed || groups.shared.isNotEmpty() }, shownGroups.second, { "group ${it.id}" }, row)
+            }
+            if (groupsFirst) groupParts()
+            if (hasChannels) channelParts()
+            if (hasGroups && !groupsFirst) groupParts()
+            when {
+                count == 0 && channels != null -> item("none") {
+                    if (hasGroups) {
+                        val text = if (isYou) R.string.profile_no_groups_you else R.string.profile_no_groups
+                        EmptyMessage(R.drawable.ic_symbol_group, stringResource(text))
+                    } else {
+                        val text = when {
+                            isYou -> R.string.profile_no_channels_you
+                            hasChannels(user) -> R.string.profile_no_channels
+                            else -> R.string.profile_channels_deactivated
+                        }
+                        EmptyMessage(R.drawable.ic_symbol_tag, stringResource(text))
+                    }
+                }
+
+                count > 0 && shownChannels.isEmpty() && shownGroups.isEmpty() -> item("none") { NoMatches() }
+            }
+        }
+    }
+    leavingChannel?.let(realm::channel)?.let { channel ->
+        LeaveChannelDialog(channel, user, realm, { leavingChannel = null }) { viewModel.unsubscribe(channel, user) }
+    }
+    leavingGroup?.let(realm.userGroups::get)?.let { group ->
+        val confirm = {
+            leavingGroup = null
+            viewModel.removeFrom(group)
+        }
+        if (isYou) {
+            LeaveGroupDialog(group, realm, { leavingGroup = null }, confirm)
+        } else {
+            QuestionDialog(
+                Question.REMOVE_FROM_GROUP,
+                stringResource(R.string.profile_remove_title, user.name, directory.groupName(group)),
+                stringResource(R.string.profile_remove),
+                confirm,
+                { leavingGroup = null },
+            ) { Text(stringResource(R.string.profile_remove_text)) }
+        }
+    }
+    when (adding) {
+        ProfileList.CHANNELS -> ChannelPicker(moreChannels, { viewModel.subscribe(it, user) }) { adding = null }
+        ProfileList.GROUPS -> GroupPicker(moreGroups, directory, viewModel::addTo) { adding = null }
+        null -> {}
+    }
+}
+
+private val NoneShared = Shared<Nothing>(emptyList(), emptyList())
+
+private fun <T> Shared<T>.matching(words: List<String>) = shared.matching(words).map { it.value } to others.matching(words).map { it.value }
+
+private fun Pair<List<*>, List<*>>?.isEmpty() = this == null || (first.isEmpty() && second.isEmpty())
 
 private fun <T> LazyListScope.section(
     @StringRes heading: Int?,
@@ -136,155 +292,83 @@ private fun <T> LazyListScope.section(
     key: (T) -> Any,
     row: @Composable (T, ListItemShapes) -> Unit,
 ) {
+    if (rows.isEmpty()) return
     if (heading != null) item(heading) { GroupHeading(stringResource(heading)) }
     groupItems(rows, key, modifier = { animatedRow() }, row = row)
 }
 
+/** A channel [user] is in. With [onLeave], a cross takes them out of it, if you may. */
 @Composable
-internal fun ProfileChannels(user: User, realm: RealmState, viewModel: ProfileViewModel, below: Dp, onNavigate: (Screen) -> Unit) {
-    val isYou = user.id == realm.selfUserId
-    val theirs by viewModel.channelIds.collectAsStateWithLifecycle()
-    if (!isYou) {
-        // The server tells only about people who are active.
-        if (!user.isActive) return EmptyState(R.drawable.ic_symbol_tag, stringResource(R.string.profile_channels_deactivated))
-        val status by viewModel.status.collectAsStateWithLifecycle()
-        // It asks nothing while events have kept the list right.
-        LaunchedEffect(status) { if (status == ConnectionStatus.LIVE) viewModel.channels.load() }
-    }
-    val ids = if (isYou) realm.channels.keys else theirs
-    if (ids == null) {
-        ServerContentView(viewModel.channels, Modifier.fillMaxSize(), stringResource(R.string.profile_channels_failed)) {}
-        return
-    }
-    val all = remember(ids, realm.channels, realm.otherChannels) {
-        ids.mapNotNull(realm::channel).filter { !it.isArchived }.split({ it.name }) { !isYou && it.id in realm.channels }
-    }
-    var leaving by rememberSaveable { mutableStateOf<Int?>(null) }
-    var isAdding by rememberSaveable { mutableStateOf(false) }
-    val more = remember(ids, realm.channels, realm.otherChannels, realm.selfGroupIds, user) {
-        if ((isYou || realm.isYourBot(user)) && user.isActive && !user.isSystemBot) {
-            (realm.channels.values + realm.otherChannels.values).filter { it.id !in ids && realm.canSubscribe(user, it) }
-                .sortedWith(compareBy(Collator.getInstance()) { it.name })
-        } else {
-            emptyList()
-        }
-    }
-    val taps by viewModel.taps.collectAsStateWithLifecycle()
+internal fun ChannelRow(
+    channel: Channel,
+    shapes: ListItemShapes,
+    user: User,
+    realm: RealmState,
+    viewModel: ProfileViewModel,
+    onNavigate: (Screen) -> Unit,
+    onLeave: (() -> Unit)?,
+) {
     val environment = LocalContentEnvironment.current
-    SharedList(
-        all,
-        rememberTextFieldState(),
-        R.string.profile_filter_channels,
-        R.string.profile_shared_channels,
-        R.string.profile_other_channels,
-        if (isYou) R.string.profile_no_channels_you else R.string.profile_no_channels,
-        R.drawable.ic_symbol_tag,
-        { it.id },
-        below,
-        add = if (more.isEmpty()) null else ({ AddRow(R.string.profile_subscribe) { isAdding = true } }),
-    ) { channel, shapes ->
-        val hold = rememberHold(HasSheet.InChannel(channel.id))
-        val openSheet = { environment.onOpenHeld(HasSheet.InChannel(channel.id), false) }
-        val presses = channelPresses(channel, onNavigate, (taps ?: ChannelTaps()).channels, openSheet)
-        // One whose messages you can't read has nothing to open but its sheet.
-        val canRead = remember(channel, realm.selfGroupIds) { realm.canRead(channel) }
-        LeavableRow(
-            shapes,
-            onClick = if (canRead) presses.onClick else openSheet,
-            hold,
-            leave = stringResource(R.string.profile_unsubscribe_named, channel.name),
-            isLeaving = ProfileViewModel.InChannel(channel.id) in viewModel.leaving,
-            onLeave = if (realm.canUnsubscribe(user, channel)) ({ leaving = channel.id }) else null,
-            lead = { ChannelIcon(channel, size = 20.dp) },
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ChannelName(channel, Modifier.weight(1f, fill = false))
-                if (channel.isMuted) Mark(R.drawable.ic_mute, R.string.muted, Modifier.padding(start = 6.dp))
-            }
-        }
+    val taps by viewModel.taps.collectAsStateWithLifecycle()
+    val openSheet = { environment.onOpenHeld(HasSheet.InChannel(channel.id), false) }
+    val presses = channelPresses(channel, onNavigate, (taps ?: ChannelTaps()).channels, openSheet)
+    // One whose messages you can't read has nothing to open but its sheet.
+    val canRead = remember(channel, realm.selfGroupIds) { realm.canRead(channel) }
+    LeavableRow(
+        shapes,
+        onClick = if (canRead) presses.onClick else openSheet,
+        rememberHold(HasSheet.InChannel(channel.id)),
+        leave = stringResource(R.string.profile_unsubscribe_named, channel.name),
+        isLeaving = ProfileViewModel.InChannel(channel.id) in viewModel.leaving,
+        onLeave = onLeave?.takeIf { realm.canUnsubscribe(user, channel) },
+        lead = { ChannelIcon(channel, size = 20.dp) },
+    ) {
+        ChannelName(channel)
     }
-    leaving?.let(realm::channel)?.let { channel ->
-        val confirm = {
-            leaving = null
-            viewModel.unsubscribe(channel, user)
-        }
-        if (isYou) {
-            UnsubscribeDialog(channel, realm, { leaving = null }, confirm)
-        } else {
-            QuestionDialog(
-                Question.UNSUBSCRIBE_PERSON,
-                stringResource(R.string.profile_unsubscribe_title, user.name, channel.name),
-                stringResource(R.string.channel_unsubscribe),
-                confirm,
-                { leaving = null },
-            ) {
-                Text(
-                    stringResource(if (channel.isPrivate) R.string.profile_unsubscribe_private_text else R.string.profile_unsubscribe_text),
-                )
-            }
-        }
-    }
-    if (isAdding) ChannelPicker(more, { viewModel.subscribe(it, user) }) { isAdding = false }
+}
+
+/** The same for a group. */
+@Composable
+internal fun UserGroupRow(
+    group: UserGroup,
+    shapes: ListItemShapes,
+    user: User,
+    realm: RealmState,
+    viewModel: ProfileViewModel,
+    onLeave: (() -> Unit)?,
+) {
+    val environment = LocalContentEnvironment.current
+    val directory = environment.directory
+    val isYou = user.id == realm.selfUserId
+    val isDirect = user.id in group.members
+    LeavableRow(
+        shapes,
+        onClick = { environment.onOpenGroup(group.id, null) },
+        rememberHold(HasSheet.Group(group.id)),
+        leave = stringResource(if (isYou) R.string.group_leave_named else R.string.profile_remove_named, directory.groupName(group)),
+        isLeaving = ProfileViewModel.InGroup(group.id) in viewModel.leaving,
+        onLeave = onLeave?.takeIf { isDirect && (realm.canRemoveFrom(group) || (isYou && realm.canLeave(group))) },
+        lead = { AppIcon(R.drawable.ic_symbol_group) },
+        below = if (isDirect || onLeave == null) null else membershipThrough(group, user.id, realm, directory),
+    ) { Text(directory.groupName(group), maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable
-internal fun ProfileGroups(user: User, realm: RealmState, viewModel: ProfileViewModel, below: Dp) {
-    val isYou = user.id == realm.selfUserId
-    val environment = LocalContentEnvironment.current
-    val directory = environment.directory
-    val open = remember(realm.userGroups) { realm.userGroups.values.filter { !it.isSystemGroup && !it.isDeactivated } }
-    val all = remember(open, user.id) {
-        open.filter { isUserInGroup(realm.userGroups, it.id, user.id) }.split(directory::groupName) {
-            !isYou && it.id in realm.selfGroupIds
-        }
+private fun LeaveChannelDialog(channel: Channel, user: User, realm: RealmState, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val confirm = {
+        onDismiss()
+        onConfirm()
     }
-    val more = remember(open, realm.selfGroupIds, user) {
-        if (user.isActive) open.filter { user.id !in it.members && realm.canAddTo(it) } else emptyList()
+    if (user.id == realm.selfUserId) return UnsubscribeDialog(channel, realm, onDismiss, confirm)
+    QuestionDialog(
+        Question.UNSUBSCRIBE_PERSON,
+        stringResource(R.string.profile_unsubscribe_title, user.name, channel.name),
+        stringResource(R.string.channel_unsubscribe),
+        confirm,
+        onDismiss,
+    ) {
+        Text(stringResource(if (channel.isPrivate) R.string.profile_unsubscribe_private_text else R.string.profile_unsubscribe_text))
     }
-    var leaving by rememberSaveable { mutableStateOf<Int?>(null) }
-    var isAdding by rememberSaveable { mutableStateOf(false) }
-    SharedList(
-        all,
-        rememberTextFieldState(),
-        R.string.profile_filter_groups,
-        R.string.profile_shared_groups,
-        R.string.profile_other_groups,
-        if (isYou) R.string.profile_no_groups_you else R.string.profile_no_groups,
-        R.drawable.ic_symbol_group,
-        { it.id },
-        below,
-        add = if (more.isEmpty()) null else ({ AddRow(R.string.profile_add_to_group) { isAdding = true } }),
-    ) { group, shapes ->
-        val isDirect = user.id in group.members
-        LeavableRow(
-            shapes,
-            onClick = { environment.onOpenGroup(group.id, null) },
-            rememberHold(HasSheet.Group(group.id)),
-            leave = stringResource(if (isYou) R.string.group_leave_named else R.string.profile_remove_named, directory.groupName(group)),
-            isLeaving = ProfileViewModel.InGroup(group.id) in viewModel.leaving,
-            onLeave = if (isDirect && (realm.canRemoveFrom(group) || (isYou && realm.canLeave(group)))) ({ leaving = group.id }) else null,
-            lead = { AppIcon(R.drawable.ic_symbol_group) },
-            below = if (isDirect) null else membershipThrough(group, user.id, realm, directory),
-        ) { Text(directory.groupName(group), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    }
-    leaving?.let(realm.userGroups::get)?.let { group ->
-        val confirm = {
-            leaving = null
-            viewModel.removeFrom(group)
-        }
-        if (isYou) {
-            LeaveGroupDialog(group, realm, { leaving = null }, confirm)
-        } else {
-            QuestionDialog(
-                Question.REMOVE_FROM_GROUP,
-                stringResource(R.string.profile_remove_title, user.name, directory.groupName(group)),
-                stringResource(R.string.profile_remove),
-                confirm,
-                { leaving = null },
-            ) { Text(stringResource(R.string.profile_remove_text)) }
-        }
-    }
-    if (isAdding) GroupPicker(more, directory, viewModel::addTo) { isAdding = false }
 }
 
 /** Which groups in [group] make someone a member of it, for who isn't in it by themselves. */

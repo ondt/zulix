@@ -120,12 +120,14 @@ private fun Modifier.goneUnless(isThere: () -> Boolean) = layout { measurable, c
  *
  * [content] gets how much of its shrinking for a back gesture Material's sheet has done, from 0 to
  * 1, for what moves along with it: the sheet keeps that to itself. [shrinksOnBack] is asked as a
- * gesture starts, and is false while something in the sheet takes back instead.
+ * gesture starts, and is false while something in the sheet takes back instead. While [isOnBlack], the navigation bar is
+ * light whatever the theme.
  */
 @Composable
 fun SheetWindow(
     onDismissRequest: () -> Unit,
     shrinksOnBack: () -> Boolean = { true },
+    isOnBlack: () -> Boolean = { false },
     content: @Composable (backShrinking: () -> Float) -> Unit,
 ) = WhileShown {
     Dialog(
@@ -140,7 +142,7 @@ fun SheetWindow(
         ),
     ) {
         val view = LocalView.current
-        val isDark = ZulixTheme.colors.isDark
+        val isDark = ZulixTheme.colors.isDark || isOnBlack()
         val back = rememberWindowBack(shrinksOnBack)
         SideEffect {
             val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect

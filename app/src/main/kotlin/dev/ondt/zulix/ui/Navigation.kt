@@ -49,8 +49,11 @@ sealed interface Screen : NavKey {
 
     @Serializable data class ChannelTopics(val channelId: Int) : Screen
 
-    /** Everything about someone, from their card. */
-    @Serializable data class Profile(val userId: Int) : Screen
+    /** Everything about someone, from their card. A mention of them goes to the conversation that was opened [from]. */
+    @Serializable data class Profile(val userId: Int, val from: Conversation? = null) : Screen
+
+    /** The channels and groups they're in, from their [Profile]. */
+    @Serializable data class ProfileLists(val userId: Int) : Screen
 
     /** [isDirect]: only with people. */
 

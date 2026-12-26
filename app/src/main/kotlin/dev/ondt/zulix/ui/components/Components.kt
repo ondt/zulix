@@ -70,6 +70,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.decode.DataSource
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.size.Precision
 import dev.ondt.zulix.R
@@ -173,7 +174,14 @@ fun OnOffIconButton(
  * With a [square], the picture is a little smaller, on that color. Choose it before giving the [url], or the picture moves.
  */
 @Composable
-fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, square: Color? = null) {
+fun Avatar(
+    url: String?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    square: Color? = null,
+    /** Gets the picture's key in Coil's memory cache, once it's drawn. */
+    onShown: (MemoryCache.Key?) -> Unit = {},
+) {
     val context = LocalPlatformContext.current
     val pixels = with(LocalDensity.current) { size.roundToPx() }
     // A known size lets Coil find the picture in memory before the first layout. Inexact, so a
@@ -223,6 +231,7 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, square: Color?
             onState = { state ->
                 if (state is AsyncImagePainter.State.Success) {
                     tries.onSuccess()
+                    onShown(state.result.memoryCacheKey)
                     val source = state.result.dataSource
                     if (source == DataSource.MEMORY_CACHE || source == DataSource.MEMORY) cover = 0f else fading = true
                 } else if (state is AsyncImagePainter.State.Error && isSharp) {

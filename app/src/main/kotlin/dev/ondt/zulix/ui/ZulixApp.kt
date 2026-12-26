@@ -113,6 +113,7 @@ import dev.ondt.zulix.ui.person.OpenSheet
 import dev.ondt.zulix.ui.person.OwnSheets
 import dev.ondt.zulix.ui.person.PersonCardSheet
 import dev.ondt.zulix.ui.person.PersonCardViewModel
+import dev.ondt.zulix.ui.person.ProfileListsScreen
 import dev.ondt.zulix.ui.person.ProfileScreen
 import dev.ondt.zulix.ui.reminders.RemindersScreen
 import dev.ondt.zulix.ui.scheduled.ScheduledScreen
@@ -807,7 +808,13 @@ private fun LoggedInApp(
                                     )
                                 }
                             }
-                            entry<Screen.Profile> { ProfileScreen(it, ::back, ::navigate) }
+                            entry<Screen.Profile> { profile ->
+                                ProfileScreen(profile, ::back, onNavigate = {
+                                    // Often a message to them, or a mention, in the conversation it was opened from.
+                                    if (it == backStack.getOrNull(backStack.lastIndex - 1)) back() else navigate(it)
+                                })
+                            }
+                            entry<Screen.ProfileLists> { ProfileListsScreen(it, ::back, ::navigate) }
                             entry<Screen.EditHistory> { EditHistoryScreen(it, ::back) }
                             entry<Screen.MoveMessages> { screen ->
                                 // The move may end just as you go back yourself.

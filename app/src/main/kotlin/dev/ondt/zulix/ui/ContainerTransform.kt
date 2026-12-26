@@ -24,16 +24,20 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -134,6 +138,8 @@ internal class SpotPlace(
     private val fadeTop: Float,
     private val fadeBottom: Float,
     private val fadeStrength: Float,
+    /** How round the spot's corners are, in pixels. The whole picture's are square. */
+    private val corner: Float,
 ) {
     /**
      * Draws the picture moved to [now] by [draw], [progress] of the way from here (0) to the whole
@@ -142,7 +148,7 @@ internal class SpotPlace(
     fun DrawScope.drawPart(now: Rect, progress: Float, draw: DrawScope.() -> Unit) {
         val left = 1f - progress.coerceIn(0f, 1f)
         val isFaded = fadeStrength > 0f && fadeTop < visible.bottom
-        if (left == 0f || (visible == whole && !isFaded) || whole.isEmpty) return draw()
+        if (left == 0f || (visible == whole && !isFaded && corner == 0f) || whole.isEmpty) return draw()
         val scaleX = now.width / whole.width
         val scaleY = now.height / whole.height
         val part = Rect(
@@ -151,6 +157,10 @@ internal class SpotPlace(
             now.right - (whole.right - visible.right) * scaleX * left,
             now.bottom - (whole.bottom - visible.bottom) * scaleY * left,
         )
+        if (corner > 0f) {
+            val outline = Path().apply { addRoundRect(RoundRect(part, CornerRadius(corner * scaleX * left))) }
+            return clipPath(outline) { draw() }
+        }
         clipRect(part.left, part.top, part.right, part.bottom) {
             if (!isFaded) return@clipRect draw()
             // The picture gives way to what's behind it, which looks just like the background over it.
@@ -190,6 +200,9 @@ internal class MorphSpot internal constructor(internal val key: Any, internal va
 
     /** For a picture: its key in Coil's memory cache, once shown. */
     var cacheKey: MemoryCache.Key? = null
+
+    /** For a picture with round corners and no fade over it: how round, in pixels. */
+    var corner = 0f
 
     internal val placed: LayoutCoordinates? get() = coordinates?.takeIf { it.isAttached }
 
@@ -474,11 +487,11 @@ internal class EntryMorph internal constructor(
         val faded = fade?.coordinates?.takeIf { it.isAttached }?.let {
             coordinates.localBoundingBoxOf(it, clipBounds = false) to it.size.height
         }
-        if (fade == null || faded == null) return SpotPlace(whole, visible, 0f, 0f, 0f)
+        if (fade == null || faded == null) return SpotPlace(whole, visible, 0f, 0f, 0f, spot.corner)
         val (box, height) = faded
         // Smaller here than there when a back gesture has shrunk the screen, or the other way round.
         val scale = if (height > 0) box.height / height else 1f
-        return SpotPlace(whole, visible, box.bottom - fade.height * scale, box.bottom, fade.strength())
+        return SpotPlace(whole, visible, box.bottom - fade.height * scale, box.bottom, fade.strength(), spot.corner)
     }
 
     internal fun spot() = transforms.spotFor(opening)

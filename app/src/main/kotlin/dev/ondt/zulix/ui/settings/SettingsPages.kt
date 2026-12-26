@@ -53,6 +53,8 @@ import dev.ondt.zulix.ui.home.OpeningChoices
 import dev.ondt.zulix.ui.home.OpeningViewModel
 import dev.ondt.zulix.ui.home.StartOn
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
+import dev.ondt.zulix.ui.person.ProfileLook
+import dev.ondt.zulix.ui.person.ProfileLookViewModel
 import dev.ondt.zulix.ui.search.SearchLookViewModel
 import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.SearchStart
@@ -116,6 +118,7 @@ fun AppSettingsScreen(
     switchMotions: SwitchMotionViewModel = hiltViewModel(),
     resolvedChecks: ResolvedCheckViewModel = hiltViewModel(),
     searchLooks: SearchLookViewModel = hiltViewModel(),
+    profileLooks: ProfileLookViewModel = hiltViewModel(),
     launcherIcons: LauncherIconViewModel = hiltViewModel(),
     messageBox: MessageBoxSettingsViewModel = hiltViewModel(),
     shortcutNames: ShortcutNamesViewModel = hiltViewModel(),
@@ -134,6 +137,7 @@ fun AppSettingsScreen(
     val entersSend by messageBox.enterSends.collectAsStateWithLifecycle()
     val searchStart by searchLooks.start.collectAsStateWithLifecycle()
     val searchResults by searchLooks.results.collectAsStateWithLifecycle()
+    val profileLook by profileLooks.chosen.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val channelTaps by viewModel.channelTaps.collectAsStateWithLifecycle()
     val switchMotion by switchMotions.chosen.collectAsStateWithLifecycle()
@@ -182,6 +186,8 @@ fun AppSettingsScreen(
         entersSend = entersSend,
         onSetEnterSends = messageBox::setEnterSends,
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
+        profileLook = profileLook,
+        onChooseProfileLook = profileLooks::choose,
         differences = differences,
         onChooseDifferences = webDifferences::choose,
         onResetAll = reset::reset,
@@ -231,6 +237,8 @@ fun AppSettingsContent(
     onSetEnterSends: (Boolean) -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
     onResetTools: (() -> Unit)? = null,
+    profileLook: ProfileLook = ProfileLook.PAGE,
+    onChooseProfileLook: (ProfileLook) -> Unit = {},
     differences: Differences = Differences(),
     onChooseDifferences: (Differences) -> Unit = {},
     onResetAll: () -> Unit = {},
@@ -280,6 +288,7 @@ fun AppSettingsContent(
         ResolvedCheckRow(resolvedCheck, onSetResolvedCheck)
         SearchStartRow(searchStart, onChooseSearchStart)
         SearchResultsRow(searchResults, onChooseSearchResults)
+        ProfileLookRow(profileLook, onChooseProfileLook)
     }
 
     GroupHeading(stringResource(R.string.settings_navigation))
@@ -532,6 +541,31 @@ private fun ResolvedCheckRow(selected: ResolvedCheck, onSelect: (ResolvedCheck) 
         )
     },
     onSelect,
+)
+
+/** The same for where everything about a person is. */
+@Composable
+private fun ProfileLookRow(selected: ProfileLook, onSelect: (ProfileLook) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_profile_look),
+    selected,
+    ProfileLook.entries,
+    name = {
+        stringResource(
+            when (it) {
+                ProfileLook.PAGE -> R.string.settings_profile_look_page
+                ProfileLook.CARD -> R.string.settings_profile_look_card
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        stringResource(
+            when (it) {
+                ProfileLook.PAGE -> R.string.settings_profile_look_page_summary
+                ProfileLook.CARD -> R.string.settings_profile_look_card_summary
+            },
+        )
+    },
 )
 
 /** The same for what search opens with. */

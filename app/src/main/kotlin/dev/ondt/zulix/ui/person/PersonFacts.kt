@@ -3,11 +3,11 @@ package dev.ondt.zulix.ui.person
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -24,8 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,12 +46,15 @@ import dev.ondt.zulix.ui.bots.typeName
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.PlainRow
-import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupNote
+import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.Hold
+import dev.ondt.zulix.ui.content.HeldLink
+import dev.ondt.zulix.ui.content.HoldMenuSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.theme.MessageFont
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
 import java.io.IOException
 import java.time.DateTimeException
@@ -61,98 +62,218 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
-import kotlin.math.abs
 
-/** The rest of what a card says about [user], in the web app's order. */
+/** That there's something unusual about someone's account, if there is. */
+@Composable
+internal fun PersonNote(user: User) {
+    val text = when {
+        user.isDeleted -> R.string.person_deleted
+        !user.isActive && user.isBot -> R.string.person_bot_deactivated
+        !user.isActive -> R.string.person_deactivated
+        user.isImportedStub && !user.isBot -> R.string.person_imported
+        else -> return
+    }
+    GroupNote(stringResource(text))
+}
+
+/**
+ * What's known about [user], in the web app's order, and then the people among it: a manager, or a bot's owner. A [isWhole]
+ * profile has all of every text.
+ */
 @Composable
 internal fun PersonFacts(
     user: User,
     realm: RealmState,
     fields: List<ProfileField>,
-    /** Finds out when they were last active. Without it, the card doesn't say. */
-    session: ZulipSession?,
-    presence: PresenceStatus?,
+    isWhole: Boolean,
     copy: (String) -> Unit,
     /** Opens someone else's card. */
     onOpen: (Int) -> Unit,
-) = Column(Modifier.fillMaxWidth()) {
-    if (user.isDeleted) return@Column Note(stringResource(R.string.person_deleted))
+) {
+    if (user.isDeleted) return
+    val entries = remember(user, fields) { profileEntries(user, fields) }
+    val email = user.deliveryEmail?.takeIf { user.isActive && it.isNotEmpty() }
+    val botType = user.botType?.takeIf { isWhole }
+    val facts = entries.filter { it !is ProfileEntry.People }
+    var held by remember { mutableStateOf<HeldLink?>(null) }
+    if (email != null || botType != null || facts.isNotEmpty()) {
+        Group {
+            if (email != null) {
+                CopiedFact(R.drawable.ic_symbol_mail, email, stringResource(R.string.person_email), copy, R.string.person_copy_email)
+            }
+            if (botType != null) {
+                GroupRow(
+                    stringResource(typeName(botType)),
+                    icon = R.drawable.ic_bot,
+                    summary = stringResource(R.string.profile_bot_type),
+                )
+            }
+            facts.forEach { EntryRow(it, isWhole, copy) { link -> held = link } }
+        }
+    }
+    val owner = user.botOwnerId?.takeIf { user.isBot && !user.isSystemBot && it in realm.users }
+    val ownerLabel = stringResource(R.string.person_bot_owner)
+    val people = listOfNotNull(owner?.let { it to ownerLabel }) + entries.filterIsInstance<ProfileEntry.People>().flatMap { entry ->
+        entry.userIds.filter(realm.users::containsKey).map { it to entry.field.name }
+    }
+    if (people.isNotEmpty()) {
+        Group {
+            people.forEach { (id, label) ->
+                GroupRow(
+                    onClick = { onOpen(id) },
+                    hold = rememberHold(R.string.person_open_short) { onOpen(id) },
+                    lead = { Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp) },
+                    below = { Text(label) },
+                    end = { AppIcon(R.drawable.ic_symbol_chevron_right) },
+                ) { Text(realm.userName(id)) }
+            }
+        }
+    }
+    held?.let { HoldMenuSheet(it) { held = null } }
+}
+
+@Composable
+private fun EntryRow(entry: ProfileEntry, isWhole: Boolean, copy: (String) -> Unit, onHold: (HeldLink) -> Unit) {
+    val name = entry.field.name
+    when (entry) {
+        is ProfileEntry.Text -> {
+            val icon = when {
+                entry.isPhoneNumber -> R.drawable.ic_symbol_call
+                entry.field.type == ProfileField.PRONOUNS -> R.drawable.ic_symbol_person
+                else -> R.drawable.ic_symbol_short_text
+            }
+            val html = entry.html?.takeIf { it.hasFormatting }
+            if (html == null) CopiedFact(icon, entry.text, name, copy) else FormattedFact(icon, html, name)
+        }
+
+        is ProfileEntry.LongText ->
+            CopiedFact(R.drawable.ic_symbol_description, entry.text, name, copy, maxLines = if (isWhole) Int.MAX_VALUE else 3)
+
+        is ProfileEntry.Link -> {
+            val environment = LocalContentEnvironment.current
+            GroupRow(
+                onClick = { environment.onOpenLink(entry.url) },
+                hold = Hold(stringResource(R.string.more_options)) { onHold(HeldLink(environment.absolute(entry.url), entry.text)) },
+                lead = { AppIcon(entry.icon) },
+                below = { Text(name) },
+                end = { AppIcon(R.drawable.ic_symbol_open_in_new) },
+            ) { Text(entry.text, maxLines = if (isWhole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis) }
+        }
+
+        is ProfileEntry.Date ->
+            GroupRow(Times.recentDate(entry.date, withYear = true), icon = R.drawable.ic_symbol_calendar_month, summary = name)
+
+        is ProfileEntry.People -> {}
+    }
+}
+
+/** The server wraps every text in a paragraph. Only one with more than that isn't the same as its plain text. */
+private val String.hasFormatting get() = '<' in trim().removePrefix("<p>").removeSuffix("</p>")
+
+/** Only for the icon. It has to start with a plus or a field's name has to say so: other numbers look the same. */
+private val ProfileEntry.Text.isPhoneNumber: Boolean
+    get() = text.matches(PhoneNumber) && (text.startsWith("+") || PhoneFields.any { field.name.contains(it, ignoreCase = true) })
+
+private val PhoneNumber = Regex("""\+?[\d\s()./-]{5,}""")
+private val PhoneFields = listOf("phone", "mobile", "cell", "tel")
+
+private val ProfileEntry.Link.icon: Int
+    @DrawableRes get() = when {
+        field.type != ProfileField.EXTERNAL_ACCOUNT -> R.drawable.ic_symbol_link
+        "github" in field.urlPattern.orEmpty() || "gitlab" in field.urlPattern.orEmpty() -> R.drawable.ic_symbol_code
+        else -> R.drawable.ic_symbol_alternate_email
+    }
+
+/** Plain text, which a tap or the button copies. */
+@Composable
+private fun CopiedFact(
+    @DrawableRes icon: Int,
+    text: String,
+    label: String,
+    copy: (String) -> Unit,
+    copyLabel: Int = R.string.person_copy,
+    maxLines: Int = Int.MAX_VALUE,
+) = GroupRow(
+    onClick = { copy(text) },
+    onClickLabel = stringResource(copyLabel),
+    lead = { AppIcon(icon) },
+    below = { Text(label) },
+    end = {
+        // Its icon stands where those without a button around them do.
+        AppIconButton(R.drawable.ic_symbol_content_copy, stringResource(copyLabel), { copy(text) }, Modifier.offset(x = 8.dp))
+    },
+) { Text(text, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
+
+/** A text the server formatted, which may have links. */
+@Composable
+private fun FormattedFact(@DrawableRes icon: Int, html: String, label: String) = GroupRow(
+    lead = { AppIcon(icon) },
+    below = { Text(label) },
+) {
+    CompositionLocalProvider(
+        LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface),
+        // Its pictures have no place on the screen below.
+        LocalContainerTransform provides remember { ContainerTransform() },
+    ) { MessageContentView(remember(html) { parseMessageContent(html) }) }
+}
+
+/** What matters least: when [user] joined, and their ID. */
+@Composable
+internal fun PersonFootnotes(user: User, copy: (String) -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = 4.dp),
+) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.bodyMedium
+    user.joinedAt?.let {
+        val label = when {
+            user.isBot -> R.string.profile_created_on
+            user.isImportedStub -> R.string.profile_imported_on
+            else -> R.string.profile_joined_on
+        }
+        val date = Times.recentDate(Times.day(Instant.ofEpochSecond(it)), withYear = true)
+        Text(stringResource(label, date), color = color, style = style)
+    }
+    val id = user.id.toString()
+    Row(
+        Modifier.clickable(onClickLabel = stringResource(R.string.profile_copy_user_id)) { copy(id) }.heightIn(min = 40.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.profile_user_id, id), color = color, style = style)
+        AppIcon(R.drawable.ic_symbol_content_copy, size = 18.dp, tint = color)
+    }
+}
+
+/**
+ * "Active now, 14:05 local time", in the web app's words. Null for who never has such a line, and empty while it can't be known, so
+ * that the line keeps its place. Without a [session] it doesn't say when they were last active.
+ */
+@Composable
+internal fun activity(user: User, realm: RealmState, session: ZulipSession?, presence: PresenceStatus?): String? {
+    if (!user.isActive || user.isDeleted) return null
     val now by produceState(Instant.now()) {
         while (true) {
             delay(MINUTE - System.currentTimeMillis() % MINUTE)
             value = Instant.now()
         }
     }
-    if (user.isActive) {
-        if (user.isImportedStub && !user.isBot) Note(stringResource(R.string.person_imported))
-        val seen = if (user.isBot || user.isImportedStub || session == null) null else lastActive(user, realm, session, presence, now)
-        seen?.let { Fact(R.drawable.ic_symbol_history_toggle_off, it) }
-        localTime(user, now)?.let { Fact(R.drawable.ic_symbol_schedule, it) }
-    } else {
-        Note(stringResource(if (user.isBot) R.string.person_bot_deactivated else R.string.person_deactivated))
-    }
-    user.botOwnerId?.takeIf { user.isBot && !user.isSystemBot }?.let(realm.users::get)?.let { owner ->
-        PersonFact(stringResource(R.string.person_bot_owner), listOf(owner.id), realm, onOpen)
-    }
-    user.deliveryEmail?.takeIf { user.isActive && it.isNotEmpty() }?.let {
-        Fact(null, it, stringResource(R.string.person_email), copyLabel = stringResource(R.string.person_copy_email), onCopy = { copy(it) })
-    }
-    val environment = LocalContentEnvironment.current
-    remember(user, fields) { profileEntries(user, fields) }.forEach { entry ->
-        val name = entry.field.name
-        when (entry) {
-            is ProfileEntry.Text -> if (entry.html == null) Fact(null, entry.text, name) else FormattedFact(entry.html!!, name)
-
-            is ProfileEntry.LongText ->
-                Fact(null, entry.text, name, maxLines = 3, copyLabel = stringResource(R.string.person_copy), onCopy = { copy(entry.text) })
-
-            is ProfileEntry.Link -> Fact(
-                null,
-                entry.text,
-                name,
-                copyLabel = stringResource(R.string.person_copy_url),
-                onCopy = { copy(entry.url) },
-                onClick = { environment.onOpenLink(entry.url) },
-            )
-
-            is ProfileEntry.Date -> Fact(null, Times.recentDate(entry.date, withYear = true), name)
-
-            is ProfileEntry.People -> PersonFact(name, entry.userIds.filter(realm.users::containsKey), realm, onOpen)
-        }
+    val hasPresence = !user.isBot && !user.isImportedStub && session != null && !realm.isPresenceOff
+    val seen = if (hasPresence) lastActive(user, realm, session, presence, now) else null
+    // You know your own.
+    val zone = remember(user.timeZone) { zoneOf(user.timeZone) }?.takeIf { user.id != realm.selfUserId }
+    val time = zone?.let { stringResource(R.string.person_local_time, Times.time(now, LocalContentEnvironment.current.use24HourTime, it)) }
+    return when {
+        time == null -> seen
+        seen.isNullOrEmpty() -> time
+        else -> stringResource(R.string.person_active_and_time, seen, time)
     }
 }
 
 private const val MINUTE = 60_000L
 
-/** What only the full profile says about [user]. */
+/** When someone was last active, in the web app's words (buddy_data.ts user_last_seen_time_status), or empty if there's no telling. */
 @Composable
-internal fun MoreFacts(user: User, copy: (String) -> Unit) {
-    user.botType?.let { Fact(null, stringResource(typeName(it)), stringResource(R.string.profile_bot_type)) }
-    user.joinedAt?.let {
-        val label = when {
-            user.isBot -> R.string.profile_created
-            user.isImportedStub -> R.string.profile_imported
-            else -> R.string.profile_joined
-        }
-        Fact(null, Times.recentDate(Times.day(Instant.ofEpochSecond(it)), withYear = true), stringResource(label))
-    }
-    val id = user.id.toString()
-    Fact(
-        null,
-        id,
-        stringResource(R.string.profile_user_id),
-        copyLabel = stringResource(R.string.profile_copy_user_id),
-        onCopy = { copy(id) },
-    )
-}
-
-/**
- * When someone was last active, in the web app's words (buddy_data.ts user_last_seen_time_status),
- * or null if there's no telling: offline, or where the organization turned presence off.
- */
-@Composable
-private fun lastActive(user: User, realm: RealmState, session: ZulipSession, presence: PresenceStatus?, now: Instant): String? {
-    if (realm.isPresenceOff) return null
+private fun lastActive(user: User, realm: RealmState, session: ZulipSession, presence: PresenceStatus?, now: Instant): String {
     val isYou = user.id == realm.selfUserId
     val isAround = if (isYou) realm.settings.isPresenceShared else presence == PresenceStatus.ACTIVE
     val status by session.status.collectAsStateWithLifecycle()
@@ -188,7 +309,7 @@ private fun lastActive(user: User, realm: RealmState, session: ZulipSession, pre
 
         isLive && !hasFailed -> stringResource(R.string.person_loading)
 
-        else -> null
+        else -> ""
     }
 }
 
@@ -208,105 +329,8 @@ private fun activeAgo(last: Instant, now: Instant): String {
     }
 }
 
-/** "14:05 local time", and how far that is from yours, or null if the zone isn't known. */
-@Composable
-private fun localTime(user: User, now: Instant): String? {
-    val zone = remember(user.timeZone) { zoneOf(user.timeZone) } ?: return null
-    val offset = zone.rules.getOffset(now)
-    val yours = ZoneId.systemDefault().rules.getOffset(now)
-    val time = stringResource(R.string.person_local_time, Times.time(now, LocalContentEnvironment.current.use24HourTime, zone))
-    val minutes = (offset.totalSeconds - yours.totalSeconds) / 60
-    if (minutes == 0) return time
-    val hours = abs(minutes) / 60
-    val rest = abs(minutes) % 60
-    val difference = when {
-        rest == 0 -> stringResource(R.string.person_hours, hours)
-        hours == 0 -> stringResource(R.string.person_minutes, rest)
-        else -> stringResource(R.string.person_hours_minutes, hours, rest)
-    }
-    return stringResource(if (minutes > 0) R.string.person_time_ahead else R.string.person_time_behind, time, difference)
-}
-
 private fun zoneOf(name: String): ZoneId? = try {
     if (name.isEmpty()) null else ZoneId.of(name)
 } catch (_: DateTimeException) {
     null
-}
-
-@Composable
-private fun Note(text: String) = Text(
-    text,
-    Modifier.padding(horizontal = SheetMargin, vertical = 8.dp),
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    fontStyle = FontStyle.Italic,
-    style = MaterialTheme.typography.bodyLarge,
-)
-
-/** One thing about someone, with its [label] above it, and a way to copy it with [onCopy]. A tap does [onClick], or copies. */
-@Composable
-private fun Fact(
-    @DrawableRes icon: Int?,
-    text: String,
-    label: String? = null,
-    maxLines: Int = Int.MAX_VALUE,
-    copyLabel: String? = null,
-    onCopy: (() -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
-) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    val tap = onClick ?: onCopy
-    val touch = if (tap == null) Modifier else Modifier.clickable(onClickLabel = if (onClick == null) copyLabel else null, onClick = tap)
-    Row(
-        Modifier.weight(1f).then(touch).heightIn(min = if (tap == null) 40.dp else 48.dp)
-            .padding(start = SheetMargin, end = if (onCopy == null) SheetMargin else 0.dp, top = 6.dp, bottom = 6.dp)
-            .semantics(mergeDescendants = true) {},
-        Arrangement.spacedBy(12.dp), // as Material's rows below them
-        Alignment.CenterVertically,
-    ) {
-        if (icon != null) AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f)) {
-            if (label != null) Label(label)
-            Text(
-                text,
-                color = if (onClick == null) MaterialTheme.colorScheme.onSurface else ZulixTheme.colors.link,
-                maxLines = maxLines,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        }
-    }
-    if (onCopy != null) Box(Modifier.padding(end = 8.dp)) { AppIconButton(R.drawable.ic_symbol_content_copy, copyLabel.orEmpty(), onCopy) }
-}
-
-@Composable
-private fun Label(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-
-/** A text the server formatted, which may have links. */
-@Composable
-private fun FormattedFact(html: String, label: String) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 6.dp),
-) {
-    Label(label)
-    CompositionLocalProvider(
-        LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface),
-        // Its pictures have no place on the screen below.
-        LocalContainerTransform provides remember { ContainerTransform() },
-    ) { MessageContentView(remember(html) { parseMessageContent(html) }) }
-}
-
-/** People, each of whom opens their card. */
-@Composable
-private fun PersonFact(label: String, userIds: List<Int>, realm: RealmState, onOpen: (Int) -> Unit) {
-    if (userIds.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        Box(Modifier.padding(horizontal = SheetMargin)) { Label(label) }
-        userIds.forEach { id ->
-            PlainRow(
-                { onOpen(id) },
-                lead = { Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, 28.dp) },
-                hold = rememberHold(R.string.person_open_short) { onOpen(id) },
-            ) {
-                Text(realm.userName(id))
-            }
-        }
-    }
 }

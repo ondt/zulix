@@ -122,6 +122,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntSize
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -1302,7 +1303,8 @@ private fun EndPage(older: Boolean) = Box(Modifier.fillMaxSize().padding(32.dp),
 @Composable
 private fun SystemBarsHidden(hidden: Boolean) {
     val view = LocalView.current
-    val window = LocalActivity.current?.window ?: return
+    // Over a sheet, the viewer is in a window of its own.
+    val window = (view.parent as? DialogWindowProvider)?.window ?: LocalActivity.current?.window ?: return
     val controller = remember(window, view) { WindowCompat.getInsetsController(window, view) }
     val behavior = hiddenBarsBehavior()
     LaunchedEffect(controller, hidden, behavior) {
