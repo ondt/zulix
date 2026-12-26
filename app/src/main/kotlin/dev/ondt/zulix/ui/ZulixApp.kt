@@ -90,6 +90,7 @@ import dev.ondt.zulix.ui.login.LoginOptions
 import dev.ondt.zulix.ui.login.LoginScreen
 import dev.ondt.zulix.ui.move.MoveMessagesScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
+import dev.ondt.zulix.ui.newconversation.NewTopicScreen
 import dev.ondt.zulix.ui.organizations.LeftNote
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.LocalWayBack
@@ -748,10 +749,27 @@ private fun LoggedInApp(
                                 }
                             }
                             entry<Screen.NewConversation>(metadata = { ContainerTransform.metadata(it) }) { screen ->
-                                NewConversationScreen(screen, ::back, onStart = {
-                                    back()
-                                    navigate(it.toScreen())
-                                })
+                                NewConversationScreen(
+                                    screen.isDirect,
+                                    ::back,
+                                    onStart = {
+                                        back()
+                                        navigate(it.toScreen())
+                                    },
+                                    onPickChannel = { navigate(Screen.NewTopic(it)) },
+                                )
+                            }
+                            entry<Screen.NewTopic>(metadata = { ContainerTransform.metadata(it) }) { screen ->
+                                NewTopicScreen(
+                                    screen.channelId,
+                                    ::back,
+                                    ::navigate,
+                                    onOpen = {
+                                        back()
+                                        if (backStack.lastOrNull() is Screen.NewConversation) back()
+                                        navigate(it)
+                                    },
+                                )
                             }
                             entry<Screen.ImageViewer>(metadata = { ContainerTransform.metadata(it) }) {
                                 ViewerTheme {

@@ -327,8 +327,8 @@ class DraftStore internal constructor(
         return savedId
     }
 
-    /** The draft [id] is for [conversation] from now on. */
-    fun redirect(id: String, conversation: Conversation) = change { now ->
+    /** The draft [id] is for [conversation] from now on, or for one still to be chosen. */
+    fun redirect(id: String, conversation: Conversation?) = change { now ->
         now.find(id)?.takeIf { it.conversation != conversation }?.let { now.with(it.copy(conversation = conversation)) } ?: now
     }
 

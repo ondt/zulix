@@ -213,6 +213,8 @@ internal fun ComposeBox(
     recipient: (@Composable () -> Unit)? = null,
     /** A message is being fetched to quote here. */
     isQuoting: Boolean = false,
+    /** Says what's missing for [to], where that's chosen on the screen and not in a sheet. */
+    onIncomplete: (() -> Unit)? = null,
 ) {
     val state = parts.state
     val window = LocalWindowInfo.current
@@ -232,6 +234,8 @@ internal fun ComposeBox(
         when {
             // Or it would go twice.
             isScheduling -> Unit
+
+            to == null && onIncomplete != null -> onIncomplete()
 
             to == null -> onSendTo(purpose == Purpose.SCHEDULE && at == null)
 

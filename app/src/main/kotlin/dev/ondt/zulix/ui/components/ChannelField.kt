@@ -48,7 +48,7 @@ import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
 
-/** A form's field for a [channel], for [onOpen] to show the [ChannelPicker]. */
+/** A form's field for a [channel], for [onOpen] to show the [ChannelPicker]. A long name is cut, and holding it opens the channel's sheet. */
 @Composable
 fun ChannelField(
     label: String,

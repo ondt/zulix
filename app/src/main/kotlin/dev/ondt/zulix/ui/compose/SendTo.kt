@@ -169,9 +169,6 @@ class SendToForms @Inject constructor(private val states: HomeStates) {
     ) = SendToForm(login, states, scope, unfinished, key, to as? Conversation.Direct, channelId, topic, except, goesOn, onChoose)
 }
 
-/** A channel's topics, the newest first, how it goes with the [rest] of them, and whether they're surely all it has. */
-internal class TopicChoices(val channelId: Int, val names: List<Choice<String>>, val rest: RestOfTopics?, val isComplete: Boolean)
-
 /** Where a message goes, while that's being chosen. */
 @Stable
 class SendToForm internal constructor(
@@ -194,9 +191,11 @@ class SendToForm internal constructor(
 
     var isDirect by mutableStateOf(direct != null)
 
+    internal val chosen = ChosenTopic(session, this.scope, channelId, firstTopic)
+
     /** Null until one is chosen. */
-    var channelId by mutableStateOf(channelId)
-    val topic = TextFieldState(firstTopic)
+    var channelId by chosen::channelId
+    val topic get() = chosen.topic
 
     /** Who a direct message goes to. */
     var people by mutableStateOf(direct?.recipientIds(login.account.userId).orEmpty())
@@ -220,8 +219,7 @@ class SendToForm internal constructor(
 
     private val unfinished = filledIn().let { start -> unfinished.open(key, start) { filledIn().takeIf { it != start } } }
 
-    internal var topics by mutableStateOf<TopicChoices?>(null)
-        private set
+    internal val topics get() = chosen.topics
 
     /** The conversations you may write in, the newest first. As they were when the form opened, so nothing moves under a finger. */
     internal var recent by mutableStateOf<List<Choice<Conversation>>>(emptyList())
@@ -244,38 +242,16 @@ class SendToForm internal constructor(
             // Right after a login, there are none before the first messages.
             if (recent.isEmpty()) recent = base.map { it.choices(except) }.first { it.isNotEmpty() }
         }
-        this.scope.launch { snapshotFlow { this@SendToForm.channelId }.collectLatest { if (it != null) followTopics(it) } }
-    }
-
-    private suspend fun followTopics(channelId: Int) {
-        val emptyName = session.state.filterNotNull().map { it.emptyTopicName }.distinctUntilChanged()
-        combine(session.knownTopics(channelId), emptyName) { known, empty ->
-            val names = known.shown.topics.map { Choice(it.name, it.name.ifEmpty { empty }.folded()) }
-            TopicChoices(channelId, names, known.rest, isComplete = known.isCurrent)
-        }.flowOn(Dispatchers.Default).collect { topics = it }
     }
 
     /** What's wrong with the topic, or null if nothing is or it isn't known yet. */
-    internal fun problem(realm: RealmState): TopicProblem? {
-        val channel = channelId?.let(realm::channel)?.takeIf { !isDirect && !it.isGeneralChatOnly } ?: return null
-        val known = topics?.takeIf { it.channelId == channel.id }
-        return realm.topicProblem(
-            channel,
-            topicToSend(topic.text.toString()),
-            known?.names.orEmpty().map { it.value },
-            known?.isComplete == true,
-        )
-    }
+    internal fun problem(realm: RealmState): TopicProblem? = if (isDirect) null else chosen.problem(realm)
 
     /** What's chosen, or null as long as a message can't go there. */
-    fun target(realm: RealmState): Conversation? {
-        if (isDirect) return if (people.isEmpty()) null else Conversation.Direct.of(people, realm.selfUserId)
-        val channel = channelId?.let(realm::channel)?.takeIf(realm::canPostIn) ?: return null
-        if (problem(realm) != null) return null
-        val typed = if (channel.isGeneralChatOnly) "" else topicToSend(topic.text.toString())
-        // Topics that differ only in case are one, under the name it has.
-        val known = topics?.takeIf { it.channelId == channel.id }?.names.orEmpty()
-        return Conversation.Topic(channel.id, known.find { it.value.equals(typed, ignoreCase = true) }?.value ?: typed)
+    fun target(realm: RealmState): Conversation? = when {
+        !isDirect -> chosen.target(realm)
+        people.isEmpty() -> null
+        else -> Conversation.Direct.of(people, realm.selfUserId)
     }
 
     fun choose(conversation: Conversation) {
@@ -527,9 +503,6 @@ private fun PersonRow(
     ) { PersonLine(user, typed, realm) }
 }
 
-/** Whether its topics are offered. */
-private fun Channel.isListed(realm: RealmState) = !isGeneralChatOnly && realm.canPostIn(this)
-
 @Composable
 private fun topicRows(form: SendToForm, channel: Channel?, realm: RealmState): List<Offer> {
     if (channel == null) return remember(form.recent) { form.recent.take(MAX_RECENT).map { Offer.Recent(it.value) } }
@@ -600,41 +573,16 @@ private fun TopicFields(form: SendToForm, channel: Channel?, realm: RealmState, 
             )
         },
         { shape ->
-            val hasTopics = channel != null && !channel.isGeneralChatOnly && mayPost
-            FormField(
-                form.topic,
-                stringResource(R.string.new_conversation_topic),
-                keys.fillMaxWidth().returnsFocus(),
-                enabled = hasTopics,
-                keepsLabelSmall = channel != null,
-                placeholder = {
-                    if (channel?.isGeneralChatOnly == true) {
-                        Text(realm.emptyTopicName, fontStyle = FontStyle.Italic)
-                    } else if (hasTopics && problem != TopicProblem.REQUIRED) {
-                        Text(
-                            annotatedStringResource(
-                                R.string.send_to_skip,
-                                AnnotatedString(realm.emptyTopicName, SpanStyle(fontStyle = FontStyle.Italic)),
-                            ),
-                        )
-                    }
-                },
-                trailingIcon = if (hasTopics && form.topic.text.isNotEmpty()) {
-                    { AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.move_topic_clear), form.topic::clearText) }
-                } else {
-                    null
-                },
-                supportingText = when (problem) {
-                    TopicProblem.REQUIRED -> R.string.topic_required
-                    TopicProblem.MAY_NOT_START -> R.string.topic_may_not_start
-                    null -> null
-                }?.let { { Text(stringResource(it)) } },
+            ChosenTopicField(
+                form.chosen,
+                channel,
+                realm,
+                keys.returnsFocus(),
+                ImeAction.Go,
+                onDone,
                 isError = problem != null,
-                inputTransformation = rememberTopicLimit(realm),
-                outputTransformation = TopicCheckOutput,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
-                onKeyboardAction = { onDone() },
-                shape = shape,
+                shape,
+                note = problem?.let { { Text(stringResource(it.text)) } },
             )
         },
         isSplitAfter = { it == 0 && !mayPost },

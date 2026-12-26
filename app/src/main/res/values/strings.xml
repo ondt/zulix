@@ -1299,14 +1299,16 @@
         <item quantity="other"><xliff:g id="count">%d</xliff:g> files are left out.</item>
     </plurals>
     <string name="topic_required">Topics are required in this channel.</string>
-    <string name="topic_may_not_start">You may not start new topics here. Choose an existing one.</string>
+    <string name="topic_may_not_start">You can\'t start topics here. Choose one.</string>
 
     <!-- New conversation -->
     <string name="new_conversation_filter">Find a person or channel</string>
     <string name="new_conversation_people">People</string>
     <string name="new_conversation_topic">Topic</string>
-    <string name="new_conversation_topic_in">New topic in <xliff:g id="channel">%s</xliff:g></string>
     <string name="new_conversation_start">Start</string>
+    <string name="new_topic_existing">Existing topics</string>
+    <string name="new_topic_none_yet">No topic like this yet</string>
+    <string name="new_topic_no_topics">This channel has no topics.</string>
     <string name="no_matches">No matches</string>
     <string name="remove_person">Remove <xliff:g id="name">%s</xliff:g></string>
 

@@ -231,7 +231,7 @@ private val DirectProblem.text: Int
  * yourself "Write yourself a note", as the web app's compose_ui.ts compute_placeholder_text.
  */
 @Composable
-private fun composePlaceholder(conversation: Conversation, realm: RealmState): AnnotatedString {
+internal fun composePlaceholder(conversation: Conversation, realm: RealmState): AnnotatedString {
     if (conversation is Conversation.Direct && conversation.otherUserIds.isEmpty()) {
         return AnnotatedString(stringResource(R.string.compose_placeholder_self))
     }

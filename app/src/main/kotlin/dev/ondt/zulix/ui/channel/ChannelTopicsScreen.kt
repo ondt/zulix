@@ -54,6 +54,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canCreateTopics
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.data.AppLifecycle
@@ -475,17 +476,19 @@ private fun ChannelTopicsContent(
     status: ConnectionStatus,
 ) {
     val shown = shownChannel(channelId, state?.realm, status)
-    val canPost = state?.realm?.let { realm -> realm.channels[channelId]?.let(realm::canPostIn) } == true
+    val canStart = state?.realm?.let { realm ->
+        realm.channels[channelId]?.let { !it.isGeneralChatOnly && realm.canPostIn(it) && realm.canCreateTopics(it) }
+    } == true
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // The new topic grows out of it (a container transform).
-            if (canPost) {
+            if (canStart) {
                 val spot = rememberMorphSpot("new topic $channelId", fabLook())
                 val label = stringResource(R.string.new_topic)
                 val name = rememberHeldName()
                 FloatingActionButton(
-                    onClick = { spot.open { onNavigate(Screen.NewConversation(channelId)) } },
+                    onClick = { spot.open { onNavigate(Screen.NewTopic(channelId)) } },
                     Modifier.morphSpot(spot).then(name.hold()),
                 ) {
                     AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label)
@@ -518,7 +521,7 @@ private fun ChannelTopicsContent(
                         page,
                         state,
                         listState,
-                        bottom + if (canPost) noticeRoom(hasButton = true) else maxOf(ListEnd, noticeRoomOnceShown(status)),
+                        bottom + if (canStart) noticeRoom(hasButton = true) else maxOf(ListEnd, noticeRoomOnceShown(status)),
                         onNavigate,
                         onRetry,
                         onResetView,
@@ -532,7 +535,7 @@ private fun ChannelTopicsContent(
                 ConnectionNotice(
                     status,
                     Modifier.align(Alignment.BottomCenter)
-                        .padding(start = NoticeMargin, end = if (canPost) BesideButton else NoticeMargin, bottom = bottom + NoticeMargin),
+                        .padding(start = NoticeMargin, end = if (canStart) BesideButton else NoticeMargin, bottom = bottom + NoticeMargin),
                 )
             }
         }

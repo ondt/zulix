@@ -125,95 +125,55 @@ fun RealmState.pickerChoices(): PickerChoices {
 
 @Composable
 fun NewConversationScreen(
-    screen: Screen.NewConversation,
+    /** Only people are offered, no channels. */
+    isDirect: Boolean,
     onBack: () -> Unit,
     onStart: (Conversation) -> Unit,
+    onPickChannel: (Int) -> Unit,
     viewModel: NewConversationViewModel = hiltViewModel(),
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val choices by viewModel.choices.collectAsStateWithLifecycle()
-    realm?.let { NewConversationContent(screen.channelId, it, choices, onBack, onStart, screen.isDirect) }
+    realm?.let { NewConversationContent(it, choices, onBack, onStart, onPickChannel, isDirect) }
 }
 
-/** Pick people to message them, or a channel and then name a topic. */
+/** Pick people to message them, or a channel for a topic in it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewConversationContent(
-    initialChannelId: Int?,
     realm: RealmState,
     /** Null until worked out, and then they're worked out here. */
     choices: PickerChoices?,
     onBack: () -> Unit,
     onStart: (Conversation) -> Unit,
-    /** Only people are offered, no channels. */
+    onPickChannel: (Int) -> Unit,
     isDirect: Boolean = false,
 ) {
-    var channelId by rememberSaveable { mutableStateOf(initialChannelId) }
-    // Back to choosing if it's archived meanwhile, as in the web app.
-    val channel = channelId?.let(realm.channels::get)?.takeIf { !it.isArchived }
     var pickedIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
-    val topic = rememberSaveable(channel?.id, saver = TextFieldState.Saver) { TextFieldState() }
-    val typedTopic = topicToSend(topic.text.toString())
-    val target = when {
-        channel == null -> if (pickedIds.isEmpty()) null else Conversation.Direct.of(pickedIds, realm.selfUserId)
-        !realm.canPostIn(channel) || (typedTopic.isEmpty() && realm.mandatoryTopics) -> null
-        else -> Conversation.Topic(channel.id, typedTopic)
-    }
-    val start = { target?.let(onStart) }
     Scaffold(
         topBar = {
-            val title = when {
-                channel != null -> stringResource(R.string.new_conversation_topic_in, channel.name)
-                isDirect -> stringResource(R.string.new_direct_message)
-                else -> stringResource(R.string.new_message)
-            }
-            PageTopBar(title, { if (channelId != null && initialChannelId == null) channelId = null else onBack() }) {
+            PageTopBar(stringResource(if (isDirect) R.string.new_direct_message else R.string.new_message), onBack) {
                 // In the bar, so that it keeps its place and the keyboard never covers it. A channel is picked with a tap.
-                if (channel != null || target != null) {
-                    TextAction(stringResource(R.string.new_conversation_start), { start() }, enabled = target != null)
+                if (pickedIds.isNotEmpty()) {
+                    TextAction(
+                        stringResource(R.string.new_conversation_start),
+                        { onStart(Conversation.Direct.of(pickedIds, realm.selfUserId)) },
+                    )
                 }
             }
         },
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
-            if (channel != null) {
-                TopicForm(channel, realm, topic) { start() }
-            } else {
-                RecipientPicker(
-                    realm,
-                    pickedIds,
-                    { pickedIds = it },
-                    choices ?: remember(realm.users, realm.channels, realm.mutedUserIds) { realm.pickerChoices() },
-                    { channelId = it.id },
-                    isDirect,
-                )
-            }
+            RecipientPicker(
+                realm,
+                pickedIds,
+                { pickedIds = it },
+                choices ?: remember(realm.users, realm.channels, realm.mutedUserIds) { realm.pickerChoices() },
+                { onPickChannel(it.id) },
+                isDirect,
+            )
         }
     }
-}
-
-@Composable
-private fun TopicForm(channel: Channel, realm: RealmState, field: TextFieldState, onDone: () -> Unit) {
-    val canPost = realm.canPostIn(channel)
-    val focus = remember { FocusRequester() }
-    val place = LocalPlace.current
-    LaunchedEffect(Unit) {
-        place?.untilShown()
-        focus.requestFocus()
-    }
-    FormField(
-        field,
-        stringResource(R.string.new_conversation_topic),
-        // Beside the keyboard in landscape there's little room.
-        Modifier.verticalScroll(rememberScrollState()).padding(16.dp).fillMaxWidth().focusRequester(focus),
-        placeholder = { if (!realm.mandatoryTopics) Text(realm.emptyTopicName, fontStyle = FontStyle.Italic) },
-        supportingText = if (canPost) null else ({ Text(stringResource(R.string.cannot_post)) }),
-        isError = !canPost,
-        inputTransformation = rememberTopicLimit(realm),
-        outputTransformation = TopicCheckOutput,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
-        onKeyboardAction = { onDone() },
-    )
 }
 
 @Composable
@@ -235,7 +195,8 @@ private fun RecipientPicker(
     }
 
     val words = remember(query) { filterWords(query) }
-    val channels = remember(choices, words) { choices.channels.matching(words) }
+    val open = remember(choices, realm.channels, realm.userGroups) { choices.channels.filter { realm.canPostIn(it.value) } }
+    val channels = remember(open, words) { open.matching(words) }
     val people = remember(choices, words, pickedIds) { choices.people.matching(words).filter { it.value.id !in pickedIds } }
 
     fun pick(user: User) {

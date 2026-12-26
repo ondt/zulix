@@ -353,6 +353,33 @@ class FeedWriting(
         if (written.isBlank() && !awaitsQuote()) show(drafts.drafts.value.restorable(conversation))
     }
 
+    /**
+     * The same while the conversation is being typed, letter by letter, so no draft of another comes in. Null as long as it
+     * isn't one. The first time, it opens the box.
+     */
+    fun aim(conversation: Conversation?) {
+        if (isClosing || sending != null) return
+        if (elsewhere != null && elsewhere?.conversation == conversation) return
+        elsewhere = Recipient(conversation)
+        draftId?.let { drafts.redirect(it, conversation) }
+    }
+
+    /**
+     * Closes the box for good. What's written waits in the one of [conversation], which opens next, and a draft that was
+     * there stays one.
+     */
+    fun handOver(conversation: Conversation) {
+        typing.stop()
+        val written = text.markdown
+        if (isOpen && sending == null && written.isNotBlank()) {
+            drafts.save(draftId, to, written, evenShort = true)?.let {
+                drafts.redirect(it, conversation)
+                drafts.openLater(it)
+            }
+        }
+        leave()
+    }
+
     /** Opens the keyboard to write to [conversation], with what's written so far. [messageId] is what you answer. */
     fun reply(conversation: Conversation, messageId: Long?) {
         writeTo(conversation)
@@ -444,7 +471,7 @@ class FeedWriting(
         drafts.send(draftId, conversation, text, localId)
         draftId = null
         // Before it's sent, so that no answer is missed.
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        login.scope.launch(Dispatchers.Main, CoroutineStart.UNDISPATCHED) {
             val sent = session.sent.first { it.localId == localId }
             session.state.value?.noteOf(sent)?.let(login.sentNotes::add)
         }
