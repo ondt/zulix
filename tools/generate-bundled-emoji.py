@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Writes app/src/main/assets/emoji/<set>/<code>.webp: the server's emoji sets at higher resolution.
+The codes written are listed in app/src/main/assets/emoji/<set>.txt, one on each line.
 
 The server only has 64 px pictures (static/generated/emoji/images-<set>-64, copied from npm
 emoji-datasource-<set>), which get soft when an emoji is drawn larger, as in emoji-only messages
@@ -248,6 +249,8 @@ def main():
             results = pool.map(twitter_one, jobs, chunksize=8)
         written = [(code, d, size) for code, d, size in results if size]
         different = [code for code, d, size in results if not size]
+
+    out.with_suffix(".txt").write_text("".join(f"{code}\n" for code in sorted(code for code, _, _ in written)))
 
     total = sum(size for _, _, size in written)
     print(f"{len(written)} emoji, {total} bytes; not in the source or on the server: {missing}")

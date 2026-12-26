@@ -63,10 +63,14 @@ object EmojiImages {
             .build().also { loader = it }
     }
 
-    /** For each set that comes with the app, by key, the codes of the standard emoji it has a picture for. */
+    /**
+     * For each set that comes with the app, by key, the codes of the standard emoji it has a picture for.
+     * They're read from a list, because AssetManager.list() on folders this large holds the lock of all the
+     * app's resources for tens of milliseconds, and the first screen waits for it.
+     */
     fun bundled(context: Context): Map<String, Set<String>> = bundled ?: synchronized(this) {
         bundled ?: SETS.associateWith { set ->
-            context.assets.list("$FOLDER/$set").orEmpty().mapTo(HashSet()) { it.removeSuffix(".webp") } as Set<String>
+            context.assets.open("$FOLDER/$set.txt").bufferedReader().useLines { it.toHashSet() }
         }.also { bundled = it }
     }
 
