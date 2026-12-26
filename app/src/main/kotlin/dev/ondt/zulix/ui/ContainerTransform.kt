@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -187,9 +188,6 @@ internal class MorphSpot internal constructor(internal val key: Any, internal va
     /** The screen or tab it's on, which may be at rest and not show. */
     internal var place: Place? = null
 
-    /** The transition of the screen the spot is on. */
-    internal var transition: Transition<EnterExitState>? = null
-
     /** For a picture: its key in Coil's memory cache, once shown. */
     var cacheKey: MemoryCache.Key? = null
 
@@ -210,7 +208,6 @@ internal class MorphSpot internal constructor(internal val key: Any, internal va
 @Composable
 internal fun rememberMorphSpot(key: Any, look: ContainerLook? = null): MorphSpot {
     val transforms = LocalContainerTransform.current
-    val transition = LocalEntryTransition.current
     val fade = LocalEdgeFade.current
     val place = LocalPlace.current
     val spot = remember(transforms, key) { MorphSpot(key, transforms) }
@@ -218,7 +215,6 @@ internal fun rememberMorphSpot(key: Any, look: ContainerLook? = null): MorphSpot
     SideEffect {
         spot.look = look
         spot.layer = layer
-        spot.transition = transition
         spot.fade = fade
         spot.place = place
     }
@@ -253,6 +249,9 @@ internal class ContainerTransform {
 
     /** The screen whose transition is running as a container transform, if any. */
     private var morphing by mutableStateOf<Any?>(null)
+
+    /** Those of the screens there are now, by screen. A spot is hidden only while one of them moves it. */
+    private val morphs = mutableStateMapOf<Any, EntryMorph>()
 
     /**
      * The screen being dragged closed ([EntryMorph.closesByDrag]), which then moves itself all the
@@ -325,10 +324,8 @@ internal class ContainerTransform {
         .minByOrNull { (it.placed!!.boundsInRoot().center - opening.near.center).getDistanceSquared() }
 
     internal fun isHidden(spot: MorphSpot): Boolean {
-        val transition = spot.transition ?: return false
-        if (transition.currentState == transition.targetState) return false
-        val opening = openingOf(morphing)?.takeIf { it.key == spot.key } ?: return false
-        return spotFor(opening) === spot
+        val morph = morphing?.let { morphs[it] } ?: return false
+        return morph.opening.key == spot.key && morph.isRunning && morph.spot() === spot
     }
 
     /**
@@ -356,6 +353,10 @@ internal class ContainerTransform {
             label = "container transform",
         ) { if (it == EnterExitState.Visible) 1f else 0f }
         val morph = remember(opening, transition) { EntryMorph(screen, opening, this, transition, open, back) }
+        DisposableEffect(morph) {
+            morphs[screen] = morph
+            onDispose { if (morphs[screen] === morph) morphs -= screen }
+        }
         val content = rememberGraphicsLayer()
         val origin = rememberGraphicsLayer()
         val container = rememberGraphicsLayer()
@@ -441,14 +442,12 @@ internal class EntryMorph internal constructor(
      * How open the screen is, eased: 1 when open, 0 at the spot. 1 throughout when there's no
      * spot to go to, as the whole screen then leaves.
      *
-     * It always reads the animation, even before [resolve] has decided on the spot (in the
-     * drawing of the screen around, which may come after the picture's own): a picture first
-     * drawn before that would otherwise read no state, never be drawn again, and stay full size
-     * until it vanished at the end.
+     * Only for drawing. What reads it may be drawn before the screen around it, so this decides on the spot itself. It always
+     * reads the animation as well: without a state read, a picture would never be drawn again.
      */
     val progress: Float get() {
         val value = open.value
-        return if (isRunning && mode == Mode.MORPH) value else 1f
+        return if (resolve() == Mode.MORPH) value else 1f
     }
 
     /**
@@ -484,8 +483,14 @@ internal class EntryMorph internal constructor(
 
     internal fun spot() = transforms.spotFor(opening)
 
-    /** Where the spot is in the screen, once going back found it, or null. */
-    fun spotRect(): Rect? = coordinates?.let(::spotIn)?.whole
+    /**
+     * Where the spot is in the screen, or null without one to go back to. It waits until going back has started, which takes
+     * a few frames where the screen below has to be brought up to date first.
+     */
+    suspend fun awaitSpotRect(): Rect? {
+        while (resolvedFor != EnterExitState.PostExit) withFrameNanos {}
+        return coordinates?.let(::spotIn)?.whole
+    }
 
     /**
      * The screen is being dragged closed, or no longer: it then moves itself into the spot, or

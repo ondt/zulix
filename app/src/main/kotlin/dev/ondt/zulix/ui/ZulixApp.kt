@@ -631,7 +631,7 @@ private fun LoggedInApp(
                 val gestures = remember(systemBack) { systemBack.decorator<NavKey>() }
                 val morphs = remember(transforms, systemBack) { transforms.decorator<NavKey>(systemBack) }
                 // The screens, and everything on them, get Android's back through systemBack.
-                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides systemBack) {
+                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides systemBack, LocalScreenBack provides systemBack) {
                     ScreenStack(
                         backStack = backStack,
                         onBack = ::back,

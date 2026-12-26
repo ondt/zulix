@@ -83,6 +83,13 @@ internal fun <T : Any> ScreenStack(
         stack.move
     }
     if (to !in stack.visible) stack.visible = if (step == ScreenStep.FORWARD) stack.visible + to else listOf(to) + stack.visible
+    // Left while still going to one that was left as well, a screen has no part in the movement any more.
+    if (stack.visible.any {
+            it != from && it != to && it !in keys
+        }
+    ) {
+        stack.visible = stack.visible.filter { it == from || it == to || it in keys }
+    }
     val isSettled = from == to
     val keep = keys.dropLast(1).takeLast(KEPT).filter { stack.latest[it]?.metadata?.containsKey(Kept.KEY) == true } + top
     // The entries are new ones with every step. A screen takes its own when it's built and when it comes back from rest, but
@@ -108,7 +115,8 @@ internal fun <T : Any> ScreenStack(
         LaunchedEffect(below) { state.seekTo(0f, below) }
     } else {
         LaunchedEffect(top) {
-            if (state.currentState != top) {
+            // Left before it had come in, a screen goes back from where it got to.
+            if (state.currentState != top || state.targetState !in keys) {
                 // The movement starts only once the screen is there, and doesn't stand still while it's built.
                 if (places.isBuilt(top)) places.wake(top) else places.build(top, still = null)
                 state.animateTo(top)

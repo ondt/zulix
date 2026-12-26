@@ -9,10 +9,14 @@ import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -123,7 +127,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import coil3.BitmapImage
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -149,8 +152,8 @@ import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.DarkSystemBars
 import dev.ondt.zulix.ui.EntryMorph
 import dev.ondt.zulix.ui.LocalEntryMorph
+import dev.ondt.zulix.ui.LocalScreenBack
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.ScreenBack
 import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.SpotPlace
 import dev.ondt.zulix.ui.ViewerImage
@@ -290,7 +293,11 @@ fun ImageViewerScreen(
     var closesIntoSpot by remember { mutableStateOf<Boolean?>(null) }
     // Whether going back has started for the drag, which shows the feed below.
     var isDragBack by remember { mutableStateOf(false) }
-    val screenBack = LocalNavigationEventDispatcherOwner.current as? ScreenBack
+    // The feed below shows a few frames after a drag starts, which may be after it's let go: the black stays until then, and thins after.
+    val hasBelow = { !isDragBack || morph?.isRunning != false }
+    val reveal = animateFloatAsState(if (hasBelow()) 1f else 0f, if (hasBelow()) tween(REVEAL_MILLIS) else snap(), label = "feed below")
+    val belowShown = { if (hasBelow()) reveal.value else 0f }
+    val screenBack = LocalScreenBack.current
     DisposableEffect(morph) { onDispose { morph?.closesByDrag(false) } }
 
     // Going back, the feed is at the image shown, even where it opened elsewhere for more images.
@@ -389,26 +396,28 @@ fun ImageViewerScreen(
                 if (isDragBack) screenBack?.endDrag(goesBack = true) else onBack()
                 if (isDragClosing) {
                     dragAnimation[0] = scope.launch {
-                        // The transition starts and finds the picture's place below.
-                        withFrameNanos {}
-                        withFrameNanos {}
-                        val spot = morph?.spotRect()
+                        // Carried on by the finger's speed until its place below is known.
+                        val carried = AnimationState(Offset.VectorConverter, dragOffset, velocity)
+                        val carrying = launch { carried.animateDecay(exponentialDecay(CARRY_FRICTION)) { dragOffset = value } }
+                        val spot = morph?.awaitSpotRect()
+                        carrying.cancel()
+                        val pace = carried.velocity
                         closesIntoSpot = spot != null
                         if (spot != null) {
                             // On the line from here to there, at the finger's speed along it.
                             val toSpot = spot.center - (screenSize.center.toOffset() + dragOffset)
                             val length = toSpot.getDistanceSquared().coerceAtLeast(1f)
-                            val speed = -(velocity.x * toSpot.x + velocity.y * toSpot.y) / length
+                            val speed = -(pace.x * toSpot.x + pace.y * toSpot.y) / length
                             closing.animateTo(0f, CloseSpring, initialVelocity = speed.coerceIn(-MAX_CLOSE_SPEED, MAX_CLOSE_SPEED))
                         } else {
                             val direction =
-                                (if (velocity.getDistance() > 0f) velocity else dragOffset).let { it / it.getDistance().coerceAtLeast(1f) }
+                                (if (pace.getDistance() > 0f) pace else dragOffset).let { it / it.getDistance().coerceAtLeast(1f) }
                             launch { closing.animateTo(0f, tween(ScreenMotion.DRAG_CLOSE_MILLIS - 100)) }
                             animate(
                                 Offset.VectorConverter,
                                 dragOffset,
                                 dragOffset + direction * (screenSize.height * AWAY_DISTANCE),
-                                initialVelocity = velocity,
+                                initialVelocity = pace,
                                 animationSpec = CloseSpring.let { spring(it.dampingRatio, it.stiffness) },
                             ) { value, _ -> dragOffset = value }
                         }
@@ -478,7 +487,7 @@ fun ImageViewerScreen(
             // Thinning with a drag, so the feed below shows through.
             .drawBehind {
                 val open = if (isDragClosing) closing.value.coerceIn(0f, 1f) else morph?.progress ?: 1f
-                drawRect(Color.Black, alpha = open * fade())
+                drawRect(Color.Black, alpha = 1f - (1f - open * fade()) * belowShown())
             },
     ) {
         HorizontalPager(
@@ -1203,6 +1212,9 @@ private const val DISMISS_DISTANCE = 0.15f
 /** Or how fast. */
 private val DISMISS_VELOCITY = 1000.dp
 
+/** How long the black takes to thin to where the drag has it, once there's something below it. */
+private const val REVEAL_MILLIS = 100
+
 /** Of the screen's height, how far a picture is dragged for the black to be gone. */
 private const val DRAG_FADE = 0.4f
 
@@ -1218,6 +1230,9 @@ private const val AWAY_DISTANCE = 0.3f
 
 /** Into its place below, settling well within [ScreenMotion.DRAG_CLOSE_MILLIS]. */
 private val CloseSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f)
+
+/** How fast a picture let go to close slows down until its place is known, about as [CloseSpring] slows it down after that. */
+private const val CARRY_FRICTION = 6f
 
 /** The most the finger's speed may add to the flight, in its progress per second. */
 private const val MAX_CLOSE_SPEED = 8f

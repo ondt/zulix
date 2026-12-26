@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -349,6 +350,9 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
         val PREPARE_LIMIT = 150.milliseconds
     }
 }
+
+/** The back of the screens themselves. Each of them has a dispatcher of its own as [LocalNavigationEventDispatcherOwner]. */
+internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
 
 /** Android's back for the screens, from the activity's back to [ScreenBack]'s own dispatcher. */
 @Composable
