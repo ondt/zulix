@@ -127,6 +127,7 @@ import dev.ondt.zulix.ui.settings.CrashReportsScreen
 import dev.ondt.zulix.ui.settings.DebugScreen
 import dev.ondt.zulix.ui.settings.DebugViewModel
 import dev.ondt.zulix.ui.settings.EditProfileScreen
+import dev.ondt.zulix.ui.settings.GoingOnScreen
 import dev.ondt.zulix.ui.settings.LicenseTextScreen
 import dev.ondt.zulix.ui.settings.LicensesScreen
 import dev.ondt.zulix.ui.settings.LoginSettingsScreen
@@ -751,10 +752,9 @@ private fun LoggedInApp(
                             entry<Screen.Reminders> { RemindersScreen(::back, ::navigate) }
                             entry<Screen.ChannelTopics>(metadata = Kept.metadata) {
                                 WithWayBack(wayBack.takeIf { _ -> backStack.getOrNull(askedAt) == it }) {
-                                    val feed = Screen.Feed(Narrow.InChannel(it.channelId))
                                     ChannelScreen(
                                         it.channelId,
-                                        feed,
+                                        it.feed,
                                         startWithTopics = true,
                                         generalChatOnly(it.channelId),
                                         ::back,
@@ -860,6 +860,7 @@ private fun LoggedInApp(
                             entry<Screen.LicenseText> { LicenseTextScreen(it.name, ::back) }
                             entry<Screen.CustomizeTabs> { CustomizeTabsScreen(::back) }
                             entry<Screen.MessageMenuSettings> { MessageMenuScreen(::back) }
+                            entry<Screen.GoingOnSettings> { GoingOnScreen(::back) }
                             entry<Screen.FormattingHelp> {
                                 FormattingHelpScreen(::back) {
                                     people.card = OpenCard(state, it.user.id, conversation = null, madeUp = it)

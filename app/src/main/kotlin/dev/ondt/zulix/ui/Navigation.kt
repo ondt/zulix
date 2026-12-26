@@ -17,8 +17,11 @@ import dev.ondt.zulix.core.model.Search as MessageSearch
     val height: Int? = null,
 )
 
-/** The conversation gone to in step [number] of a [trail], or with [isReturn], the one that step left. */
-@Serializable data class TrailStep(val trail: Int, val number: Int, val isReturn: Boolean = false)
+/**
+ * What was gone to in step [number] of a [trail], or with [isReturn], what that step left. [isReading] if the button that goes
+ * through unread messages led here.
+ */
+@Serializable data class TrailStep(val trail: Int, val number: Int, val isReturn: Boolean = false, val isReading: Boolean = false)
 
 /** Everywhere you can go once logged in. */
 @Serializable
@@ -39,6 +42,8 @@ sealed interface Screen : NavKey {
         val opensAtNewest: Boolean = false,
         /** Its place among the conversations read one after another ([ConversationTrail]). */
         val step: TrailStep? = null,
+        /** Whether a list of conversations led here, and not a notification, link or search, which are about one message or conversation. */
+        val isFromList: Boolean = false,
     ) : Screen
 
     /** One of the home screen's lists that aren't feeds, opened from More. */
@@ -53,7 +58,10 @@ sealed interface Screen : NavKey {
     /** The reminders of messages that weren't sent yet. */
     @Serializable data object Reminders : Screen
 
-    @Serializable data class ChannelTopics(val channelId: Int) : Screen
+    @Serializable data class ChannelTopics(val channelId: Int) : Screen {
+        /** The channel's feed, which is beside its topics. */
+        val feed get() = Feed(Narrow.InChannel(channelId), isFromList = true)
+    }
 
     /** Everything about someone, from their card. A mention of them goes to the conversation that was opened [from]. */
     @Serializable data class Profile(val userId: Int, val from: Conversation? = null) : Screen
@@ -169,6 +177,8 @@ sealed interface Screen : NavKey {
     /** What the menu of a message shows first. */
     @Serializable data object MessageMenuSettings : Screen
 
+    @Serializable data object GoingOnSettings : Screen
+
     /** What can be written in a message, and what comes out. */
     @Serializable data object FormattingHelp : Screen
 
@@ -218,7 +228,7 @@ sealed interface Screen : NavKey {
     val sentAt: Long? = null,
 )
 
-fun Conversation.toScreen() = Screen.Feed(Narrow.InConversation(this))
+fun Conversation.toScreen(isFromList: Boolean = false) = Screen.Feed(Narrow.InConversation(this), isFromList = isFromList)
 
 /** A view that isn't a tab opens as its own screen: a feed, or the same list the tab shows. */
 fun HomeView.toScreen(): Screen = when {

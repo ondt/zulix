@@ -19,7 +19,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Lucide, through Zulip | 9 drawables, one of them also as a font | ISC (some icons derived from Feather, MIT) |
 | Feather, through Zulip | 5 drawables | MIT (Expat) |
 | Ionicons, through Zulip | 1 drawable | MIT (Expat) |
-| Material Icons and Symbols by Google | 154 drawables | Apache-2.0 |
+| Material Icons and Symbols by Google | 155 drawables | Apache-2.0 |
 | Source Sans 3 and Source Code Pro by Adobe | 3 fonts | OFL-1.1 |
 | Roboto by Google | 2 fonts | OFL-1.1 |
 | KaTeX fonts | 20 fonts | OFL-1.1 |
@@ -213,7 +213,8 @@ Comment: Paths unchanged. The file is named after the symbol: add, add_circle, a
  edit_note, edit_square, error, filter_alt, flag, folder, format_align_left, format_bold,
  format_indent_decrease, format_indent_increase, format_italic, format_list_bulleted,
  format_list_numbered, format_quote, forum, forward, function, gif_box, group, group_off, history,
- history_toggle_off, image, inbox, info, keep, key, keyboard, keyboard_arrow_down, keyboard_return,
+ history_toggle_off, image, inbox, info, keep, key, keyboard, keyboard_arrow_down,
+ keyboard_double_arrow_down, keyboard_return,
  lightbulb, link, lock, logout, mail, manage_accounts, manage_search, mark_chat_read, mark_chat_unread, match_case,
  memory, menu, more_horiz, more_vert, movie, music_note, notifications, notifications_off,
  open_in_full, open_in_new, person, person_edit, person_off, photo_camera, public, question_mark, refresh, remove_done,

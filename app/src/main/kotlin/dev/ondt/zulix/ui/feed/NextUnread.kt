@@ -47,35 +47,40 @@ internal enum class NextUnread(@param:StringRes val label: Int, @param:DrawableR
     TOPIC(R.string.next_unread_topic, R.drawable.ic_symbol_arrow_forward, R.string.next_unread_topic_none),
     FOLLOWED_TOPIC(R.string.next_unread_followed, R.drawable.ic_follow, R.string.next_unread_followed_none),
     DIRECT(R.string.next_unread_direct, R.drawable.ic_symbol_arrow_forward, R.string.next_unread_direct_none),
+
+    /** From a channel's feed, where the web app goes to one of the topics you've just read there. */
+    CHANNEL(R.string.next_unread, R.drawable.ic_symbol_arrow_forward, R.string.next_unread_channel_none),
     ;
 
     companion object {
         /** What follows a feed of [narrow], or null for one of many channels (filter.ts can_show_next_unread_topic_conversation_button). */
         fun after(narrow: Narrow): NextUnread? = when {
             narrow == Narrow.AllDirect || (narrow as? Narrow.InConversation)?.conversation is Conversation.Direct -> DIRECT
-            narrow.channelId != null -> TOPIC
+            narrow is Narrow.InConversation -> TOPIC
+            narrow is Narrow.InChannel -> CHANNEL
             else -> null
         }
     }
 }
 
 /**
- * The menu items that go from a feed of [narrow] to the next unread conversation. The one for followed topics is there only
- * if there's any to go to, as the menu opens.
+ * The menu items that go from a feed of [narrow] to what's unread next, which is of the given [kind]. The one for followed topics
+ * is there only if there's any to go to, as the menu opens.
  */
 @Composable
 internal fun nextUnreadActions(
     narrow: Narrow,
     isMenuOpen: Boolean,
     onNavigate: (Screen) -> Unit,
+    kind: NextUnread? = NextUnread.after(narrow),
     viewModel: NextUnreadViewModel = hiltViewModel(),
 ): List<MenuAction> {
     val context = LocalContext.current
     val trail = LocalConversationTrail.current
     // Asked as the menu opens.
-    val hasPrevious = remember(trail, narrow, isMenuOpen) { isMenuOpen && narrow is Narrow.InConversation && trail?.previous != null }
-    val kind = NextUnread.after(narrow)
-    val hasFollowed = remember(narrow, isMenuOpen) { isMenuOpen && kind == NextUnread.TOPIC && viewModel.hasFollowed(narrow) }
+    val hasPrevious = remember(trail, narrow, isMenuOpen) { isMenuOpen && kind != null && trail?.previous != null }
+    val isInChannels = narrow.channelId != null
+    val hasFollowed = remember(narrow, isMenuOpen) { isMenuOpen && isInChannels && viewModel.hasFollowed(narrow) }
     return listOfNotNull(kind, NextUnread.FOLLOWED_TOPIC.takeIf { hasFollowed }).map {
         MenuAction(stringResource(it.label), it.icon) { viewModel.goOn(it, narrow, context, trail, onNavigate) }
     } + listOfNotNull(
@@ -85,48 +90,65 @@ internal fun nextUnreadActions(
 }
 
 @HiltViewModel
-internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, private val inbox: InboxSettings, goingOn: GoingOn) :
+internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, private val inbox: InboxSettings, private val goingOn: GoingOn) :
     ViewModel() {
     private val login = shown.get()
     private val session = login.session
 
-    val hasArrow: StateFlow<Boolean> = goingOn.hasArrow
-    val hasSwipe: StateFlow<Boolean> = goingOn.hasSwipe
+    val choices: StateFlow<GoingOnChoices> = goingOn.choices
+    val knowsHold: StateFlow<Boolean> = goingOn.knowsHold
+
+    /** Of the feed that this belongs to. */
+    val memory = ReadingMemory()
+
+    fun setKnowsHold() = goingOn.setKnowsHold()
 
     /**
-     * [here] with the unread conversation that follows it, or with null if none does. It follows what's read and arrives a moment
+     * [here] with what's unread after it, or with null if nothing is. It follows what's read and arrives a moment
      * later, as the screen of each is built.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun nextAfter(here: Conversation): Flow<Pair<Conversation, Conversation?>> = session.state.filterNotNull().map { realm ->
-        nextOf(here, realm)
+    fun nextAfter(here: Narrow, trail: ConversationTrail?): Flow<Pair<Narrow, Narrow?>> = session.state.filterNotNull().map { realm ->
+        nextOf(here, trail, realm)
     }.distinctUntilChanged().mapLatest {
         delay(UNTIL_SETTLED)
         here to it
     }.flowOn(Dispatchers.Default)
 
-    /** The unread conversation that follows [here], for a swipe that begins before [nextAfter] has told. */
-    fun nextNow(here: Conversation): Conversation? = session.state.value?.let { nextOf(here, it) }
+    /** What's unread after [here], at once. */
+    fun nextNow(here: Narrow, trail: ConversationTrail?): Narrow? = session.state.value?.let { nextOf(here, trail, it) }
 
-    private fun nextOf(here: Conversation, realm: RealmState): Conversation? {
-        val narrow = Narrow.InConversation(here)
-        return NextUnread.after(narrow)?.let { find(it, narrow, realm) }
-    }
+    private fun nextOf(here: Narrow, trail: ConversationTrail?, realm: RealmState): Narrow? =
+        NextUnread.after(here)?.let { find(it, here, trail, realm) }
 
-    /** Opens the next conversation of the [kind] after [narrow], or says that there's none. */
+    /** Whether something in [narrow] is still unread, to go there. */
+    fun isUnread(narrow: Narrow): Flow<Boolean> =
+        session.state.filterNotNull().map { it.unreadIn(narrow).any() }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    /** Opens the next of the [kind] after [narrow], or says that there's none. */
     fun goOn(kind: NextUnread, narrow: Narrow, context: Context, trail: ConversationTrail?, onNavigate: (Screen) -> Unit) {
-        val next = session.state.value?.let { find(kind, narrow, it) }
+        val next = session.state.value?.let { find(kind, narrow, trail, it) }
         if (next == null) return Toast.makeText(context, kind.nothing, Toast.LENGTH_SHORT).show()
-        goOn(narrow, next, trail, kind == NextUnread.FOLLOWED_TOPIC, onNavigate)
+        goOn(narrow, next, trail, kind == NextUnread.FOLLOWED_TOPIC, onNavigate = onNavigate)
     }
 
-    /** Opens [next], which was found to follow [narrow]. The menu, the button and the swipe all go on this way. */
-    fun goOn(narrow: Narrow, next: Conversation, trail: ConversationTrail?, onlyFollowed: Boolean = false, onNavigate: (Screen) -> Unit) {
+    /**
+     * Opens [next], which was found to follow [narrow]. The menu, the button and the swipe all go on this way. [isReading] with the
+     * button, which then goes through that one's messages.
+     */
+    fun goOn(
+        narrow: Narrow,
+        next: Narrow,
+        trail: ConversationTrail?,
+        onlyFollowed: Boolean = false,
+        isReading: Boolean = false,
+        onNavigate: (Screen) -> Unit,
+    ) {
         val realm = session.state.value
-        if (realm != null && next is Conversation.Topic) {
-            login.leftUnread.goOn(realm.unreads::ids, narrow.topic, topicsAfter(narrow, realm, onlyFollowed))
+        if (realm != null && next.topic != null) {
+            login.leftUnread.goOn(realm.unreads::ids, narrow.topic, topicsAfter(narrow, trail, realm, onlyFollowed))
         }
-        if (trail != null && narrow is Narrow.InConversation) trail.goOn(next) else onNavigate(next.toScreen())
+        if (trail?.goOn(next, isReading) != true) onNavigate(Screen.Feed(next))
     }
 
     /** Where a topic is that has moved since it was [left], or null if it's still there. */
@@ -136,24 +158,15 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
         return session.moves.find(topic, left.newest).takeIf { it != topic }
     }
 
-    private fun find(kind: NextUnread, narrow: Narrow, realm: RealmState): Conversation? = when (kind) {
-        NextUnread.DIRECT -> nextDirect(narrow, realm)
+    private fun find(kind: NextUnread, narrow: Narrow, trail: ConversationTrail?, realm: RealmState): Narrow? = when (kind) {
+        NextUnread.DIRECT -> nextDirect(narrow, trail, realm)?.let(Narrow::InConversation)
+
+        NextUnread.CHANNEL -> narrow.channelId?.let { nextChannel(it, trail, realm) }?.let(Narrow::InChannel)
 
         NextUnread.TOPIC, NextUnread.FOLLOWED_TOPIC ->
-            login.leftUnread.find(realm.unreads::ids, topicsAfter(narrow, realm, onlyFollowed = kind == NextUnread.FOLLOWED_TOPIC))
+            login.leftUnread.find(realm.unreads::ids, topicsAfter(narrow, trail, realm, onlyFollowed = kind == NextUnread.FOLLOWED_TOPIC))
+                ?.let(Narrow::InConversation)
     }
-
-    /** Whether there's a conversation to go on to from [narrow]. */
-    fun hasNext(narrow: Narrow): Flow<Boolean> = session.state.filterNotNull().map { realm ->
-        when (NextUnread.after(narrow)) {
-            NextUnread.DIRECT -> nextDirect(narrow, realm) != null
-
-            // Their order doesn't matter for that.
-            NextUnread.TOPIC -> realm.unreadTopicsAfter(narrow.topic, narrow.channelId, false, { false }) { null }.isNotEmpty()
-
-            else -> false
-        }
-    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     fun hasFollowed(narrow: Narrow): Boolean = session.state.value?.let { realm ->
         val here = (narrow as? Narrow.InConversation)?.conversation
@@ -162,19 +175,48 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
         }
     } == true
 
-    private fun topicsAfter(narrow: Narrow, realm: RealmState, onlyFollowed: Boolean): List<Conversation.Topic> {
+    /** Without those you came through on the way here, unless more has arrived there since, so that it doesn't go in circles. */
+    private fun topicsAfter(narrow: Narrow, trail: ConversationTrail?, realm: RealmState, onlyFollowed: Boolean): List<Conversation.Topic> {
         val newest = session.store.newest.value.orEmpty()
         val folded = inbox.foldedNow(login.account)
         return realm.unreadTopicsAfter(narrow.topic, narrow.channelId, onlyFollowed, { it.isFolded(folded) }) { newest[it]?.id }
+            .filterNot { trail.hasPassed(Narrow.InConversation(it), realm) }
+    }
+
+    /** The channel with something unread that's next below [here] in the list of channels, and then from its top. */
+    private fun nextChannel(here: Int, trail: ConversationTrail?, realm: RealmState): Int? {
+        val folded = inbox.foldedNow(login.account)
+        val unread = realm.unreads.byConversation.keys.mapNotNullTo(HashSet()) { conversation ->
+            (conversation as? Conversation.Topic)?.takeIf { !realm.isMuted(it) }?.channelId
+        }
+        return realm.channelsAfter(here) { it.isFolded(folded) }
+            .find { it != here && it in unread && !trail.hasPassed(Narrow.InChannel(it), realm) }
     }
 
     /** Those with the newest messages come first, and those before this one last (topic_generator.ts get_next_unread_pm_string). */
-    private fun nextDirect(narrow: Narrow, realm: RealmState): Conversation.Direct? {
+    private fun nextDirect(narrow: Narrow, trail: ConversationTrail?, realm: RealmState): Conversation.Direct? {
         val here = (narrow as? Narrow.InConversation)?.conversation
         val all = realm.recentDirect.entries.sortedByDescending { it.value }.map { it.key }
         val at = all.indexOf(here)
-        return (all.drop(at + 1) + all.take(at.coerceAtLeast(0))).find { realm.unreads.count(it) > 0 && !realm.isMuted(it) }
+        return (all.drop(at + 1) + all.take(at.coerceAtLeast(0))).find {
+            realm.unreads.count(it) > 0 && !realm.isMuted(it) && !trail.hasPassed(Narrow.InConversation(it), realm)
+        }
     }
+
+    private fun ConversationTrail?.hasPassed(narrow: Narrow, realm: RealmState): Boolean {
+        val newest = this?.passed?.get(narrow) ?: return false
+        return realm.unreadIn(narrow).none { it > newest }
+    }
+}
+
+/** The unread messages of a conversation or channel. */
+internal fun RealmState.unreadIn(narrow: Narrow): Sequence<Long> = when (narrow) {
+    is Narrow.InConversation -> unreads.ids(narrow.conversation).asSequence()
+
+    is Narrow.InChannel -> unreads.byConversation.keys.asSequence()
+        .filter { it is Conversation.Topic && it.channelId == narrow.channelId && !isMuted(it) }.flatMap(unreads::ids)
+
+    else -> emptySequence()
 }
 
 /** Reading a conversation changes what's unread several times in a row. */
@@ -206,14 +248,17 @@ private fun RealmState.unreadTopicsAfter(
         }
     }.groupBy { it.channelId }.mapValues { (_, topics) -> topics.sortedByDescending(::newestOf) }
 
-    val (folded, open) = channelGroups().partition(isFolded)
-        .let { (folded, open) -> folded.flatMap { it.active + it.inactive } to open.flatMap { it.active + it.inactive } }
-    val openIds = open.map { it.channel.id }
     val rest = here?.let { byChannel[it.channelId].orEmpty().partition { topic -> newestOf(topic) < newestOf(it) } }
         ?.let { (older, newer) -> older + newer } ?: byChannel[channelId].orEmpty()
-    val after = openIds.drop(openIds.indexOf(channelId) + 1)
-    val channels = after + openIds + folded.map { it.channel.id }
-    return (rest + channels.flatMap { byChannel[it].orEmpty() }).distinct()
+    return (rest + channelsAfter(channelId, isFolded).flatMap { byChannel[it].orEmpty() }).distinct()
+}
+
+/** The channels below [here] in their list, then those from its top, and those in folded sections last. */
+private fun RealmState.channelsAfter(here: Int?, isFolded: (ChannelGroup) -> Boolean): List<Int> {
+    val (folded, open) = channelGroups().partition(isFolded).toList().map { groups ->
+        groups.flatMap { it.active + it.inactive }.map { it.channel.id }
+    }
+    return (open.drop(open.indexOf(here) + 1) + open + folded).distinct()
 }
 
 /**

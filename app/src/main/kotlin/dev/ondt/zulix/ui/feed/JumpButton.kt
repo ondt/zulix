@@ -1,179 +1,366 @@
 package dev.ondt.zulix.ui.feed
 
 import android.os.SystemClock
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.ConversationTrail
 import dev.ondt.zulix.ui.LocalConversationTrail
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
+import dev.ondt.zulix.ui.components.FloatingElevation
+import dev.ondt.zulix.ui.components.FloatingNote
+import dev.ondt.zulix.ui.components.onHold
 import dev.ondt.zulix.ui.components.rememberHeldName
+import dev.ondt.zulix.ui.components.topicNameText
+import dev.ondt.zulix.ui.home.ChannelTaps
+import dev.ondt.zulix.ui.home.ConversationSheet
+import dev.ondt.zulix.ui.home.HeldConversation
+import dev.ondt.zulix.ui.home.conversationTitle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+
+/** What the button over the messages is now. */
+private sealed interface Look {
+    /** Down to the next of [count] unread messages. */
+    data class Down(val count: Int) : Look
+
+    /** Down to the newest message, with nothing unread on the way. */
+    data object Newest : Look
+
+    /** To what's unread [next]. */
+    data class Next(val next: Narrow) : Look
+
+    /** Not a button: nothing follows. */
+    data class Nothing(@param:StringRes val text: Int) : Look
+}
+
+/** Where the button leads once everything here is read. It stays that while it's shown, whatever is read or arrives elsewhere. */
+@Stable
+internal class Following(private val narrow: Narrow, private val trail: ConversationTrail?, private val viewModel: NextUnreadViewModel) {
+    var next: Narrow? by mutableStateOf(null)
+        private set
+
+    var isKnown by mutableStateOf(false)
+        private set
+
+    fun find() {
+        next = viewModel.nextNow(narrow, trail)
+        isKnown = true
+    }
+
+    /** Another one takes its place once that's read on another device. */
+    suspend fun watch() = snapshotFlow { next }.collectLatest { now ->
+        if (now == null) return@collectLatest
+        viewModel.isUnread(now).first { !it }
+        find()
+    }
+}
 
 /**
- * The round button over the messages in [list]. Away from the newest one it's an arrow down, which goes there. At the
- * newest one it's an arrow to the right, which opens the next unread conversation after [narrow], or it's gone if there's none
- * (scroll_to_bottom_button.ts). [narrow] is null where nothing follows, as in what a search found.
+ * The button over the messages in [list], always at the same place. While there are unread messages below, it shows how many
+ * and goes to the next one. Further up without any, it goes to the newest message. Once all is read while [reading] on, it
+ * leads to what's unread after [narrow], which is null where nothing follows, as in what a search found.
  */
 @Composable
 internal fun JumpButton(
     list: LazyListState,
     narrow: Narrow?,
+    realm: RealmState,
     /** Whether the list ends with the newest message there is. */
     isAtEnd: Boolean,
+    memory: ReadingMemory,
+    reading: ReadingOn,
+    choices: GoingOnChoices,
+    viewModel: NextUnreadViewModel,
+    /** For messages that aren't loaded. */
     onJump: () -> Unit,
     onNavigate: (Screen) -> Unit,
     modifier: Modifier,
 ) {
-    val kind = narrow?.let(NextUnread::after)
-    if (kind == null) {
-        JumpButton(list, isAtEnd, null, onJump, {}, modifier)
-        return
-    }
-    val viewModel = hiltViewModel<NextUnreadViewModel>()
-    val context = LocalContext.current
     val trail = LocalConversationTrail.current
-    val hasArrow by viewModel.hasArrow.collectAsStateWithLifecycle()
-    val hasNext by remember(viewModel, narrow) { viewModel.hasNext(narrow) }.collectAsStateWithLifecycle(false)
+    val kind = narrow?.let(NextUnread::after)?.takeIf { choices.end == EndOfUnread.ARROW }
+    val following = remember(narrow, trail, viewModel) { narrow?.let { Following(it, trail, viewModel) } }
+    val isAtNewest by remember(isAtEnd) {
+        derivedStateOf { isAtEnd && list.layoutInfo.totalItemsCount > 0 && !list.canScrollBackward }
+    }
+    val isAway by remember(isAtEnd) { derivedStateOf { !isAtEnd || list.firstVisibleItemIndex > 3 } }
+    val isDone = isAtNewest && reading.left == 0
+    val leadsOn = kind != null && isDone && memory.isOn
+    if (leadsOn) {
+        LaunchedEffect(following) {
+            following?.find()
+            following?.watch()
+        }
+    }
+    // What was said once goes again.
+    var hasSaid by remember { mutableStateOf(false) }
+    if (!leadsOn && hasSaid) SideEffect { hasSaid = false }
+    val next = following?.next
+    val wanted = when {
+        reading.left > 0 -> Look.Down(reading.left)
+        !isAtNewest -> Look.Newest.takeIf { isAway || reading.hasEnded || memory.isOn }
+        !leadsOn -> null
+        next != null -> Look.Next(next)
+        memory.hasUsed && !hasSaid && following?.isKnown == true -> Look.Nothing(kind.nothing)
+        else -> null
+    }
+    var look by remember { mutableStateOf<Look?>(null) }
+    LaunchedEffect(wanted) {
+        // A message that has just arrived may only be about to come into view. And the end is passed on the way to another place.
+        if (look is Look.Next && memory.isOn && !memory.isPaused) delay(UNTIL_FOLLOWED)
+        look = wanted
+        if (wanted is Look.Nothing) {
+            delay(SAID_FOR)
+            hasSaid = true
+        }
+    }
+    var held by remember { mutableStateOf<Narrow?>(null) }
+    val knowsHold by viewModel.knowsHold.collectAsStateWithLifecycle()
     JumpButton(
-        list,
-        isAtEnd,
-        stringResource(kind.label).takeIf { hasArrow && hasNext },
-        onJump,
-        onNext = { viewModel.goOn(kind, narrow, context, trail, onNavigate) },
+        look,
+        name = (look as? Look.Next)?.let { nameOf(it.next, realm) }.orEmpty(),
+        hasPause = choices.hasPause,
+        tellsHold = !knowsHold && memory.taps >= TAPS_UNTIL_TOLD && reading.left >= LEFT_WHEN_TOLD,
+        onTold = viewModel::setKnowsHold,
+        onDown = reading::tap,
+        onNewest = {
+            viewModel.setKnowsHold()
+            reading.toNewest { if (!isAtEnd) onJump() }
+        },
+        onNext = { to -> narrow?.let { viewModel.goOn(it, to, trail, isReading = true, onNavigate = onNavigate) } },
+        onHoldNext = { held = it },
         modifier,
     )
+    when (val narrow = held) {
+        is Narrow.InConversation -> ConversationSheet(HeldConversation(narrow.conversation, null), realm, onNavigate, { held = null })
+        is Narrow.InChannel -> ChannelSheet(narrow.channelId, realm, onNavigate, { held = null }, ChannelTaps.views)
+        else -> Unit
+    }
 }
 
-/**
- * The room below the newest message in which the arrow to the right stands, as nobody could scroll what's under it out of the way.
- * It's there without the arrow too, so that no message moves when that comes or goes.
- */
 @Composable
-internal fun nextArrowRoom(narrow: Narrow?): Dp {
-    if (narrow?.let(NextUnread::after) == null) return 0.dp
-    val hasArrow by hiltViewModel<NextUnreadViewModel>().hasArrow.collectAsStateWithLifecycle()
-    return if (hasArrow) FloatingMargin + SmallButtonSize else 0.dp
+private fun nameOf(narrow: Narrow, realm: RealmState): String = when (narrow) {
+    is Narrow.InConversation -> when (val conversation = narrow.conversation) {
+        is Conversation.Direct -> conversationTitle(conversation, realm)
+        is Conversation.Topic -> "${realm.channel(conversation.channelId)?.name.orEmpty()} > ${topicNameText(conversation.topic, realm)}"
+    }
+
+    is Narrow.InChannel -> realm.channel(narrow.channelId)?.name.orEmpty()
+
+    else -> ""
 }
 
 @Composable
 private fun JumpButton(
-    list: LazyListState,
-    isAtEnd: Boolean,
-    /** What the arrow to the right is called, or null without one. */
-    next: String?,
-    onJump: () -> Unit,
-    onNext: () -> Unit,
+    look: Look?,
+    /** Of what follows. */
+    name: String,
+    hasPause: Boolean,
+    tellsHold: Boolean,
+    onTold: () -> Unit,
+    onDown: () -> Unit,
+    onNewest: () -> Unit,
+    onNext: (Narrow) -> Unit,
+    onHoldNext: (Narrow) -> Unit,
     modifier: Modifier,
 ) {
-    val hasNext = next != null && isAtEnd
-    val isAway by remember(isAtEnd) { derivedStateOf { !isAtEnd || list.firstVisibleItemIndex > 3 } }
-    var isNext by remember(list) { mutableStateOf(false) }
-    var nextSince by remember(list) { mutableLongStateOf(0L) }
-    val isDragged by list.interactionSource.collectIsDraggedAsState()
-    LaunchedEffect(list, hasNext) {
-        if (!hasNext) {
-            isNext = false
-            return@LaunchedEffect
-        }
-        snapshotFlow {
-            val isAtNewest = list.layoutInfo.totalItemsCount > 0 && !list.canScrollBackward
-            Triple(isAtNewest, list.isScrollInProgress, isDragged)
-        }.collectLatest { (isAtNewest, isScrolling, isDragged) ->
-            when {
-                isAtNewest -> if (!isScrolling && !isNext) {
-                    nextSince = SystemClock.uptimeMillis()
-                    isNext = true
-                }
-
-                isDragged -> isNext = false
-
-                // A message that arrived may only be about to come into view.
-                !isScrolling -> {
-                    delay(UNTIL_FOLLOWED)
-                    isNext = false
-                }
-            }
-        }
-    }
-    // Near the newest message too, where it's about to change, so that it doesn't go and come back.
-    val isShown = isAway || hasNext
     // On its way out it stays what it was.
-    val look = remember { mutableStateOf(false) }
-    // Read here, as a side effect alone doesn't notice when it changes.
-    val pointsToNext = isNext
-    if (isShown) SideEffect { look.value = pointsToNext }
-    FloatingButtonVisibility(isShown, modifier) {
-        val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
-        val isArrow = look.value
-        // Down it's quieter than the button to write with, which it may be below. To the right it looks like that one, as it leaves the feed.
-        val nextColor = FloatingActionButtonDefaults.containerColor
-        val container by animateColorAsState(
-            if (isArrow) nextColor else MaterialTheme.colorScheme.surfaceContainerHigh,
-            effects,
-            label = "button",
-        )
-        val content by animateColorAsState(
-            if (isArrow) contentColorFor(nextColor) else MaterialTheme.colorScheme.primary,
-            effects,
-            label = "arrow",
-        )
-        val name = rememberHeldName()
-        val label = next?.takeIf { isArrow } ?: stringResource(R.string.jump_to_newest)
-        SmallFloatingActionButton(
-            onClick = {
-                when {
-                    !isNext -> onJump()
-
-                    // A tap meant for the arrow down that was there a moment ago would leave the conversation.
-                    SystemClock.uptimeMillis() - nextSince >= IGNORED_FOR -> onNext()
+    val last = remember { mutableStateOf(look) }
+    if (look != null) SideEffect { last.value = look }
+    val shown = look ?: last.value
+    val next = (shown as? Look.Next)?.next
+    val changed = remember(next) { SystemClock.uptimeMillis() }
+    var isReady by remember(next) { mutableStateOf(!hasPause) }
+    LaunchedEffect(next) {
+        delay(IGNORED_FOR)
+        isReady = true
+    }
+    // When a finger last came down. Nothing shows it, so it isn't a state.
+    val isDownSince = remember { longArrayOf(0) }
+    FloatingButtonVisibility(look != null, modifier) {
+        val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        AnimatedContent(
+            shown ?: return@FloatingButtonVisibility,
+            // A finger that came down before the button changed doesn't press what it has become.
+            Modifier.pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+                    isDownSince[0] = SystemClock.uptimeMillis()
                 }
             },
-            name.hold(),
-            containerColor = container,
-            contentColor = content,
-        ) {
-            Crossfade(isArrow, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "icon") {
-                val icon = if (it) R.drawable.ic_symbol_arrow_forward else R.drawable.ic_symbol_keyboard_arrow_down
-                AppIcon(icon, contentDescription = label.takeIf { _ -> it == isArrow })
+            transitionSpec = { fadeIn(effects) togetherWith fadeOut(effects) using SizeTransform(clip = false) },
+            contentAlignment = Alignment.CenterEnd,
+            label = "button",
+            contentKey = { it::class },
+        ) { now ->
+            when (now) {
+                is Look.Down -> DownButton(now.count, tellsHold, onTold, onDown, onNewest)
+
+                Look.Newest -> NewestButton(onNewest)
+
+                is Look.Next -> Pill(
+                    stringResource(R.string.next_unread_to, name),
+                    onClick = { if (isDownSince[0] >= changed) onNext(now.next) },
+                    onHold = { onHoldNext(now.next) },
+                    stringResource(R.string.more_options),
+                    isEnabled = isReady,
+                ) {
+                    Text(stringResource(R.string.next_unread))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    AppIcon(R.drawable.ic_symbol_arrow_forward, contentDescription = null)
+                }
+
+                is Look.Nothing -> FloatingNote(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text(stringResource(now.text), style = MaterialTheme.typography.labelLarge)
+                }
             }
-            name.Tooltip(label, 40.dp)
         }
     }
 }
 
-/** Material's small floating button, whose size the library doesn't give away. */
-private val SmallButtonSize = 40.dp
+@Composable
+private fun DownButton(count: Int, tellsHold: Boolean, onTold: () -> Unit, onDown: () -> Unit, onNewest: () -> Unit) {
+    val hint = rememberHeldName()
+    if (tellsHold) {
+        LaunchedEffect(Unit) {
+            hint.show()
+            onTold()
+        }
+    }
+    Box(contentAlignment = Alignment.Center) {
+        Pill(pluralStringResource(R.plurals.unread_below, count, count), onDown, onNewest, stringResource(R.string.jump_to_newest)) {
+            Text("$count")
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = null)
+        }
+        hint.Tooltip(stringResource(R.string.hold_to_newest), 40.dp)
+    }
+}
+
+@Composable
+private fun NewestButton(onClick: () -> Unit) {
+    // Quieter than the button to write with, which it may be above.
+    val label = stringResource(R.string.jump_to_newest)
+    val name = rememberHeldName()
+    SmallFloatingActionButton(
+        onClick,
+        name.hold(),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.primary,
+    ) {
+        AppIcon(R.drawable.ic_symbol_keyboard_double_arrow_down, contentDescription = label)
+        name.Tooltip(label, 40.dp)
+    }
+}
+
+/** In the color of the button to write with, as it leads on. */
+@Composable
+private fun Pill(
+    description: String,
+    onClick: () -> Unit,
+    onHold: () -> Unit,
+    holdLabel: String,
+    isEnabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val color = FloatingActionButtonDefaults.containerColor
+    val onColor = contentColorFor(color)
+    Button(
+        onClick,
+        ButtonDefaults.shapes(),
+        Modifier.onHold(onHold = onHold).semantics {
+            liveRegion = LiveRegionMode.Polite
+            onLongClick(holdLabel) {
+                onHold()
+                true
+            }
+        },
+        isEnabled,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = color,
+            contentColor = onColor,
+            // Pale, but not see-through, as messages are behind it.
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        elevation = ButtonDefaults.buttonElevation(FloatingElevation, disabledElevation = FloatingElevation),
+    ) {
+        Row(
+            Modifier.clearAndSetSemantics { contentDescription = description },
+            verticalAlignment = Alignment.CenterVertically,
+        ) { content() }
+    }
+}
 
 /** How long taps do nothing once the arrow points to the right. */
 private const val IGNORED_FOR = 600L
 
 /** Until the feed has begun to follow a new message, in milliseconds. */
 private const val UNTIL_FOLLOWED = 500L
+
+/** How long it says that nothing follows, in milliseconds. */
+private const val SAID_FOR = 3000L
+
+/** In a long conversation, for telling that holding the button goes to its end. */
+private const val TAPS_UNTIL_TOLD = 3
+private const val LEFT_WHEN_TOLD = 5
+
+/** How tall the button is, which grows with the text. The small one for the way to the newest message is no taller. */
+@Composable
+internal fun jumpButtonHeight(): Dp {
+    val text = with(LocalDensity.current) { MaterialTheme.typography.labelLarge.lineHeight.toDp() }
+    val padding = ButtonDefaults.ContentPadding
+    return maxOf(ButtonDefaults.MinHeight, text + padding.calculateTopPadding() + padding.calculateBottomPadding())
+}

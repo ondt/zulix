@@ -25,10 +25,13 @@ internal class SeenParts {
         return parts.isWhole
     }
 
-    /** Where the first part of the message with [id] starts that hasn't been seen, in pixels below its top, or null if all of it has. */
-    fun firstUnseen(id: Long): Int? {
-        val parts = messages[id] ?: return 0
-        return if (parts.isWhole) null else parts.seen.firstOrNull()?.takeIf { it.first <= 0 }?.last ?: 0
+    /**
+     * Where the first part begins that hasn't been seen of the message with [id], from [from] on, in pixels below its top, or
+     * null if all of that has been. It's [height] tall now, so what it has grown by counts as not seen.
+     */
+    fun firstUnseen(id: Long, from: Int, height: Int): Int? {
+        val next = messages[id]?.seen.orEmpty().firstOrNull { it.first <= from && from < it.last }?.last ?: from
+        return next.takeIf { it < height }
     }
 
     fun forget(id: Long) {

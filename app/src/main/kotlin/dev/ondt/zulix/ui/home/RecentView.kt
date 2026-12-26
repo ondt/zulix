@@ -175,7 +175,7 @@ fun RecentList(
             presenceOf,
             onClick = {
                 focusManager.clearFocus()
-                onNavigate(row.conversation.toScreen())
+                onNavigate(row.conversation.toScreen(isFromList = true))
             },
             onNewest = {
                 focusManager.clearFocus()

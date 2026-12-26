@@ -605,7 +605,7 @@ private fun ChannelTopicsList(
                             times,
                             check,
                             shapes,
-                            onClick = { onNavigate(row.conversation.toScreen()) },
+                            onClick = { onNavigate(row.conversation.toScreen(isFromList = true)) },
                             onMarkRead = { onMarkRead(row.conversation) },
                             onMenu = { onMenu(row) },
                         )

@@ -211,7 +211,7 @@ private fun LazyListScope.inboxRows(
     fun conversations(shown: List<ConversationRow>) = items(shown, key = { "c" + it.conversation.key() }, contentType = { "row" }) { next ->
         val row = rememberWhileSame(next) { it }
         InboxRow(row, rows.realm, rows.isIndented, animatedRow(), { rows.reader.read(row.conversation) }, { rows.onHold(row) }) {
-            rows.onNavigate(row.conversation.toScreen())
+            rows.onNavigate(row.conversation.toScreen(isFromList = true))
         }
     }
 

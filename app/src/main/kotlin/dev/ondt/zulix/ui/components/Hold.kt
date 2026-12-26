@@ -104,6 +104,12 @@ internal class HeldName {
     private var holds by mutableIntStateOf(0)
     private var isShown by mutableStateOf(false)
 
+    /** Shows it for a moment without a hold. */
+    fun show() {
+        holds++
+        isShown = true
+    }
+
     /** Goes on the button. */
     @Composable
     fun hold(): Modifier = Modifier.onHold(onLetGo = { isHeld = false }) {

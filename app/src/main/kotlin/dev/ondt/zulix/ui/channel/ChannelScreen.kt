@@ -68,11 +68,13 @@ import dev.ondt.zulix.ui.compose.overBars
 import dev.ondt.zulix.ui.compose.rememberBarsAround
 import dev.ondt.zulix.ui.compose.screenAround
 import dev.ondt.zulix.ui.feed.FeedScreen
+import dev.ondt.zulix.ui.feed.NextUnread
 import dev.ondt.zulix.ui.feed.addToHomeScreenAction
 import dev.ondt.zulix.ui.feed.nextUnreadActions
 import dev.ondt.zulix.ui.organizations.AboveWayBack
 import dev.ondt.zulix.ui.organizations.LocalWayBack
 import dev.ondt.zulix.ui.search.searchHereAction
+import dev.ondt.zulix.ui.swipesToSide
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -182,10 +184,12 @@ private fun ChannelBar(
     val channel = shownChannel(channelId, realm, status).channel
     // From halfway through a swipe, it's the other one.
     val page = pages[switching.pager.currentPage]
+    val isTopics = switching.pager.currentPage == TOPICS
     var showsInfo by rememberSaveable { mutableStateOf(false) }
     realm?.let { if (showsInfo && channel != null) ChannelSheet(channelId, it, onNavigate, { showsInfo = false }, views = emptySet()) }
     TopAppBar(
-        modifier = modifier,
+        // The list of topics isn't read one after another.
+        modifier = if (isTopics) modifier else modifier.swipesToSide(),
         title = {
             val info = stringResource(R.string.channel_info)
             ForBar { ChannelBarTitle(channel, Modifier.barTitle(info, { viewModel.link(channelId) }) { showsInfo = true }, page.filters) }
@@ -205,7 +209,7 @@ private fun ChannelBar(
                 AppMenu(
                     isOpen,
                     { isOpen = false },
-                    nextUnreadActions(here, isOpen, onNavigate) + listOfNotNull(
+                    nextUnreadActions(here, isOpen, onNavigate, if (isTopics) NextUnread.TOPIC else NextUnread.CHANNEL) + listOfNotNull(
                         searchHereAction(here) { onNavigate(Screen.Search(here)) },
                         page.onView?.let { MenuAction(stringResource(R.string.recent_view), R.drawable.ic_symbol_tune, onClick = it) },
                         MenuAction(

@@ -160,7 +160,7 @@ internal fun DirectTab(
     val focusManager = LocalFocusManager.current
     val open = { conversation: Conversation ->
         focusManager.clearFocus()
-        onNavigate(conversation.toScreen())
+        onNavigate(conversation.toScreen(isFromList = true))
     }
     val held = rememberHeld()
     val reader = countReader()

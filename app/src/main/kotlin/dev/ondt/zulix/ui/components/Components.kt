@@ -362,7 +362,7 @@ fun channelPresses(
         when {
             channel.isGeneralChatOnly -> onNavigate(Conversation.Topic(channel.id, "").toScreen())
             tap == ChannelAction.TOPICS -> onNavigate(Screen.ChannelTopics(channel.id))
-            tap == ChannelAction.FEED -> onNavigate(Screen.Feed(Narrow.InChannel(channel.id)))
+            tap == ChannelAction.FEED -> onNavigate(Screen.Feed(Narrow.InChannel(channel.id), isFromList = true))
             else -> onFold()
         }
     },

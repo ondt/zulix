@@ -194,6 +194,12 @@ class MessageLength internal constructor(isCondensed: Boolean, internal val wasU
     /** Whether some of it is behind "Show more" now. */
     val isCutShort get() = isLong && isCondensed
 
+    /** As a tap on "Show more". */
+    internal fun showMore() {
+        isOpenedByTap = isCondensed
+        isCondensed = false
+    }
+
     /** As a tap on "Show more", but its top stays where it is. */
     fun showAll() {
         isCondensed = false
@@ -470,8 +476,7 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
             CompositionLocalProvider(LocalEdgeFade provides edge, content = content)
         }
         LengthToggle(isCondensed) {
-            length.isOpenedByTap = length.isCondensed
-            length.isCondensed = !length.isCondensed
+            if (length.isCondensed) length.showMore() else length.isCondensed = true
         }
     }, modifier) { measurables, constraints ->
         val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)

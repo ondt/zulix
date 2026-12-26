@@ -803,13 +803,22 @@
     <string name="scroll_to_go">Go</string>
     <!-- In the menu of a conversation or channel, and what it says when there's nothing left -->
     <string name="next_unread_topic">Next unread topic</string>
-    <string name="next_unread_topic_none">You have no more unread topics.</string>
+    <string name="next_unread_topic_none">No more unread topics</string>
     <string name="next_unread_followed">Next unread followed topic</string>
     <string name="next_unread_followed_none">You have no unread messages in followed topics.</string>
     <string name="next_unread_direct">Next unread direct message</string>
-    <string name="next_unread_direct_none">You have no more unread direct messages.</string>
+    <string name="next_unread_direct_none">No more unread direct messages</string>
+    <string name="next_unread">Next unread</string>
+    <string name="next_unread_to">Next unread: %1$s</string>
+    <string name="next_unread_channel_none">No more unread channels</string>
     <string name="previous_conversation">Previous conversation</string>
     <string name="jump_to_newest">Jump to the newest message</string>
+    <string name="pull_let_go">Let go for the next unread</string>
+    <string name="hold_to_newest">Hold to go to the newest</string>
+    <plurals name="unread_below">
+        <item quantity="one">%d unread message below, go to it</item>
+        <item quantity="other">%d unread messages below, go to the next one</item>
+    </plurals>
     <string name="add_to_home_screen">Add to home screen</string>
     <string name="added_to_home_screen">Added to the home screen</string>
     <string name="add_to_home_screen_failed">Couldn\'t add it to the home screen</string>
@@ -1578,9 +1587,26 @@
     <string name="settings_send_test">Send a test notification</string>
     <string name="settings_test_sent">Test sent. It should arrive in a moment.</string>
     <!-- The web app's names for this group and this setting. -->
-    <string name="settings_reading">Reading</string>
-    <string name="settings_next_unread_arrow">Arrow to the next unread</string>
-    <string name="settings_next_unread_arrow_summary">At the newest message, the round button opens the next unread conversation</string>
+    <string name="going_on">Reading on</string>
+    <string name="going_on_summary">The button that goes through unread messages, and the way to the next conversation</string>
+    <string name="going_on_step">A tap on the button</string>
+    <string name="going_on_step_one">One message at a time</string>
+    <string name="going_on_step_one_summary">The next one comes to the upper half, and only that one becomes read</string>
+    <string name="going_on_step_top">Next message to the top</string>
+    <string name="going_on_step_top_summary">All that fit on the screen below it count as seen too</string>
+    <string name="going_on_step_fit">Next message into view</string>
+    <string name="going_on_step_fit_summary">Moves only as far as needed to show all of it</string>
+    <string name="going_on_opens_long">Open long messages</string>
+    <string name="going_on_opens_long_summary">When you get to them with the button</string>
+    <string name="going_on_hold_note">Hold the button to go to the newest message.</string>
+    <string name="going_on_end">Next unread conversation</string>
+    <string name="going_on_arrow">Arrow while reading on</string>
+    <string name="going_on_arrow_summary">When you use the button above the message box</string>
+    <string name="going_on_pull">Pull further</string>
+    <string name="going_on_pull_summary">At the end, pull up and let go</string>
+    <string name="going_on_off">Off</string>
+    <string name="going_on_pause">Pause before the next conversation</string>
+    <string name="going_on_pause_summary">So that fast tapping doesn\'t skip one</string>
     <string name="settings_swipe_bar">Swipe the top bar</string>
     <string name="settings_swipe_bar_summary">In a conversation, to the left for the next unread one, to the right for the one before</string>
     <string name="settings_navigation">Navigation</string>

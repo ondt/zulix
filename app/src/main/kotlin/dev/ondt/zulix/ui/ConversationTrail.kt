@@ -24,7 +24,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * The conversations you read one after another by going on to the next unread one: with the menu, the button or a swipe, which
+ * The conversations, or channels in their feeds, that you read one after another by going on to the next unread one: with the menu, the button or a swipe, which
  * are the same here. How that changes the back stack is decided only here.
  *
  * Under the open conversation is only the one it was gone on from, so back leads there, and then to where the first one was
@@ -40,7 +40,7 @@ internal class ConversationTrail private constructor(trails: Map<Int, Trail>) {
 
     /** [before] is what the latest was gone on from, [passed] are those before that, the oldest first. [steps] were made in all. */
     @Serializable
-    private data class Trail(val before: Screen.Feed?, val beforeLeft: Left?, val passed: List<Left>, val steps: Int)
+    private data class Trail(val before: Screen?, val beforeLeft: Left?, val passed: List<Left>, val steps: Int)
 
     private var backStack: MutableList<NavKey> = mutableListOf()
     private var navigate: (Screen) -> Unit = {}
@@ -54,27 +54,39 @@ internal class ConversationTrail private constructor(trails: Map<Int, Trail>) {
     /** The screen [goToPrevious] put in the place of another, which comes in as with a step back. */
     private var returnedTo: NavKey? = null
 
-    private val open: Screen.Feed? get() = backStack.lastOrNull() as? Screen.Feed
+    private val open: Screen.Feed? get() = backStack.lastOrNull()?.asFeed
+
+    /** A channel opened at its topics has its feed beside them. */
+    private val NavKey.asFeed get() = this as? Screen.Feed ?: (this as? Screen.ChannelTopics)?.let { it.feed }
 
     /** The one that back leads to, if the open one was gone on to from there. */
-    private fun under(): Screen.Feed? {
+    private fun under(): Screen? {
         val below = backStack.getOrNull(backStack.lastIndex - 1) ?: return null
         return trails[open?.step?.trail]?.before?.takeIf { it == below }
     }
 
     /** What [goToPrevious] opens, or null in the first conversation. */
-    val previous: Screen.Feed? get() = under() ?: trails[open?.step?.trail]?.passed?.lastOrNull()?.screen
+    val previous: Screen? get() = under() ?: trails[open?.step?.trail]?.passed?.lastOrNull()?.screen
 
-    /** The screen of the unread conversation [next], as [goOn] opens it from the open one. */
-    fun screenOf(next: Conversation): Screen.Feed {
+    /** What you came through on the way here, each with its newest message when you left it. */
+    val passed: Map<Narrow, Long>
+        get() {
+            val trail = trails[open?.step?.trail] ?: return emptyMap()
+            return (trail.passed + listOfNotNull(trail.beforeLeft)).associate { it.screen.narrow to (it.newest ?: 0L) }
+        }
+
+    /** The screen of [next], which has something unread, as [goOn] opens it from the open one. */
+    fun screenOf(next: Narrow, isReading: Boolean = false): Screen.Feed {
         val trail = open?.step?.trail ?: ((trails.keys.maxOrNull() ?: 0) + 1)
-        return next.toScreen().copy(step = TrailStep(trail, (trails[trail]?.steps ?: 0) + 1))
+        return Screen.Feed(next, step = TrailStep(trail, (trails[trail]?.steps ?: 0) + 1, isReading = isReading))
     }
 
-    fun goOn(next: Conversation) {
-        val from = open ?: return
-        val to = screenOf(next)
-        val step = to.step ?: return
+    /** False if the open screen isn't one to go on from. [isReading] is for the button, which goes on in the next one. */
+    fun goOn(next: Narrow, isReading: Boolean = false): Boolean {
+        val from = open?.takeIf { it.narrow is Narrow.InConversation || it.narrow is Narrow.InChannel } ?: return false
+        val key = backStack.last() as Screen
+        val to = screenOf(next, isReading)
+        val step = to.step ?: return false
         val old = trails[step.trail]
         val under = under()
         val passed = old?.passed.orEmpty() + listOfNotNull(old?.beforeLeft.takeIf { under != null })
@@ -84,9 +96,10 @@ internal class ConversationTrail private constructor(trails: Map<Int, Trail>) {
         val left = places[from]?.invoke() ?: Left(from, null)
         // As another screen than the one it is now, with the place as part of it.
         val asLeft = left.copy(screen = left.screen.copy(step = TrailStep(step.trail, step.number, isReturn = true)))
-        trails = trails.filterKeys { it in used } + (step.trail to Trail(from, asLeft, passed, step.number))
+        trails = trails.filterKeys { it in used } + (step.trail to Trail(key, asLeft, passed, step.number))
         returnedTo = null
         navigate(to)
+        return true
     }
 
     fun goToPrevious() {
@@ -176,28 +189,35 @@ internal fun rememberConversationTrail(
 internal fun rememberConversationSwipe(backStack: List<NavKey>, trail: ConversationTrail, viewModel: NextUnreadViewModel): SideSwipe? {
     val scope = rememberCoroutineScope()
     val swipe = remember(scope) { SideSwipe(scope) }
-    val isOn by viewModel.hasSwipe.collectAsStateWithLifecycle()
-    val here = backStack.lastOrNull()?.conversation.takeIf { isOn }
+    val choices by viewModel.choices.collectAsStateWithLifecycle()
+    val isOn = choices.hasSwipe
+    val here = backStack.lastOrNull()?.narrow.takeIf { isOn }
     // Until it's known for this one, it's still that of the one before.
-    val found by remember(viewModel, here) { here?.let(viewModel::nextAfter) ?: emptyFlow() }
-        .collectAsStateWithLifecycle<Pair<Conversation, Conversation?>?>(null)
+    val found by remember(viewModel, here) { here?.let { viewModel.nextAfter(it, trail) } ?: emptyFlow() }
+        .collectAsStateWithLifecycle<Pair<Narrow, Narrow?>?>(null)
     val next = found?.takeIf { it.first == here }?.second
     val previous = if (here == null) null else trail.previous
     SideEffect {
-        swipe.next = next?.let(trail::screenOf)
+        swipe.next = next?.let { trail.screenOf(it) }
         swipe.previous = previous
-        swipe.findNext = { if (here == null || found?.first == here) null else viewModel.nextNow(here)?.let(trail::screenOf) }
+        swipe.findNext = { if (here == null || found?.first == here) null else viewModel.nextNow(here, trail)?.let { trail.screenOf(it) } }
         swipe.onGo = { to, isNext ->
-            val from = backStack.lastOrNull()?.conversation
-            val conversation = to.conversation
+            val from = backStack.lastOrNull()?.narrow
+            val next = to.narrow
             if (!isNext) {
                 trail.goToPrevious()
-            } else if (from != null && conversation != null) {
-                viewModel.goOn(Narrow.InConversation(from), conversation, trail) {}
+            } else if (from != null && next != null) {
+                viewModel.goOn(from, next, trail) {}
             }
         }
     }
     return swipe.takeIf { isOn }
 }
 
-private val NavKey.conversation get() = ((this as? Screen.Feed)?.narrow as? Narrow.InConversation)?.conversation
+/** What's read here, where something unread can follow. */
+private val NavKey.narrow: Narrow?
+    get() = when (this) {
+        is Screen.Feed -> narrow.takeIf { it is Narrow.InConversation || it is Narrow.InChannel }
+        is Screen.ChannelTopics -> Narrow.InChannel(channelId)
+        else -> null
+    }
