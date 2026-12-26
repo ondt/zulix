@@ -30,7 +30,7 @@ import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.TextAction
 
-/** What's below the field while nothing is typed: what you last searched for, and in [SearchStart.ROWS] ways to narrow the search. */
+/** What's below the field while nothing is typed: what you last searched for, in [SearchStart.ROWS] ways to narrow the search, and help. */
 @Composable
 internal fun StartPage(
     look: SearchStart,
@@ -61,6 +61,11 @@ internal fun StartPage(
     Recent(R.string.search_recent_here, here, scope, most, realm, onSearch, onForget, onClear)
     Recent(R.string.search_recent, others, emptyList(), most, realm, onSearch, onForget, onClear)
     if (look == SearchStart.ROWS) NarrowBy(onNarrow)
+    var showsHelp by rememberSaveable { mutableStateOf(false) }
+    Group {
+        GroupRow(stringResource(R.string.filter_help), icon = R.drawable.ic_symbol_question_mark, onClick = { showsHelp = true })
+    }
+    if (showsHelp) SearchHelpSheet(realm) { showsHelp = false }
 }
 
 /** How many recent searches show at first above the ways to narrow. */
