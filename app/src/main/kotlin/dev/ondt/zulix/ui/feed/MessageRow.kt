@@ -156,12 +156,10 @@ private val StarGap = 6.dp
  * Between two messages there's 2s, whoever sent them, as in the web app: the last block's bottom
  * margin s and the next message's top padding s (message_row.css .message_content). It keeps that
  * equal to the room between two paragraphs on purpose (rendered_markdown.css p + p), so a run of
- * one-line messages reads like one message of several paragraphs.
+ * one-line messages reads like one message of several paragraphs. It's the same in every feed: unlike the web app, there's no
+ * more of it below a recipient bar or at the end of its messages (message_header.css .recipient_row).
  */
 private val MessagePadding = PaddingValues(horizontal = Gutter, vertical = InterelementSpace)
-
-/** What the web app adds above the first message below a recipient bar: 5px (message_header.css .message_header + .message_row). */
-private val BelowBarSpace = 5.5.dp
 
 /**
  * Under the sender's line the web app has s/2 more than between two lines of text: its sender line
@@ -260,7 +258,7 @@ internal fun WholeMessage(
     /** The text keeps the width it has in the row, so its lines break the same, also if the row has no sender. */
     breaksAsRow: Boolean = false,
 ) = MessageRowContent(
-    item.copy(showSender = true, isBelowBar = false),
+    item.copy(showSender = true),
     sender,
     messageBackground(item),
     onLongPress = {},
@@ -328,7 +326,6 @@ private fun MessageRowContent(
             .then(if (openPerson != null) Modifier.partActions(message, isHidden, openPerson) else Modifier)
             .tapAreas(tapAreas)
             .holdAreas(holdAreas)
-            .padding(top = if (item.isBelowBar) BelowBarSpace else 0.dp)
             .padding(MessagePadding),
     ) {
         val context = MessageContext.of(message.flags, message.conversation.takeIf { opensPeople })
@@ -740,7 +737,7 @@ fun OutgoingRow(
     val colors = ZulixTheme.colors
     val error = message.error
     Row(
-        modifier.fillMaxWidth().background(colors.messageBackground).padding(top = if (item.isBelowBar) BelowBarSpace else 0.dp)
+        modifier.fillMaxWidth().background(colors.messageBackground)
             .padding(MessagePadding),
     ) {
         val alpha = if (error == null) 0.55f else 1f

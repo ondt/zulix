@@ -45,8 +45,6 @@ sealed interface FeedItem {
         val message: Message,
         val showSender: Boolean,
         val reactions: List<ReactionChip> = emptyList(),
-        /** The first message below a [Recipient]. */
-        val isBelowBar: Boolean = false,
         val tint: MentionTint? = null,
         /** An edit of yours is on its way to the server. */
         val isSaving: Boolean = false,
@@ -68,7 +66,7 @@ sealed interface FeedItem {
         override val key get() = "subscription$aboveId"
     }
 
-    data class Outgoing(val message: OutgoingMessage, val showSender: Boolean, val isBelowBar: Boolean = false) : FeedItem {
+    data class Outgoing(val message: OutgoingMessage, val showSender: Boolean) : FeedItem {
         override val key get() = message.localId
     }
 }
@@ -112,7 +110,6 @@ fun feedItems(
             message,
             showSender,
             message.reactionChips(realm),
-            isBelowBar = isNewRecipient,
             tint = message.mentionTint(realm.selfUserId) { it in realm.channels },
             isSaving = message.id in saving,
             reminders = realm.remindersFor(message.id),
@@ -147,7 +144,7 @@ fun feedItems(
             previous?.senderId != realm.selfUserId || previous.isMeMessage
         }
         if (isNewRecipient) items += FeedItem.Recipient(message.conversation, LocalDate.now(), null, message.localId)
-        items += FeedItem.Outgoing(message, showSender, isNewRecipient)
+        items += FeedItem.Outgoing(message, showSender)
     }
     return items.asReversed()
 }
