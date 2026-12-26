@@ -58,6 +58,7 @@ import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
+import dev.ondt.zulix.ui.components.timeColor
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.MutedAvatar
@@ -150,7 +151,7 @@ private fun NewTopic(row: ConversationRow, realm: RealmState, times: TopicTimes,
         Text(
             if (sentAt == null) "" else recentTime(sentAt, times.now, times.use24Hour),
             Modifier.heightIn(min = nameLine),
-            color = if (isUnread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = timeColor(isUnread),
             maxLines = 1,
             style = timeStyle.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight),
         )
@@ -303,7 +304,7 @@ private fun Time(row: ConversationRow, section: TopicSection, times: TopicTimes,
             else -> recentTime(sentAt, times.now, times.use24Hour)
         },
         modifier,
-        color = rowDetailsColor,
+        color = timeColor(isUnread = false),
         maxLines = 1,
         style = timeStyle,
         textAlign = align,

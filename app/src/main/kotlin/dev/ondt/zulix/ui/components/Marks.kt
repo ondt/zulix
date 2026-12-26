@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +54,14 @@ fun MentionAndCount(
         )
     }
     count(isMuted)
+}
+
+/** Of the time in a row, which goes with the unread counter's color. */
+@Composable
+fun timeColor(isUnread: Boolean): Color = when {
+    isInMutedRow -> ZulixTheme.colors.mutedCounter.time
+    isUnread -> ZulixTheme.colors.counter.time
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 /** That there's a mention or direct message in an organization that isn't open, which [description] says. */

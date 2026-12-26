@@ -46,6 +46,7 @@ enum class ChoiceFile(val fileName: String, val stays: (key: String) -> Boolean 
     RESOLVED_CHECK("resolved_check"),
     SEARCH_LOOK("search_look"),
     FEED_LOOK("feed_look"),
+    COUNTER_LOOK("counter_look"),
     MESSAGE_FONT("message_font"),
     BOUNCY_ANIMATIONS("bouncy_animations"),
     INBOX_INDENT("inbox_indent"),

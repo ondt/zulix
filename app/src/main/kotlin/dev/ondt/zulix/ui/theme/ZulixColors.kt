@@ -27,19 +27,12 @@ data class ZulixColors(
     val messageBackground: Color,
     /** In messages, for names and titles: a bit stronger than their text. */
     val textStrong: Color,
-    /** The web app's grey unread counter. */
+    /** Of unread counters on rows and tabs. [CounterLook] has both sets. */
     val counter: CounterColors,
-    /** The same, fainter, if it only counts what's muted. */
+    /** Fainter, if it only counts what's muted. */
     val mutedCounter: CounterColors,
     /** In the place of an emoji that takes long to load. */
     val emojiPlaceholder: Color,
-    /**
-     * The round counts on the tabs: the web app's counter grey, hsl(240 10% 50%), drawn solid, and
-     * bluer on dark.
-     */
-    val tabBadge: Color,
-    /** Digits on [tabBadge]. */
-    val tabBadgeText: Color,
     /** The bar above each conversation's messages in a feed. */
     val topicBar: Color,
     /** Behind a feed's messages, so between them and the next [topicBar]. */
@@ -159,13 +152,15 @@ data class ZulixColors(
     fun counter(isMuted: Boolean): CounterColors = if (isMuted) mutedCounter else counter
 }
 
-/** An unread counter and the @ beside it, which belong together. */
+/** An unread counter and the @ beside it, which belong together, and the time in the same row. */
 @Immutable
 data class CounterColors(
-    /** See-through, as rows differ. */
+    /** May be see-through, as rows differ. */
     val fill: Color,
     val digits: Color,
-    val mention: Color = digits,
+    /** Never louder than the counter. */
+    val mention: Color,
+    val time: Color,
 )
 
 /**
@@ -280,11 +275,14 @@ val LightColors = ZulixColors(
     isDark = false,
     messageBackground = LightRoles.surfaceContainer,
     textStrong = Color.Black,
-    counter = CounterColors(fill = hsl(240, 10, 50, 20), digits = hsl(0, 0, 0, 90)),
-    mutedCounter = CounterColors(fill = hsl(240, 10, 50, 12), digits = Color(0xFF757579)),
+    counter = CounterLook.GRAY.light,
+    mutedCounter = CounterColors(
+        fill = hsl(240, 10, 50, 12),
+        digits = Color(0xFF757579),
+        mention = Color(0xFF8A8A90),
+        time = Color(0xFF8A8A90),
+    ),
     emojiPlaceholder = hsl(240, 10, 50, 20),
-    tabBadge = hsl(240, 10, 50), // 4.6:1 with white
-    tabBadgeText = Color.White,
     topicBar = LightRoles.surface,
     feedBackground = LightRoles.surface,
     unreadCard = LightRoles.surfaceContainer,
@@ -345,11 +343,14 @@ val DarkColors = ZulixColors(
     isDark = true,
     messageBackground = DarkRoles.surfaceContainer,
     textStrong = Color.White,
-    counter = CounterColors(fill = hsl(240, 10, 50, 35), digits = hsl(0, 0, 100, 85)),
-    mutedCounter = CounterColors(fill = hsl(240, 10, 50, 22), digits = Color(0xFF7E7E82)),
+    counter = CounterLook.GRAY.dark,
+    mutedCounter = CounterColors(
+        fill = hsl(240, 10, 50, 22),
+        digits = Color(0xFF7E7E82),
+        mention = Color(0xFF6C6C72),
+        time = Color(0xFF6C6C72),
+    ),
     emojiPlaceholder = hsl(240, 10, 50, 35),
-    tabBadge = Color(0xFF6A6A98), // 3.6:1 on the bar, 5.0:1 with white
-    tabBadgeText = Color.White,
     topicBar = DarkRoles.surface,
     feedBackground = DarkRoles.surface,
     unreadCard = Color(0xFF292935), // 1.2:1 from the other rows

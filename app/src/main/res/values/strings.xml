@@ -1454,6 +1454,11 @@
     <string name="settings_feed_look_bars_summary">Shaded bars, no gap above them</string>
     <string name="settings_feed_look_gaps">Bars with a gap above</string>
     <string name="settings_feed_look_gaps_summary">Shaded bars and a strip between conversations</string>
+    <string name="settings_counter_look">Unread counters</string>
+    <string name="settings_counter_look_gray">Gray</string>
+    <string name="settings_counter_look_gray_summary">The time of unread messages is violet</string>
+    <string name="settings_counter_look_violet">Violet</string>
+    <string name="settings_counter_look_violet_summary">The time is always gray</string>
     <string name="settings_switch_motion">Switching topics and feed</string>
     <string name="settings_switch_motion_slide">Full slide</string>
     <string name="settings_switch_motion_slide_summary">As fast as Android\'s animation scale says</string>

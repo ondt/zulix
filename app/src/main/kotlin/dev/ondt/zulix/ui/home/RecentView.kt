@@ -109,6 +109,7 @@ import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
 import dev.ondt.zulix.ui.components.tapRipple
+import dev.ondt.zulix.ui.components.timeColor
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.rememberRealmOfRows
@@ -492,7 +493,7 @@ private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(
 internal fun TimeText(time: String, unread: Boolean, modifier: Modifier = Modifier.padding(start = 8.dp)) = Text(
     time,
     modifier,
-    color = if (unread && !isInMutedRow) MaterialTheme.colorScheme.primary else rowDetailsColor,
+    color = timeColor(unread),
     maxLines = 1,
     style = MaterialTheme.typography.bodySmall,
 )

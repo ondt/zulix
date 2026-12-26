@@ -28,6 +28,7 @@ object ZulixTheme {
 fun ZulixTheme(
     scheme: ColorScheme = ColorScheme.AUTOMATIC,
     feedLook: FeedLook = FeedLook.MESSAGES,
+    counterLook: CounterLook = CounterLook.GRAY,
     messageFont: MessageFont = MessageFont.ROBOTO,
     isBouncy: Boolean = false,
     content: @Composable () -> Unit,
@@ -39,7 +40,7 @@ fun ZulixTheme(
     }
     val colors = if (isDark) DarkColors else LightColors
     CompositionLocalProvider(
-        LocalZulixColors provides remember(colors, feedLook) { feedLook.on(colors) },
+        LocalZulixColors provides remember(colors, feedLook, counterLook) { counterLook.on(feedLook.on(colors)) },
         LocalMessageFont provides messageFont,
     ) {
         MaterialTheme(

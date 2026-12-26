@@ -125,6 +125,7 @@ import dev.ondt.zulix.ui.settings.StartTimesScreen
 import dev.ondt.zulix.ui.settings.StorageDetailsScreen
 import dev.ondt.zulix.ui.settings.StorageScreen
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
+import dev.ondt.zulix.ui.theme.CounterLookViewModel
 import dev.ondt.zulix.ui.theme.FeedLookViewModel
 import dev.ondt.zulix.ui.theme.MessageFontViewModel
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -360,9 +361,10 @@ private fun RemoveDialog(account: Account, organizations: OrganizationsUi, onRem
 private fun ThemeOf(login: SessionState.LoggedIn?, content: @Composable () -> Unit) {
     val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
+    val counterLook by hiltViewModel<CounterLookViewModel>().chosen.collectAsStateWithLifecycle()
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
     val realm = login?.session?.state?.collectWithoutUnreadsAndColors()?.value
-    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, messageFont, isBouncy, content)
+    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, counterLook, messageFont, isBouncy, content)
 }
 
 /**
@@ -407,6 +409,7 @@ private fun LoggedInApp(
     val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
+    val counterLook by hiltViewModel<CounterLookViewModel>().chosen.collectAsStateWithLifecycle()
     val realm by state.session.state.collectWithoutUnreadsAndColors()
 
     /** Only for the sheets, which show channels too. */
@@ -610,7 +613,7 @@ private fun LoggedInApp(
         }
     }
 
-    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, messageFont, isBouncy) {
+    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, counterLook, messageFont, isBouncy) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
         val startup = remember(state) { StartupInfo(state.session.running, state.account.serverAddress) }
         CompositionLocalProvider(
