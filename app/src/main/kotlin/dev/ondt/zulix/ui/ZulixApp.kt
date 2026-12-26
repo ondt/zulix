@@ -106,6 +106,7 @@ import dev.ondt.zulix.ui.person.PersonCards
 import dev.ondt.zulix.ui.reminders.RemindersScreen
 import dev.ondt.zulix.ui.scheduled.ScheduledScreen
 import dev.ondt.zulix.ui.search.SearchScreen
+import dev.ondt.zulix.ui.search.numberOf
 import dev.ondt.zulix.ui.settings.AboutScreen
 import dev.ondt.zulix.ui.settings.AccountSettingsScreen
 import dev.ondt.zulix.ui.settings.AppSettingsScreen
@@ -753,8 +754,8 @@ private fun LoggedInApp(
                                 // The move may end just as you go back yourself.
                                 MoveMessagesScreen(screen, onClose = { if (backStack.lastOrNull() == screen) back() })
                             }
-                            // By a number, as what's searched for never gets into the key, which errors may name.
-                            entry<Screen.Search>(metadata = Kept.metadata, clazzContentKey = { "Search ${it.hashCode()}" }) {
+                            // Never by what's searched for, as errors may name the key.
+                            entry<Screen.Search>(metadata = Kept.metadata, clazzContentKey = { "Search ${numberOf(it)}" }) {
                                 SearchScreen(it, ::back, ::navigate)
                             }
                             entry<Screen.Settings>(metadata = Kept.metadata) { SettingsScreen(::back, ::navigate) }

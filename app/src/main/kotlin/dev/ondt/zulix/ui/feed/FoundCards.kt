@@ -32,6 +32,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,7 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -192,12 +197,22 @@ internal fun FoundCards(
     val feed = state.feed
     val realm = state.realm
     val messages = remember(state.items) { state.items.mapNotNull { (it as? FeedItem.Posted)?.message }.asReversed() }
+    var isThere by remember { mutableStateOf(found.leftAt == null) }
+    if (!isThere) {
+        val oldest = messages.lastOrNull()?.id
+        if (oldest == null || oldest <= found.leftAt!! || feed.hasOldest || feed.error != null) {
+            isThere = true
+        } else {
+            LaunchedEffect(oldest, feed.isLoadingOlder) { if (!feed.isLoadingOlder) actions.loadOlder() }
+            return FoundLoading()
+        }
+    }
     // In a search of one conversation there are no others to leave room for.
     val isOnly = remember(narrow, realm.selfUserId) { narrow.isOneConversation(realm.selfUserId) }
     val changes = model.changes
     val isAllLoaded = feed.hasOldest && feed.hasNewest
     val rows = remember(messages, isAllLoaded, isOnly, changes) {
-        model.cards(messages, feed.initialAnchor, isOnly).flatMap { it.rows(isAllLoaded, isOnly) }
+        model.cards(messages, feed.initialAnchor ?: found.leftAt, isOnly).flatMap { it.rows(isAllLoaded, isOnly) }
     }
     val opening = remember {
         feed.initialAnchor?.let { anchor -> rows.indexOfFirst { it is CardRow.Match && it.message.id == anchor } }?.coerceAtLeast(0) ?: 0
@@ -206,11 +221,37 @@ internal fun FoundCards(
     StayOnTop(list, rows.firstOrNull()?.key, feed.hasNewest)
     // It stays when the typing ends, by scrolling too, or the results would move up.
     val hasHeading = rememberSaveable { !found.isReading }
+    val shownRows by rememberUpdatedState(rows)
+    LaunchedEffect(list, found) {
+        found.onPlace {
+            if (list.canScrollBackward) {
+                val keys = list.layoutInfo.visibleItemsInfo.mapTo(HashSet()) { it.key }
+                shownRows.firstNotNullOfOrNull { row -> (row as? CardRow.Match)?.message?.id?.takeIf { row.key in keys } }
+            } else {
+                null
+            }
+        }
+    }
+    val width = with(LocalDensity.current) { "${LocalWindowInfo.current.containerSize.width} $density $fontScale" }
+    val saved = FeedPlace.remember(list)
+    // Before the first layout, so that the list never shows anywhere else first.
+    val place = remember(saved, width) {
+        val before = if (hasHeading) 1 else 0
+        saved.apply {
+            find(
+                width,
+                feed.hasNewest,
+                indexOf = { key -> rows.indexOfFirst { it.key == key }.let { if (it < 0) it else it + before } },
+                open = { list.requestScrollToItem(opening + before) },
+            )
+        }
+    }
+    val scope = rememberCoroutineScope()
     val pages = rememberPages(list, rows.size, feed, actions)
     val now = remember(messages) { Instant.now() }
     val use24Hour = use24HourTime(realm.settings)
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().onGloballyPositioned { place.onLaidOut(scope) },
         list,
         remember(bottomPadding) { MovingPadding(0.dp, bottomPadding) },
     ) {

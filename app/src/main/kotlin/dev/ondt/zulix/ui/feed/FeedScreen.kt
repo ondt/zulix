@@ -957,6 +957,13 @@ private fun MessageList(
     // What the heights of the rows depend on.
     val width = with(LocalDensity.current) { "${room.width} $density $fontScale ${ZulixTheme.messageFont}" }
     val place = FeedPlace.remember(list)
+    if (found != null) {
+        LaunchedEffect(list, found) {
+            found.onPlace {
+                if (list.canScrollBackward) list.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { it.key as? Long } else null
+            }
+        }
+    }
     val viewport =
         remember(list, stuckBar, width) { FeedViewport(list, scope, feedChanges, shape, bar, { covered }, stuckBar?.interactions) }
     val shownItems by rememberUpdatedState(items)

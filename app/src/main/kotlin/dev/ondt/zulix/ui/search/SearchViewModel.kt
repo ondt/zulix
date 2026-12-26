@@ -1,8 +1,10 @@
 package dev.ondt.zulix.ui.search
 
+import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
@@ -35,6 +37,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.time.Instant
 import javax.inject.Inject
@@ -45,6 +49,7 @@ class SearchViewModel @Inject constructor(
     private val recentSearches: RecentSearches,
     private val looks: SearchLooks,
     states: HomeStates,
+    saved: SavedStateHandle,
 ) : ViewModel() {
     private val login = shown.get()
     private val session = login.session
@@ -60,8 +65,25 @@ class SearchViewModel @Inject constructor(
      * What a search found: a feed of its own, whose view model lives in [store] for as long as the
      * search stays, so that you come back to it as you left it.
      */
-    class Results(val search: Search, val screen: Screen.Feed) {
+    class Results(val search: Search, val screen: Screen.Feed, val leftAt: Long?) {
         val store = ViewModelStore()
+
+        /** Tells the message at the start of the list, or null where the results open by themselves. */
+        var place: () -> Long? = { leftAt ?: screen.messageId }
+    }
+
+    /** Which message the results of [search] were scrolled to. */
+    @Serializable
+    private class Left(val search: Search, val messageId: Long)
+
+    /** From before Android ended the app, until the first search. */
+    private var left = saved.get<Bundle>(LEFT)?.getString(LEFT)?.let { Json.decodeFromString<Left>(it) }
+
+    init {
+        saved.setSavedStateProvider(LEFT) {
+            val now = results?.let { shown -> shown.place()?.let { Left(shown.search, it) } } ?: left
+            Bundle().apply { putString(LEFT, now?.let { Json.encodeToString(it) }) }
+        }
     }
 
     var results by mutableStateOf<Results?>(null)
@@ -94,8 +116,16 @@ class SearchViewModel @Inject constructor(
             // The cards have the newest on top, but a day or a message searched around is where they open.
             val opensAtNewest = looks.results.value == SearchResults.CARDS && it.day == null && it.near == null
             val narrow = it.toNarrow(realm.filterNotNull().first().selfUserId)
-            Results(it, Screen.Feed(narrow, isFound = true, opensAtNewest = opensAtNewest))
+            val messageId = left?.takeIf { left -> left.search == it }?.messageId
+            // Results may have been scrolled far. A feed opens around that message, but which cards there are depends on all from
+            // the newest down to it.
+            Results(
+                it,
+                Screen.Feed(narrow, messageId.takeIf { !opensAtNewest }, isFound = true, opensAtNewest = opensAtNewest),
+                leftAt = messageId.takeIf { opensAtNewest },
+            )
         }
+        if (search != null) left = null
         old?.store?.clear()
     }
 
@@ -162,6 +192,8 @@ class SearchViewModel @Inject constructor(
     }
 
     private companion object {
+        const val LEFT = "left"
+
         /** How many recent people or channels are offered first. */
         const val RECENT = 3
 

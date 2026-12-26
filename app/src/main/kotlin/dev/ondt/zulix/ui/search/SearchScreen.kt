@@ -64,6 +64,7 @@ import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.FoundFeed
 import dev.ondt.zulix.ui.home.LocalTabReselected
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.milliseconds
 
 /*
@@ -87,6 +88,12 @@ fun searchHereAction(here: Narrow, onClick: () -> Unit): MenuAction? {
     }
     return MenuAction(stringResource(text), R.drawable.ic_symbol_search, onClick = onClick)
 }
+
+/**
+ * A number for a search in the keys of saved state, as what's searched for stays out of errors, which may name a key.
+ * Not its hash code: that of an enum's value is another one in every process, and what was saved wouldn't be found again.
+ */
+internal inline fun <reified T> numberOf(search: T): Int = Json.encodeToString(search).hashCode()
 
 /** Search as a screen of its own: from More, a link, or a conversation's or channel's menu, which look only there. */
 @Composable
@@ -348,6 +355,8 @@ private fun Results(
             isReading = !isTyping,
             onOpened = { keep() },
             look,
+            onPlace = { results.place = it },
+            leftAt = results.leftAt,
             onSearchIn = { conversation -> search(results.search.within(conversation, viewModel.realm.value?.selfUserId ?: 0)) },
         ) { realm ->
             NothingFound(
@@ -358,7 +367,7 @@ private fun Results(
             )
         }
     }
-    key(results.search.hashCode()) {
+    key(numberOf(results.search)) {
         CompositionLocalProvider(LocalViewModelStoreOwner provides owner, LocalBarsAround provides bars) {
             Box(Modifier.nestedScroll(endTyping)) {
                 FeedScreen(results.screen, onBack = null, onNavigate, onReplace = {}, found = found)

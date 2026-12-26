@@ -41,6 +41,10 @@ data class FoundFeed(
     /** You opened one of the messages. */
     val onOpened: () -> Unit,
     val look: SearchResults,
+    /** Given what tells the message at the start of the list, or null where the results open by themselves. */
+    val onPlace: (() -> Long?) -> Unit,
+    /** The message that cards were left at, which are to show only once they're loaded down to it. */
+    val leftAt: Long?,
     /** Searches for the same only in this conversation. */
     val onSearchIn: (Conversation) -> Unit,
     /** Shown when nothing was found. */
