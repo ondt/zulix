@@ -36,6 +36,9 @@ sealed interface LinkTarget {
     data object Other : LinkTarget
 }
 
+/** Whether [link] is to messages or a person on the server [realmUrl], so that it opens in Zulix rather than in the browser. */
+fun isZulipLink(link: String, realmUrl: String): Boolean = webAppPlace(link, realmUrl)?.first() in setOf("narrow", "topics", "user")
+
 /** Sends Zulip links to the right screen and everything else to the browser. */
 class LinkOpener(
     private val context: Context,

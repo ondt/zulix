@@ -1199,6 +1199,10 @@ class MessageNotifications @Inject constructor(
         ) {
             return
         }
+    /** Opens the [link] to somewhere in Zulip that another app shared, which back returns to. */
+    fun linkIntent(owner: ShortcutOwner, link: String): Intent =
+        openIntent().putExtra(EXTRA_LINK, link).putExtra(EXTRA_IS_SHARED, true).also(owner::putInto)
+
         if (conversation?.isGroup == true) {
             withGroupShortcut(owner, conversation) { manager.notify(tag, ID, notification) }
         } else {
@@ -1324,7 +1328,10 @@ class MessageNotifications @Inject constructor(
         /** The conversation a tapped notification was for. */
         fun conversation(intent: Intent): Conversation? = intent.getStringExtra(EXTRA_CONVERSATION)?.let(::decodeConversation)
 
-        /** Whether it's a [sharedIntent]. */
+        /** The address in a [linkIntent]. Any app can put one there. */
+        fun link(intent: Intent): String? = intent.getStringExtra(EXTRA_LINK)
+
+        /** Whether it's a [sharedIntent] or [linkIntent]. */
         fun isShared(intent: Intent): Boolean = intent.getBooleanExtra(EXTRA_IS_SHARED, false)
 
         /** The channel a shortcut on the home screen is for. */
@@ -1338,3 +1345,4 @@ class MessageNotifications @Inject constructor(
         private fun decodeConversation(json: String) = runCatching { Json.decodeFromString(Conversation.serializer(), json) }.getOrNull()
     }
 }
+        private const val EXTRA_LINK = "dev.ondt.zulix.LINK"

@@ -108,11 +108,21 @@ fun ShareSheet(viewModel: ShareViewModel, onLogIn: () -> Unit, onDismiss: () -> 
                             shared.leftOut > 0 -> pluralStringResource(R.plurals.share_left_out, shared.leftOut, shared.leftOut)
                             else -> null
                         }
-                        val header: (@Composable () -> Unit)? = if (row == null && note == null) {
+                        val linkOwner = remember(shared, organizations, account) { viewModel.ownerOfLink(organizations) }
+                        val header: (@Composable () -> Unit)? = if (row == null && note == null && linkOwner == null) {
                             null
                         } else {
                             {
                                 Column {
+                                    if (linkOwner != null) {
+                                        Group {
+                                            GroupRow(
+                                                stringResource(R.string.share_open_link),
+                                                icon = R.drawable.ic_symbol_open_in_new,
+                                                onClick = { viewModel.openLink(linkOwner) },
+                                            )
+                                        }
+                                    }
                                     row?.invoke()
                                     if (note != null) GroupNote(note, color = MaterialTheme.colorScheme.error)
                                 }

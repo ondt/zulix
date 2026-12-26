@@ -36,6 +36,7 @@ import dev.ondt.zulix.ui.LaunchRequest
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ZulixApp
 import dev.ondt.zulix.ui.components.showNavigationButtonsPlainly
+import dev.ondt.zulix.ui.isZulipLink
 import dev.ondt.zulix.ui.organizations.SwitchNote
 import dev.ondt.zulix.ui.organizations.SwitchNotes
 import kotlinx.coroutines.launch
@@ -165,7 +166,7 @@ class ZulixActivity : ComponentActivity() {
             val isOpen = sessions.open(owner.account)
             // Another one may have come meanwhile.
             if (coming !== asked) return@launch
-            val hasTarget = asked.conversation != null || asked.screen != null
+            val hasTarget = asked.conversation != null || asked.screen != null || asked.link != null
             if (hasTarget && isOpen && before != null && before.key != owner.account && !before.hasEnded) {
                 notes.tell(SwitchNote.Opened(owner.account, before.key))
             }
@@ -188,7 +189,13 @@ class ZulixActivity : ComponentActivity() {
             // Without an account, there's no telling whose it is. With only that, it's to open the organization.
             owner == null -> null
 
-            else -> LaunchRequest(conversation, screen = channel, owner = owner, isShared = MessageNotifications.isShared(intent))
+            else -> LaunchRequest(
+                conversation,
+                screen = channel,
+                link = MessageNotifications.link(intent)?.takeIf { isZulipLink(it, owner.account.realmUrl) },
+                owner = owner,
+                isShared = MessageNotifications.isShared(intent),
+            )
         }
     }
 

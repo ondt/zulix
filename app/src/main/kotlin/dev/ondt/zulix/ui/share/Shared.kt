@@ -17,6 +17,8 @@ class Shared(
     val type: String?,
     /** How many files Zulix doesn't take. */
     val leftOut: Int,
+    /** The address, if that's all of it. Browsers add the page's title to the [text]. */
+    val address: String? = null,
 ) {
     val isEmpty get() = text.isEmpty() && files.isEmpty()
 
@@ -35,7 +37,8 @@ class Shared(
         fun read(context: Context, intent: Intent): Shared = try {
             val sent = streams(intent).distinct()
             val files = sent.filter { isForeign(context, it) }.take(MOST_FILES)
-            Shared(textOf(intent), files, intent.type?.takeUnless { '*' in it }, sent.size - files.size)
+            val address = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { sent.isEmpty() && ADDRESS.matches(it) }
+            Shared(textOf(intent), files, intent.type?.takeUnless { '*' in it }, sent.size - files.size, address?.toString())
         } catch (_: RuntimeException) {
             // It has something in it that Android can't unpack.
             Shared("", emptyList(), null, 0)

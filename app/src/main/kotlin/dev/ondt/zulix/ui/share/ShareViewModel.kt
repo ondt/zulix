@@ -15,6 +15,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.Writing
 import dev.ondt.zulix.core.compose.insertLines
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.data.OrganizationList
@@ -27,6 +28,7 @@ import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.compose.SendToForm
 import dev.ondt.zulix.ui.compose.SendToForms
 import dev.ondt.zulix.ui.compose.uploadLimit
+import dev.ondt.zulix.ui.isZulipLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -129,6 +131,19 @@ class ShareViewModel @Inject constructor(
         // Nothing can be chosen in the one before any more.
         show(null)
         saved[ACCOUNT] = account.id
+    }
+
+    /** Which login the shared address leads into, if it's a link to messages or a person there: the chosen one if several do. */
+    fun ownerOfLink(organizations: OrganizationList): Account? {
+        val link = shared?.address ?: return null
+        val all = organizations.all.filter { !it.hasEnded && isZulipLink(link, it.realmUrl) }
+        return all.find { it.key == account.value } ?: all.maxByOrNull { it.openedAt }
+    }
+
+    /** Opens the shared link in Zulix instead of sending it. */
+    fun openLink(owner: Account) {
+        val link = shared?.address ?: return
+        if (opening == null) opening = notifications.linkIntent(ShortcutOwner(owner), link)
     }
 
     suspend fun awaitLogin() {

@@ -165,14 +165,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * What the activity was asked to show, until it has been shown: a [conversation] from a
- * notification or shortcut, or a [screen]: what a bubble sent here, or a channel's shortcut. Both are in the account [owner].
+ * notification or shortcut, a [screen]: what a bubble sent here, or a channel's shortcut, or a [link]. All are in the account [owner].
  */
 data class LaunchRequest(
     val conversation: Conversation? = null,
     val loginRedirect: Uri? = null,
     val screen: Screen? = null,
+    /** To messages or a person, see [isZulipLink]. */
+    val link: String? = null,
     val owner: ShortcutOwner? = null,
-    /** Another app shared something for [conversation], and back returns to that app. */
+    /** Another app shared something for [conversation], or the [link], and back returns to that app. */
     val isShared: Boolean = false,
 )
 
@@ -443,7 +445,7 @@ private fun LoggedInApp(
     val realmOfSheets by state.session.state.collectWithoutUnreads()
     // Starts with what a notification opens, rather than showing the home screen first.
     val asked = if (bubble == null) request?.let { it.screen ?: it.conversation?.toScreen() } else bubble.conversation.toScreen()
-    val left = remember { newStart?.left?.takeIf { asked == null } }
+    val left = remember { newStart?.left?.takeIf { asked == null && request?.link == null } }
     val opensWith = left?.screens ?: listOfNotNull(Screen.Home.takeIf { bubble == null }, asked)
     val backStack = rememberNavBackStack(*opensWith.toTypedArray<NavKey>())
 
@@ -519,7 +521,7 @@ private fun LoggedInApp(
         val screen = request?.screen
         val conversation = request?.conversation
         if (screen == null && conversation == null) {
-            if (request?.owner != null) onRequestHandled()
+            if (request?.owner != null && request.link == null) onRequestHandled()
             return@LaunchedEffect
         }
         // Earlier versions' shortcuts spell out the display name of the empty topic, so this needs the server's settings first.
@@ -590,6 +592,15 @@ private fun LoggedInApp(
             onOpenGroup = { people.group = OpenGroup(state, it, conversation = null) },
             newTask = bubble != null,
         ) { state.session.state.value }
+    }
+    LaunchedEffect(request, realm == null) {
+        val link = request?.link
+        if (link == null || realm == null) return@LaunchedEffect
+        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        links.open(link)
+        askedAt = backStack.lastIndex
+        returnsToSharer = request.isShared && askedAt > 0
+        onRequestHandled()
     }
     val use24Hour = use24HourTime(realm?.settings)
     val emojiset = realm?.settings?.emojiset ?: Emojiset.GOOGLE
@@ -883,7 +894,14 @@ private fun LoggedInApp(
                 }
                 people.channel?.takeIf { it.login.session === state.session }?.let { opened ->
                     realmOfSheets?.let { realm ->
-                        ChannelSheet(opened.channelId, realm, ::navigate, { people.channel = null }, ChannelTaps.views, hiltViewModel(owner))
+                        ChannelSheet(
+                            opened.channelId,
+                            realm,
+                            ::navigate,
+                            { people.channel = null },
+                            ChannelTaps.views,
+                            hiltViewModel(owner),
+                        )
                     }
                 }
                 people.held?.let { HoldMenuSheet(it) { people.held = null } }
