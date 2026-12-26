@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,7 @@ import dev.ondt.zulix.ui.components.HalfOpenSheet
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
+import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberNotYet
@@ -54,6 +56,8 @@ import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
@@ -81,6 +85,7 @@ internal fun TopicSheet(
     val isOpen = channel?.isArchived == false
     // As it opened. The rows below would move as you go to touch them.
     val hasUnread = remember(topic) { realm.unreads.count(topic) > 0 }
+    var showsLinked by rememberSaveable(topic) { mutableStateOf(false) }
     HalfOpenSheet(onDismiss, sheet) {
         val leave = rememberStepCloser()
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -111,18 +116,22 @@ internal fun TopicSheet(
                         icon = R.drawable.ic_symbol_mark_chat_read,
                     )
                 }
-                TopicActions(topic, realm, link, viewModel, onNavigate, notYet) {
+                TopicActions(topic, realm, link, viewModel, onNavigate, { showsLinked = true }, notYet) {
                     copy(it)
                     leave {}
                 }
             }
         }
+        if (showsLinked) {
+            val links = remember(topic) { viewModel.linkedConversations(topic) }
+            DisposableEffect(links) { onDispose { links.close() } }
+            LinkedConversationsSheet(links, realm, onNavigate) { showsLinked = false }
+        }
     }
 }
 
-// TODO: build what only says it isn't available yet: the conversations that a topic links to or that link to it,
-//  and unstarring all of its messages. The web
-//  app hides them where there's nothing to show or unstar.
+// TODO: build what only says it isn't available yet: unstarring all of a topic's messages. The web app hides it where there's
+//  nothing to unstar.
 
 /** Opens what's linked in the topic's name. It's in every sheet of the topic, as the name may be cut, and isn't a link in lists. */
 @Composable
@@ -145,6 +154,7 @@ private fun TopicActions(
     link: String?,
     viewModel: TopicSheetViewModel,
     onNavigate: (Screen) -> Unit,
+    onShowLinked: () -> Unit,
     notYet: () -> Unit,
     onCopy: (String) -> Unit,
 ) {
@@ -202,7 +212,7 @@ private fun TopicActions(
             icon = R.drawable.ic_symbol_link,
         )
     }
-    PlainRow(stringResource(R.string.topic_linked_conversations), notYet, icon = R.drawable.ic_symbol_dataset_linked)
+    PlainRow(stringResource(R.string.topic_linked_conversations), onShowLinked, icon = R.drawable.ic_symbol_dataset_linked)
     if (realm.starred.isNotEmpty()) PlainRow(stringResource(R.string.topic_unstar_all), notYet, icon = R.drawable.ic_symbol_star)
 }
 
@@ -212,7 +222,13 @@ private const val STEP_RESOLVE = "intro_resolve_topic"
 /** What the sheet does to a topic, wherever it opens. It's closed by the time the server answers. */
 @HiltViewModel
 internal class TopicSheetViewModel @Inject constructor(shown: ShownLogin, private val unseenFailures: UnseenFailures) : ViewModel() {
-    private val session = shown.get().session
+    private val login = shown.get()
+    private val session = login.session
+
+    /** From the saved messages, so it's there at once. */
+    fun linkedConversations(topic: Conversation.Topic) = ServerContent(viewModelScope, session.status) {
+        session.store.linkedConversations(topic, session.state.filterNotNull().first(), login.account.realmUrl)
+    }
 
     fun setResolved(topic: Conversation.Topic, resolved: Boolean) {
         val failure = if (resolved) R.string.unseen_resolve else R.string.unseen_unresolve

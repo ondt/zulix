@@ -192,6 +192,8 @@ class InMemoryMessageDb : MessageDb {
         ReactedMessage(it.id, it.conversation, it.reactions)
     }
 
+    @Synchronized override fun linking() = messages.values.filter { it.conversation is Conversation.Topic && "#narrow/" in it.content }
+
     @Synchronized override fun senders(keys: Collection<String>?): List<ConversationSender> =
         (if (keys == null) byConversation.values else keys.mapNotNull(byConversation::get))
             .flatMap { ids -> ids.map(messages::getValue) }

@@ -135,6 +135,7 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
             db.execSQL("CREATE INDEX message_unread ON message (id) WHERE flags & 1 = 0")
             db.execSQL("CREATE INDEX message_starred ON message (id) WHERE flags & 2 != 0")
             db.execSQL("CREATE INDEX message_mentioned ON message (id) WHERE flags & ${MessageFlags.MENTIONS} != 0")
+            db.execSQL("CREATE INDEX message_linking ON message (id) WHERE $IS_LINKING")
             db.execSQL("CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
             db.execSQL("CREATE TABLE queue (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
             // What the lists show of each conversation: its newest message, and who wrote in it, most
@@ -593,6 +594,8 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
         override fun get(index: Int) = reactions[index]
     }
 
+    override fun linking(): List<StoredMessage> = messages("INDEXED BY message_linking WHERE $IS_LINKING ORDER BY id", emptyArray())
+
     override fun senders(keys: Collection<String>?): List<ConversationSender> {
         // Only what the index has, so that no message is read. It gives a conversation's senders in a row.
         fun query(where: String, args: Array<String>): List<ConversationSender> {
@@ -861,9 +864,13 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
     private companion object {
         /**
          * 4 added whole messages, 5 dropped rows without them, 6 added lists of topics, 7 keeps the
-         * collapsed and hide_link_previews flags, 8 keeps what the lists show with the conversation.
+         * collapsed and hide_link_previews flags, 8 keeps what the lists show with the conversation, 9 has an
+         * index of the messages with links to others.
          */
-        const val VERSION = 8
+        const val VERSION = 9
+
+        /** Finding these without an index would read the text of every message. */
+        const val IS_LINKING = "channel_id IS NOT NULL AND instr(content, '#narrow/') > 0"
 
         val TABLES = listOf("message", "meta", "queue", "conversation", "span", "channel_received", "opened", "topic_list", "topic")
 

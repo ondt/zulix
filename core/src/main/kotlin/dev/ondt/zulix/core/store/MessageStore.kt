@@ -1659,6 +1659,14 @@ class MessageStore(
         reacted(from) to ids.filter { it >= from }.chunked(500).flatMapTo(HashSet()) { chunk -> get(chunk).map { it.id } }
     }
 
+    /** The topics that [topic] has links to or from, as far as the saved messages go. The server keeps no such list. */
+    suspend fun linkedConversations(topic: Conversation.Topic, realm: RealmState, realmUrl: String): LinkedConversations {
+        val messages = read { linking() }
+        val links = withContext(parsing) { ConversationLinks(messages, realm, realmUrl) }
+        val saved = read { get(links.targets) }
+        return withContext(parsing) { links.of(topic, saved.associateBy { it.id }) }
+    }
+
     /** The saved message [id], or null if it isn't saved. */
     suspend fun message(id: Long): StoredMessage? = read { get(listOf(id)).firstOrNull() }
 

@@ -226,6 +226,9 @@ interface MessageDb {
      */
     fun reacted(from: Long): List<ReactedMessage>
 
+    /** Every saved channel message with a link to messages in it, on this server or another. By ID. */
+    fun linking(): List<StoredMessage>
+
     /** Everyone who wrote in each conversation, or in those with these [keys], as far as the saved messages go. */
     fun senders(keys: Collection<String>? = null): List<ConversationSender>
 
