@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
@@ -106,6 +107,18 @@ class FileTransfers @Inject constructor(@param:ApplicationContext private val co
     }
 }
 
+private fun FileDownloads.Shared.clip(context: Context, name: String) = ClipData.newUri(context.contentResolver, name, uri)
+
+/** Asks which app gets the file, and hands it over. */
+internal suspend fun FileDownloads.Shared.send(context: Context, name: String, lifecycle: Lifecycle) {
+    val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // Gives the permission, and the chooser its preview.
+    send.clipData = clip(context, name)
+    // Android lets an app open another one only while it's on screen.
+    lifecycle.withResumed { context.startActivity(Intent.createChooser(send, null)) }
+}
+
 /** What [transfers] show: how far a file is that takes a while, and at the end the other app. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -115,17 +128,11 @@ internal fun FileTransferDialog(transfers: FileTransfers) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     transfers.ready?.let { ready ->
         LaunchedEffect(ready) {
-            val clip = ClipData.newUri(context.contentResolver, ready.name, ready.file.uri)
             if (ready.action == FileAction.COPY) {
-                clipboard.setClipEntry(ClipEntry(clip))
+                clipboard.setClipEntry(ClipEntry(ready.file.clip(context, ready.name)))
                 if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
             } else {
-                val send = Intent(Intent.ACTION_SEND).setType(ready.file.type).putExtra(Intent.EXTRA_STREAM, ready.file.uri)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                // Gives the permission, and the chooser its preview.
-                send.clipData = clip
-                // Android lets an app open another one only while it's on screen.
-                lifecycle.withResumed { context.startActivity(Intent.createChooser(send, null)) }
+                ready.file.send(context, ready.name, lifecycle)
             }
             transfers.ready = null
         }

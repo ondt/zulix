@@ -4,6 +4,8 @@ import dev.ondt.zulix.core.content.CodePlayground
 import dev.ondt.zulix.core.content.Linkifier
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.AccountRules
+import dev.ondt.zulix.core.model.BotRules
+import dev.ondt.zulix.core.model.BotType
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.ChannelNotification
@@ -193,7 +195,12 @@ data class InitialSnapshot(
     @SerialName("realm_message_content_allowed_in_email_notifications") val allowsEmailContent: Boolean = true,
     @SerialName("realm_upload_quota_mib") val uploadQuota: Int? = null,
     @SerialName("realm_owner_full_content_access") val canOwnersReadAll: Boolean = false,
+    @SerialName("realm_can_create_bots_group") val canCreateBots: JsonElement? = null,
+    @SerialName("realm_can_create_write_only_bots_group") val canCreateIncomingBots: JsonElement? = null,
+    @SerialName("realm_bot_domain") val botDomain: String = "",
 ) {
+    fun botRules() = BotRules(GroupSetting.of(canCreateBots), GroupSetting.of(canCreateIncomingBots), botDomain)
+
     fun accountRules() = AccountRules(
         realmFixesNames = realmFixesNames,
         serverFixesNames = serverFixesNames,
@@ -355,7 +362,8 @@ data class ApiUser(
     @SerialName("profile_data") val profile: Map<String, ApiProfileValue> = emptyMap(),
 ) {
     fun toUser(isActive: Boolean = this.isActive) = User(
-        id, fullName, avatarUrl, isBot, isActive, email, role, botOwnerId, botType,
+        id, fullName, avatarUrl, isBot, isActive, email, role, botOwnerId,
+        botType = BotType.of(botType),
         deliveryEmail = deliveryEmail,
         timeZone = timeZone,
         joinedAt = dateJoined?.let(::seconds),
@@ -723,3 +731,7 @@ data class LastSeenResult(val presence: LastSeen) {
         @SerialName("aggregated") val latest: ApiPresence.Latest? = null,
     )
 }
+
+/** Where an outgoing webhook's messages go. The [token] tells the receiver who they're from, so it's as secret as an API key. */
+@Serializable
+class ApiWebhook(@SerialName("base_url") val url: String = "", @SerialName("interface") val format: Int = 1, val token: String? = null)

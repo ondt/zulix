@@ -47,6 +47,7 @@ import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.NoSidePadding
 import dev.ondt.zulix.ui.components.PickField
+import dev.ondt.zulix.ui.components.PickOneSheet
 import dev.ondt.zulix.ui.components.PlainChoice
 import dev.ondt.zulix.ui.components.PlainPick
 import dev.ondt.zulix.ui.components.PlainRow
@@ -325,45 +326,16 @@ internal fun zoneName(zone: String): String {
     return offsetOf(zone, Instant.now())?.takeIf { it != zone }?.let { "$name ($it)" } ?: name
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TimeZoneSheet(zone: String, onDismiss: () -> Unit, onPick: (String) -> Unit) =
-    AppBottomSheet(onDismiss, rememberFullSheetState(), title = stringResource(R.string.profile_time_zone)) {
-        val close = rememberSheetCloser()
-        val filter = rememberTextFieldState()
-        val query = filter.text.toString()
-        // The one that's set may be an old name, such as Etc/GMT.
-        val zones = remember { if (zone.isEmpty() || zone in ZONES) ZONES else (ZONES + zone).sorted() }
-        val choices = remember { zones.map { Choice(it, zoneName(it).folded()) } }
-        val shown = remember(query) { choices.matching(filterWords(query)).map { it.value } }
-        val mark = rememberEnterMark(query)
-        val list = rememberFilteredListState(query)
-        ShowMarked(mark, list)
-        LaunchedEffect(Unit) { zones.indexOf(zone).takeIf { it > 0 }?.let { list.scrollToItem(it - 1) } }
-        val pick = { picked: String ->
-            close { if (picked != zone) onPick(picked) }
-        }
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
-            PickField(
-                filter,
-                stringResource(R.string.profile_time_zone_filter),
-                shown,
-                mark,
-                pick,
-                Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
-            )
-            LazyColumn(Modifier.fillMaxSize().selectableGroup(), list) {
-                items(shown, key = { it }) { choice ->
-                    PlainPick(
-                        choice.replace('_', ' '),
-                        choice == zone,
-                        { pick(choice) },
-                        isOneOfMany = false,
-                        takesEnter = choice == shown.getOrNull(mark.index),
-                        summary = remember(choice) { offsetOf(choice, Instant.now()) },
-                    )
-                }
-                if (shown.isEmpty()) item { NoMatches() }
-            }
-        }
-    }
+internal fun TimeZoneSheet(zone: String, onDismiss: () -> Unit, onPick: (String) -> Unit) = PickOneSheet(
+    stringResource(R.string.profile_time_zone),
+    stringResource(R.string.profile_time_zone_filter),
+    // The one that's set may be an old name, such as Etc/GMT.
+    remember { if (zone.isEmpty() || zone in ZONES) ZONES else (ZONES + zone).sorted() },
+    zone,
+    { it.replace('_', ' ') },
+    onDismiss,
+    onPick,
+    searched = ::zoneName,
+    summary = { offsetOf(it, Instant.now()) },
+)

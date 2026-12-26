@@ -1,6 +1,7 @@
 package dev.ondt.zulix.core.session
 
 import dev.ondt.zulix.core.content.hasLinkPreview
+import dev.ondt.zulix.core.model.BotType
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.EditHistoryVisibility
@@ -9,6 +10,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.TopicsPolicy
+import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.isUserInGroup
 import java.time.Instant
@@ -282,6 +284,18 @@ fun RealmState.canMention(group: UserGroup): Boolean = allows(group.canMention)
 
 /** Whether you may mention everyone even where that's many people (compose_validate.ts user_can_mention_many_users). */
 val RealmState.canMentionMany: Boolean get() = allows(messageRules.canMentionMany)
+
+/** The types of bots you may create (settings_bots.ts). Embedded ones need a setting that only the server knows. */
+val RealmState.creatableBots: List<BotType>
+    get() = when {
+        allows(botRules.canCreate, guests = false) -> listOf(BotType.INCOMING_WEBHOOK, BotType.OUTGOING_WEBHOOK, BotType.GENERIC)
+        allows(botRules.canCreateIncoming, guests = false) -> listOf(BotType.INCOMING_WEBHOOK)
+        else -> emptyList()
+    }
+
+/** Whether you may bring back [bot], one of yours: the server asks the same as for a new one. */
+fun RealmState.canReactivate(bot: User): Boolean =
+    if (bot.botType == BotType.EMBEDDED) allows(botRules.canCreate, guests = false) else bot.botType in creatableBots
 
 /** Whether [setting] includes someone else. */
 private fun RealmState.includes(setting: GroupSetting, userId: Int): Boolean =

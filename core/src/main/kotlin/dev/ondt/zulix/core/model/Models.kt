@@ -65,8 +65,8 @@ data class User(
     val role: Int = ROLE_MEMBER,
     /** Whose bot it is. Null for people, and for bots without an owner. */
     val botOwnerId: Int? = null,
-    /** Which kind of bot it is, one of [BOT_GENERIC] and the rest. Null for people. */
-    val botType: Int? = null,
+    /** Null for people. */
+    val botType: BotType? = null,
     /** The real address. Null if this person doesn't let you see it. */
     val deliveryEmail: String? = null,
     /** Such as "Europe/Berlin". Empty if the server doesn't know it. */

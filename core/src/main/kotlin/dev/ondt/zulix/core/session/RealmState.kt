@@ -7,6 +7,7 @@ import dev.ondt.zulix.core.content.CodePlayground
 import dev.ondt.zulix.core.content.Linkifier
 import dev.ondt.zulix.core.model.AccountRules
 import dev.ondt.zulix.core.model.AccountSettings
+import dev.ondt.zulix.core.model.BotRules
 import dev.ondt.zulix.core.model.CallSettings
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
@@ -149,6 +150,7 @@ data class RealmState(
     val typingTimes: TypingTimes = TypingTimes(),
     /** What you may do with your own account. */
     val accountRules: AccountRules = AccountRules(),
+    val botRules: BotRules = BotRules(),
     /** Where your picture is from: "U" for one of your own, "G" for Gravatar, and others the server makes up. */
     val avatarSource: String = "",
 ) {
@@ -336,6 +338,7 @@ data class RealmState(
                     typingExpiryMilliseconds.milliseconds,
                 ),
                 accountRules = accountRules(),
+                botRules = botRules(),
                 avatarSource = avatarSource,
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
@@ -753,6 +756,10 @@ private fun RealmState.withRealmSetting(name: String, value: JsonElement): Realm
     "video_chat_provider" -> copy(calls = calls.copy(providerId = value.int ?: calls.providerId))
 
     "jitsi_server_url" -> copy(calls = calls.copy(jitsiUrl = value.string))
+
+    "can_create_bots_group" -> copy(botRules = botRules.copy(canCreate = GroupSetting.of(value)))
+
+    "can_create_write_only_bots_group" -> copy(botRules = botRules.copy(canCreateIncoming = GroupSetting.of(value)))
 
     else -> copy(
         messageRules = messageRules.with(name, value),

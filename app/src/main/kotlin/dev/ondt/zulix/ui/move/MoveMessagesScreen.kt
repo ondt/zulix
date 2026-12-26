@@ -92,6 +92,7 @@ import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.EnterIcon
 import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FormField
+import dev.ondt.zulix.ui.components.FormPage
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -135,13 +136,15 @@ fun MoveMessagesScreen(
     val gone = viewModel.gone
     val isBusy = viewModel.moving.isRunning || viewModel.moving.isDone
     val isWhole = screen.message == null
-    MoveScaffold(
-        title = when {
-            screen.isRename -> R.string.topic_rename
-            isWhole -> R.string.topic_move
-            else -> R.string.move_title
-        },
-        action = if (screen.isRename) R.string.file_rename else R.string.action_move_short,
+    FormPage(
+        title = stringResource(
+            when {
+                screen.isRename -> R.string.topic_rename
+                isWhole -> R.string.topic_move
+                else -> R.string.move_title
+            },
+        ),
+        action = stringResource(if (screen.isRename) R.string.file_rename else R.string.action_move_short),
         canConfirm = check.canMove && viewModel.mode != null && gone == null,
         isBusy = isBusy,
         error = when {
@@ -233,43 +236,6 @@ private fun refusal(realm: RealmState, from: Conversation.Topic, channelId: Int)
         source?.isArchived == true -> stringResource(R.string.channel_archived)
         !isAllowed -> stringResource(R.string.move_not_allowed)
         else -> null
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MoveScaffold(
-    @StringRes title: Int,
-    @StringRes action: Int,
-    canConfirm: Boolean,
-    isBusy: Boolean,
-    error: AnnotatedString?,
-    onConfirm: () -> Unit,
-    onClose: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val parts = rememberPartsOfPlace()
-    Scaffold(
-        topBar = {
-            PageTopBar(stringResource(title), onClose, isForm = true) {
-                // In the bar, so that the keyboard never covers it.
-                RequestButton(stringResource(action), isBusy, onConfirm, enabled = canConfirm)
-            }
-        },
-    ) { padding ->
-        BuiltInParts(parts) {
-            Column(
-                Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    Arrangement.spacedBy(12.dp),
-                ) { content() }
-                if (error != null) RequestErrorBanner(error)
-            }
-        }
     }
 }
 

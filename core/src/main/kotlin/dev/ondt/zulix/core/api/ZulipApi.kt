@@ -1,10 +1,13 @@
 package dev.ondt.zulix.core.api
 
 import dev.ondt.zulix.core.content.resolveRealmUrl
+import dev.ondt.zulix.core.model.BotType
 import dev.ondt.zulix.core.model.CallProvider
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.Integration
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.WebhookFormat
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
@@ -643,11 +646,88 @@ class ZulipApi(
      * Gives you a new API key, which it returns. From then on the server refuses the old one, which every app is logged in with,
      * and forgets the phones it sent notifications to.
      */
-    suspend fun regenerateApiKey(): String {
+    suspend fun regenerateApiKey(): String = call<ApiKeyResult>(HttpMethod.Post, "users/me/api_key/regenerate").apiKey
+
+    /** The outgoing webhooks among your bots, by the bot's ID. For an administrator, among all bots. */
+    suspend fun botWebhooks(): Map<Int, ApiWebhook> {
         @Serializable
-        class Result(@SerialName("api_key") val apiKey: String)
-        return call<Result>(HttpMethod.Post, "users/me/api_key/regenerate").apiKey
+        class Bot(@SerialName("user_id") val id: Int, val services: List<ApiWebhook> = emptyList())
+
+        @Serializable
+        class Result(@SerialName("queue_id") val queueId: String? = null, @SerialName("realm_bots") val bots: List<Bot>)
+        val result = snapshot<Result>("realm_bot") { it.queueId }
+        return result.bots.mapNotNull { bot -> bot.services.firstOrNull { it.token != null }?.let { bot.id to it } }.toMap()
     }
+
+    /** The services that incoming webhooks are made for. */
+    suspend fun integrations(): List<Integration> {
+        @Serializable
+        class Result(
+            @SerialName("queue_id") val queueId: String? = null,
+            @SerialName("realm_incoming_webhook_bots") val integrations: List<Integration>,
+        )
+        return snapshot<Result>("realm_incoming_webhook_bots") { it.queueId }.integrations
+    }
+
+    /**
+     * Creates a bot of yours, with the address [shortName] and [dev.ondt.zulix.core.model.BotRules.emailEnd]. Only an outgoing
+     * webhook has a [webhookUrl] and [webhookFormat].
+     */
+    suspend fun createBot(
+        type: BotType,
+        name: String,
+        shortName: String,
+        webhookUrl: String?,
+        webhookFormat: WebhookFormat?,
+        picture: Picture?,
+    ) {
+        call<JsonObject>(HttpMethod.Post, "bots") {
+            formWithPicture(
+                picture,
+                "bot_type" to "${type.apiValue}",
+                "full_name" to name,
+                "short_name" to shortName,
+                "payload_url" to webhookUrl?.let { JsonPrimitive(it).toString() },
+                "interface_type" to webhookFormat?.let { "${it.apiValue}" },
+            )
+        }
+    }
+
+    /** Changes what isn't null of a bot. The [webhookUrl] and [webhookFormat] only go together. */
+    suspend fun updateBot(
+        id: Int,
+        name: String?,
+        shortName: String?,
+        webhookUrl: String?,
+        webhookFormat: WebhookFormat?,
+        picture: Picture?,
+    ) {
+        call<JsonObject>(HttpMethod.Patch, "bots/$id") {
+            formWithPicture(
+                picture,
+                "full_name" to name,
+                "short_name" to shortName,
+                "service_payload_url" to webhookUrl?.let { JsonPrimitive(it).toString() },
+                "service_interface" to webhookFormat?.let { "${it.apiValue}" },
+            )
+        }
+    }
+
+    suspend fun deactivateBot(id: Int) {
+        call<JsonObject>(HttpMethod.Delete, "bots/$id")
+    }
+
+    suspend fun reactivateUser(id: Int) {
+        call<JsonObject>(HttpMethod.Post, "users/$id/reactivate")
+    }
+
+    suspend fun botApiKey(id: Int): String = call<ApiKeyResult>(HttpMethod.Get, "bots/$id/api_key").apiKey
+
+    /** Gives a bot a new API key, which it returns. The server refuses the old one from then on. */
+    suspend fun regenerateBotApiKey(id: Int): String = call<ApiKeyResult>(HttpMethod.Post, "bots/$id/api_key/regenerate").apiKey
+
+    @Serializable
+    private class ApiKeyResult(@SerialName("api_key") val apiKey: String)
 
     /** Only an administrator can bring the account back. */
     suspend fun deactivateSelf() {
@@ -658,14 +738,8 @@ class ZulipApi(
     suspend fun setName(name: String) = updateSettings("full_name" to name)
 
     /** Gives you a picture of your own, which the server makes square and small. */
-    suspend fun setAvatar(picture: ByteArray, type: String) {
-        call<JsonObject>(HttpMethod.Post, "users/me/avatar") {
-            val headers = Headers.build {
-                append(HttpHeaders.ContentType, type)
-                append(HttpHeaders.ContentDisposition, "filename=\"avatar.${type.substringAfter('/')}\"")
-            }
-            setBody(MultiPartFormDataContent(formData { append("file", picture, headers) }))
-        }
+    suspend fun setAvatar(picture: Picture) {
+        call<JsonObject>(HttpMethod.Post, "users/me/avatar") { formWithPicture(picture) }
     }
 
     /** Goes back to the picture the server makes up. */
@@ -927,12 +1001,16 @@ class ZulipApi(
     suspend fun pushDeviceStatus(deviceId: Int): PushDeviceStatus? {
         @Serializable
         class Result(@SerialName("queue_id") val queueId: String? = null, val devices: Map<Int, PushDeviceStatus> = emptyMap())
-        val result = call<Result>(HttpMethod.Post, "register") {
-            form("event_types" to jsonList(listOf("device")), "fetch_event_types" to jsonList(listOf("device")))
+        return snapshot<Result>("device") { it.queueId }.devices[deviceId]
+    }
+
+    /** What register says of one [type]. No event queue is left behind: [queueId] is the one it made. */
+    private suspend inline fun <reified T> snapshot(type: String, queueId: (T) -> String?): T {
+        val result = call<T>(HttpMethod.Post, "register") {
+            form("event_types" to jsonList(listOf(type)), "fetch_event_types" to jsonList(listOf(type)))
         }
-        // Only the snapshot was wanted, so don't leave an event queue behind.
-        result.queueId?.let { runCatching { deleteQueue(it) } }
-        return result.devices[deviceId]
+        queueId(result)?.let { runCatching { deleteQueue(it) } }
+        return result
     }
 
     suspend fun sendTestNotification(deviceId: Int) {
@@ -984,6 +1062,23 @@ private fun HttpRequestBuilder.anchor(anchor: Anchor) {
         },
     )
     if (anchor is Anchor.Since) parameter("anchor_date", anchor.start.toString())
+}
+
+/** A picture to send, of the MIME [type]. */
+class Picture(val bytes: ByteArray, val type: String)
+
+/** The same as [form], with a file if there's a [picture]. */
+private fun HttpRequestBuilder.formWithPicture(picture: Picture?, vararg fields: Pair<String, String?>) {
+    if (picture == null) return form(*fields)
+    val headers = Headers.build {
+        append(HttpHeaders.ContentType, picture.type)
+        append(HttpHeaders.ContentDisposition, "filename=\"avatar.${picture.type.substringAfter('/')}\"")
+    }
+    val data = formData {
+        for ((name, value) in fields) if (value != null) append(name, value)
+        append("file", picture.bytes, headers)
+    }
+    setBody(MultiPartFormDataContent(data))
 }
 
 private fun HttpRequestBuilder.form(vararg fields: Pair<String, String?>) {

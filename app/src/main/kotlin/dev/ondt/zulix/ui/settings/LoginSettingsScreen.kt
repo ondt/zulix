@@ -36,6 +36,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.AccountRules
+import dev.ondt.zulix.core.model.toolConfig
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.ui.components.ConfirmDialog
@@ -246,9 +247,6 @@ private fun PasswordDialog(rules: AccountRules, viewModel: LoginSettingsViewMode
     }
 }
 
-/** A screenshot or the list of recent apps doesn't show what's in these dialogs. */
-private val Secret = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
-
 /** Opens the browser, as the link that sets a new password comes by email. */
 @Composable
 private fun ForgotPassword() {
@@ -259,7 +257,16 @@ private fun ForgotPassword() {
 @Composable
 private fun KeyDialog(hasPasswords: Boolean, viewModel: LoginSettingsViewModel, onDismiss: () -> Unit) {
     val key = viewModel.shownKey
-    if (key != null) return ShownKey(key, viewModel.account, onDismiss)
+    if (key != null) {
+        val account = viewModel.account
+        return ApiKeyDialog(
+            stringResource(R.string.login_key),
+            key,
+            toolConfig(account.email, key, account.realmUrl),
+            stringResource(R.string.login_key_note),
+            onDismiss,
+        )
+    }
     if (!hasPasswords) {
         LaunchedEffect(Unit) { viewModel.showKey() }
         return
@@ -288,35 +295,6 @@ private fun KeyDialog(hasPasswords: Boolean, viewModel: LoginSettingsViewModel, 
         )
         request.error?.let { RequestError(errorMessage(it)) }
         ForgotPassword()
-    }
-}
-
-@Composable
-private fun ShownKey(key: String, account: Account, onDismiss: () -> Unit) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    fun copy(text: String) {
-        val clip = ClipData.newPlainText(null, text).apply {
-            // Android then doesn't show it as it's copied, nor in what the keyboard suggests.
-            description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-        }
-        scope.launch { clipboard.setClipEntry(ClipEntry(clip)) }
-    }
-    ConfirmDialog(
-        stringResource(R.string.login_key),
-        stringResource(R.string.login_key_copy),
-        { copy(key) },
-        onDismiss,
-        dismiss = stringResource(R.string.close),
-        properties = Secret,
-    ) {
-        Text(key, fontFamily = FontFamily.Monospace)
-        // The file the web app offers for downloading, which Zulip's tools read.
-        TextAction(
-            stringResource(R.string.login_key_copy_file),
-            { copy("[api]\nemail=${account.email}\nkey=$key\nsite=${account.realmUrl.trimEnd('/')}\n") },
-        )
-        Text(stringResource(R.string.login_key_note), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

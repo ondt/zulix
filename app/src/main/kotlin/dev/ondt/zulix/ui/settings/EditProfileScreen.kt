@@ -71,8 +71,7 @@ fun EditProfileScreen(
     val editor = rememberAccountEditor(account)
     var form by rememberSaveable { mutableStateOf<String?>(null) }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
-    val photos = rememberLauncherForActivityResult(PickVisualMedia()) { uri: Uri? -> uri?.let { chosen = it.toString() } }
+    val choosePicture = rememberPicturePicker { chosen = it.toString() }
     val openPerson = LocalContentEnvironment.current.onOpenPerson
     val state = realm
     EditProfileContent(
@@ -80,13 +79,7 @@ fun EditProfileScreen(
         editor,
         onBack,
         onForm = { form = it },
-        onChoosePicture = {
-            try {
-                photos.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
-            } catch (_: android.content.ActivityNotFoundException) {
-                Toast.makeText(context, R.string.file_no_app, Toast.LENGTH_SHORT).show()
-            }
-        },
+        onChoosePicture = choosePicture,
         onOpenCard = { state?.let { openPerson(it.selfUserId, null) } },
     )
     val self = state?.users?.get(state.selfUserId) ?: return
@@ -95,8 +88,8 @@ fun EditProfileScreen(
         chosen = null
         viewModel.closeForm()
     }
-    chosen?.let { PictureCropper(it.toUri(), viewModel, close) }
-    LaunchedEffect(viewModel.saving.isDone) { if (viewModel.saving.isDone && form != null) close() }
+    chosen?.let { PictureCropper(it.toUri(), stringResource(R.string.save), close, viewModel.saving, viewModel::setPicture) }
+    LaunchedEffect(viewModel.saving.isDone) { if (viewModel.saving.isDone) close() }
     when (val open = form) {
         null -> {}
 

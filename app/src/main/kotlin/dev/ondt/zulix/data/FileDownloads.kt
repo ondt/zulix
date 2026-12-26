@@ -56,7 +56,9 @@ object FileDownloads {
         return download(context, url) { response ->
             val type = typeOf(response, url)
             val (collection, folder) = place(type)
-            save(context, response, collection, "$folder/Zulix", fileName(url, title, type), type, onProgress)
+            saveFile(context, collection, "$folder/Zulix", fileName(url, title, type), type) { out ->
+                response.body.byteStream().use { copy(it, out, response, onProgress) }
+            }
             "$folder/Zulix"
         }
     }
@@ -64,21 +66,38 @@ object FileDownloads {
     /** Puts the file at [url] into the cache for another app, for a day. */
     suspend fun share(context: Context, url: String, title: String, onProgress: (Progress) -> Unit = {}): Shared =
         download(context, url) { response ->
-            val folder = folder(context)
-            deleteOld(folder)
             val type = typeOf(response, url)
-            // One of its own for each, as names repeat.
-            val own = File(folder, UUID.randomUUID().toString())
-            val file = File(own, fileName(url, title, type))
-            try {
-                if (!own.mkdirs()) throw IOException("No place for it")
-                file.outputStream().use { out -> response.body.byteStream().use { copy(it, out, response, onProgress) } }
-                Shared(FileProvider.getUriForFile(context, BuildConfig.APPLICATION_ID + ".files", file), type)
-            } catch (e: Throwable) {
-                own.deleteRecursively()
-                throw e
+            shareFile(context, fileName(url, title, type), type) { out ->
+                response.body.byteStream().use { copy(it, out, response, onProgress) }
             }
         }
+
+    /** The same as the other two, for a file called [name] that Zulix makes itself. Its type keeps MediaStore from changing the name. */
+    suspend fun saveText(context: Context, name: String, text: String): String = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) throw IOException("Needs a permission")
+        val (collection, folder) = place(ANY_TYPE)
+        saveFile(context, collection, "$folder/Zulix", name, ANY_TYPE) { it.write(text.toByteArray()) }
+        "$folder/Zulix"
+    }
+
+    suspend fun shareText(context: Context, name: String, text: String): Shared =
+        withContext(Dispatchers.IO) { shareFile(context, name, ANY_TYPE) { it.write(text.toByteArray()) } }
+
+    private suspend fun shareFile(context: Context, name: String, type: String, write: suspend (OutputStream) -> Unit): Shared {
+        val folder = folder(context)
+        deleteOld(folder)
+        // One of its own for each, as names repeat.
+        val own = File(folder, UUID.randomUUID().toString())
+        val file = File(own, name)
+        try {
+            if (!own.mkdirs()) throw IOException("No place for it")
+            file.outputStream().use { write(it) }
+            return Shared(FileProvider.getUriForFile(context, BuildConfig.APPLICATION_ID + ".files", file), type)
+        } catch (e: Throwable) {
+            own.deleteRecursively()
+            throw e
+        }
+    }
 
     /** Deletes the copies made for other apps, all of them or only [deleteOld] ones. */
     suspend fun deleteShared(context: Context, onlyOld: Boolean) = withContext(Dispatchers.IO) {
@@ -120,14 +139,13 @@ object FileDownloads {
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private suspend fun save(
+    private suspend fun saveFile(
         context: Context,
-        response: Response,
         collection: Uri,
         folder: String,
         name: String,
         type: String,
-        onProgress: (Progress) -> Unit,
+        write: suspend (OutputStream) -> Unit,
     ) {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
@@ -138,8 +156,7 @@ object FileDownloads {
         }
         val item = resolver.insert(collection, values) ?: throw IOException("No place to save")
         try {
-            resolver.openOutputStream(item)?.use { out -> response.body.byteStream().use { copy(it, out, response, onProgress) } }
-                ?: throw IOException("Can't write")
+            resolver.openOutputStream(item)?.use { write(it) } ?: throw IOException("Can't write")
             resolver.update(item, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } catch (e: Throwable) {
             resolver.delete(item, null, null)
