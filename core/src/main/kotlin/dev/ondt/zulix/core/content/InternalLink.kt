@@ -74,6 +74,20 @@ fun parseUserLink(url: String, realmUrl: String): Int? {
     return fragment.substringBefore('/').toIntOrNull()
 }
 
+/**
+ * The parts of a link to any place in the web app on your server, `channels`, `7`, `design` and `general` for
+ * `/#channels/7/design/general`, or null for anything else.
+ */
+fun webAppPlace(url: String, realmUrl: String): List<String>? {
+    val base = url.substringBefore('#')
+    if (base.isNotEmpty() && base != "/") {
+        if (!isSameOrigin(base, realmUrl)) return null
+        if (runCatching { URI(base).path }.getOrNull().orEmpty().trim('/').isNotEmpty()) return null
+    }
+    val place = url.substringAfter('#', missingDelimiterValue = "").substringBefore('?')
+    return place.split('/').takeUnless { it.first().isEmpty() }
+}
+
 /** The shareable link to a message. */
 fun messageLink(realmUrl: String, conversation: Conversation, messageId: Long, selfUserId: Int): String {
     val place = when (conversation) {

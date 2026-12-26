@@ -14,10 +14,12 @@ import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.core.content.parseInternalLink
 import dev.ondt.zulix.core.content.parseUserLink
 import dev.ondt.zulix.core.content.resolveRealmUrl
+import dev.ondt.zulix.core.content.webAppPlace
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.search.parseSearchLink
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.home.HomeView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -27,7 +29,7 @@ import java.net.URI
 sealed interface LinkTarget {
     data class Person(val userId: Int) : LinkTarget
 
-    /** A screen of Zulix. */
+    /** A screen of Zulix, or a sheet over the one that's open. */
     data object Screen : LinkTarget
 
     /** The browser or another app, or a word on why it can't be opened. */
@@ -42,6 +44,8 @@ class LinkOpener(
     private val selfUserId: Int,
     private val onNavigate: (Screen) -> Unit,
     private val onOpenPerson: (Int) -> Unit,
+    private val onOpenChannel: (Int) -> Unit,
+    private val onOpenGroup: (Int) -> Unit,
     /** Opens other apps in their own task, rather than inside this one (a bubble). */
     private val newTask: Boolean = false,
     /** Names in links to searches need it, and it knows who there is. */
@@ -51,21 +55,71 @@ class LinkOpener(
 
     private fun screen(link: String): Screen? {
         parseInternalLink(link, realmUrl, selfUserId)?.let { return Screen.Feed(it.narrow, it.messageId) }
+        webAppPlace(link, realmUrl)?.let(::screenOf)?.let { return it }
         val search = realm()?.let { parseSearchLink(link, realmUrl, it) } ?: return null
         val narrow = search.toNarrow(selfUserId)
         return if (narrow is Narrow.Search) Screen.Search(search = search) else Screen.Feed(narrow)
     }
 
+    /** The one that shows what the web app has at [place], other than messages. Null if it's a sheet, or Zulix has none. */
+    private fun screenOf(place: List<String>): Screen? = when (place.first()) {
+        "topics" -> place.takeIf { it.size > 2 && it[1] in CHANNEL }?.id(2)?.let(Screen::ChannelTopics)
+
+        "inbox" -> HomeView.INBOX.toScreen()
+
+        "recent", "recent_topics" -> HomeView.RECENT.toScreen()
+
+        "feed", "all_messages" -> HomeView.COMBINED_FEED.toScreen()
+
+        "drafts" -> HomeView.DRAFTS.toScreen()
+
+        "scheduled" -> HomeView.SCHEDULED.toScreen()
+
+        "reminders" -> HomeView.REMINDERS.toScreen()
+
+        "message-formatting" -> Screen.FormattingHelp
+
+        "about-zulip" -> Screen.About
+
+        "settings" -> when (place.getOrNull(1)) {
+            null, "" -> Screen.Settings
+            "preferences", "notifications", "account-and-privacy" -> Screen.AccountSettings
+            else -> null
+        }
+
+        "channels", "streams" -> HomeView.CHANNELS.toScreen().takeIf { place.getOrNull(1).orEmpty() in CHANNEL_LISTS }
+
+        else -> null
+    }
+
+    /** Opens the sheet of the channel or group that the web app has at the place, if [link] is to one. */
+    private fun sheet(link: String): (() -> Unit)? {
+        val place = webAppPlace(link, realmUrl) ?: return null
+        val id = place.id(1) ?: return null
+        return when (place.first()) {
+            "channels", "streams" -> if (realm()?.channel(id) == null) null else ({ onOpenChannel(id) })
+            "groups" -> if (realm()?.userGroups?.containsKey(id) != true) null else ({ onOpenGroup(id) })
+            else -> null
+        }
+    }
+
+    private fun List<String>.id(index: Int) = getOrNull(index)?.substringBefore('-')?.toIntOrNull()
+
+    /** Whether the web app would call it an invalid URL, rather than open it. Without the server's data, that can't be told. */
+    private fun isInvalid(link: String) = realm() != null && webAppPlace(link, realmUrl)?.first() in setOf("narrow", "topics")
+
     private fun isKnown(userId: Int) = realm()?.users?.containsKey(userId) != false
 
     /** What [open] does with [link]. */
     fun targetOf(link: String): LinkTarget = when {
-        screen(link) != null -> LinkTarget.Screen
+        screen(link) != null || sheet(link) != null -> LinkTarget.Screen
         else -> parseUserLink(link, realmUrl)?.takeIf(::isKnown)?.let(LinkTarget::Person) ?: LinkTarget.Other
     }
 
     fun open(link: String) {
         screen(link)?.let { return onNavigate(it) }
+        sheet(link)?.let { return it() }
+        if (isInvalid(link)) return toast(context.getString(R.string.link_invalid))
         parseUserLink(link, realmUrl)?.let {
             return if (isKnown(it)) onOpenPerson(it) else toast(context.getString(R.string.person_not_found))
         }
@@ -150,4 +204,11 @@ class LinkOpener(
     private fun Intent.inTask(): Intent = if (newTask) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else this
 
     private fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+
+    private companion object {
+        val CHANNEL = setOf("channel", "stream")
+
+        /** The tabs of the web app's channel settings, which list channels. */
+        val CHANNEL_LISTS = setOf("", "subscribed", "available", "all")
+    }
 }

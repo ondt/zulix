@@ -42,6 +42,9 @@ class OpenSheet(
     val hadKeyboard: Boolean,
 )
 
+/** Which channel's sheet is open, and in which [login]. */
+class OpenChannel(val login: SessionState.LoggedIn, val channelId: Int)
+
 /** What cards do, and what a tap or a long press in a message has open, as the screen turns. */
 @HiltViewModel
 class PersonCardViewModel @Inject constructor() : ViewModel() {
@@ -50,6 +53,9 @@ class PersonCardViewModel @Inject constructor() : ViewModel() {
 
     /** The same for anything else, and for whatever was held in a list. */
     var sheet by mutableStateOf<OpenSheet?>(null)
+
+    /** The channel whose sheet a link opened over a screen. */
+    var channel by mutableStateOf<OpenChannel?>(null)
 
     /** What's held in a message, whose menu is open over a screen. */
     var held by mutableStateOf<Held?>(null)

@@ -917,6 +917,7 @@
         <item quantity="other"><xliff:g id="names">%s</xliff:g> are typing…</item>
     </plurals>
     <string name="typing_many">Several people are typing…</string>
+    <string name="link_invalid">Invalid URL</string>
     <string name="open_failed">No app can open this link.</string>
 
     <!-- The Markdown a message was written in -->
