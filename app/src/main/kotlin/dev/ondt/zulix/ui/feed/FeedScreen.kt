@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -894,7 +896,7 @@ private fun MessageList(
     opening: BoxOpening,
     /** Below the buttons over the messages. */
     buttonPadding: () -> Dp,
-) = BoxWithConstraints(Modifier.fillMaxSize()) {
+) = BoxWithRoom { room ->
     val items = state.items
     val feed = state.feed
     // Without what changes with every message anywhere, which no row shows.
@@ -907,23 +909,25 @@ private fun MessageList(
     val hasTyping = writing != null && found == null && narrow is Narrow.InConversation
     val typingLine = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
     val endRoom = FeedPadding + if (hasTyping) typingLine else 0.dp
+    val density = LocalDensity.current
     val paddingNow = Snapshot.withoutReadObservation(bottomPadding)
+    // It matters for where the feed opens, which a feed built ahead still has to find.
+    val height = if (page.orPlace?.isShown == false) room.height else Snapshot.withoutReadObservation { room.height }
     // Opens with the first unread message about a quarter of the way down, the newest at the bottom
     // otherwise. A message opened from another feed stays where it was there, unless the text box
     // would cover its start.
     val placedBottom = with(LocalDensity.current) {
-        opened?.place?.takeIf { opened.messageId == feed.initialAnchor && it.top + 48.dp.toPx() <= constraints.maxHeight }
-            ?.let { it.bottom - constraints.maxHeight + (endRoom + paddingNow).roundToPx() }
+        opened?.place?.takeIf { opened.messageId == feed.initialAnchor && it.top + 48.dp.toPx() <= height }
+            ?.let { it.bottom - height + (endRoom + paddingNow).roundToPx() }
     }
     val anchorIndex = feed.initialAnchor
         ?.let { anchor -> items.indexOfFirst { it is FeedItem.Posted && it.message.id <= anchor } }?.coerceAtLeast(0)
     // After scrolling to a day, its date is at the top, however tall its first message is.
-    val dateBottom = with(LocalDensity.current) { constraints.maxHeight - (topPadding + paddingNow + DateRoom).roundToPx() }
+    val dateBottom = with(LocalDensity.current) { height - (topPadding + paddingNow + DateRoom).roundToPx() }
     val dateIndex = anchorIndex?.takeIf { state.isElsewhere }?.plus(1)
         ?.takeIf { items.getOrNull(it) is FeedItem.Date || items.getOrNull(it) is FeedItem.Recipient }
     val bar = with(LocalDensity.current) { barHeight.roundToPx() }
     val barGap = with(LocalDensity.current) { RecipientBarGap.roundToPx() }
-    val height = constraints.maxHeight
     val end = with(LocalDensity.current) { height - (endRoom + paddingNow).roundToPx() }
     // With bars, exactly where the stuck one is, or right below it for a day further on in a conversation.
     val dateTop = when {
@@ -939,17 +943,17 @@ private fun MessageList(
     val openingOffset = when {
         dateTop != null -> dateTop - end
         dateIndex != null -> -dateBottom
-        anchorIndex != null -> placedBottom ?: -(constraints.maxHeight * 3 / 4)
+        anchorIndex != null -> placedBottom ?: -(height * 3 / 4)
         else -> 0
     }
     val list = rememberLazyListState(openingIndex, openingOffset)
 
     // For keeping an edge of a message in place as it grows or shrinks.
-    val shape = with(LocalDensity.current) { listOf(constraints, density, fontScale, ZulixTheme.messageFont) }
+    val shape = with(LocalDensity.current) { listOf(room.width, height, density, fontScale, ZulixTheme.messageFont) }
     val stuckBar = rememberStuckBar(list, bar, barGap, items, rowsBefore)
     val covered by rememberUpdatedState(bar + noticeHeight)
     // What the heights of the rows depend on.
-    val width = with(LocalDensity.current) { "${constraints.maxWidth} $density $fontScale ${ZulixTheme.messageFont}" }
+    val width = with(LocalDensity.current) { "${room.width} $density $fontScale ${ZulixTheme.messageFont}" }
     val place = FeedPlace.remember(list)
     val viewport =
         remember(list, stuckBar, width) { FeedViewport(list, scope, feedChanges, shape, bar, { covered }, stuckBar?.interactions) }
@@ -1012,7 +1016,12 @@ private fun MessageList(
         ShowNote(list, noteRows)
     }
     if (writing != null) TellNearest(list, stuckBar, items, rowsBefore, writing::onNearest)
-    writing?.answered?.let { KeepInView(list, it, end - bar - noticeHeight) }
+    writing?.answered?.let {
+        KeepInView(list, it) {
+            val padding = with(density) { (endRoom + Snapshot.withoutReadObservation(bottomPadding)).roundToPx() }
+            room.height - padding - bar - noticeHeight
+        }
+    }
     // Other conversations than the one you're writing to, as the web app's compose_fade.ts. They fade as the box opens.
     val writingTo = writing?.takeIf { it.showsRecipient }?.to
     fun Modifier.fadedUnless(conversation: Conversation) = if (writingTo == null || writingTo == conversation) {
@@ -1025,8 +1034,8 @@ private fun MessageList(
     val isConversation = narrow is Narrow.InConversation && found == null
     val background = if (isConversation) ZulixTheme.colors.messageBackground else ZulixTheme.colors.feedBackground
     // For condensing long messages, read when they're measured and without following it.
-    val viewportHeight = remember(list, height, slices) {
-        { Snapshot.withoutReadObservation { if (slices.isWhole) list.layoutInfo.viewportSize.height else height } }
+    val viewportHeight = remember(list, room, slices) {
+        { Snapshot.withoutReadObservation { if (slices.isWhole) list.layoutInfo.viewportSize.height else room.height } }
     }
     // The web app goes to an earlier unread message instead, if there is one. Here it
     // stays unread when skipped, so the message you were looking at opens.
@@ -1187,6 +1196,20 @@ private fun MessageList(
     }
 }
 
+/** The room a feed has, in pixels. */
+@Stable
+private class FeedRoom(val width: Int, height: Int) {
+    var height by mutableIntStateOf(height)
+}
+
+/** The whole room for a feed. Its [content] isn't composed again for another height, which changes in every frame as the keyboard moves. */
+@Composable
+private fun BoxWithRoom(content: @Composable BoxScope.(FeedRoom) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val room = remember(constraints.maxWidth) { FeedRoom(constraints.maxWidth, constraints.maxHeight) }
+    room.height = constraints.maxHeight
+    Box(Modifier.fillMaxSize()) { content(room) }
+}
+
 /** Lists learn from each kind how long the next one takes to build ahead. A table takes several times as long as other messages. */
 private val FeedItem.kind: Any
     get() = if (this is FeedItem.Posted && message.content.blocks.any { it is Block.Table }) Block.Table::class else this::class
@@ -1216,11 +1239,14 @@ internal class MovingPadding(private val top: Dp, private val bottom: () -> Dp) 
  * keyboard come up below it. The feed has [room] for it, in pixels.
  */
 @Composable
-private fun KeepInView(list: LazyListState, messageId: Long, room: Int) = SideEffect {
-    // Before the list is laid out with less room than it had.
-    val row = list.layoutInfo.visibleItemsInfo.find { it.key == messageId } ?: return@SideEffect
-    val highest = (room - row.size).coerceAtLeast(0)
-    if (row.offset > highest) list.requestScrollToItem(row.index, -highest)
+private fun KeepInView(list: LazyListState, messageId: Long, room: () -> Int) {
+    val now = room()
+    SideEffect {
+        // Before the list is laid out with less room than it had.
+        val row = list.layoutInfo.visibleItemsInfo.find { it.key == messageId } ?: return@SideEffect
+        val highest = (now - row.size).coerceAtLeast(0)
+        if (row.offset > highest) list.requestScrollToItem(row.index, -highest)
+    }
 }
 
 /** Opens the text box of a feed of several conversations. */
