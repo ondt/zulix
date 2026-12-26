@@ -70,6 +70,7 @@ fun AppBottomSheet(
 ) {
     LocalSheetSteps.current?.let { return SheetStep(it, onDismissRequest, title, isReady, content) }
     val steps = rememberSheetSteps(sheetState)
+    if (steps.hasLeft) return SideEffect(onDismissRequest)
     val back = rememberWindowBack()
     // Before the sheet, so that it's disposed after the sheet's own handler has left it.
     DisposableEffect(back) { onDispose { back.dispose() } }
@@ -80,6 +81,7 @@ fun AppBottomSheet(
                 ModalBottomSheet(
                     steps::dismiss,
                     sheetState = sheetState,
+                    sheetGesturesEnabled = !steps.isLeaving,
                     // Going to a lower step, the spot of a double tap is outside by the second one.
                     properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = !steps.isMoving),
                     // The sheet opens as soon as it has any height, so it has none before all of it is built.
@@ -92,6 +94,7 @@ fun AppBottomSheet(
                         back.attach(view)
                         onDispose { back.detach() }
                     }
+                    GivesWay(steps)
                     MotionTheme(motion) { SheetContent(steps, onDismissRequest, first = content) }
                 }
             }

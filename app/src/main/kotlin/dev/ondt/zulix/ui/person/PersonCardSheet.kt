@@ -48,6 +48,7 @@ import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.EmojiView
@@ -110,7 +111,7 @@ fun PersonCardSheet(
     val actions = personActions(card.userId, user, realm, here, card.conversation, card.login.drafts::writeIn, onNavigate).let {
         if (profile == null || it.isEmpty()) return@let it
         val link = MessageAction.Look(R.string.profile_copy_link, R.drawable.ic_symbol_link, R.string.link_copy)
-        it + PersonAction(link, leads = false, isMain = false) { copyLink(profile.link) }
+        it + PersonAction(link, Leads.NOWHERE, isMain = false) { copyLink(profile.link) }
     }
 
     // On your own card, you can change more.
@@ -126,6 +127,7 @@ fun PersonCardSheet(
     var openList by rememberSaveable { mutableStateOf<ProfileListKind?>(null) }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = person?.name ?: stringResource(R.string.widget_unknown_user)) {
         val close = rememberSheetCloser()
+        val goTo = rememberSheetLeaver()
         val leave = rememberStepCloser()
         fun toggleMuted() {
             wasMuted = isMuted
@@ -155,7 +157,11 @@ fun PersonCardSheet(
                     isEven = true,
                 ) { action, shift ->
                     Tile(action.look, isDestructive = false, shift, isMain = action.isMain) {
-                        notReal?.invoke() ?: (if (action.leads) close else leave)(action.run)
+                        notReal?.invoke() ?: when (action.leads) {
+                            Leads.TO_SCREEN -> goTo
+                            Leads.HERE -> close
+                            Leads.NOWHERE -> leave
+                        }(action.run)
                     }
                 }
             }
@@ -168,7 +174,7 @@ fun PersonCardSheet(
                         icon = R.drawable.ic_symbol_info,
                         summary = stringResource(R.string.person_full_profile_text),
                         onClick = {
-                            notReal?.invoke() ?: close { onNavigate(Screen.Profile(user.id, here() ?: card.conversation)) }
+                            notReal?.invoke() ?: goTo { onNavigate(Screen.Profile(user.id, here() ?: card.conversation)) }
                         },
                         end = { AppIcon(R.drawable.ic_symbol_chevron_right) },
                     )
@@ -205,7 +211,7 @@ fun PersonCardSheet(
         }
         openList?.let { list ->
             if (profile != null && user != null) {
-                ListSheet(list, user, realm, profile, { screen -> close { onNavigate(screen) } }) { openList = null }
+                ListSheet(list, user, realm, profile, { screen -> goTo { onNavigate(screen) } }) { openList = null }
             }
         }
         ViewerOverSheet(enlarged)

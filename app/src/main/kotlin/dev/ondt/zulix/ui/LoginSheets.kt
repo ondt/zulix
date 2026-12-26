@@ -26,14 +26,14 @@ internal fun rememberOwnSheets(
     login: SessionState.LoggedIn,
     realm: () -> RealmState?,
     people: PersonCardViewModel,
-    here: () -> Conversation?,
+    here: @Composable () -> () -> Conversation?,
     onNavigate: (Screen) -> Unit,
 ): OwnSheets = remember(login) {
     { shown, onDismiss ->
         when (shown) {
             is HasSheet.Person -> realm()?.let {
                 val card = remember(shown) { OpenCard(login, shown.userId, shown.conversation) }
-                PersonCardSheet(card, it, here, people, onNavigate, onDismiss)
+                PersonCardSheet(card, it, here(), people, onNavigate, onDismiss)
             }
 
             is HasSheet.Group -> realm()?.let {

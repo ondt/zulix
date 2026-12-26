@@ -126,6 +126,7 @@ import dev.ondt.zulix.ui.LocalEntryTransition
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.GivesWay
 import dev.ondt.zulix.ui.components.Hold
 import dev.ondt.zulix.ui.components.LocalStepWaits
 import dev.ondt.zulix.ui.components.MotionTheme
@@ -360,6 +361,8 @@ fun MessageActionsSheet(
         // The spot of a double tap may be outside by the second one.
         sheet.isMoving -> Unit
 
+        sheet.isLeaving -> Unit
+
         pressed.isNextOpen -> sheet.close {}
 
         else -> close()
@@ -376,6 +379,8 @@ fun MessageActionsSheet(
                 ?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         }
     }
+    // For a step that leads on.
+    GivesWay(sheet)
     val card = remember { BuiltInParts(isShown = sheet.menuState.isVisible) }
     LaunchedEffect(Unit) {
         // The window comes up with the message exactly over its row, so the row can go unnoticed.
@@ -434,6 +439,7 @@ fun MessageActionsSheet(
                         }
                     }
                 },
+                gesturesEnabled = !sheet.isLeaving,
                 contentWindowInsets = { topInset },
             ) {
                 val maxHeight = with(density) { (height - top - cardMin - gap).toDp() } - HandleHeight

@@ -40,7 +40,7 @@ import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
-import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.feed.GroupPeopleSheet
 import dev.ondt.zulix.ui.person.HasSheet
@@ -162,14 +162,14 @@ internal fun DirectSheet(
 /** Leads to the [conversation] a sheet is about, unless that's already on screen. */
 @Composable
 internal fun OpenConversationRow(conversation: Conversation, onNavigate: (Screen) -> Unit) {
-    val close = rememberSheetCloser()
+    val goTo = rememberSheetLeaver()
     val here = LocalHere.current
     // As it opened, or the row would go before the sheet does.
     val isElsewhere = remember(conversation) { here() != conversation }
     if (isElsewhere) {
         PlainRow(
             stringResource(R.string.action_open_conversation),
-            { close { onNavigate(conversation.toScreen()) } },
+            { goTo { onNavigate(conversation.toScreen()) } },
             icon = R.drawable.ic_symbol_forum,
         )
     }

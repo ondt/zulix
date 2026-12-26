@@ -54,6 +54,7 @@ fun HalfOpenSheet(
 ) {
     if (LocalSheetSteps.current != null) return AppBottomSheet(onDismissRequest, rememberFullSheetState(), content = content)
     val steps = rememberMenuSteps(sheetState)
+    if (steps.hasLeft) return SideEffect(onDismissRequest)
     SheetWindow({ steps.close {} }, shrinksOnBack = { steps.top === steps.first }) {
         // Android's part of opening a window nearly fills a frame, so the sheet comes to it in the next one. It's out of sight then.
         var hasSheet by remember { mutableStateOf(steps.menuState.isVisible) }
@@ -65,6 +66,7 @@ fun HalfOpenSheet(
                 steps.menuState.show()
             }
         }
+        GivesWay(steps)
         // The window is as large as this.
         Box(Modifier.fillMaxSize()) {
             if (!hasSheet) return@Box
@@ -77,7 +79,7 @@ fun HalfOpenSheet(
                     Modifier.fillMaxSize()
                         .drawBehind { drawRect(scrim, alpha = steps.lift) }
                         // Going to a lower step, the spot of a double tap is outside by the second one.
-                        .clickable(interactionSource = null, indication = null) { if (!steps.isMoving) steps.close {} }
+                        .clickable(interactionSource = null, indication = null) { if (!steps.isMoving && !steps.isLeaving) steps.close {} }
                         .semantics {
                             contentDescription = closeLabel
                             traversalIndex = 1f
@@ -93,6 +95,7 @@ fun HalfOpenSheet(
                             .placing(steps),
                         steps.state,
                         onDismissRequest = steps::dismiss,
+                        gesturesEnabled = !steps.isLeaving,
                         contentWindowInsets = { topInset },
                     ) {
                         MotionTheme(motion) {

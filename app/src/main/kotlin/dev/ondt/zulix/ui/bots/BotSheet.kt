@@ -36,6 +36,7 @@ import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 
 /** What you can do with [bot], which is yours. Its key and the questions show on top of it. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,6 +50,7 @@ internal fun BotSheet(
     onDismiss: () -> Unit,
 ) = AppBottomSheet(onDismiss, rememberFullSheetState(), title = bot.name) {
     val close = rememberSheetCloser()
+    val goTo = rememberSheetLeaver()
     val request = viewModel.request
     val isFree = !request.isRunning
     val webhook = bot.botType == BotType.OUTGOING_WEBHOOK
@@ -75,7 +77,7 @@ internal fun BotSheet(
         }
         PlainRow(
             stringResource(R.string.bot_edit),
-            { close { onNavigate(Screen.BotForm(bot.id)) } },
+            { goTo { onNavigate(Screen.BotForm(bot.id)) } },
             icon = R.drawable.ic_symbol_edit,
         )
         if (!bot.isActive) {
@@ -91,7 +93,7 @@ internal fun BotSheet(
         if (bot.botType == BotType.INCOMING_WEBHOOK) {
             PlainRow(
                 stringResource(R.string.bot_url),
-                { close { onNavigate(Screen.IntegrationUrl(bot.id)) } },
+                { goTo { onNavigate(Screen.IntegrationUrl(bot.id)) } },
                 icon = R.drawable.ic_symbol_link,
                 summary = stringResource(R.string.bot_url_summary),
             )

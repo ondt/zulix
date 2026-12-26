@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.components
 
+import android.view.WindowManager
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animate
@@ -24,6 +25,7 @@ import androidx.compose.runtime.CompositionLocalContext
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.currentCompositeKeyHashCode
@@ -52,6 +54,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -59,16 +62,20 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.lerp
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventHandler
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import dev.ondt.zulix.ui.BuiltInParts
 import dev.ondt.zulix.ui.LocalBuiltInParts
+import dev.ondt.zulix.ui.LocalScreenChanges
+import dev.ondt.zulix.ui.ScreenChanges
 import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.person.SheetPeople
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -84,6 +91,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * - Back calls a step's onDismissRequest, which takes it out of the composition, and so does the step itself once
  *   something is chosen in it. Hiding the sheet with the state from [rememberFullSheetState] closes all of it, as a swipe down and
  *   a tap outside do. Then every step's onDismissRequest is called, the last one's first.
+ * - What leads to a screen goes there first, and the sheet leaves as that comes in: see [rememberSheetLeaver].
  * - The steps before stay in the composition and keep their size, out of sight. So they come back as they were, and what
  *   opens a step only has to be saved where it's kept, for the step to be there again after the screen has turned.
  */
@@ -172,6 +180,9 @@ internal open class SheetSteps(
         private set
     val state: SheetState get() = if (isStepped) stepState else firstState
     val isClosing: Boolean get() = state.targetValue == SheetValue.Hidden
+
+    /** It had led to another screen before that turned. */
+    val hasLeft: Boolean get() = restored == LEFT
 
     /** It's closing by itself, not under a finger. */
     val isHiding: Boolean get() = isClosing && state.isAnimationRunning
@@ -371,6 +382,31 @@ internal open class SheetSteps(
         }
     }
 
+    /** Something in it was chosen that leads to a screen. Nothing in it can be touched any more. */
+    var isLeaving by mutableStateOf(false)
+        private set
+
+    /** That screen is coming in, and the sheet is on its way down over it. */
+    var isGoing by mutableStateOf(false)
+        private set
+
+    /** See [rememberSheetLeaver]. */
+    fun leaveTo(changes: ScreenChanges?, navigate: () -> Unit) {
+        if (closing?.isActive == true) return
+        isLeaving = true
+        // Navigates right in the tap.
+        closing = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                if (changes == null) navigate() else changes.go(navigate)
+                isGoing = true
+                state.hide()
+            } finally {
+                // Also if the screen it's on goes first, or it would be there again on the way back.
+                dismiss()
+            }
+        }
+    }
+
     private companion object {
         /** From a change of state to the composition that has it, and its effects. */
         const val FRAMES_TO_LEAVE = 2
@@ -388,9 +424,18 @@ private val LocalSheetStep = staticCompositionLocalOf<SheetSteps.Step?> { null }
 /** Keeps a step that's composed here from showing: it's only prepared, so that composing it doesn't hold up the way to it. */
 internal val LocalStepWaits = staticCompositionLocalOf { false }
 
-/** How many steps the sheet had when it was last composed, for after the screen has turned. */
+/** How many steps the sheet had when it was last composed, for after the screen has turned, or [LEFT]. */
 @Composable
 internal fun rememberStepCount() = rememberSaveable { mutableIntStateOf(0) }
+
+@Composable
+internal fun KeepStepCount(steps: SheetSteps, count: MutableIntState) {
+    val isLeaving = steps.isLeaving
+    SideEffect { if (!steps.isRestoring) count.intValue = if (isLeaving) LEFT else steps.count }
+}
+
+/** Instead of the steps of a sheet that was leaving for another screen: it doesn't come back. */
+private const val LEFT = -1
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -398,7 +443,7 @@ internal fun rememberSheetSteps(state: SheetState): SheetSteps {
     val scope = rememberCoroutineScope()
     val count = rememberStepCount()
     val steps = remember(state) { SheetSteps(scope, state, state, count.intValue) }
-    SideEffect { if (!steps.isRestoring) count.intValue = steps.count }
+    KeepStepCount(steps, count)
     return steps
 }
 
@@ -426,6 +471,28 @@ fun rememberHalfSheetState(): SheetState = rememberBottomSheetState(
 fun rememberSheetCloser(): (then: () -> Unit) -> Unit {
     val steps = checkNotNull(LocalSheetSteps.current) { "Not in a sheet" }
     return remember(steps) { steps::close }
+}
+
+/**
+ * The same for what leads to a screen, which starts to be built at once. The sheet stays until that comes in, and then goes down
+ * over it, in one movement. So the rest is done before the sheet has gone, unlike with [rememberSheetCloser].
+ */
+@Composable
+fun rememberSheetLeaver(): (navigate: () -> Unit) -> Unit {
+    val steps = checkNotNull(LocalSheetSteps.current) { "Not in a sheet" }
+    val changes = LocalScreenChanges.current
+    return remember(steps, changes) { { navigate -> steps.leaveTo(changes, navigate) } }
+}
+
+/**
+ * Lets the screen that comes in have back and the keyboard while the sheet is still on its way down. Touches stay with the
+ * sheet: the second one of a double tap would open something on that screen. For what's in the sheet's own window.
+ */
+@Composable
+internal fun GivesWay(steps: SheetSteps) {
+    if (!steps.isGoing) return
+    val view = LocalView.current
+    SideEffect { (view.parent as? DialogWindowProvider)?.window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
 }
 
 /**
@@ -600,7 +667,9 @@ internal fun SheetContent(
                 }
             }
         },
-        modifier.clipToBounds().endsTouchWithStep(steps).nestedScroll(remember(steps) { SheetFlings(steps) }),
+        modifier.then(if (steps.isLeaving) Modifier.untouchable() else Modifier).clipToBounds().endsTouchWithStep(steps).nestedScroll(
+            remember(steps) { SheetFlings(steps) },
+        ),
     ) { measurables, constraints ->
         // Below the status bar, the sheet has as much more room as that is high, and loses it again on its way to the top. A step
         // that fills the sheet doesn't get it: a list scrolled to its end would lose its place.

@@ -63,7 +63,7 @@ import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.connectedButtonColors
 import dev.ondt.zulix.ui.components.rememberCopy
-import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.home.ChannelAction
 import kotlinx.coroutines.launch
@@ -157,7 +157,7 @@ private fun ChannelActions(
     onNavigate: (Screen) -> Unit,
 ) {
     // The sheet goes first: what's done to a channel may move its row, which you'd miss behind the sheet.
-    val close = rememberSheetCloser()
+    val goTo = rememberSheetLeaver()
     val leave = rememberStepCloser()
     val copy = rememberCopy(R.string.link_copied)
     val id = channel.id
@@ -173,9 +173,9 @@ private fun ChannelActions(
 
         ChannelDeed.MARK_UNREAD -> leave { viewModel.markUnread(id) }
 
-        ChannelDeed.FEED -> close { onNavigate(Screen.Feed(Narrow.InChannel(id))) }
+        ChannelDeed.FEED -> goTo { onNavigate(Screen.Feed(Narrow.InChannel(id))) }
 
-        ChannelDeed.TOPICS -> close { onNavigate(Screen.ChannelTopics(id)) }
+        ChannelDeed.TOPICS -> goTo { onNavigate(Screen.ChannelTopics(id)) }
 
         ChannelDeed.COPY_LINK -> {
             viewModel.link(id)?.let(copy)

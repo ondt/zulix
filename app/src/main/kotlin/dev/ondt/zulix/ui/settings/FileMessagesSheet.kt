@@ -41,7 +41,7 @@ import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.isSheetStepOpen
 import dev.ondt.zulix.ui.components.rememberFullSheetState
-import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.rememberHold
@@ -134,7 +134,7 @@ internal fun FileMessagesSheet(messages: FileMessages?, realm: RealmState, onNav
     val title = pluralStringResource(R.plurals.uploads_messages, ids.size, ids.size)
     val error = messages?.error
     AppBottomSheet(onDismiss, rememberFullSheetState(), title, isReady = messages?.isComplete == true || error != null) {
-        val close = rememberSheetCloser()
+        val goTo = rememberSheetLeaver()
         val (hidden, shown) = ids.partition { messages?.isHidden(it) == true }
         var foundFirst by remember { mutableStateOf<List<Long>?>(null) }
         val top = foundFirst ?: if (error != null) shown.filter { messages[it] != null } else emptyList()
@@ -165,7 +165,7 @@ internal fun FileMessagesSheet(messages: FileMessages?, realm: RealmState, onNav
                     firstUnknown in 0..<index -> LineRow("", "")
 
                     place != null -> PlaceRow(place, realm) {
-                        close { onNavigate(place.conversation.toMessage(id)) }
+                        goTo { onNavigate(place.conversation.toMessage(id)) }
                     }
                 }
             }

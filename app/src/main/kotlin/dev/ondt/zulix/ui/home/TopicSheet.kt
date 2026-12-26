@@ -52,6 +52,7 @@ import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
@@ -156,6 +157,7 @@ private fun TopicActions(
     onCopy: (String) -> Unit,
 ) {
     val close = rememberSheetCloser()
+    val goTo = rememberSheetLeaver()
     val channel = realm.channel(topic.channelId)
     var isExplaining by rememberSaveable { mutableStateOf(false) }
     // The sheet goes first: a feed opens anew under the topic's new name, and would take the sheet with it at once.
@@ -198,7 +200,7 @@ private fun TopicActions(
     if (isRename != null) {
         PlainRow(
             stringResource(if (isRename) R.string.topic_rename else R.string.topic_move),
-            { close { onNavigate(Screen.MoveMessages(topic, isRename = isRename)) } },
+            { goTo { onNavigate(Screen.MoveMessages(topic, isRename = isRename)) } },
             icon = if (isRename) R.drawable.ic_symbol_edit else R.drawable.ic_symbol_sync_alt,
         )
     }

@@ -22,7 +22,7 @@ import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetHeading
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberFullSheetState
-import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.toMessage
@@ -37,9 +37,9 @@ import dev.ondt.zulix.ui.toScreen
 internal fun LinkedConversationsSheet(links: LinkedConversations, realm: RealmState, onNavigate: (Screen) -> Unit, onDismiss: () -> Unit) {
     val title = stringResource(R.string.topic_linked_conversations)
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
-        val close = rememberSheetCloser()
+        val goTo = rememberSheetLeaver()
         val open = { linked: LinkedConversation ->
-            close { onNavigate(linked.messageId?.let(linked.topic::toMessage) ?: linked.topic.toScreen()) }
+            goTo { onNavigate(linked.messageId?.let(linked.topic::toMessage) ?: linked.topic.toScreen()) }
         }
         SheetTitle(AnnotatedString(title), below = { Text(stringResource(R.string.topic_links_saved_only)) })
         LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 8.dp)) {

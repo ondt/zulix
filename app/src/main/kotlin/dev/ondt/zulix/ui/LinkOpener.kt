@@ -29,8 +29,11 @@ import java.net.URI
 sealed interface LinkTarget {
     data class Person(val userId: Int) : LinkTarget
 
-    /** A screen of Zulix, or a sheet over the one that's open. */
+    /** A screen of Zulix. */
     data object Screen : LinkTarget
+
+    /** A sheet over the open screen. */
+    data object Sheet : LinkTarget
 
     /** The browser or another app, or a word on why it can't be opened. */
     data object Other : LinkTarget
@@ -143,7 +146,8 @@ class LinkOpener(
 
     /** What [open] does with [link]. */
     fun targetOf(link: String): LinkTarget = when {
-        screen(link) != null || sheet(link) != null -> LinkTarget.Screen
+        screen(link) != null -> LinkTarget.Screen
+        sheet(link) != null -> LinkTarget.Sheet
         else -> parseUserLink(link, realmUrl)?.takeIf(::isKnown)?.let(LinkTarget::Person) ?: LinkTarget.Other
     }
 

@@ -13,11 +13,11 @@ import dev.ondt.zulix.ui.compose.mention
 import dev.ondt.zulix.ui.feed.MessageAction
 import dev.ondt.zulix.ui.toScreen
 
-/**
- * Something to do with someone: a tile on their card or a button on their page. [leads] if it shows something else on the screen.
- * One of them [isMain] and stands out.
- */
-internal class PersonAction(val look: MessageAction.Look, val leads: Boolean, val isMain: Boolean, val run: () -> Unit)
+/** Where what a sheet offers leads. [HERE] is something else on the screen that's open. */
+internal enum class Leads { TO_SCREEN, HERE, NOWHERE }
+
+/** Something to do with someone: a tile on their card or a button on their page. One of them [isMain] and stands out. */
+internal class PersonAction(val look: MessageAction.Look, val leads: Leads, val isMain: Boolean, val run: () -> Unit)
 
 /**
  * What the web app offers for this person, by its conditions. [here] is the conversation on screen, if any, and [from] the one
@@ -38,11 +38,13 @@ internal fun personActions(
     val isYou = userId == realm.selfUserId
     val direct = Conversation.Direct.of(listOf(userId), realm.selfUserId)
     return buildList {
-        fun add(label: Int, short: Int, icon: Int, leads: Boolean = true, isMain: Boolean = false, run: () -> Unit) =
+        fun leadsTo(conversation: Conversation) = if (here() == conversation) Leads.HERE else Leads.TO_SCREEN
+
+        fun add(label: Int, short: Int, icon: Int, leads: Leads = Leads.TO_SCREEN, isMain: Boolean = false, run: () -> Unit) =
             add(PersonAction(MessageAction.Look(label, icon, short), leads, isMain, run))
         if (user != null) {
             val label = if (isYou) R.string.messages_with_yourself else R.string.person_message
-            add(label, label, R.drawable.ic_symbol_chat_bubble, isMain = true) {
+            add(label, label, R.drawable.ic_symbol_chat_bubble, leadsTo(direct), isMain = true) {
                 // Only on screen does an empty conversation surely have no messages. Where you may not write, it's there to read.
                 if (!isYou && realm.canWriteIn(direct, isKnownEmpty = here() == direct)) writeIn(direct, "")
                 if (here() != direct) onNavigate(direct.toScreen())
@@ -60,11 +62,11 @@ internal fun personActions(
         // In a feed of several conversations, it goes to the one the message is from.
         val target = (here() ?: from)?.takeIf { realm.canWriteIn(it, isKnownEmpty = here() == it) }
         if (target == null) {
-            add(R.string.person_copy_mention, R.string.person_copy_mention_short, R.drawable.ic_symbol_alternate_email, leads = false) {
+            add(R.string.person_copy_mention, R.string.person_copy_mention_short, R.drawable.ic_symbol_alternate_email, Leads.NOWHERE) {
                 copy(mention)
             }
         } else {
-            add(R.string.person_mention, R.string.person_mention, R.drawable.ic_symbol_alternate_email) {
+            add(R.string.person_mention, R.string.person_mention, R.drawable.ic_symbol_alternate_email, leadsTo(target)) {
                 writeIn(target, mention)
                 if (here() != target) onNavigate(target.toScreen())
             }

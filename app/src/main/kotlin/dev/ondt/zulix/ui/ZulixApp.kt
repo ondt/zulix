@@ -650,10 +650,17 @@ private fun LoggedInApp(
 
     fun here() = ((backStack.lastOrNull() as? Screen.Feed)?.narrow as? Narrow.InConversation)?.conversation
 
+    /** The conversation on the screen that a sheet is opened on, also while another screen already comes in. */
+    @Composable
+    fun rememberHere(): () -> Conversation? {
+        val index = remember { backStack.lastIndex }
+        return { ((backStack.getOrNull(index) as? Screen.Feed)?.narrow as? Narrow.InConversation)?.conversation }
+    }
+
     val hereNow = remember(backStack) { ::here }
 
     // For those opened from a sheet, as a step in it.
-    val ownSheets = rememberOwnSheets(state, { realmOfSheets }, people, hereNow, ::navigate)
+    val ownSheets = rememberOwnSheets(state, { realmOfSheets }, people, { rememberHere() }, ::navigate)
 
     ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, counterLook, messageFont, isBouncy, differences) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
@@ -671,6 +678,7 @@ private fun LoggedInApp(
         ) {
             Surface(Modifier.fillMaxSize()) {
                 val places = rememberPlaces<Any>()
+                val changes = remember(places) { ScreenChanges(backStack, places) }
                 val systemBack = rememberScreenBack(backStack) {
                     homeStates.freshen(state)
                     places.wakeBelow()
@@ -678,7 +686,11 @@ private fun LoggedInApp(
                 val gestures = remember(systemBack) { systemBack.decorator<NavKey>() }
                 val morphs = remember(transforms, systemBack) { transforms.decorator<NavKey>(systemBack) }
                 // The screens, and everything on them, get Android's back through systemBack.
-                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides systemBack, LocalScreenBack provides systemBack) {
+                CompositionLocalProvider(
+                    LocalNavigationEventDispatcherOwner provides systemBack,
+                    LocalScreenBack provides systemBack,
+                    LocalScreenChanges provides changes,
+                ) {
                     ScreenStack(
                         backStack = backStack,
                         onBack = ::back,
@@ -881,9 +893,11 @@ private fun LoggedInApp(
                     )
                 }
                 // Outside the screens, there would be only the view models of the activity, which know no login.
-                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner, LocalScreenChanges provides changes) {
                     people.card?.takeIf { it.session === state.session }?.let { card ->
-                        realmOfSheets?.let { PersonCardSheet(card, it, ::here, people, ::navigate) { people.card = null } }
+                        realmOfSheets?.let {
+                            PersonCardSheet(card, it, key(card) { rememberHere() }, people, ::navigate) { people.card = null }
+                        }
                     }
                     WithKeyboardAfter(people.sheet, { backStack.lastOrNull() }) { sheet ->
                         if (sheet.login.session === state.session) ownSheets(sheet.open) { people.sheet = null }

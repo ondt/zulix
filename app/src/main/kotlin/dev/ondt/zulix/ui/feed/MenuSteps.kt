@@ -5,7 +5,6 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.util.lerp
+import dev.ondt.zulix.ui.components.KeepStepCount
 import dev.ondt.zulix.ui.components.SheetSteps
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberStepCount
@@ -102,7 +102,7 @@ internal fun rememberMenuSteps(first: SheetState = rememberHalfSheetState()): Me
     val scope = rememberCoroutineScope()
     val count = rememberStepCount()
     val steps = remember(first, step) { MenuSteps(scope, first, step, count.intValue) }
-    SideEffect { if (!steps.isRestoring) count.intValue = steps.count }
+    KeepStepCount(steps, count)
     return steps
 }
 

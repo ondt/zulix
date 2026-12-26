@@ -196,7 +196,7 @@ private fun rememberHeldParts(
     val owner = rememberViewModelStoreOwner(rememberLoginStores(login))
     val people = hiltViewModel<PersonCardViewModel>(owner)
     val files = hiltViewModel<FileTransfers>(owner)
-    val sheets = rememberOwnSheets(login, { realmNow }, people, here = { null }) { open(requestOf(it)) }
+    val sheets = rememberOwnSheets(login, { realmNow }, people, here = { { null } }) { open(requestOf(it)) }
     val links = remember(login, context, scope) {
         // Those to Zulix don't come here.
         LinkOpener(context, scope, login.session.api, login.account.userId, {}, {}, {}, {}, newTask = true) { realmNow }
@@ -206,7 +206,10 @@ private fun rememberHeldParts(
         HeldParts(
             environment.copy(
                 onOpenLink = { link ->
-                    if (links.targetOf(link) == LinkTarget.Screen) open(requestOf(null).copy(link = link)) else links.open(link)
+                    when (links.targetOf(link)) {
+                        LinkTarget.Screen, LinkTarget.Sheet -> open(requestOf(null).copy(link = link))
+                        else -> links.open(link)
+                    }
                 },
                 targetOf = links::targetOf,
                 onOpenVideo = links::openVideo,

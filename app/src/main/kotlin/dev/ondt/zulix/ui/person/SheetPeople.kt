@@ -16,6 +16,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import dev.ondt.zulix.ui.LinkTarget
+import dev.ondt.zulix.ui.LocalScreenChanges
 import dev.ondt.zulix.ui.components.SheetSteps
 import dev.ondt.zulix.ui.components.rememberStepReturn
 import dev.ondt.zulix.ui.content.ContentEnvironment
@@ -48,7 +49,7 @@ private val HeldSaver = Saver<HasSheet?, String>({ held -> held?.let { Json.enco
 /**
  * The [content] of one of a sheet's [steps], in which whatever [HasSheet] opens that as the next step, whether it's in a list,
  * a message or a link. After what was held, the field that was in use has its cursor and the keyboard again. What leads to a
- * screen closes all of the sheet first, so that it isn't there again when you come back.
+ * screen closes all of the sheet as that comes in, so that it isn't there again when you come back.
  * Other apps, such as the browser, open over it. [outside] is where the sheet was opened.
  */
 @Composable
@@ -58,7 +59,8 @@ internal fun SheetPeople(steps: SheetSteps, outside: ContentEnvironment, content
     val inUse = remember { FieldInUse() }
     var returnTo by remember { mutableStateOf<(() -> Unit)?>(null) }
     val here = LocalContentEnvironment.current
-    val environment = remember(here, outside, steps) {
+    val changes = LocalScreenChanges.current
+    val environment = remember(here, outside, steps, changes) {
         here.copy(
             onOpenPerson = { userId, conversation -> opened = HasSheet.Person(userId, conversation) },
             onOpenGroup = { groupId, conversation -> opened = HasSheet.Group(groupId, conversation) },
@@ -75,14 +77,15 @@ internal fun SheetPeople(steps: SheetSteps, outside: ContentEnvironment, content
             onOpenLink = { link ->
                 when (val target = outside.targetOf(link)) {
                     is LinkTarget.Person -> opened = HasSheet.Person(target.userId)
-                    LinkTarget.Screen -> steps.close { outside.onOpenLink(link) }
+                    LinkTarget.Screen -> steps.leaveTo(changes) { outside.onOpenLink(link) }
+                    LinkTarget.Sheet -> steps.close { outside.onOpenLink(link) }
                     LinkTarget.Other -> outside.onOpenLink(link)
                 }
             },
-            onOpenImage = { steps.close { outside.onOpenImage(it) } },
-            onOpenInGallery = { steps.close { outside.onOpenInGallery(it) } },
+            onOpenImage = { steps.leaveTo(changes) { outside.onOpenImage(it) } },
+            onOpenInGallery = { steps.leaveTo(changes) { outside.onOpenInGallery(it) } },
             onOpenVideo = outside.onOpenVideo,
-            onPlayVideo = { steps.close { outside.onPlayVideo(it) } },
+            onPlayVideo = { steps.leaveTo(changes) { outside.onPlayVideo(it) } },
         )
     }
     CompositionLocalProvider(LocalContentEnvironment provides environment, LocalFieldInUse provides inUse) {

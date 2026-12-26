@@ -55,6 +55,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.compose.iconOf
 import dev.ondt.zulix.ui.content.FileAction
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -250,10 +251,11 @@ private fun FileSheet(
 ) = AppBottomSheet(onDismiss, rememberFullSheetState(), title = file.name) {
     val environment = LocalContentEnvironment.current
     val close = rememberSheetCloser()
+    val goTo = rememberSheetLeaver()
     val finding = viewModel.finding
     val found = viewModel.found
     var showsMessages by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(found) { if (found != null) close { onNavigate(found) } }
+    LaunchedEffect(found) { if (found != null) goTo { onNavigate(found) } }
     val link = "/user_uploads/${file.path}"
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
         SheetTitle(file.name)
