@@ -673,6 +673,8 @@
     <string name="topics_sort_name">Name</string>
     <string name="topics_by_name">By name</string>
     <string name="loading_older">Loading older messages…</string>
+    <!-- Above a message's menu, with the date and the time to the second. -->
+    <string name="message_sent_at">Sent <xliff:g id="time">%s</xliff:g></string>
     <!-- Where there's nothing older. -->
     <string name="oldest">No older messages</string>
     <string name="oldest_direct">No older direct messages</string>

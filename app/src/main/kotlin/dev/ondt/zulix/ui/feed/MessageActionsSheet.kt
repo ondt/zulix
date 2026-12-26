@@ -132,6 +132,7 @@ import dev.ondt.zulix.ui.components.MotionTheme
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetContent
 import dev.ondt.zulix.ui.components.SheetDivider
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetWindow
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.isLargeFont
@@ -758,6 +759,13 @@ private fun MenuContent(
         }
     }
     Column(modifier.verticalScroll(rememberScrollState())) {
+        Text(
+            stringResource(R.string.message_sent_at, Times.exact(message.sentAt, LocalContentEnvironment.current.use24HourTime)),
+            Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(bottom = 8.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
+        )
         if (target.canReact) QuickReactionRow(message, realm, quickReactions, onReact, onTouchMoreEmoji, onMoreEmoji)
         if (tiles.isNotEmpty()) {
             Tiles(tiles, Modifier.padding(horizontal = 16.dp)) { tile, shift ->

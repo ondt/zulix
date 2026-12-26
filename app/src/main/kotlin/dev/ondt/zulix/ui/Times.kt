@@ -40,9 +40,29 @@ object Times {
     fun timeWithSeconds(instant: Instant, use24Hour: Boolean): String =
         pattern(if (use24Hour) "HH:mm:ss" else "h:mm:ss a").format(instant.atZone(zone))
 
-    fun dateAndTime(instant: Instant, use24Hour: Boolean): String = pattern("EEE, ").format(instant.atZone(zone)) +
+    fun dateAndTime(instant: Instant, use24Hour: Boolean): String = dateAndTime(instant, time(instant, use24Hour))
+
+    private fun dateAndTime(instant: Instant, time: String): String = pattern("EEE, ").format(instant.atZone(zone)) +
         formatter("medium date") { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(it) }.format(instant.atZone(zone)) +
-        ", " + time(instant, use24Hour)
+        ", " + time
+
+    /** To the second. */
+    fun exact(instant: Instant, use24Hour: Boolean): String = dateAndTime(instant, timeWithSeconds(instant, use24Hour))
+
+    /** The phone's zone at [instant], such as "CET (UTC+01:00)" (timerender.ts get_tz_with_UTC_offset). */
+    fun zone(instant: Instant): String {
+        val at = instant.atZone(zone)
+        val name = pattern("z").format(at)
+        val offset = if (at.offset.totalSeconds == 0) "" else at.offset.id
+        return when {
+            name == "UTC" -> name
+
+            // Some zones have no short name, only the offset again.
+            name.startsWith("GMT") && name != "GMT" -> "UTC$offset"
+
+            else -> "$name (UTC${offset.ifEmpty { "+00:00" }})"
+        }
+    }
 
     /** "Dec 4", or with the year when it isn't this one. */
     fun shortDate(date: LocalDate, today: LocalDate = LocalDate.now(zone)): String {
