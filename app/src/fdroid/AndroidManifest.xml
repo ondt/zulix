@@ -24,14 +24,5 @@
                 android:name="com.google.android.gms.cloudmessaging.FINISHED_AFTER_HANDLED"
                 android:value="true" />
         </receiver>
-
-        <!-- An update may ask for its token differently, and may have replaced a version that had another one. -->
-        <receiver
-            android:name="dev.ondt.zulix.push.UpdateReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
     </application>
 </manifest>

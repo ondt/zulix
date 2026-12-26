@@ -24,12 +24,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
-/** What this version's receivers need. They work without a screen, and maybe in an app started just for them. */
+/** What this version's receiver needs. It works without a screen, and maybe in an app started just for it. */
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface PushDependencies {
     fun receiver(): PushReceiver
-    fun registrar(): PushRegistrar
     fun playServices(): PlayServices
     fun log(): PushLog
 
@@ -111,22 +110,5 @@ class PlayServicesReceiver : BroadcastReceiver() {
         const val TAG = "PlayServicesReceiver"
         const val ACTION = "com.google.android.c2dm.intent.RECEIVE"
         const val MESSAGE = "gcm"
-    }
-}
-
-/** Has the server's record checked after every update of the app, with a push token asked for anew. */
-class UpdateReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        StartTimes.runsWithoutScreen()
-        val dependencies = dependencies(context)
-        val result = goAsync()
-        dependencies.appScope().launch {
-            try {
-                dependencies.registrar().requestRegistrations()
-            } finally {
-                result.finish()
-            }
-        }
     }
 }
