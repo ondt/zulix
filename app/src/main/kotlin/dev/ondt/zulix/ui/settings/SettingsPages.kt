@@ -138,6 +138,7 @@ fun AppSettingsScreen(
     val questionsOff by questions.off.collectAsStateWithLifecycle()
     val opening by openings.choices.collectAsStateWithLifecycle()
     val hasUnreadNote by unreadNote.isOn.collectAsStateWithLifecycle()
+    val hasBarSwipe by goingOn.hasSwipe.collectAsStateWithLifecycle()
     val hasArrow by goingOn.hasArrow.collectAsStateWithLifecycle()
     val hasBouncyAnimations by bouncyAnimations.isOn.collectAsStateWithLifecycle()
     val differences by webDifferences.chosen.collectAsStateWithLifecycle()
@@ -191,6 +192,8 @@ fun AppSettingsScreen(
         bouncyAnimations::set,
         hasArrow,
         goingOn::setArrow,
+        hasBarSwipe,
+        goingOn::setSwipe,
         opening,
         openings::setStart,
         openings::setAfterSwitch.takeIf { LocalOrganizations.current?.list?.hasSeveral == true },
@@ -248,6 +251,8 @@ fun AppSettingsContent(
     /** From the newest message to the next unread conversation. */
     hasArrow: Boolean = true,
     onSetArrow: (Boolean) -> Unit = {},
+    hasBarSwipe: Boolean = true,
+    onSetBarSwipe: (Boolean) -> Unit = {},
     opening: OpeningChoices = OpeningChoices(),
     onSetStart: (StartOn) -> Unit = {},
     /** Null with a single organization. */
@@ -292,6 +297,12 @@ fun AppSettingsContent(
             hasArrow,
             onSetArrow,
             summary = stringResource(R.string.settings_next_unread_arrow_summary),
+        )
+        GroupSwitch(
+            stringResource(R.string.settings_swipe_bar),
+            hasBarSwipe,
+            onSetBarSwipe,
+            summary = stringResource(R.string.settings_swipe_bar_summary),
         )
     }
 

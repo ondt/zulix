@@ -808,6 +808,7 @@
     <string name="next_unread_followed_none">You have no unread messages in followed topics.</string>
     <string name="next_unread_direct">Next unread direct message</string>
     <string name="next_unread_direct_none">You have no more unread direct messages.</string>
+    <string name="previous_conversation">Previous conversation</string>
     <string name="jump_to_newest">Jump to the newest message</string>
     <string name="add_to_home_screen">Add to home screen</string>
     <string name="added_to_home_screen">Added to the home screen</string>
@@ -1580,6 +1581,8 @@
     <string name="settings_reading">Reading</string>
     <string name="settings_next_unread_arrow">Arrow to the next unread</string>
     <string name="settings_next_unread_arrow_summary">At the newest message, the round button opens the next unread conversation</string>
+    <string name="settings_swipe_bar">Swipe the top bar</string>
+    <string name="settings_swipe_bar_summary">In a conversation, to the left for the next unread one, to the right for the one before</string>
     <string name="settings_navigation">Navigation</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_pushes_while_online">Send mobile notifications even if you\'re online</string>

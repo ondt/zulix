@@ -92,6 +92,10 @@ internal class Place(
         private set
     private var isRehearsed = false
 
+    /** Whether it was built only because it may come next. Until it shows, it asks the server nothing. */
+    var isBeside = false
+    val isAhead: Boolean get() = isBeside && !isShown && !firstShown.hasCome
+
     /** Building waits for this, or goes on in every frame without it. */
     var still: Stillness? = null
 
@@ -139,6 +143,11 @@ internal class Place(
 
     suspend fun untilShown() {
         snapshotFlow { isShown }.first { it }
+    }
+
+    /** Until it's the open one, and not only on its way in. */
+    suspend fun untilOpen() {
+        snapshotFlow { isShown && limit == Lifecycle.State.RESUMED }.first { it }
     }
 
     fun wake() {
@@ -244,14 +253,18 @@ internal class Places<K : Any>(val canBuildAhead: Boolean, private val outer: Pl
      * Builds [key] out of sight, a part in each frame, for it to show without a frame that takes long. It waits for [still]
      * before each part, or without it goes on in every frame. Returns once it's built, or something else already shows it.
      */
-    suspend fun build(key: K, still: Stillness?) {
+    suspend fun build(key: K, still: Stillness?, isBeside: Boolean = false) {
         if (isBuilt(key)) return
         building = key
         update(key)
         val place = this[key]
         place.still = still
+        place.isBeside = isBeside
         if (still == null) {
             place.firstShown.come()
+            place.wake()
+        } else if (isBeside) {
+            // It has nothing yet, and gets it only while it's awake.
             place.wake()
         }
         place.isBuilding = true
@@ -302,6 +315,8 @@ internal class Places<K : Any>(val canBuildAhead: Boolean, private val outer: Pl
     suspend fun wake(key: K) {
         if (key !in kept || this[key].isAwake) return
         if (this[key].isAtRest) update(key)
+        // Its pictures would otherwise all begin in the frame in which it comes into view.
+        this[key].firstShown.come()
         this[key].wake()
         // It starts collecting in the first, and has what it got in the second.
         repeat(2) { withFrameNanos {} }

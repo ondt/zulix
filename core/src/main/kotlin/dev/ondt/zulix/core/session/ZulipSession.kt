@@ -1510,13 +1510,24 @@ class ZulipSession(
         val page = if (mayShowLast) synchronized(pages) { pages[narrow] } else null
         val window = prepared ?: MessageWindow(this, narrow, anchor, scope, page?.let(::reopened), awaitShown = awaitShown)
         if (narrow is Narrow.InConversation) {
-            store.opened(narrow.conversation, now())
-            this.scope.launch(confined) {
-                val key = MessageCodec.key(narrow.conversation)
-                openedLately = openedLately?.let { (listOf(key) + it).distinct().take(OPENED_READY) }
+            if (awaitShown == null) {
+                opened(narrow)
+            } else {
+                scope.launch {
+                    awaitShown()
+                    opened(narrow)
+                }
             }
         }
         return window
+    }
+
+    private fun opened(narrow: Narrow.InConversation) {
+        store.opened(narrow.conversation, now())
+        scope.launch(confined) {
+            val key = MessageCodec.key(narrow.conversation)
+            openedLately = openedLately?.let { (listOf(key) + it).distinct().take(OPENED_READY) }
+        }
     }
 
     /** A window waiting for its screen, for as long as [job] is active. */

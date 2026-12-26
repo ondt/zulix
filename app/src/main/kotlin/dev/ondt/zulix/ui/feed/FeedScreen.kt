@@ -115,8 +115,11 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.Unreads
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.session.canRead
+import dev.ondt.zulix.ui.ConversationTrail
+import dev.ondt.zulix.ui.LocalConversationTrail
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.MessagePlace
+import dev.ondt.zulix.ui.Place
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelPage
 import dev.ondt.zulix.ui.channel.ChannelSheet
@@ -198,6 +201,7 @@ import dev.ondt.zulix.ui.scheduled.tell
 import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.searchHereAction
 import dev.ondt.zulix.ui.sliced
+import dev.ondt.zulix.ui.swipesToSide
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
@@ -207,8 +211,10 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 fun FeedScreen(
@@ -222,11 +228,33 @@ fun FeedScreen(
     page: ChannelPage? = null,
     /** For the results of a search. */
     found: FoundFeed? = null,
-    viewModel: FeedViewModel = hiltViewModel<FeedViewModel, FeedViewModel.Factory>(key = screen.toString()) {
-        it.create(screen, isAhead = page?.isShown == false)
+    viewModel: FeedViewModel = LocalPlace.current.let { place ->
+        hiltViewModel<FeedViewModel, FeedViewModel.Factory>(key = screen.toString()) {
+            it.create(screen, isAhead = page?.isShown == false || Snapshot.withoutReadObservation { place?.isAhead == true })
+        }
     },
 ) {
-    if (page?.isShown != false) SideEffect(viewModel::onShown)
+    val place = LocalPlace.current
+    // Not read as state, or all of it would be composed again in the frame in which it comes into view.
+    val aheadPlace = remember(place) {
+        // It's built only once it has its messages, or they'd all be composed as it comes into view.
+        Snapshot.withoutReadObservation { place?.takeIf { it.isAhead } }?.also(Place::onSliced)
+    }
+    if (aheadPlace != null) {
+        LaunchedEffect(viewModel, aheadPlace) {
+            val hasSaved = withTimeoutOrNull(SAVED_WAIT) { viewModel.uiState.first { it?.feed?.isLoaded == true } } != null
+            // The server is asked early only if there would be nothing to see.
+            if (hasSaved) {
+                aheadPlace.untilOpen()
+            } else {
+                aheadPlace.onBuilt()
+                aheadPlace.untilShown()
+            }
+            viewModel.onShown()
+        }
+    } else if (page?.isShown != false) {
+        SideEffect(viewModel::onShown)
+    }
     if (page?.hasShown == false) {
         val owner = LocalLifecycleOwner.current
         LaunchedEffect(viewModel, owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.followFirstUnread() } }
@@ -242,8 +270,17 @@ fun FeedScreen(
     val follows by viewModel.follows.collectAsStateWithLifecycle()
     val shownList = remember(viewModel) { mutableStateOf<LazyListState?>(null) }
     LaunchedEffect(follows) { follows?.let { onReplace(it.toScreen().at(shownList.value, viewModel.windowNow.hasNewest)) } }
+    LocalConversationTrail.current?.takeIf { viewModel.conversation != null }?.Follow(
+        screen,
+        remember(viewModel, screen) {
+            {
+                val feed = viewModel.windowNow
+                val now = viewModel.conversation?.toScreen() ?: screen
+                ConversationTrail.Left(now.at(shownList.value, feed.hasNewest), feed.messages.lastOrNull()?.id)
+            }
+        },
+    )
     val use24Hour by rememberUpdatedState(LocalContentEnvironment.current.use24HourTime)
-    val place = LocalPlace.current
     LaunchedEffect(viewModel, page) {
         viewModel.effects.collect { effect ->
             page?.untilShown()
@@ -724,6 +761,7 @@ private fun FeedScaffold(
         topBar = topBar@{
             if (found != null || page != null) return@topBar
             TopAppBar(
+                modifier = if (narrow is Narrow.InConversation) Modifier.swipesToSide() else Modifier,
                 title = { FeedTitle(narrow, state?.realm, channel, actions, isTab = onBack == null, onShowInfo = { showsInfo = true }) },
                 navigationIcon = {
                     if (onBack != null) {
@@ -1465,6 +1503,9 @@ private fun WriteButton(channelId: Int?, onNavigate: (Screen) -> Unit, onClick: 
         FloatingActionButton(onClick, modifier) { AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label) }
     }
 }
+
+/** For the saved messages of a feed built ahead. After that there are none. */
+private val SAVED_WAIT = 1.seconds
 
 /** Around a button over the messages. */
 internal val FloatingMargin = 16.dp

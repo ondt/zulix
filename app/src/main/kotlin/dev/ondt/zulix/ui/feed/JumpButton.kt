@@ -29,6 +29,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.ui.LocalConversationTrail
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
@@ -58,6 +59,7 @@ internal fun JumpButton(
     }
     val viewModel = hiltViewModel<NextUnreadViewModel>()
     val context = LocalContext.current
+    val trail = LocalConversationTrail.current
     val hasArrow by viewModel.hasArrow.collectAsStateWithLifecycle()
     val hasNext by remember(viewModel, narrow) { viewModel.hasNext(narrow) }.collectAsStateWithLifecycle(false)
     JumpButton(
@@ -65,7 +67,7 @@ internal fun JumpButton(
         isAtEnd,
         stringResource(kind.label).takeIf { hasArrow && hasNext },
         onJump,
-        onNext = { viewModel.goOn(kind, narrow, context, onNavigate) },
+        onNext = { viewModel.goOn(kind, narrow, context, trail, onNavigate) },
         modifier,
     )
 }

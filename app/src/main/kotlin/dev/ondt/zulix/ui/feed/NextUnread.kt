@@ -15,8 +15,11 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.ui.ConversationTrail
+import dev.ondt.zulix.ui.LocalConversationTrail
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.home.ChannelGroup
@@ -25,13 +28,19 @@ import dev.ondt.zulix.ui.home.channelGroups
 import dev.ondt.zulix.ui.home.isFolded
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 /** What to go on with once you've read a conversation: the web app's keys N, Shift+N and P. */
 internal enum class NextUnread(@param:StringRes val label: Int, @param:DrawableRes val icon: Int, @param:StringRes val nothing: Int) {
@@ -62,11 +71,17 @@ internal fun nextUnreadActions(
     viewModel: NextUnreadViewModel = hiltViewModel(),
 ): List<MenuAction> {
     val context = LocalContext.current
+    val trail = LocalConversationTrail.current
+    // Asked as the menu opens.
+    val hasPrevious = remember(trail, narrow, isMenuOpen) { isMenuOpen && narrow is Narrow.InConversation && trail?.previous != null }
     val kind = NextUnread.after(narrow)
     val hasFollowed = remember(narrow, isMenuOpen) { isMenuOpen && kind == NextUnread.TOPIC && viewModel.hasFollowed(narrow) }
     return listOfNotNull(kind, NextUnread.FOLLOWED_TOPIC.takeIf { hasFollowed }).map {
-        MenuAction(stringResource(it.label), it.icon) { viewModel.goOn(it, narrow, context, onNavigate) }
-    }
+        MenuAction(stringResource(it.label), it.icon) { viewModel.goOn(it, narrow, context, trail, onNavigate) }
+    } + listOfNotNull(
+        MenuAction(stringResource(R.string.previous_conversation), R.drawable.ic_symbol_arrow_back) { trail?.goToPrevious() }
+            .takeIf { hasPrevious },
+    )
 }
 
 @HiltViewModel
@@ -76,14 +91,56 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
     private val session = login.session
 
     val hasArrow: StateFlow<Boolean> = goingOn.hasArrow
+    val hasSwipe: StateFlow<Boolean> = goingOn.hasSwipe
+
+    /**
+     * [here] with the unread conversation that follows it, or with null if none does. It follows what's read and arrives a moment
+     * later, as the screen of each is built.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun nextAfter(here: Conversation): Flow<Pair<Conversation, Conversation?>> = session.state.filterNotNull().map { realm ->
+        nextOf(here, realm)
+    }.distinctUntilChanged().mapLatest {
+        delay(UNTIL_SETTLED)
+        here to it
+    }.flowOn(Dispatchers.Default)
+
+    /** The unread conversation that follows [here], for a swipe that begins before [nextAfter] has told. */
+    fun nextNow(here: Conversation): Conversation? = session.state.value?.let { nextOf(here, it) }
+
+    private fun nextOf(here: Conversation, realm: RealmState): Conversation? {
+        val narrow = Narrow.InConversation(here)
+        return NextUnread.after(narrow)?.let { find(it, narrow, realm) }
+    }
 
     /** Opens the next conversation of the [kind] after [narrow], or says that there's none. */
-    fun goOn(kind: NextUnread, narrow: Narrow, context: Context, onNavigate: (Screen) -> Unit) {
-        val next = when (kind) {
-            NextUnread.DIRECT -> nextDirect(narrow)
-            NextUnread.TOPIC, NextUnread.FOLLOWED_TOPIC -> nextTopic(narrow, onlyFollowed = kind == NextUnread.FOLLOWED_TOPIC)
+    fun goOn(kind: NextUnread, narrow: Narrow, context: Context, trail: ConversationTrail?, onNavigate: (Screen) -> Unit) {
+        val next = session.state.value?.let { find(kind, narrow, it) }
+        if (next == null) return Toast.makeText(context, kind.nothing, Toast.LENGTH_SHORT).show()
+        goOn(narrow, next, trail, kind == NextUnread.FOLLOWED_TOPIC, onNavigate)
+    }
+
+    /** Opens [next], which was found to follow [narrow]. The menu, the button and the swipe all go on this way. */
+    fun goOn(narrow: Narrow, next: Conversation, trail: ConversationTrail?, onlyFollowed: Boolean = false, onNavigate: (Screen) -> Unit) {
+        val realm = session.state.value
+        if (realm != null && next is Conversation.Topic) {
+            login.leftUnread.goOn(realm.unreads::ids, narrow.topic, topicsAfter(narrow, realm, onlyFollowed))
         }
-        if (next != null) onNavigate(next.toScreen()) else Toast.makeText(context, kind.nothing, Toast.LENGTH_SHORT).show()
+        if (trail != null && narrow is Narrow.InConversation) trail.goOn(next) else onNavigate(next.toScreen())
+    }
+
+    /** Where a topic is that has moved since it was [left], or null if it's still there. */
+    suspend fun findMoved(left: ConversationTrail.Left): Conversation? {
+        val topic = left.screen.narrow.topic ?: return null
+        session.status.first { it == ConnectionStatus.LIVE }
+        return session.moves.find(topic, left.newest).takeIf { it != topic }
+    }
+
+    private fun find(kind: NextUnread, narrow: Narrow, realm: RealmState): Conversation? = when (kind) {
+        NextUnread.DIRECT -> nextDirect(narrow, realm)
+
+        NextUnread.TOPIC, NextUnread.FOLLOWED_TOPIC ->
+            login.leftUnread.find(realm.unreads::ids, topicsAfter(narrow, realm, onlyFollowed = kind == NextUnread.FOLLOWED_TOPIC))
     }
 
     /** Whether there's a conversation to go on to from [narrow]. */
@@ -105,18 +162,13 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
         }
     } == true
 
-    fun nextTopic(narrow: Narrow, onlyFollowed: Boolean): Conversation.Topic? {
-        val realm = session.state.value ?: return null
-        val here = narrow.topic
+    private fun topicsAfter(narrow: Narrow, realm: RealmState, onlyFollowed: Boolean): List<Conversation.Topic> {
         val newest = session.store.newest.value.orEmpty()
         val folded = inbox.foldedNow(login.account)
-        val topics = realm.unreadTopicsAfter(here, narrow.channelId, onlyFollowed, { it.isFolded(folded) }) { newest[it]?.id }
-        return login.leftUnread.next(realm.unreads::ids, here, topics)
+        return realm.unreadTopicsAfter(narrow.topic, narrow.channelId, onlyFollowed, { it.isFolded(folded) }) { newest[it]?.id }
     }
 
     /** Those with the newest messages come first, and those before this one last (topic_generator.ts get_next_unread_pm_string). */
-    fun nextDirect(narrow: Narrow): Conversation.Direct? = session.state.value?.let { nextDirect(narrow, it) }
-
     private fun nextDirect(narrow: Narrow, realm: RealmState): Conversation.Direct? {
         val here = (narrow as? Narrow.InConversation)?.conversation
         val all = realm.recentDirect.entries.sortedByDescending { it.value }.map { it.key }
@@ -124,6 +176,9 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
         return (all.drop(at + 1) + all.take(at.coerceAtLeast(0))).find { realm.unreads.count(it) > 0 && !realm.isMuted(it) }
     }
 }
+
+/** Reading a conversation changes what's unread several times in a row. */
+private val UNTIL_SETTLED = 300.milliseconds
 
 private val Narrow.topic get() = (this as? Narrow.InConversation)?.conversation as? Conversation.Topic
 
@@ -166,17 +221,18 @@ private fun RealmState.unreadTopicsAfter(
  * likely want them later (topic_generator.ts topics_kept_unread_by_user).
  */
 class LeftUnread {
-    private val firstUnread = HashSet<Long>()
+    // Asked for from another thread too.
+    private val firstUnread: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
-    /** The first of [topics] to go to from [here]. */
-    fun next(unread: (Conversation) -> Set<Long>, here: Conversation.Topic?, topics: List<Conversation.Topic>): Conversation.Topic? {
+    /** The first of [topics] to go to. */
+    fun find(unread: (Conversation) -> Set<Long>, topics: List<Conversation.Topic>): Conversation.Topic? =
+        // If all were left before, it's their turn.
+        topics.find { topic -> unread(topic).none { it in firstUnread } } ?: topics.firstOrNull()
+
+    /** You go on from [here], to what [find] gave of these [topics], and pass over those before it. */
+    fun goOn(unread: (Conversation) -> Set<Long>, here: Conversation.Topic?, topics: List<Conversation.Topic>) {
         here?.let(unread)?.minOrNull()?.let(firstUnread::add)
-        for (topic in topics) {
-            val left = unread(topic).filter { it in firstUnread }
-            if (left.isEmpty()) return topic
-            firstUnread -= left.toSet()
-        }
-        // All were left before, so it's their turn.
-        return topics.firstOrNull()
+        val passed = topics.takeWhile { topic -> unread(topic).any { it in firstUnread } }
+        for (topic in passed) firstUnread -= unread(topic)
     }
 }

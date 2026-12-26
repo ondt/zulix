@@ -17,6 +17,9 @@ import dev.ondt.zulix.core.model.Search as MessageSearch
     val height: Int? = null,
 )
 
+/** The conversation gone to in step [number] of a [trail], or with [isReturn], the one that step left. */
+@Serializable data class TrailStep(val trail: Int, val number: Int, val isReturn: Boolean = false)
+
 /** Everywhere you can go once logged in. */
 @Serializable
 sealed interface Screen : NavKey {
@@ -34,6 +37,8 @@ sealed interface Screen : NavKey {
         val isFound: Boolean = false,
         /** Whether it opens at the newest message rather than the first unread one. */
         val opensAtNewest: Boolean = false,
+        /** Its place among the conversations read one after another ([ConversationTrail]). */
+        val step: TrailStep? = null,
     ) : Screen
 
     /** One of the home screen's lists that aren't feeds, opened from More. */

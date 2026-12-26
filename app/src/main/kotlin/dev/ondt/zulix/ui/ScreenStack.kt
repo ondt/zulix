@@ -12,16 +12,20 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
@@ -35,6 +39,8 @@ import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -53,10 +59,18 @@ internal fun <T : Any> ScreenStack(
     /** How the screens move from one to another, for each that begins. */
     moveOf: (from: NavEntry<*>, to: NavEntry<*>, ScreenStep) -> ScreenMove,
     modifier: Modifier = Modifier,
+    /** The screens beside the open one. */
+    side: SideSwipe? = null,
+    /** Whether a screen that takes the place of the one on top is one to go back to. */
+    isReturn: (T) -> Boolean = { false },
     entryProvider: (T) -> NavEntry<T>,
 ) {
-    val entries = rememberDecoratedNavEntries(backStack, decorators, entryProvider)
-    val keys = entries.map { it.contentKey }
+    @Suppress("UNCHECKED_CAST") // the screens are of the same kind
+    val beside = side?.beside.orEmpty().map { it as T }
+    val besideOnly = beside.filter { it !in backStack }
+    val entries = rememberDecoratedNavEntries(backStack + besideOnly, decorators, entryProvider)
+    val keys = entries.take(backStack.size).map { it.contentKey }
+    val extra = entries.drop(backStack.size).map { it.contentKey }
     val top = keys.last()
     val below = keys.getOrNull(keys.lastIndex - 1)
 
@@ -67,7 +81,11 @@ internal fun <T : Any> ScreenStack(
     val state = remember { SeekableTransitionState(top) }
     val transition = rememberTransition(state, label = "screens")
     val stack = remember { Stack(top) }
-    stack.follow(keys)
+    stack.follow(keys, isReturn(backStack.last()))
+    val openAtSwipe = remember(side, side?.isActive) { top }
+    if (side != null && side.isActive && !side.isOver && top != openAtSwipe) SideEffect(side::abandon)
+    // The screens are data, so one in the back stack is the same as one beside it.
+    val target = side?.target?.let { target -> entries[(backStack + besideOnly).lastIndexOf<Any>(target)].contentKey }
 
     val from = transition.currentState
     val to = transition.targetState
@@ -75,11 +93,18 @@ internal fun <T : Any> ScreenStack(
     for (entry in entries) stack.latest[entry.contentKey] = entry
     val step = when {
         isInGesture -> ScreenStep.GESTURE
+        side?.isActive == true -> ScreenStep.SIDE
         stack.isPop -> ScreenStep.BACK
         else -> ScreenStep.FORWARD
     }
     val move = remember(from, to) {
-        if (from != to) stack.move = moveOf(stack.latest.getValue(from), stack.latest.getValue(to), step)
+        if (from != to) {
+            stack.move = if (step == ScreenStep.SIDE) {
+                ScreenMove.None
+            } else {
+                moveOf(stack.latest.getValue(from), stack.latest.getValue(to), step)
+            }
+        }
         stack.move
     }
     if (to !in stack.visible) stack.visible = if (step == ScreenStep.FORWARD) stack.visible + to else listOf(to) + stack.visible
@@ -91,13 +116,14 @@ internal fun <T : Any> ScreenStack(
         stack.visible = stack.visible.filter { it == from || it == to || it in keys }
     }
     val isSettled = from == to
-    val keep = keys.dropLast(1).takeLast(KEPT).filter { stack.latest[it]?.metadata?.containsKey(Kept.KEY) == true } + top
+    // What's beside the open one is built after those under it.
+    val keep = extra + keys.dropLast(1).takeLast(KEPT).filter { stack.latest[it]?.metadata?.containsKey(Kept.KEY) == true } + top
     // The entries are new ones with every step. A screen takes its own when it's built and when it comes back from rest, but
     // not while it moves, as that would compose all of it again. So this has to be the same each time.
-    val content = remember(transition) {
+    val content = remember(transition, side) {
         fun(key: Any): @Composable () -> Unit {
             val entry = stack.latest.getValue(key)
-            return { Screen(entry, transition, stack) }
+            return { Screen(entry, transition, stack, side) }
         }
     }
     places.show(stack.visible, keep, content)
@@ -108,11 +134,39 @@ internal fun <T : Any> ScreenStack(
             else -> Lifecycle.State.STARTED
         }
     }
-    stack.latest.keys.retainAll { it in keys || it in stack.visible }
+    stack.latest.keys.retainAll { it in keys || it in extra || it in stack.visible }
     places.below = below
 
+    if (side != null) {
+        val latest = rememberUpdatedState(beside.map { entries[(backStack + besideOnly).lastIndexOf<Any>(it)].contentKey })
+        LaunchedEffect(side) {
+            // A finger on the bar may be about to swipe: they're up to date by then.
+            snapshotFlow { side.touches }.drop(1).collectLatest { latest.value.forEach { places.wake(it) } }
+        }
+    }
     if (isInGesture) {
         LaunchedEffect(below) { state.seekTo(0f, below) }
+    } else if (side != null && side.isActive) {
+        if (side.isOver) {
+            LaunchedEffect(top) {
+                state.snapTo(top)
+                stack.visible = listOf(top)
+                side.clear()
+            }
+        } else {
+            LaunchedEffect(target) {
+                if (target == null) return@LaunchedEffect
+                if (!places.isBuilt(target)) {
+                    places.build(target, still = null)
+                } else if (!places[target].isAwake) {
+                    places.wake(target)
+                    // What it got on waking is laid out in a frame of its own.
+                    repeat(2) { withFrameNanos {} }
+                }
+                state.seekTo(0f, target)
+                side.shown = side.target
+            }
+        }
     } else {
         LaunchedEffect(top) {
             // Left before it had come in, a screen goes back from where it got to.
@@ -134,20 +188,20 @@ internal fun <T : Any> ScreenStack(
     if (places.canBuildAhead) {
         // Those that Android had to end, or that were too far down.
         val lifecycle = LocalLifecycleOwner.current.lifecycle
-        LaunchedEffect(keep, isSettled, lifecycle) {
-            if (!isSettled) return@LaunchedEffect
+        LaunchedEffect(keep, isSettled, side?.isActive, lifecycle) {
+            if (!isSettled || side?.isActive == true) return@LaunchedEffect
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 delay(BUILD_AFTER)
-                keep.asReversed().forEach { places.build(it, still) }
+                keep.asReversed().forEach { places.build(it, still, isBeside = it in extra) }
             }
         }
     }
 
-    PlacesLayout(places, modifier.nestedScroll(still))
+    PlacesLayout(places, modifier.nestedScroll(still).onSizeChanged { side?.width = it.width })
 }
 
 @Composable
-private fun Screen(entry: NavEntry<*>, transition: Transition<Any>, stack: Stack) {
+private fun Screen(entry: NavEntry<*>, transition: Transition<Any>, stack: Stack, side: SideSwipe?) {
     val contentKey = entry.contentKey
     val its = transition.createChildTransition(label = "screen") { shown ->
         when (contentKey) {
@@ -160,8 +214,23 @@ private fun Screen(entry: NavEntry<*>, transition: Transition<Any>, stack: Stack
     CompositionLocalProvider(LocalEntryTransition provides its) {
         // Kept from the last time, they'd start from where that has ended.
         val moved = key(LocalPlace.current?.shows) { Modifier.moved(its, stack.move, width) }
-        Box(moved, propagateMinConstraints = true) { entry.Content() }
+        val aside = when (side) {
+            null -> Modifier
+            else -> Modifier.aside(side, { transition.currentState == contentKey }, { transition.targetState == contentKey })
+        }
+        Box(moved.then(aside), propagateMinConstraints = true) { entry.Content() }
     }
+}
+
+/** Where [side] has a screen that's the open one, the one that comes in, or neither. */
+private fun Modifier.aside(side: SideSwipe, isOpen: () -> Boolean, isTarget: () -> Boolean) = graphicsLayer {
+    if (!side.isActive) return@graphicsLayer
+    val place = when {
+        isOpen() -> SidePlace.OPEN
+        isTarget() -> SidePlace.TARGET
+        else -> SidePlace.HIDDEN
+    }
+    translationX = side.shift(place, size.width)
 }
 
 /** How many screens under the open one stay built. */
@@ -176,7 +245,8 @@ internal object Kept {
     val metadata: Map<String, Any> = mapOf(KEY to true)
 }
 
-internal enum class ScreenStep { FORWARD, BACK, GESTURE }
+/** [SIDE] is from one to another beside it ([SideSwipe]). */
+internal enum class ScreenStep { FORWARD, BACK, GESTURE, SIDE }
 
 /**
  * How two screens change places. The one coming in starts at [enterFrom] of the width, and the one leaving goes to
@@ -224,9 +294,9 @@ private class Stack(top: Any) {
 
     val latest = HashMap<Any, NavEntry<*>>()
 
-    fun follow(new: List<Any>) {
+    fun follow(new: List<Any>, isReturn: Boolean) {
         if (new == keys) return
-        isPop = new.size < keys.size && new == keys.take(new.size)
+        isPop = (new.size < keys.size && new == keys.take(new.size)) || (isReturn && new.last() != keys.last())
         keys = new
     }
 }

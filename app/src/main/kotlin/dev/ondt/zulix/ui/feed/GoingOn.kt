@@ -19,8 +19,14 @@ class GoingOn @Inject constructor(stores: ChoiceStores) {
 
     fun setArrow(isOn: Boolean) = store.change { it[ARROW] = isOn }
 
+    /** Whether a swipe on a conversation's top bar goes on to the next unread one. */
+    val hasSwipe: StateFlow<Boolean> = store.state { it[SWIPE] ?: true }
+
+    fun setSwipe(isOn: Boolean) = store.change { it[SWIPE] = isOn }
+
     private companion object {
         val ARROW = booleanPreferencesKey("arrow")
+        val SWIPE = booleanPreferencesKey("swipe")
     }
 }
 
@@ -28,5 +34,8 @@ class GoingOn @Inject constructor(stores: ChoiceStores) {
 class GoingOnViewModel @Inject constructor(private val goingOn: GoingOn) : ViewModel() {
     val hasArrow: StateFlow<Boolean> = goingOn.hasArrow
 
+    val hasSwipe: StateFlow<Boolean> = goingOn.hasSwipe
+
     fun setArrow(isOn: Boolean) = goingOn.setArrow(isOn)
+    fun setSwipe(isOn: Boolean) = goingOn.setSwipe(isOn)
 }

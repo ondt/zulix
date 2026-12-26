@@ -73,6 +73,7 @@ import dev.ondt.zulix.ui.content.rememberContentDirectory
 import dev.ondt.zulix.ui.content.viewerSource
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.feed.FeedScreen
+import dev.ondt.zulix.ui.feed.NextUnreadViewModel
 import dev.ondt.zulix.ui.history.EditHistoryScreen
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
 import dev.ondt.zulix.ui.home.HomeListScreen
@@ -577,6 +578,10 @@ private fun LoggedInApp(
         people.sheet = OpenSheet(state, sheet, backStack.lastOrNull(), hadKeyboard)
     }
 
+    val nextUnread = hiltViewModel<NextUnreadViewModel>(owner)
+    val trail = if (bubble == null) rememberConversationTrail(backStack, nextUnread, ::navigate, ::back) else null
+    val side = trail?.let { rememberConversationSwipe(backStack, it, nextUnread) }
+
     // From a bubble, the browser and other apps open full screen.
     val links = remember(state) {
         LinkOpener(
@@ -653,6 +658,8 @@ private fun LoggedInApp(
             LocalReconnects provides rememberReconnects(state.session.status),
             LocalOwnSheets provides ownSheets,
             LocalContainerTransform provides transforms,
+            LocalSideSwipe provides side,
+            LocalConversationTrail provides trail,
             LocalStartup provides startup,
             LocalDebugOptions provides debugOptions,
         ) {
@@ -685,6 +692,8 @@ private fun LoggedInApp(
                                 else -> ScreenMotion.BackwardAfterGesture
                             }
                         },
+                        side = side,
+                        isReturn = { trail?.isReturn(it) == true },
                         entryProvider = entryProvider {
                             entry<Screen.Home>(metadata = Kept.metadata) {
                                 HomeScreen(
@@ -707,7 +716,11 @@ private fun LoggedInApp(
                                 WithWayBack(wayBack.takeIf { backStack.getOrNull(askedAt) == screen }) {
                                     val onReplace = { new: Screen ->
                                         val index = backStack.lastIndexOf(screen)
-                                        if (index >= 0) backStack[index] = new
+                                        when {
+                                            index < 0 -> Unit
+                                            trail != null && new is Screen.Feed -> trail.replace(index, new)
+                                            else -> backStack[index] = new
+                                        }
                                     }
                                     val channelId = (screen.narrow as? Narrow.InChannel)?.channelId
                                     if (channelId != null) {
