@@ -13,6 +13,7 @@ import dev.ondt.zulix.core.store.RowFilter
 import dev.ondt.zulix.core.store.Span
 import dev.ondt.zulix.core.store.Spans
 import dev.ondt.zulix.core.store.StoreException
+import dev.ondt.zulix.core.store.isEventFed
 import dev.ondt.zulix.core.store.opening
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -475,6 +476,8 @@ class MessageWindow internal constructor(
     override fun loadNewer(): Job = scope.launch(session.confined) {
         val state = _state.value
         if (!opened || state.hasNewest || fetch?.isActive == true) return@launch
+        // Screens call this whenever they're near the newest message, and would never stop asking.
+        if (foundNewest && !isEventFed() && !(state.error != null && state.isErrorNewer)) return@launch
         val wasSaved = isSaved
         val realm = session.state.value ?: return@launch
         var span = if (hi == LIVE) null else known(realm).find(hi + 1)
@@ -526,10 +529,13 @@ class MessageWindow internal constructor(
 
     override fun loadUpdates(): Job = scope.launch(session.confined) {
         if (!opened || isSaved || fetch?.isActive == true) return@launch
-        val newest = ids.lastOrNull() ?: return@launch loadNewer().join()
         _state.update { it.copy(isLoadingNewer = true, error = null) }
+        val newest = ids.lastOrNull() ?: return@launch fetchServer(Fetch.INITIAL, Anchor.Newest, BEFORE, 0, includeAnchor = true)
         fetchServer(Fetch.NEWER, Anchor.At(newest), PAGE, PAGE, includeAnchor = true)
     }
+
+    /** Whether events tell of new messages here, which they don't in a channel you aren't subscribed to. */
+    private fun isEventFed(): Boolean = session.state.value?.let { isEventFed(narrow, it.channels::containsKey) } != false
 
     /**
      * Asks the server quietly about what's below [uncheckedBelow], a page at a time, until what
@@ -858,6 +864,8 @@ class MessageWindow internal constructor(
 
             is Event.Submessage -> publish()
 
+            is Event.SubscriptionsRemoved -> endAtNewest()
+
             is Event.DeleteMessages, is Event.Reaction, is Event.UpdateFlags -> {
                 publish()
                 val joining = when (event) {
@@ -883,6 +891,16 @@ class MessageWindow internal constructor(
 
             else -> Unit
         }
+    }
+
+    /** From when you leave the channel, no event tells of new messages, so what shows only ends with the newest as of now. */
+    private fun endAtNewest() {
+        if (hi != LIVE || isAtSavedEnd || isEventFed()) return
+        hi = ids.lastOrNull() ?: lo
+        liveProven = false
+        proven = proven.intersect(Spans.of(Span(lo, hi)))
+        foundNewest = true
+        publish()
     }
 
     /**
@@ -1017,7 +1035,8 @@ class MessageWindow internal constructor(
             liveProven || isAtSavedEnd ||
                 (session.isStoreCurrent && realm != null && session.store.trusted(narrow, realm).find(LIVE) != null)
             )
-        foundNewest = foundNewest || hasNewest
+        // What's only saved wasn't asked about yet.
+        foundNewest = foundNewest || (hasNewest && !isAtSavedEnd)
         val newestTopic = (messages.lastOrNull()?.conversation as? Conversation.Topic)?.topic
         _state.update {
             change(it).copy(
@@ -1025,7 +1044,7 @@ class MessageWindow internal constructor(
                 newestTopic = newestTopic,
                 hasOldest = lo <= 0 && hi >= lo,
                 hasNewest = hasNewest,
-                foundNewest = foundNewest,
+                foundNewest = foundNewest || hasNewest,
             )
         }
     }

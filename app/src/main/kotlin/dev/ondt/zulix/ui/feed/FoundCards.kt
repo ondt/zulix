@@ -245,7 +245,8 @@ internal fun FoundCards(
         }
     }
     val scope = rememberCoroutineScope()
-    val pages = rememberPages(list, rows.size, feed, actions)
+    val isSubscribed = narrow.channelId?.let { it in realm.channels } == true
+    val pages = rememberPages(list, rows.size, feed, isSubscribed, actions)
     val now = remember(messages) { Instant.now() }
     val use24Hour = use24HourTime(realm.settings)
     LazyColumn(
@@ -348,7 +349,7 @@ private class Pages(private val loadOlder: () -> Unit) {
 }
 
 @Composable
-private fun rememberPages(list: LazyListState, rowCount: Int, feed: FeedState, actions: FeedActions): Pages {
+private fun rememberPages(list: LazyListState, rowCount: Int, feed: FeedState, isSubscribed: Boolean, actions: FeedActions): Pages {
     val pages = remember(actions) { Pages(actions.loadOlder) }
     val isNearEnd by remember(list) {
         derivedStateOf {
@@ -366,7 +367,8 @@ private fun rememberPages(list: LazyListState, rowCount: Int, feed: FeedState, a
         if (!pages.waits) actions.loadOlder()
     }
     val newest = feed.messages.lastOrNull()?.id
-    LaunchedEffect(isNearTop, newest, feed.hasNewest, feed.isLoadingOlder, feed.isLoadingNewer, feed.error) {
+    // Once you subscribe to the channel, there's one more look, as in the joined feed.
+    LaunchedEffect(isNearTop, newest, feed.hasNewest, feed.isLoadingOlder, feed.isLoadingNewer, feed.error, isSubscribed) {
         if (isNearTop && !feed.hasNewest && !feed.isLoadingNewer && !feed.isLoadingOlder && feed.error == null) actions.loadNewer()
     }
     return pages

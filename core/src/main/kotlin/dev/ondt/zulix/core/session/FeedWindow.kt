@@ -18,7 +18,10 @@ sealed interface FeedWindow {
     /** Returns the job that pages, which may leave a fetch running, shown by [FeedState.isLoadingOlder]. */
     fun loadOlder(): Job
 
-    /** Returns the job that pages, which may leave a fetch running, shown by [FeedState.isLoadingNewer]. */
+    /**
+     * Returns the job that pages, which may leave a fetch running, shown by [FeedState.isLoadingNewer]. Does nothing once the
+     * newest message was found, also where no event tells of newer ones: [loadUpdates] asks for those.
+     */
     fun loadNewer(): Job
 
     /**
