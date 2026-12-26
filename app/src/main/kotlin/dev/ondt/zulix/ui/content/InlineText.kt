@@ -769,9 +769,8 @@ private fun Modifier.drawMarks(written: Written, press: MentionPress?, layout: (
                     val baseline = result.getLineBaseline(line)
                     when (mark) {
                         is Underline -> {
-                            val top = (baseline + 0.2143f * em).roundToInt().toFloat()
-                            val thickness = px.roundToInt().coerceAtLeast(1).toFloat()
-                            pieces += { drawRect(mark.color, Offset(left, top), Size(right - left, thickness)) }
+                            val line = underline(left, right, baseline, em)
+                            pieces += { drawRect(mark.color, line.topLeft, line.size) }
                         }
 
                         is Background -> {
@@ -808,6 +807,12 @@ private fun Modifier.drawMarks(written: Written, press: MentionPress?, layout: (
             if (pieces.isNotEmpty()) clipRect { pieces.forEach { it() } }
         }
     }
+}
+
+/** Where a link's underline is, below text on the [baseline] whose [em] is the web app's. */
+internal fun underline(left: Float, right: Float, baseline: Float, em: Float): Rect {
+    val top = (baseline + 0.2143f * em).roundToInt().toFloat()
+    return Rect(left, top, right, top + (em * WEB_PX).roundToInt().coerceAtLeast(1))
 }
 
 /**
@@ -895,7 +900,7 @@ internal fun TextLayoutResult.hasTextAt(at: Offset) = (0 until lineCount).any { 
 /** The text from [start] to [end], a spot for each line it's on. */
 private fun TextLayoutResult.spots(start: Int, end: Int, press: TapPress? = null, action: () -> Unit): List<TapSpot> = buildList {
     forEachPiece(start, end) { line, left, right, _, _ ->
-        add(TapSpot(Rect(left, getLineTop(line), right, getLineBottom(line)), press, action))
+        add(TapSpot(Rect(left, getLineTop(line), right, getLineBottom(line)), press, action = action))
     }
 }
 
@@ -910,7 +915,7 @@ private fun rounded(rect: Rect, radius: Float, left: Boolean, right: Boolean) = 
  * Calls [piece] for each line [start] to [end] lies on, with its horizontal bounds on that line
  * (without spaces where it breaks), and whether the piece holds the range's start and end.
  */
-private inline fun TextLayoutResult.forEachPiece(
+internal inline fun TextLayoutResult.forEachPiece(
     start: Int,
     end: Int,
     piece: (line: Int, left: Float, right: Float, isStart: Boolean, isEnd: Boolean) -> Unit,
@@ -934,7 +939,7 @@ private inline fun TextLayoutResult.forEachPiece(
  * enough to look at the ends of the runs: in left-to-right code in a right-to-left line, the
  * code's first character isn't at an end of the whole.
  */
-private fun TextLayoutResult.horizontalExtent(start: Int, end: Int): Pair<Float, Float> {
+internal fun TextLayoutResult.horizontalExtent(start: Int, end: Int): Pair<Float, Float> {
     var left = Float.POSITIVE_INFINITY
     var right = Float.NEGATIVE_INFINITY
     var direction = getBidiRunDirection(start)

@@ -79,6 +79,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.HoldAreas
 import dev.ondt.zulix.ui.components.LocalHoldAreas
+import dev.ondt.zulix.ui.components.LocalNameLinks
 import dev.ondt.zulix.ui.components.LocalTapAreas
 import dev.ondt.zulix.ui.components.TapAreas
 import dev.ondt.zulix.ui.components.asPress
@@ -88,6 +89,7 @@ import dev.ondt.zulix.ui.components.holdAreas
 import dev.ondt.zulix.ui.components.holdable
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.quietTap
+import dev.ondt.zulix.ui.components.rememberNameLinks
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.components.tapAreas
 import dev.ondt.zulix.ui.components.tapRipple
@@ -722,26 +724,31 @@ fun RecipientHeader(
     matches: List<IntRange> = emptyList(),
 ) {
     val holdLabel = stringResource(conversation.menuLabel)
-    ConversationLine(
-        conversation,
-        realm,
-        modifier.fillMaxWidth().topicBar()
-            .then(if (onClick != null) Modifier.holdable(holdLabel, onHold, onClick = onClick) else Modifier)
-            .height(RecipientBarHeight).padding(start = Gutter),
-        showsChannel = showChannel,
-        matches = matches,
-        // All the bars are as high, as the one stuck to the top takes any of their places.
-        topicLines = 1,
-    ) {
-        // As high as the bar and up to its end, to be easy to hit.
-        val presses = remember { MutableInteractionSource() }
-        Box(Modifier.dateClickable(presses, onDateClick, holdLabel, onHold).fillMaxHeight().padding(end = Gutter), Alignment.Center) {
-            Text(
-                dayName(date),
-                Modifier.tapRipple(presses),
-                style = MessageTypography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    // Without a tap of its own it's only a picture of a bar.
+    val links = if (onClick == null) null else rememberNameLinks(conversation, realm)
+    CompositionLocalProvider(LocalNameLinks provides links) {
+        ConversationLine(
+            conversation,
+            realm,
+            modifier.fillMaxWidth().topicBar()
+                .then(if (onClick != null) Modifier.holdable(holdLabel, onHold, onClick = onClick) else Modifier)
+                .then(if (links != null) Modifier.tapAreas(links.areas) else Modifier)
+                .height(RecipientBarHeight).padding(start = Gutter),
+            showsChannel = showChannel,
+            matches = matches,
+            // All the bars are as high, as the one stuck to the top takes any of their places.
+            topicLines = 1,
+        ) {
+            // As high as the bar and up to its end, to be easy to hit.
+            val presses = remember { MutableInteractionSource() }
+            Box(Modifier.dateClickable(presses, onDateClick, holdLabel, onHold).fillMaxHeight().padding(end = Gutter), Alignment.Center) {
+                Text(
+                    dayName(date),
+                    Modifier.tapRipple(presses),
+                    style = MessageTypography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

@@ -24,10 +24,12 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.LocalNameLinks
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.centeredOnLine
 import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.topicNameText
+import dev.ondt.zulix.ui.components.withLinks
 
 /**
  * What names a conversation wherever there's room for more than one line: "# channel > topic" ([PathText]), or the
@@ -50,7 +52,7 @@ internal fun ConversationPath(
 ) = when (conversation) {
     is Conversation.Topic -> PathText(
         channel,
-        topicNameText(conversation.topic, realm),
+        topicNameText(conversation.topic, realm).withLinks(LocalNameLinks.current),
         modifier,
         maxLines,
         style,

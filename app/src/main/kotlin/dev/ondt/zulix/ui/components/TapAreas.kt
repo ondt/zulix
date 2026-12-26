@@ -54,14 +54,15 @@ class TapAreas {
                 val above = maxOf(shown.top - place.y, place.y - shown.bottom, 0f)
                 val distance = Offset(beside, above).getDistance()
                 val isInReach =
-                    beside <= maxOf(size - spot.place.width, 0f) / 2 && above <= maxOf(size - spot.place.height, 0f) / 2
+                    beside <= maxOf(size - spot.place.width, 0f) / 2 && above <= maxOf(size - spot.place.height, 0f) / 2 &&
+                        spot.within?.contains(place - origin) != false
                 // Of those right under the finger, the one inside the others, such as a mention in a spoiler's header.
                 val area = spot.place.width * spot.place.height
                 if (isInReach && (distance < nearest || (distance == nearest && area < smallest))) {
                     val inSpot = (place - origin).let {
                         Offset(it.x.coerceIn(spot.place.left, spot.place.right), it.y.coerceIn(spot.place.top, spot.place.bottom))
                     }
-                    winner = part to TapTarget({ spot.press?.show(inSpot) }, spot.action)
+                    winner = part to TapTarget({ spot.press?.show(inSpot) }, spot.onHold, spot.action)
                     nearest = distance
                     smallest = area
                 }
@@ -74,8 +75,17 @@ class TapAreas {
 /** Null where nothing is around to share the taps with. */
 val LocalTapAreas = staticCompositionLocalOf<TapAreas?> { null }
 
-/** A place that a tap does [action] on, and [press] shows it. */
-class TapSpot(val place: Rect, val press: TapPress? = null, val action: () -> Unit)
+/**
+ * A place that a tap does [action] on, and [press] shows it. Its larger touch area stays [within] a place, if what's around that
+ * does something else. With [onHold], what's around it doesn't get its long presses.
+ */
+class TapSpot(
+    val place: Rect,
+    val press: TapPress? = null,
+    val within: Rect? = null,
+    val onHold: (() -> Unit)? = null,
+    val action: () -> Unit,
+)
 
 /** Goes on what holds all the parts of [areas]. It takes the taps beside them. */
 fun Modifier.tapAreas(areas: TapAreas): Modifier = this then TapAreasElement(areas)
@@ -89,7 +99,7 @@ fun Modifier.tapArea(action: (() -> Unit)?, interactions: MutableInteractionSour
     val areas = LocalTapAreas.current
     if (areas == null || action == null) return this
     return this then TapPartElement(areas, takesTaps = false) { size ->
-        listOf(TapSpot(Rect(Offset.Zero, size), interactions?.asPress(), action))
+        listOf(TapSpot(Rect(Offset.Zero, size), interactions?.asPress(), action = action))
     }
 }
 

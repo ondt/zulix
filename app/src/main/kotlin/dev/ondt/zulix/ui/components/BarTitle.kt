@@ -20,10 +20,10 @@ private val TitleOverhang = 4.dp
 
 /**
  * For the title of a top bar that names a conversation, a channel or a person. A tap opens what's about it, which [label]
- * says to TalkBack, and holding it copies the [link] to it. It's as easy to hit as a button.
+ * says to TalkBack, and holding it copies the [link] to it. The [links] in its name have their own taps. It's as easy to hit as a button.
  */
 @Composable
-internal fun Modifier.barTitle(label: String, link: () -> String?, onOpen: () -> Unit): Modifier {
+internal fun Modifier.barTitle(label: String, link: () -> String?, links: NameLinks? = null, onOpen: () -> Unit): Modifier {
     val copy = rememberCopy(R.string.link_copied)
     return layout { measurable, constraints ->
         // The text stays where it is without this.
@@ -38,6 +38,7 @@ internal fun Modifier.barTitle(label: String, link: () -> String?, onOpen: () ->
             onLongClickLabel = stringResource(R.string.action_copy_link_short),
             onLongClick = { link()?.let(copy) },
         )
+        .then(if (links == null) Modifier else Modifier.tapAreas(links.areas))
         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .padding(horizontal = TitleOverhang)
         .wrapContentSize(Alignment.CenterStart)

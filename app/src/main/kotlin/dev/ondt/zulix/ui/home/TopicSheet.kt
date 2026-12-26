@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -27,6 +28,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.content.linksIn
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.TopicVisibility
@@ -39,6 +41,7 @@ import dev.ondt.zulix.core.session.canResolveTopics
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
+import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.HalfOpenSheet
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
@@ -50,6 +53,7 @@ import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
@@ -96,6 +100,7 @@ internal fun TopicSheet(
                 TopicStateChoice(realm.visibility(topic), channel) { onVisibility(topic, it) }
             }
             Column(Modifier.padding(top = 8.dp, bottom = 8.dp)) {
+                TopicLinkRows(topic, realm)
                 if (hasUnread) {
                     PlainRow(
                         stringResource(R.string.mark_all_read),
@@ -115,8 +120,22 @@ internal fun TopicSheet(
     }
 }
 
-// TODO: build what only says it isn't available yet: a topic's links and unstarring all of its messages. The web
+// TODO: build what only says it isn't available yet: the conversations that a topic links to or that link to it,
+//  and unstarring all of its messages. The web
 //  app hides them where there's nothing to show or unstar.
+
+/** Opens what's linked in the topic's name. It's in every sheet of the topic, as the name may be cut, and isn't a link in lists. */
+@Composable
+private fun TopicLinkRows(topic: Conversation.Topic, realm: RealmState) {
+    val close = rememberSheetCloser()
+    val open = LocalContentEnvironment.current.onOpenLink
+    for (link in remember(topic, realm.linkifiers) { realm.linkifiers.linksIn(topic.topic) }) {
+        val text = topic.topic.substring(link.start, link.end)
+        PlainRow({ close { open(link.url) } }, { AppIcon(R.drawable.ic_symbol_open_in_new) }) {
+            Text(stringResource(R.string.topic_open_link, text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
 
 /** The most used first, as the sheet may open only half way and hide the last ones. */
 @Composable
@@ -183,7 +202,7 @@ private fun TopicActions(
             icon = R.drawable.ic_symbol_link,
         )
     }
-    PlainRow(stringResource(R.string.topic_view_links), notYet, icon = R.drawable.ic_symbol_dataset_linked)
+    PlainRow(stringResource(R.string.topic_linked_conversations), notYet, icon = R.drawable.ic_symbol_dataset_linked)
     if (realm.starred.isNotEmpty()) PlainRow(stringResource(R.string.topic_unstar_all), notYet, icon = R.drawable.ic_symbol_star)
 }
 

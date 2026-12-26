@@ -47,20 +47,21 @@ fun Modifier.longPressOver(action: () -> Unit): Modifier {
 @Composable
 fun Modifier.quietTap(press: TapPress? = null, target: (Offset) -> (() -> Unit)?): Modifier {
     val current by rememberUpdatedState(target)
-    return pointerInput(press) { quietTaps { at -> current(at)?.let { TapTarget({ press?.show(at) }, it) } } }
+    return pointerInput(press) { quietTaps { at -> current(at)?.let { TapTarget({ press?.show(at) }, action = it) } } }
 }
 
 /** What a tap does, and how it shows that it's pressed. */
-internal class TapTarget(val press: () -> (() -> Unit)?, val action: () -> Unit)
+internal class TapTarget(val press: () -> (() -> Unit)?, val onHold: (() -> Unit)? = null, val action: () -> Unit)
 
 /**
- * [quietTap]'s gesture. With [onLongPress], it takes the whole press of what it has a target for, so what's around it doesn't
- * look pressed too.
+ * [quietTap]'s gesture. With [onLongPress], or the target's own [TapTarget.onHold], it takes the whole press of what it has a
+ * target for, so what's around it doesn't look pressed too.
  */
 internal suspend fun PointerInputScope.quietTaps(onLongPress: (() -> Unit)? = null, target: (Offset) -> TapTarget?) = awaitEachGesture {
     val down = awaitFirstDown()
     val tap = target(down.position) ?: return@awaitEachGesture
-    if (onLongPress != null) down.consume()
+    val onHold = tap.onHold ?: onLongPress
+    if (onHold != null) down.consume()
     var endPress: (() -> Unit)? = null
     try {
         var up: PointerInputChange? = null
@@ -69,7 +70,7 @@ internal suspend fun PointerInputScope.quietTaps(onLongPress: (() -> Unit)? = nu
             endPress = tap.press()
             isOver = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis - PRESS_DELAY) { up = waitForUpOrCancellation() } != null
         }
-        if (!isOver) onLongPress?.invoke()
+        if (!isOver) onHold?.invoke()
         val end = up ?: return@awaitEachGesture
         // A flick across something large, such as a whole message.
         if ((end.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture

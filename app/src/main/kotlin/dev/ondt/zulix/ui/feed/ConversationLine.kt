@@ -16,10 +16,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.components.LocalNameLinks
 import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.shownVisibility
+import dev.ondt.zulix.ui.components.withLinks
 import dev.ondt.zulix.ui.home.DirectPath
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recipientBarName
@@ -41,7 +43,7 @@ internal fun ConversationLine(
 ) {
     val isLarge = isLargeFont()
     val (plainName, icons) = recipientBarName(conversation, realm)
-    val name = plainName.withMatches(matches)
+    val name = plainName.withMatches(matches).withLinks(LocalNameLinks.current)
     val channel = (conversation as? Conversation.Topic)?.takeIf { showsChannel }?.let { realm.channel(it.channelId) }
     val state = shownVisibility(conversation, realm)
     val topic = @Composable { inner: Modifier, lines: Int ->

@@ -57,7 +57,7 @@ fun NameWithState(
     fontWeight: FontWeight? = null,
     fontStyle: FontStyle? = null,
 ) {
-    if (state == null) {
+    if (state == null && !name.hasStringAnnotations(NAME_LINK, 0, name.length)) {
         Text(
             name,
             modifier,

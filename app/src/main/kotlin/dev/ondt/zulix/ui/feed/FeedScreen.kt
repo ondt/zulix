@@ -116,6 +116,7 @@ import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FloatingButtonSize
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.LoadingSpinner
+import dev.ondt.zulix.ui.components.LocalNameLinks
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTitle
@@ -135,6 +136,7 @@ import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberHeldName
+import dev.ondt.zulix.ui.components.rememberNameLinks
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.BoxBelow
@@ -797,18 +799,22 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, act
             Modifier.opensPerson(narrow.userId),
         )
 
-        is Narrow.InChannel -> ChannelBarTitle(channel, Modifier.barTitle(stringResource(R.string.channel_info), actions.link, onShowInfo))
+        is Narrow.InChannel -> ChannelBarTitle(
+            channel,
+            Modifier.barTitle(stringResource(R.string.channel_info), actions.link, onOpen = onShowInfo),
+        )
 
         is Narrow.InConversation -> if (realm != null) {
             val conversation = narrow.conversation
             val person = (conversation as? Conversation.Direct)?.recipientIds(realm.selfUserId)?.singleOrNull()
+            val links = rememberNameLinks(conversation, realm)
             val opens = if (person != null) {
                 Modifier.opensPerson(person)
             } else {
                 val label = if (conversation is Conversation.Topic) R.string.topic_options else R.string.group_people
-                Modifier.barTitle(stringResource(label), actions.link, actions.onTitle)
+                Modifier.barTitle(stringResource(label), actions.link, links, actions.onTitle)
             }
-            ConversationTitle(conversation, realm, opens)
+            CompositionLocalProvider(LocalNameLinks provides links) { ConversationTitle(conversation, realm, opens) }
         }
 
         // The search screen has it in its field instead.

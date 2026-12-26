@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.AlignmentLine
@@ -27,7 +29,9 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -56,6 +60,10 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.shownVisibility
+import dev.ondt.zulix.ui.content.forEachPiece
+import dev.ondt.zulix.ui.content.underline
+import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.webEm
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -184,6 +192,17 @@ fun PathText(
         )
     }
     val drawing = remember { Drawing() }
+    // Marked in the end by [withLinks].
+    val links = LocalNameLinks.current?.takeIf { end != null && end.hasStringAnnotations(NAME_LINK, 0, end.length) }
+    val linkColor = ZulixTheme.colors.link
+    val linkActions = links?.links?.map { link ->
+        val label = stringResource(R.string.topic_open_link, end!!.text.substring(link.start, link.end))
+        CustomAccessibilityAction(label) {
+            links.onOpen(link.url)
+            true
+        }
+    }
+    val pressShade = MaterialTheme.colorScheme.onSurface.copy(alpha = RippleDefaults.RippleAlpha.pressedAlpha)
     Layout(
         content = {
             if (symbol != null) symbol(symbolSize)
@@ -212,8 +231,17 @@ fun PathText(
         },
         modifier = modifier
             // One text: of several, only the first gets to TalkBack.
-            .semantics { text = AnnotatedString(listOfNotNull(spokenName.ifEmpty { null }, end?.text).joinToString()) }
-            .drawBehind { drawing.text?.let { drawText(it.text) } },
+            .semantics {
+                text = AnnotatedString(listOfNotNull(spokenName.ifEmpty { null }, end?.text).joinToString())
+                if (linkActions != null) customActions = linkActions
+            }
+            .then(if (links == null) Modifier else Modifier.tapSpots(links.areas) { drawing.linkSpots(links, end?.text.orEmpty()) })
+            .drawBehind {
+                val fitted = drawing.text ?: return@drawBehind
+                for (link in fitted.links) if (link.url == drawing.pressedLink) drawRect(pressShade, link.place.topLeft, link.place.size)
+                drawText(fitted.text)
+                for (link in fitted.links) drawRect(linkColor.copy(alpha = 0.3f), link.underline.topLeft, link.underline.size)
+            },
         measurePolicy = remember(path) { PathMeasurePolicy(path, drawing) },
     )
 }
@@ -242,7 +270,20 @@ fun ChannelBarTitle(channel: Channel?, modifier: Modifier = Modifier, filters: S
 
 private class Drawing {
     var text by mutableStateOf<Fitted?>(null)
+    var pressedLink by mutableStateOf<String?>(null)
+
+    fun linkSpots(links: NameLinks, name: String): List<TapSpot> = text?.links.orEmpty().map { link ->
+        val whole = links.links.first { it.url == link.url }.let { name.substring(it.start, it.end) }
+        val press = TapPress {
+            pressedLink = link.url
+            { pressedLink = null }
+        }
+        TapSpot(link.place, press, link.touch, { links.onHold(link.url, whole) }) { links.onOpen(link.url) }
+    }
 }
+
+/** What a link of the name has on one line: all of the line's height, its [underline], and the [touch] area it keeps to. */
+private class LinkPiece(val url: String, val place: Rect, val underline: Rect, val touch: Rect)
 
 private class PathMeasurePolicy(private val path: Path, private val drawing: Drawing) : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
@@ -297,7 +338,29 @@ private fun slot(width: TextUnit, height: TextUnit) = Placeholder(width, height,
 private class PathStyles(val name: SpanStyle, val end: SpanStyle)
 
 /** The [text] that fits. Its mark is behind it at [markLeft] where the text itself has no room for it, as it's cut there. */
-private class Fitted(val text: TextLayoutResult, val markLeft: Int? = null, val width: Int = text.size.width)
+private class Fitted(val text: TextLayoutResult, val markLeft: Int? = null, val width: Int = text.size.width) {
+    /** What's there of the links in the name, as what's cut can't be tapped. */
+    val links: List<LinkPiece> by lazy(LazyThreadSafetyMode.NONE) {
+        val shown = text.layoutInput.text
+        val style = text.layoutInput.style
+        val em = with(text.layoutInput.density) { style.fontSize.takeOrElse { 16.sp }.toPx() } * style.webEm
+        buildList {
+            for (link in shown.getStringAnnotations(NAME_LINK, 0, shown.length)) {
+                text.forEachPiece(link.start, link.end) { line, left, right, _, _ ->
+                    val place = Rect(left, text.getLineTop(line), right, text.getLineBottom(line))
+                    // The words beside it and on the lines above and below do something else.
+                    val touch = Rect(
+                        left,
+                        if (line == 0) Float.NEGATIVE_INFINITY else place.top,
+                        right,
+                        if (line == text.lineCount - 1) Float.POSITIVE_INFINITY else place.bottom,
+                    )
+                    add(LinkPiece(link.item, place, underline(left, right, text.getLineBaseline(line), em), touch))
+                }
+            }
+        }
+    }
+}
 
 /** The texts a [PathText] is made of, and how much of them fits. */
 private class Path(
