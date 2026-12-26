@@ -306,7 +306,7 @@ internal fun FoundCards(
                 }
             }
         } else if (feed.hasOldest && rows.isNotEmpty()) {
-            item(key = "oldest") { QuietLine(oldestText(narrow, realm)) }
+            item(key = "oldest") { OldestNote(narrow, realm, found.onSearch) }
         }
     }
 }

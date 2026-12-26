@@ -489,6 +489,7 @@
     <string name="search_nothing">No messages found</string>
     <string name="search_nothing_in_history">Only messages you received were searched.</string>
     <string name="search_public_channels">Search all public channels</string>
+    <string name="search_public_channels_guest">Search all your public channels</string>
     <string name="search_remove_filters">Remove the filters</string>
     <string name="search_common_words">Common words were excluded from your search: <xliff:g id="words">%s</xliff:g></string>
     <string name="search_two_channels">You are searching for messages that belong to more than one channel, which is not possible.</string>

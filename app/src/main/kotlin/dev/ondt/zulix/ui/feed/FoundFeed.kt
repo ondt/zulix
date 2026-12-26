@@ -19,6 +19,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Search
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.WhileAwake
@@ -47,6 +48,8 @@ data class FoundFeed(
     val leftAt: Long?,
     /** Searches for the same only in this conversation. */
     val onSearchIn: (Conversation) -> Unit,
+    /** Searches for something else in place of this. */
+    val onSearch: (Search) -> Unit,
     /** Shown when nothing was found. */
     val empty: @Composable (RealmState) -> Unit,
 )

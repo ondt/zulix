@@ -358,6 +358,7 @@ private fun Results(
             onPlace = { results.place = it },
             leftAt = results.leftAt,
             onSearchIn = { conversation -> search(results.search.within(conversation, viewModel.realm.value?.selfUserId ?: 0)) },
+            onSearch = { search(it) },
         ) { realm ->
             NothingFound(
                 results.search,

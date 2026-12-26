@@ -1181,7 +1181,7 @@ private fun MessageList(
                     }
                 }
             } else if (feed.hasOldest && items.isNotEmpty()) {
-                item(key = "oldest") { OldestNote(narrow, realm, onNavigate) }
+                item(key = "oldest") { OldestNote(narrow, realm, found?.onSearch ?: { onNavigate(Screen.Search(search = it)) }) }
             }
         }
     }
