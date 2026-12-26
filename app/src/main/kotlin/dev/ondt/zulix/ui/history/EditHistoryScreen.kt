@@ -44,6 +44,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.EditHistoryVisibility
 import dev.ondt.zulix.core.model.Message
@@ -56,8 +57,10 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
+import dev.ondt.zulix.ui.components.appendSymbol
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.channelSymbols
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -198,7 +201,7 @@ private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifie
         ) {
             val unknown = stringResource(R.string.unknown_channel)
             version.channel?.let { move ->
-                Place(R.string.edit_history_channel, move) { realm.channel(it)?.name ?: unknown }
+                Place(R.string.edit_history_channel, move, channelOf = realm::channel) { realm.channel(it)?.name ?: unknown }
             }
             version.topic?.let { move ->
                 Place(R.string.edit_history_topic, move, isItalic = String::isEmpty, topicOf = { it }, name = realm::topicName)
@@ -255,6 +258,7 @@ private fun <T> Place(
     move: MessageVersion.Move<T>,
     isItalic: (T) -> Boolean = { false },
     topicOf: (T) -> String? = { null },
+    channelOf: (T) -> Channel? = { null },
     name: (T) -> String,
 ) {
     val colors = ZulixTheme.colors
@@ -272,12 +276,16 @@ private fun <T> Place(
     Text(
         buildAnnotatedString {
             append("$labelText: ")
+            // Outside the colors, which are the names'.
+            channelOf(move.to)?.let(::appendSymbol)
             append(marked(move.to, Inline.Style.INSERTED))
             if (from != null) {
                 append(" ")
+                channelOf(from)?.let(::appendSymbol)
                 append(marked(from, Inline.Style.DELETED))
             }
         },
         Modifier.clearAndSetSemantics { contentDescription = spoken },
+        inlineContent = channelSymbols(listOfNotNull(move.to, from).mapNotNull(channelOf)),
     )
 }
