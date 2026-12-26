@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecureTextField
@@ -20,9 +21,15 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.ondt.zulix.R
 
 /**
  * A field of a form: Material's text field in its newer look, a rounded fill without a line, with the label in it.
@@ -69,7 +76,7 @@ fun FormField(
     colors = formFieldColors(),
 )
 
-/** A [FormField] for a password or a key. */
+/** A [FormField] for a password or a key, with a button that shows what's typed. It's hidden again when the screen opens anew. */
 @Composable
 fun SecretField(
     state: TextFieldState,
@@ -80,17 +87,28 @@ fun SecretField(
     keyboardOptions: KeyboardOptions,
     onKeyboardAction: KeyboardActionHandler,
     shape: Shape = TextFieldDefaults.roundedShape,
-) = SecureTextField(
-    state,
-    modifier,
-    label = { Text(label) },
-    supportingText = supportingText,
-    isError = isError,
-    keyboardOptions = keyboardOptions,
-    onKeyboardAction = onKeyboardAction,
-    shape = shape,
-    colors = formFieldColors(),
-)
+) {
+    var isShown by remember { mutableStateOf(false) }
+    SecureTextField(
+        state,
+        modifier,
+        label = { Text(label) },
+        trailingIcon = {
+            AppIconButton(
+                if (isShown) R.drawable.ic_symbol_visibility_off else R.drawable.ic_symbol_visibility,
+                stringResource(if (isShown) R.string.secret_hide else R.string.secret_show),
+                { isShown = !isShown },
+            )
+        },
+        supportingText = supportingText,
+        isError = isError,
+        textObfuscationMode = if (isShown) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+        keyboardOptions = keyboardOptions,
+        onKeyboardAction = onKeyboardAction,
+        shape = shape,
+        colors = formFieldColors(),
+    )
+}
 
 /** Between two fields of [JoinedFields] with something between them. */
 private val SplitGap = 16.dp

@@ -1,12 +1,15 @@
 package dev.ondt.zulix.ui.login
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.StringRes
 import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +51,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -363,10 +367,21 @@ private fun MethodStep(
         }
     }
     Column(Modifier.offset(x = -TextActionInset)) {
+        if (server.emailAuthEnabled) {
+            val context = LocalContext.current
+            TextAction(stringResource(R.string.login_forgot), { context.openPasswordReset(server.realmUrl) })
+        }
         TextAction(stringResource(R.string.login_with_api_key), { usesApiKey = true })
         if (options.again == null) TextAction(stringResource(R.string.login_other_server), onChangeServer)
     }
     OtherWays(options)
+}
+
+/** The organization's page that sends a link for a new password. The new one is then typed here. */
+private fun Context.openPasswordReset(realmUrl: String) = try {
+    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, "${realmUrl.trimEnd('/')}/accounts/password/reset/".toUri())
+} catch (_: ActivityNotFoundException) {
+    Toast.makeText(this, R.string.open_failed, Toast.LENGTH_LONG).show()
 }
 
 /**

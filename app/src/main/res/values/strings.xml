@@ -21,6 +21,10 @@
     <string name="login_email">Email</string>
     <string name="login_username">Username or email</string>
     <string name="login_password">Password</string>
+    <string name="login_forgot">Forgot password?</string>
+    <!-- A button at the end of a field for a password or an API key -->
+    <string name="secret_show">Show</string>
+    <string name="secret_hide">Hide</string>
     <string name="login_submit">Log in</string>
     <string name="login_other_server">Use a different server</string>
     <string name="login_revoked">Your server ended this login. Please log in again.</string>
