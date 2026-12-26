@@ -16,7 +16,7 @@ import javax.inject.Singleton
 @Singleton
 class ChannelLooks @Inject constructor(@ApplicationContext context: Context) {
     @Serializable
-    data class Look(val color: String, val isPrivate: Boolean, val isWebPublic: Boolean)
+    data class Look(val color: String, val isPrivate: Boolean, val isWebPublic: Boolean, val isArchived: Boolean = false)
 
     private val looks = SavedByAccount(SavedAccounts.folder(context), "looks", Look.serializer())
 
@@ -31,4 +31,4 @@ class ChannelLooks @Inject constructor(@ApplicationContext context: Context) {
     fun clearAllExcept(keep: Set<AccountKey>) = looks.clearAllExcept(keep)
 }
 
-fun Channel.look() = ChannelLooks.Look(color, isPrivate, isWebPublic)
+fun Channel.look() = ChannelLooks.Look(color, isPrivate, isWebPublic, isArchived)

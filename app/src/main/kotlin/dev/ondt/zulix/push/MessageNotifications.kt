@@ -1045,7 +1045,7 @@ class MessageNotifications @Inject constructor(
          * their outline (the convex hull) to be the same, as it is for the keyline shapes of Material's icons.
          */
         val share = when (id) {
-            R.drawable.ic_lock -> 0.55f
+            R.drawable.ic_lock, R.drawable.ic_archive -> 0.55f
             R.drawable.ic_symbol_group -> 0.635f
             R.drawable.ic_symbol_person -> 0.785f
             else -> 0.5f
@@ -1084,7 +1084,7 @@ class MessageNotifications @Inject constructor(
         val colors = if (isSystemDark()) DarkColors else LightColors
         val color = look?.color ?: DEFAULT_CHANNEL_COLOR
         return Symbol(
-            channelSymbol(isPrivate = look?.isPrivate == true, isWebPublic = look?.isWebPublic == true),
+            channelSymbol(look?.isPrivate == true, look?.isWebPublic == true, look?.isArchived == true),
             color = colors.channelIcon(color),
             fill = colors.recipientBar(color),
         )

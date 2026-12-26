@@ -395,24 +395,21 @@ fun Modifier.foldState(isFolded: Boolean): Modifier {
 @Composable
 fun foldLabel(isFolded: Boolean) = stringResource(if (isFolded) R.string.action_expand_short else R.string.action_collapse_short)
 
-/** A channel's symbol: hash, lock or globe. */
+/** A channel's symbol: hash, lock or globe, or a box if it's archived. */
 @DrawableRes
-fun channelSymbol(isPrivate: Boolean, isWebPublic: Boolean): Int = when {
+fun channelSymbol(isPrivate: Boolean, isWebPublic: Boolean, isArchived: Boolean): Int = when {
+    isArchived -> R.drawable.ic_archive
     isWebPublic -> R.drawable.ic_globe
     isPrivate -> R.drawable.ic_lock
     else -> R.drawable.ic_hashtag
 }
 
-/** Hash, lock or globe in the channel's color, fitted to a [fill] behind it, or a box if it's archived. Gray in a muted row. */
+/** The channel's symbol in its color, fitted to a [fill] behind it. Gray in a muted row. */
 @Composable
 fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.dp, fill: Color = Color.Unspecified) {
     val colors = ZulixTheme.colors
     AppIcon(
-        id = if (channel?.isArchived == true) {
-            R.drawable.ic_archive
-        } else {
-            channelSymbol(isPrivate = channel?.isPrivate == true, isWebPublic = channel?.isWebPublic == true)
-        },
+        id = channelSymbol(channel?.isPrivate == true, channel?.isWebPublic == true, channel?.isArchived == true),
         modifier = modifier,
         size = size,
         tint = when {
