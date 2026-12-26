@@ -102,7 +102,6 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.Block
 import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.model.Channel
-import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
@@ -331,12 +330,8 @@ fun FeedScreen(
                     snackbar.showSnackbar(resources.getString(R.string.reminder_scheduled, resources.fullDateTime(effect.at, use24Hour)))
                 }
 
-                is FeedEffect.ThemeChanged -> launch {
-                    // No undo, as the other command does that.
-                    snackbar.showSnackbar(
-                        resources.getString(if (effect.to == ColorScheme.DARK) R.string.theme_dark else R.string.theme_light),
-                    )
-                }
+                // No undo, as the other command does that.
+                is FeedEffect.ThemeChanged -> launch { snackbar.showSnackbar(resources.getString(effect.text)) }
 
                 is FeedEffect.Pinged -> launch { snackbar.showSnackbar(resources.getString(R.string.pinged, effect.milliseconds)) }
 

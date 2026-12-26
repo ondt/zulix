@@ -153,7 +153,7 @@ internal fun FeedBox(
             writing.send(it)
             wayBack?.onDismiss?.invoke()
         },
-        onCommand = viewModel::runCommand,
+        onCommand = writing::runCommand,
         drafts,
         remember(realm.scheduledMessages, to) { if (to == null) 0 else realm.scheduledIn(to).size },
         open,

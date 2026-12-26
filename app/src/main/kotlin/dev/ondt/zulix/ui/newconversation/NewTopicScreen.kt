@@ -320,6 +320,10 @@ fun NewTopicScreen(
 
                 is FeedEffect.FilesRemoved -> launch { snackbar.offerBack(effect.text, effect.removed, resources) }
 
+                is FeedEffect.ThemeChanged -> launch { snackbar.tell(resources.getString(effect.text)) }
+
+                is FeedEffect.Pinged -> launch { snackbar.tell(resources.getString(R.string.pinged, effect.milliseconds)) }
+
                 is FeedEffect.Failed -> launch { snackbar.tell(resources.errorMessage(effect.error)) }
 
                 else -> Unit
@@ -482,6 +486,7 @@ private fun FirstMessage(
         obstacle,
         writingNotices(writing, realm, obstacle, hasOthers = false, isPartial = false, onGo = null),
         onSend = writing::send,
+        onCommand = writing::runCommand,
         drafts,
         // It would come and go with every letter of the topic.
         scheduled = 0,

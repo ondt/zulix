@@ -9,6 +9,7 @@ import dev.ondt.zulix.core.api.GifApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.content.parseMessageContent
+import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.TopicVisibility
@@ -58,6 +59,7 @@ import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.measureTimedValue
 
 /** What's kept of a [FeedWriting] while Android has stopped the app, such as while another one takes a photo for it. */
 @Serializable
@@ -503,8 +505,43 @@ class FeedWriting(
         tell(FeedEffect.Sent(conversation, localId))
     }
 
+    /** Does what the web app's slash command [text] says, which is no message (zcommand.ts process). False if it isn't one. */
+    fun runCommand(text: String): Boolean {
+        when (text) {
+            "/ping" -> attempt {
+                val (_, time) = measureTimedValue { session.api.ping() }
+                tell(FeedEffect.Pinged(time.inWholeMilliseconds))
+            }
+
+            "/dark", "/night" -> setTheme(ColorScheme.DARK)
+
+            "/light", "/day" -> setTheme(ColorScheme.LIGHT)
+
+            else -> return false
+        }
+        drop()
+        return true
+    }
+
+    private fun setTheme(theme: ColorScheme) {
+        tell(FeedEffect.ThemeChanged(theme))
+        attempt { session.setColorScheme(theme) }
+    }
+
+    private fun attempt(action: suspend () -> Unit) {
+        scope.launch {
+            try {
+                action()
+            } catch (e: IOException) {
+                tell(FeedEffect.Failed(e))
+            } catch (e: ZulipException) {
+                tell(FeedEffect.Failed(e))
+            }
+        }
+    }
+
     /** Empties the box without sending or keeping what's in it. */
-    fun drop() {
+    private fun drop() {
         if (sending != null) return
         typing.stop()
         drafts.save(draftId, to, "")

@@ -98,7 +98,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.measureTimedValue
 
 data class FeedUiState(
     val realm: RealmState,
@@ -160,7 +159,9 @@ sealed interface FeedEffect {
     data class ReminderScheduled(val at: Instant) : FeedEffect
 
     /** A command changed the theme to [to]. */
-    data class ThemeChanged(val to: ColorScheme) : FeedEffect
+    data class ThemeChanged(val to: ColorScheme) : FeedEffect {
+        val text get() = if (to == ColorScheme.DARK) R.string.theme_dark else R.string.theme_light
+    }
 
     /** The server answered a command that only asks for that, after [milliseconds]. */
     data class Pinged(val milliseconds: Long) : FeedEffect
@@ -633,29 +634,6 @@ class FeedViewModel @AssistedInject constructor(
 
             else -> After.BELOW
         }
-    }
-
-    /** Does what the web app's slash command [text] says, which is no message (zcommand.ts process). False if it isn't one. */
-    fun runCommand(text: String): Boolean {
-        when (text) {
-            "/ping" -> attempt {
-                val (_, time) = measureTimedValue { session.api.ping() }
-                _effects.send(FeedEffect.Pinged(time.inWholeMilliseconds))
-            }
-
-            "/dark", "/night" -> setTheme(ColorScheme.DARK)
-
-            "/light", "/day" -> setTheme(ColorScheme.LIGHT)
-
-            else -> return false
-        }
-        writing.drop()
-        return true
-    }
-
-    private fun setTheme(theme: ColorScheme) {
-        _effects.trySend(FeedEffect.ThemeChanged(theme))
-        attempt { session.setColorScheme(theme) }
     }
 
     /** Why the message [localId] couldn't be sent, or null once it was. */
