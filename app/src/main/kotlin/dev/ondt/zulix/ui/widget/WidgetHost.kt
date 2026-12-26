@@ -7,8 +7,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,14 +76,7 @@ fun MessageBody(message: Message, onLongPress: () -> Unit) {
         Widgets.of(message.senderId, message.submessages, self, mine)
     }
     val send: SendWidgetEvent? = host?.send?.let { send -> SendWidgetEvent { event, onFailed -> send(message.id, event, onFailed) } }
-    val haptics = LocalHapticFeedback.current
-    val longPress = remember(onLongPress, haptics) {
-        {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onLongPress()
-        }
-    }
-    CompositionLocalProvider(LocalWidgetLongPress provides longPress) {
+    CompositionLocalProvider(LocalWidgetLongPress provides onLongPress) {
         when (widget) {
             null -> MessageContentView(message.content)
 

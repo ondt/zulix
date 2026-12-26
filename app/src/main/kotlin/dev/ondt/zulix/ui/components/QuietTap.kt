@@ -19,7 +19,7 @@ import androidx.compose.ui.input.pointer.pointerInput
  */
 @Composable
 fun Modifier.longPressOver(action: () -> Unit): Modifier {
-    val current by rememberUpdatedState(action)
+    val hold = rememberVibrating(action)
     return pointerInput(Unit) {
         awaitEachGesture {
             if (!awaitFirstDown(requireUnconsumed = false).isConsumed) return@awaitEachGesture
@@ -28,7 +28,7 @@ fun Modifier.longPressOver(action: () -> Unit): Modifier {
                 true
             }
             if (isOver != null) return@awaitEachGesture
-            current()
+            hold()
             // Before the pressed one sees them, which then gives up its tap.
             do {
                 val event = awaitPointerEvent(PointerEventPass.Initial)

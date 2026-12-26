@@ -40,10 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -422,7 +420,6 @@ private fun MatchRow(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val haptics = LocalHapticFeedback.current
     val isLarge = isLargeFont()
     val isMuted = message.senderId in realm.mutedUserIds
     val style = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface)
@@ -447,10 +444,7 @@ private fun MatchRow(
         Modifier.combinedClickable(
             onClickLabel = stringResource(R.string.search_open_result),
             onLongClickLabel = stringResource(R.string.message_menu),
-            onLongClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onLongPress()
-            },
+            onLongClick = onLongPress,
             onClick = onClick,
         ).padding(horizontal = CardPadding),
     ) {

@@ -45,10 +45,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.isSpecified
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -336,25 +334,19 @@ fun channelPresses(
     onMenu: () -> Unit,
     isFolded: Boolean = false,
     onFold: () -> Unit = {},
-): ChannelPresses {
-    val haptics = LocalHapticFeedback.current
-    return ChannelPresses(
-        if (channel.isGeneralChatOnly) stringResource(R.string.action_open_conversation) else tap.label(isFolded),
-        onClick = {
-            when {
-                channel.isGeneralChatOnly -> onNavigate(Conversation.Topic(channel.id, "").toScreen())
-                tap == ChannelAction.TOPICS -> onNavigate(Screen.ChannelTopics(channel.id))
-                tap == ChannelAction.FEED -> onNavigate(Screen.Feed(Narrow.InChannel(channel.id)))
-                else -> onFold()
-            }
-        },
-        stringResource(R.string.channel_menu),
-        onLongClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onMenu()
-        },
-    )
-}
+): ChannelPresses = ChannelPresses(
+    if (channel.isGeneralChatOnly) stringResource(R.string.action_open_conversation) else tap.label(isFolded),
+    onClick = {
+        when {
+            channel.isGeneralChatOnly -> onNavigate(Conversation.Topic(channel.id, "").toScreen())
+            tap == ChannelAction.TOPICS -> onNavigate(Screen.ChannelTopics(channel.id))
+            tap == ChannelAction.FEED -> onNavigate(Screen.Feed(Narrow.InChannel(channel.id)))
+            else -> onFold()
+        }
+    },
+    stringResource(R.string.channel_menu),
+    onLongClick = onMenu,
+)
 
 /** For what isn't a Material row, which takes [channelPresses] itself. */
 fun Modifier.channelClickable(presses: ChannelPresses): Modifier = combinedClickable(

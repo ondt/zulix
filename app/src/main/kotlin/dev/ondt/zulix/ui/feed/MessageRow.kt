@@ -42,11 +42,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -284,12 +282,8 @@ private fun MessageRowContent(
     val isHidden = item.isHidden()
     val environment = LocalContentEnvironment.current
     val openPerson: ((Int) -> Unit)? = if (opensPeople) ({ environment.onOpenPerson(it, message.conversation) }) else null
-    val haptics = LocalHapticFeedback.current
     val holdAreas = remember { HoldAreas() }
-    val longPress = {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        (holdAreas.atPress() ?: onLongPress)()
-    }
+    val longPress = { (holdAreas.atPress() ?: onLongPress)() }
     val tapAreas = remember { TapAreas() }
     Row(
         Modifier

@@ -39,7 +39,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.rememberVibrating
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.leavesLongPress
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -284,7 +284,7 @@ internal fun WidgetField(
     )
     val style = LocalTextStyle.current.copy(color = MaterialTheme.colorScheme.onSurface)
     val longPress = LocalWidgetLongPress.current
-    val currentLongPress by rememberUpdatedState(longPress)
+    val vibrating = rememberVibrating { longPress?.invoke() }
     val requester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
     // A height set from outside (a bar stretching it to its line) reaches the field itself.
@@ -323,7 +323,7 @@ internal fun WidgetField(
         if (!isFocused && longPress != null) {
             Box(
                 Modifier.matchParentSize().pointerInput(requester) {
-                    detectTapGestures(onLongPress = { currentLongPress?.invoke() }) { requester.requestFocus() }
+                    detectTapGestures(onLongPress = { vibrating() }) { requester.requestFocus() }
                 },
             )
         }

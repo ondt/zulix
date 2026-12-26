@@ -21,9 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -128,7 +126,6 @@ fun ReactionRow(chips: List<ReactionChip>, onToggle: ((Emoji) -> Unit)?, onShowR
 @Composable
 private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReactors: () -> Unit) {
     val colors = ZulixTheme.colors
-    val haptics = LocalHapticFeedback.current
     val presses = remember { MutableInteractionSource() }
     val nameOf = reactorNamer()
     // The web app's vote text: the names joined with ", " (comma_separated_usernames), or the count.
@@ -150,10 +147,7 @@ private fun ReactionChip(chip: ReactionChip, onToggle: (() -> Unit)?, onShowReac
                 onClickLabel = onToggle?.let { stringResource(if (chip.isYours) R.string.reaction_remove else R.string.reaction_add) },
                 onClick = onToggle ?: {},
                 onLongClickLabel = stringResource(R.string.reactions_who),
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onShowReactors()
-                },
+                onLongClick = onShowReactors,
             )
             .sizeIn(minWidth = ReactionPillMinWidth, minHeight = ReactionPillHeight)
             .padding(ReactionPadding)

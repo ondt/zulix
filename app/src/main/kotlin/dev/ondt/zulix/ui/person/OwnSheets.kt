@@ -9,9 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -72,22 +70,16 @@ internal fun rememberHold(held: HasSheet?): Hold? {
 /** For a row that opens the same when it's tapped. */
 @Composable
 internal fun rememberHold(@StringRes label: Int, onHold: () -> Unit): Hold {
-    val haptics = LocalHapticFeedback.current
     val hold by rememberUpdatedState(onHold)
     val name = stringResource(label)
-    return remember(name, haptics) {
-        Hold(name) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            hold()
-        }
-    }
+    return remember(name) { Hold(name) { hold() } }
 }
 
 /** The same for a button or a menu's row, which only know taps. */
 @Composable
 internal fun Modifier.opensHeld(held: HasSheet?): Modifier {
     val hold = rememberHold(held) ?: return this
-    return onHold(hasHaptics = false, onHold = hold.onHold).semantics {
+    return onHold(onHold = hold.onHold).semantics {
         onLongClick(hold.label) {
             hold.onHold()
             true

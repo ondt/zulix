@@ -19,10 +19,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
@@ -120,16 +118,12 @@ internal fun TopicRow(
     onMarkRead: () -> Unit,
     onMenu: () -> Unit,
 ) = MutedRow(row.isMuted) {
-    val haptics = LocalHapticFeedback.current
     val isNew = section == TopicSection.NEW
     GroupRow(
         // Less than Material's 56: there may be hundreds of these.
         Modifier.heightIn(min = 48.dp).markReadAction(onMarkRead.takeIf { row.unread > 0 }),
         onClick = onClick,
-        onLongClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onMenu()
-        },
+        onLongClick = onMenu,
         onLongClickLabel = stringResource(R.string.recent_topic_menu),
         shapes = shapes,
         container = rowContainer(isNew),

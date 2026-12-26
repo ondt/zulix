@@ -35,13 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -102,6 +100,7 @@ import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.quietTaps
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
+import dev.ondt.zulix.ui.components.rememberVibrating
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
@@ -350,16 +349,11 @@ private fun RecentRow(
 ) = MutedRow(realm.isMuted(row.conversation)) {
     val conversation = row.conversation
     val unread = row.unread > 0
-    val haptics = LocalHapticFeedback.current
-    val openMenu = {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        onMenu()
-    }
     val container = rowContainer(unread)
     GroupRow(
         modifier.heightIn(min = 64.dp).markReadAction(onMarkRead.takeIf { unread }),
         onClick = onClick,
-        onLongClick = openMenu,
+        onLongClick = onMenu,
         onLongClickLabel = stringResource(conversation.menuLabel),
         shapes = shapes,
         container = container,
@@ -379,7 +373,7 @@ private fun RecentRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
-                    Participants(row, realm, if (leftOut == null && !isLarge) MAX_AVATARS else 2, openMenu)
+                    Participants(row, realm, if (leftOut == null && !isLarge) MAX_AVATARS else 2, onMenu)
                 }
                 if (leftOut != null && !isLarge) Quiet(stringResource(leftOut.label), Modifier.padding(start = 8.dp))
                 TimeText(time, unread)
@@ -555,10 +549,11 @@ private fun VisibilityMark(visibility: TopicVisibility, onMenu: () -> Unit) = Ma
 private fun Participants(row: RecentConversation, realm: RealmState, max: Int, onLongClick: () -> Unit) {
     val (shown, more) = participants(row.senders, max)
     val openPerson = LocalContentEnvironment.current.onOpenPerson
+    val hold = rememberVibrating(onLongClick)
     // One area for all of them, which Compose widens to 48dp: beside or between two, the nearest is meant.
     val presses = remember(shown.size) { List(shown.size) { MutableInteractionSource() } }
-    val touch = Modifier.pointerInput(row.conversation, shown, realm.mutedUserIds, openPerson, onLongClick) {
-        quietTaps(onLongPress = onLongClick) { at ->
+    val touch = Modifier.pointerInput(row.conversation, shown, realm.mutedUserIds, openPerson, hold) {
+        quietTaps(onLongPress = hold) { at ->
             val index = ((at.x + AvatarGap.toPx() / 2) / (AvatarSize + AvatarGap).toPx()).toInt()
             val person = if (index < shown.size || more == 0) shown.getOrNull(index.coerceAtMost(shown.lastIndex)) else null
             if (person == null || person in realm.mutedUserIds) {

@@ -46,15 +46,30 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
+ * [onHold] with the vibration of a long press, for gestures of our own: [combinedClickable][androidx.compose.foundation.combinedClickable]
+ * and Material's rows vibrate by themselves. It stays the same one while [onHold] changes.
+ */
+@Composable
+internal fun rememberVibrating(onHold: () -> Unit): () -> Unit {
+    val haptics = LocalHapticFeedback.current
+    val hold by rememberUpdatedState(onHold)
+    return remember(haptics) {
+        {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            hold()
+        }
+    }
+}
+
+/**
  * Holding a button that only knows taps does [onHold] and doesn't press it, also while it's disabled. [onLetGo] comes once
  * the finger lifts after that. TalkBack isn't told, which takes an action of its own.
  */
 @Composable
-internal fun Modifier.onHold(onLetGo: () -> Unit = {}, hasHaptics: Boolean = true, onHold: () -> Unit): Modifier {
-    val haptics = LocalHapticFeedback.current
-    val hold by rememberUpdatedState(onHold)
+internal fun Modifier.onHold(onLetGo: () -> Unit = {}, onHold: () -> Unit): Modifier {
+    val hold = rememberVibrating(onHold)
     val letGo by rememberUpdatedState(onLetGo)
-    return pointerInput(haptics) {
+    return pointerInput(hold) {
         awaitEachGesture {
             // In the pass before the button's own, so that its press can be ended.
             val pass = PointerEventPass.Initial
@@ -62,7 +77,6 @@ internal fun Modifier.onHold(onLetGo: () -> Unit = {}, hasHaptics: Boolean = tru
             try {
                 withTimeout(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation(pass) }
             } catch (_: PointerEventTimeoutCancellationException) {
-                if (hasHaptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 hold()
                 try {
                     do {

@@ -27,10 +27,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -233,15 +231,11 @@ private fun PictureRow(
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) = MutedRow(isMuted) {
-    val haptics = LocalHapticFeedback.current
     val container = rowContainer(isUnread)
     GroupRow(
         modifier.heightIn(min = 64.dp),
         onClick = onClick,
-        onLongClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onHold()
-        },
+        onLongClick = onHold,
         onLongClickLabel = stringResource(conversation.menuLabel),
         shapes = shapes,
         container = container,

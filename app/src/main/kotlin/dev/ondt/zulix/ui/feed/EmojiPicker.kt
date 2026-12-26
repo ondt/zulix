@@ -665,20 +665,12 @@ internal fun EmojiName(emoji: Emoji?, realm: RealmState, modifier: Modifier, onD
 
 /** Something with an emoji on it that can be tapped, and held to show the emoji's name, in an [EmojiName]. */
 @Composable
-internal fun Modifier.emojiClickable(role: Role, onClick: () -> Unit, onShowName: (() -> Unit)?): Modifier {
-    val haptics = LocalHapticFeedback.current
-    return combinedClickable(
-        role = role,
-        onLongClickLabel = stringResource(R.string.emoji_show_name).takeIf { onShowName != null },
-        onLongClick = onShowName?.let {
-            {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                it()
-            }
-        },
-        onClick = onClick,
-    )
-}
+internal fun Modifier.emojiClickable(role: Role, onClick: () -> Unit, onShowName: (() -> Unit)?): Modifier = combinedClickable(
+    role = role,
+    onLongClickLabel = stringResource(R.string.emoji_show_name).takeIf { onShowName != null },
+    onLongClick = onShowName,
+    onClick = onClick,
+)
 
 /** An emoji to react with, in the picker or a message's menu. */
 @Composable
