@@ -91,6 +91,7 @@ fun AccountSettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit) =
         }
         Group {
             PageRow(R.string.uploads, R.drawable.ic_symbol_attach_file) { onNavigate(Screen.Uploads) }
+            PageRow(R.string.bots, R.drawable.ic_bot, R.string.bots_summary) { onNavigate(Screen.Bots) }
         }
     }
 

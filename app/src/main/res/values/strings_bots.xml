@@ -1,0 +1,112 @@
+<!-- The pages about bots, in Settings under Zulip account -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="bots">Bots</string>
+    <string name="bots_summary">Yours, and all in the organization</string>
+    <string name="bots_yours">Your bots</string>
+    <string name="bots_all">All bots</string>
+    <string name="bots_add">Add a bot</string>
+    <string name="bots_add_incoming_only">You can create bots that can only send messages.</string>
+    <string name="bots_add_not_allowed">You don\'t have permission to create bots.</string>
+    <string name="bots_filter">Filter bots</string>
+    <string name="bots_show">Show</string>
+    <string name="bots_show_active">Active bots</string>
+    <string name="bots_show_deactivated">Deactivated bots</string>
+    <string name="bots_sort">Sort by</string>
+    <string name="bots_sort_name">Name</string>
+    <string name="bots_sort_email">Email address</string>
+    <string name="bots_sort_type">Type</string>
+    <string name="bots_sort_role">Role</string>
+    <string name="bots_sort_owner">Owner</string>
+    <string name="bots_none_yours">You have no active bots.</string>
+    <string name="bots_none_yours_deactivated">You have no deactivated bots.</string>
+    <string name="bots_none">There are no active bots.</string>
+    <string name="bots_none_deactivated">There are no deactivated bots.</string>
+    <string name="bots_no_match">No bot has this in its name or email address.</string>
+    <string name="bots_role">Role: <xliff:g id="role">%1$s</xliff:g></string>
+    <string name="bots_type_and_owner"><xliff:g id="type">%1$s</xliff:g>, owned by <xliff:g id="owner">%2$s</xliff:g></string>
+    <string name="bot_open_card">Open the bot\'s card</string>
+    <string name="bots_server_heading">Botserver</string>
+    <string name="bots_server_note">The file botserverrc has the keys of all your active outgoing webhooks. Whoever has it can use them.</string>
+    <string name="bots_server_save">Save botserverrc</string>
+    <string name="bots_server_share">Share botserverrc</string>
+
+    <!-- Types -->
+    <string name="bot_type">Type</string>
+    <string name="bot_type_generic">Generic bot</string>
+    <string name="bot_type_generic_summary">Can do most of what a person can, through the API</string>
+    <string name="bot_type_incoming">Incoming webhook</string>
+    <string name="bot_type_incoming_summary">Only sends messages, for example from another service</string>
+    <string name="bot_type_outgoing">Outgoing webhook</string>
+    <string name="bot_type_outgoing_summary">Zulip sends its mentions and direct messages to a web address, which can answer</string>
+    <string name="bot_type_embedded">Embedded bot</string>
+
+    <!-- One of yours -->
+    <string name="bot_edit">Edit</string>
+    <string name="bot_url">Integration URL</string>
+    <string name="bot_url_summary">The address to give to a service, such as GitHub</string>
+    <string name="bot_key_show">Show the API key</string>
+    <string name="bot_key_title">API key of <xliff:g id="bot">%s</xliff:g></string>
+    <string name="bot_key_note">Anyone who has it can use the bot.</string>
+    <string name="bot_key_renew">Make a new API key</string>
+    <string name="bot_key_renew_title">Make a new API key?</string>
+    <string name="bot_key_renew_text">Whatever uses <xliff:g id="bot">%s</xliff:g> with the old key stops working until it gets the new one.</string>
+    <string name="bot_file_save">Save zuliprc</string>
+    <string name="bot_file_share">Share zuliprc</string>
+    <string name="bot_deactivate">Deactivate</string>
+    <string name="bot_deactivate_title">Deactivate <xliff:g id="bot">%s</xliff:g>?</string>
+    <string name="bot_deactivate_text">It then can\'t send messages, read anything or take any other action. You can reactivate it later.</string>
+    <string name="bot_reactivate">Reactivate</string>
+    <string name="bot_reactivate_title">Reactivate <xliff:g id="bot">%s</xliff:g>?</string>
+    <string name="bot_reactivate_text">It will have the same role, owner and channels as before.</string>
+    <string name="unseen_bot">Couldn\'t change a bot: <xliff:g id="reason">%s</xliff:g></string>
+
+    <!-- Creating and editing -->
+    <string name="bot_add_title">New bot</string>
+    <string name="bot_add_action">Create</string>
+    <string name="bot_edit_title">Edit the bot</string>
+    <string name="bot_picture">Picture</string>
+    <string name="bot_picture_made">Made for it, unless you choose one</string>
+    <string name="bot_picture_new">The new one</string>
+    <string name="bot_picture_now">The one it has now</string>
+    <string name="bot_picture_undo">Undo</string>
+    <string name="bot_crop_done">Done</string>
+    <string name="bot_name">Name</string>
+    <string name="bot_short_name">First part of the email address</string>
+    <string name="bot_short_name_problem">Use only letters, digits and dashes.</string>
+    <string name="bot_email_changes"><xliff:g id="address">%s</xliff:g>. What uses this bot needs its new address.</string>
+    <string name="bot_webhook_heading">Where its messages go</string>
+    <string name="bot_webhook_url">Web address</string>
+    <string name="bot_webhook_url_problem">Start it with https:// or http://.</string>
+    <string name="bot_webhook_failed">Couldn\'t load where its messages go</string>
+    <string name="bot_webhook_format">Format</string>
+    <string name="bot_webhook_zulip">Zulip</string>
+    <string name="bot_webhook_slack">Slack-compatible</string>
+
+    <!-- Integration URL -->
+    <string name="integration_copy">Copy URL</string>
+    <string name="integration_failed">Couldn\'t load the integrations</string>
+    <string name="integration">Integration</string>
+    <string name="integration_choose">Choose the service that sends the messages</string>
+    <string name="integration_filter">Filter integrations</string>
+    <string name="integration_target">Where to send messages</string>
+    <string name="integration_direct">Direct message to you</string>
+    <string name="integration_matching">Matching channels</string>
+    <string name="integration_matching_summary">Those with the same names as in <xliff:g id="service">%s</xliff:g></string>
+    <string name="integration_channel">A channel</string>
+    <string name="integration_channel_label">Channel</string>
+    <string name="integration_topics">Topics</string>
+    <string name="integration_topics_mapped">Named after the channels in <xliff:g id="service">%s</xliff:g></string>
+    <string name="integration_one_topic">Send everything to a single topic</string>
+    <string name="integration_topic">Topic</string>
+    <string name="integration_topic_required">Messages in this channel need a topic.</string>
+    <string name="integration_options">Options</string>
+    <string name="integration_all_branches">Notify of all branches</string>
+    <string name="integration_branches">Branches</string>
+    <string name="integration_branches_hint">Separate them with commas.</string>
+    <string name="integration_all_events">Notify of all events</string>
+    <string name="integration_events">Events to notify of</string>
+    <string name="integration_events_all">Select all</string>
+    <string name="integration_events_none">Select none</string>
+    <string name="integration_url_heading">URL</string>
+    <string name="integration_url_note">The copied URL has the bot\'s API key in place of the dots. Give it only to the service.</string>
+</resources>

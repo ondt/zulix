@@ -116,6 +116,15 @@ sealed interface Screen : NavKey {
     /** The files you uploaded. */
     @Serializable data object Uploads : Screen
 
+    /** Your bots and everyone else's, from [AccountSettings]. */
+    @Serializable data object Bots : Screen
+
+    /** The form for a new bot, or to change yours with [botId]. */
+    @Serializable data class BotForm(val botId: Int? = null) : Screen
+
+    /** Makes the address at which a service sends messages through your bot. */
+    @Serializable data class IntegrationUrl(val botId: Int) : Screen
+
     /** How Zulip looks and behaves for you, from [AccountSettings]. */
     @Serializable data object Preferences : Screen
 

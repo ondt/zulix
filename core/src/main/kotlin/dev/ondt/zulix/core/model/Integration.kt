@@ -74,7 +74,7 @@ data class IntegrationChoice(
                 Target.DIRECT -> {}
 
                 Target.CHANNEL -> {
-                    add("stream" to channelId.toString())
+                    channelId?.let { add("stream" to it.toString()) }
                     if (service.mapsTopics && mapsTopics) add("channels_map_to_topics" to "1") else topic?.let { add("topic" to it) }
                 }
 

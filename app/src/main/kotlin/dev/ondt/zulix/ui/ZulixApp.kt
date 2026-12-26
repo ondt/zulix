@@ -55,6 +55,9 @@ import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.push.ShortcutOwner
+import dev.ondt.zulix.ui.bots.BotFormScreen
+import dev.ondt.zulix.ui.bots.BotsScreen
+import dev.ondt.zulix.ui.bots.IntegrationUrlScreen
 import dev.ondt.zulix.ui.channel.ChannelScreen
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.components.LocalReconnects
@@ -819,6 +822,12 @@ private fun LoggedInApp(
                             entry<Screen.EditProfile> { EditProfileScreen(::back) }
                             entry<Screen.LoginSettings> { LoginSettingsScreen(::back) }
                             entry<Screen.Uploads> { UploadsScreen(::back, ::navigate) }
+                            entry<Screen.Bots> { BotsScreen(::back, ::navigate) }
+                            entry<Screen.BotForm> { screen ->
+                                // It may be saved just as you go back yourself.
+                                BotFormScreen(screen.botId, onClose = { if (backStack.lastOrNull() == screen) back() })
+                            }
+                            entry<Screen.IntegrationUrl> { IntegrationUrlScreen(it.botId, ::back) }
                             entry<Screen.Preferences> { PreferencesScreen(::back) }
                             entry<Screen.Privacy> { PrivacyScreen(::back) }
                             entry<Screen.NotificationSettings> { NotificationSettingsScreen(::back, ::navigate) }
