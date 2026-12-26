@@ -168,13 +168,6 @@ internal fun WidgetFormSheet(form: WidgetForm, onAdd: (String) -> Unit, onDismis
             then()
         }
     }
-    LaunchedEffect(Unit) {
-        if (form.wasShown) return@LaunchedEffect
-        form.wasShown = true
-        // Its name is there already, to write over.
-        if (form.widget == Widget.TODO_LIST && form.title.text.contentEquals(DEFAULT_LIST_NAME)) form.title.edit { selectAll() }
-        focus.requestFocus()
-    }
     AppBottomSheet(
         {
             form.close(isDone = false)
@@ -182,6 +175,14 @@ internal fun WidgetFormSheet(form: WidgetForm, onAdd: (String) -> Unit, onDismis
         },
         sheet,
     ) {
+        // In here, because the field exists only once the sheet's own window has its content.
+        LaunchedEffect(Unit) {
+            if (form.wasShown) return@LaunchedEffect
+            form.wasShown = true
+            // Its name is there already, to write over.
+            if (form.widget == Widget.TODO_LIST && form.title.text.contentEquals(DEFAULT_LIST_NAME)) form.title.edit { selectAll() }
+            focus.requestFocus()
+        }
         SheetForm(
             stringResource(form.widget.title),
             buttons = { FormButtons(stringResource(form.widget.add), { end { onAdd(form.message) } }, form.canAdd) { end() } },
