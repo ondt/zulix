@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,7 +51,6 @@ import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopy
-import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.components.topicNameText
@@ -77,7 +78,6 @@ internal fun TopicSheet(
     viewModel: TopicSheetViewModel = hiltViewModel(),
 ) {
     val copy = rememberCopy(R.string.link_copied)
-    val notYet = rememberNotYet()
     val channel = realm.channel(topic.channelId)
     val isOpen = channel?.isArchived == false
     // As it opened. The rows below would move as you go to touch them.
@@ -118,7 +118,7 @@ internal fun TopicSheet(
                 // The server keeps no unread messages in channels you aren't subscribed to.
                 val canMarkUnread = !hasUnread && isOpen && topic.channelId in realm.channels
                 val onShowLinked = { showsLinked = true }.takeUnless { linked.isEmpty() }
-                TopicActions(topic, realm, link, canMarkUnread, viewModel, onNavigate, onShowLinked, notYet) {
+                TopicActions(topic, realm, link, canMarkUnread, viewModel, onNavigate, onShowLinked) {
                     copy(it)
                     leave {}
                 }
@@ -127,9 +127,6 @@ internal fun TopicSheet(
         if (showsLinked && !linked.isEmpty()) LinkedConversationsSheet(linked, realm, onNavigate) { showsLinked = false }
     }
 }
-
-// TODO: build what only says it isn't available yet: unstarring all of a topic's messages. The web app hides it where there's
-//  nothing to unstar.
 
 /** Opens what's linked in the topic's name. It's in every sheet of the topic, as the name may be cut, and isn't a link in lists. */
 @Composable
@@ -155,7 +152,6 @@ private fun TopicActions(
     onNavigate: (Screen) -> Unit,
     /** Null if no other topic is linked. */
     onShowLinked: (() -> Unit)?,
-    notYet: () -> Unit,
     onCopy: (String) -> Unit,
 ) {
     val close = rememberSheetCloser()
@@ -223,7 +219,27 @@ private fun TopicActions(
             icon = R.drawable.ic_symbol_mark_chat_unread,
         )
     }
-    if (realm.starred.isNotEmpty()) PlainRow(stringResource(R.string.topic_unstar_all), notYet, icon = R.drawable.ic_symbol_star)
+    // Last, as it may come a moment after the others.
+    val hasStarred by produceState(false, topic) { value = viewModel.hasStarred(topic) }
+    var isUnstarring by rememberSaveable { mutableStateOf(false) }
+    if (hasStarred) {
+        PlainRow(stringResource(R.string.topic_unstar_all), { isUnstarring = true }, icon = R.drawable.ic_symbol_star)
+    }
+    if (isUnstarring) {
+        QuestionDialog(
+            Question.UNSTAR_TOPIC,
+            stringResource(R.string.topic_unstar_title),
+            stringResource(R.string.action_unstar),
+            {
+                isUnstarring = false
+                close { viewModel.unstarAll(topic) }
+            },
+            { isUnstarring = false },
+        ) {
+            Text(stringResource(R.string.topic_unstar_text))
+            ConversationPath(topic, realm, maxLines = 5, style = LocalTextStyle.current)
+        }
+    }
 }
 
 /** What the server calls the explanation of resolving, which shows before the first time (onboarding_steps.py). */
@@ -241,6 +257,14 @@ internal class TopicSheetViewModel @Inject constructor(shown: ShownLogin, privat
         val request = unseenFailures.request(viewModelScope, session, failure)
         request.close()
         request.start { session.moves.setResolved(topic, resolved) }
+    }
+
+    suspend fun hasStarred(topic: Conversation.Topic) = session.starredIn(topic).isNotEmpty()
+
+    fun unstarAll(topic: Conversation.Topic) {
+        val request = unseenFailures.request(viewModelScope, session, R.string.unseen_unstar_topic)
+        request.close()
+        request.start { session.unstarAll(topic) }
     }
 
     fun markUnread(topic: Conversation.Topic) {

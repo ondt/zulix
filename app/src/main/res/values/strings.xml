@@ -244,6 +244,8 @@
     <!-- What's linked in a topic's name, such as an issue's number -->
     <string name="topic_open_link">Open <xliff:g id="link">%s</xliff:g></string>
     <string name="topic_unstar_all">Unstar all messages in topic</string>
+    <string name="topic_unstar_title">Unstar messages in topic?</string>
+    <string name="topic_unstar_text">This takes the star off all messages in this topic. It can\'t be undone.</string>
     <string name="topic_move">Move topic</string>
     <string name="topic_rename">Rename topic</string>
     <string name="channels_filter">Filter channels</string>
@@ -1903,6 +1905,7 @@
     <string name="unseen_collapse">Couldn\'t collapse or expand the message: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_link_previews">Couldn\'t change the message\'s link previews: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_star">Couldn\'t star or unstar the message: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_unstar_topic">Couldn\'t unstar the topic\'s messages: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_topic_visibility">Couldn\'t change the topic\'s notifications: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_channel">Couldn\'t change the channel: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_setting">Couldn\'t change a setting of your account: <xliff:g id="reason">%s</xliff:g></string>

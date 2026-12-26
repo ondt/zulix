@@ -58,6 +58,7 @@ enum class Question(
     /** From the feed of all direct messages. */
     MARK_DIRECT_MESSAGES_READ(isOffAtFirst = true),
     RESOLVE_TOPIC(isOffAtFirst = true),
+    UNSTAR_TOPIC(isOffAtFirst = false),
 
     /** One that you can subscribe to again. */
     LEAVE_CHANNEL(isOffAtFirst = true),

@@ -2257,6 +2257,31 @@ class ZulipSession(
     /** Stars a message, or takes the star off, as [setFlag] does. */
     suspend fun setStarred(messageId: Long, starred: Boolean) = setFlag(messageId, MessageFlag.STARRED, starred)
 
+    /** The messages of [topic] you starred, as far as they're saved. */
+    suspend fun starredIn(topic: Conversation.Topic): List<Long> {
+        val realm = _state.value ?: return emptyList()
+        if (realm.starred.isEmpty()) return emptyList()
+        val filter = RowFilter.of(Narrow.InConversation(topic), realm.selfUserId)
+        return try {
+            store.readAt { ids(filter, 0, LIVE, descending = false, limit = Int.MAX_VALUE) }.first.filter { it in realm.starred }
+        } catch (_: StoreException) {
+            emptyList()
+        }
+    }
+
+    /**
+     * Takes the star off every message of [topic] (message_flags.ts unstar_all_messages_in_topic). The server is asked only
+     * about starred messages that aren't saved, before anything changes, so it's all of them or none.
+     */
+    suspend fun unstarAll(topic: Conversation.Topic) {
+        val realm = _state.value ?: return
+        val saved = store.senders(realm.starred).keys
+        val others = realm.starred.filter { it !in saved }.chunked(ID_BATCH_SIZE)
+            .flatMap { batch -> api.messages(batch, Narrow.InConversation(topic), realm.selfUserId).map { it.id } }
+        val ids = starredIn(topic) + others
+        waiting.makeAndWait { waiting.set(ids.map { ChangeKey.Flag(it, MessageFlag.STARRED) }, OFF) { ON } }
+    }
+
     /** Collapses a message to a bar, or shows it again, as [setFlag] does. */
     suspend fun setCollapsed(messageId: Long, collapsed: Boolean) = setFlag(messageId, MessageFlag.COLLAPSED, collapsed)
 
