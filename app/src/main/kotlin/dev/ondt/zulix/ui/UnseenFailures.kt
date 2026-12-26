@@ -90,6 +90,7 @@ private val ChangeKind.failureText
         ChangeKind.TOPIC_VISIBILITY -> R.string.unseen_topic_visibility
         ChangeKind.CHANNEL -> R.string.unseen_channel
         ChangeKind.USER_MUTED -> R.string.unseen_user_muted
+        ChangeKind.STATUS -> R.string.unseen_status
         ChangeKind.SETTING -> R.string.unseen_setting
         ChangeKind.REACTION -> R.string.unseen_reaction
         ChangeKind.READ -> R.string.unseen_read

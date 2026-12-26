@@ -892,7 +892,7 @@ fun MessageBox(
         EmojiPickerSheet(realm, emptySet(), emoji, {
             message.insertEmoji(it)
             written()
-        }) { showsEmojiSheet = false }
+        }, { showsEmojiSheet = false })
     }
 }
 

@@ -123,6 +123,35 @@ internal fun PersonFacts(
 
 private const val MINUTE = 60_000L
 
+/** What only the full profile says about [user]. */
+@Composable
+internal fun MoreFacts(user: User, copy: (String) -> Unit) {
+    val type = when (user.botType) {
+        User.BOT_GENERIC -> R.string.profile_bot_generic
+        User.BOT_INCOMING_WEBHOOK -> R.string.profile_bot_incoming
+        User.BOT_OUTGOING_WEBHOOK -> R.string.profile_bot_outgoing
+        User.BOT_EMBEDDED -> R.string.profile_bot_embedded
+        else -> null
+    }
+    if (user.isBot && type != null) Fact(null, stringResource(type), stringResource(R.string.profile_bot_type))
+    user.joinedAt?.let {
+        val label = when {
+            user.isBot -> R.string.profile_created
+            user.isImportedStub -> R.string.profile_imported
+            else -> R.string.profile_joined
+        }
+        Fact(null, Times.recentDate(Times.day(Instant.ofEpochSecond(it)), withYear = true), stringResource(label))
+    }
+    val id = user.id.toString()
+    Fact(
+        null,
+        id,
+        stringResource(R.string.profile_user_id),
+        copyLabel = stringResource(R.string.profile_copy_user_id),
+        onCopy = { copy(id) },
+    )
+}
+
 /**
  * When someone was last active, in the web app's words (buddy_data.ts user_last_seen_time_status),
  * or null if there's no telling: offline, or where the organization turned presence off.
@@ -136,7 +165,7 @@ private fun lastActive(user: User, realm: RealmState, session: ZulipSession, pre
     val isLive = status == ConnectionStatus.LIVE
     var hasFailed by remember(user.id) { mutableStateOf(false) }
     LaunchedEffect(user.id, isLive, isAround) {
-        if (!isLive || isAround) return@LaunchedEffect
+        if (!isLive || isAround || isYou) return@LaunchedEffect
         hasFailed = false
         try {
             session.findLastActive(user)
@@ -151,9 +180,12 @@ private fun lastActive(user: User, realm: RealmState, session: ZulipSession, pre
     return when {
         isAround -> stringResource(R.string.person_active_now)
 
+        // Always a line, known or not, so that the switch for it stays in its place.
+        isYou -> stringResource(R.string.person_appear_offline)
+
         presence == PresenceStatus.IDLE -> stringResource(R.string.presence_idle)
 
-        last != null -> if (Duration.between(last, now).seconds < realm.presenceOfflineAfter.inWholeSeconds && !isYou) {
+        last != null -> if (Duration.between(last, now).seconds < realm.presenceOfflineAfter.inWholeSeconds) {
             // Just now, and the list of who is around doesn't say so yet.
             stringResource(R.string.person_active_now)
         } else {

@@ -49,6 +49,9 @@ sealed interface Screen : NavKey {
 
     @Serializable data class ChannelTopics(val channelId: Int) : Screen
 
+    /** Everything about someone, from their card. */
+    @Serializable data class Profile(val userId: Int) : Screen
+
     /** [isDirect]: only with people. */
 
     // With isDirect, only people are offered, no channels.

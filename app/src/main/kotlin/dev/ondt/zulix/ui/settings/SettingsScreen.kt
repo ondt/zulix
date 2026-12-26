@@ -57,11 +57,12 @@ import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.ChannelTapSettings
 import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.LogOutDialog
-import dev.ondt.zulix.ui.person.opensHeld
+import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberPartsOfPlace
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -299,8 +300,10 @@ fun SettingsContent(
 @Composable
 private fun You(account: Account, realm: RealmState?) {
     val self = realm?.users?.get(account.userId)
+    val openPerson = LocalContentEnvironment.current.onOpenPerson
     GroupRow(
-        Modifier.opensHeld(self?.sheet()),
+        onClick = self?.let { { openPerson(it.id, null) } },
+        hold = rememberHold(self?.sheet()),
         lead = { Avatar(self?.avatarUrl?.let { absoluteUrl(it) }, 56.dp) },
         below = {
             Column {

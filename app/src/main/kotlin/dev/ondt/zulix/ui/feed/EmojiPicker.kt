@@ -172,6 +172,8 @@ fun EmojiPickerSheet(
     choices: EmojiChoices,
     onPick: (Emoji) -> Unit,
     onDismiss: () -> Unit,
+    /** Picking one goes back to the step before it. Otherwise it closes all of the sheet. */
+    isStep: Boolean = false,
 ) {
     fun close() {
         choices.sections.close()
@@ -183,6 +185,7 @@ fun EmojiPickerSheet(
     AppBottomSheet(::close, sheet, title = stringResource(R.string.emoji_more)) {
         EmojiPicker(realm, yours, choices) { emoji ->
             onPick(emoji)
+            if (isStep) return@EmojiPicker close()
             scope.launch {
                 sheet.hide()
                 close()

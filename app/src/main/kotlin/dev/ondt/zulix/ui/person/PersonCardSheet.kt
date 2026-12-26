@@ -20,12 +20,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
@@ -39,11 +42,13 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.compose.mention
@@ -100,6 +105,10 @@ fun PersonCardSheet(
     val copy = rememberCopy()
     val actions = personActions(card, user, realm, here, card.login.drafts::writeIn, onNavigate, copy)
 
+    // On your own card, you can change more.
+    val yours = if (card.madeUp == null && card.userId == realm.selfUserId) hiltViewModel<StatusViewModel>() else null
+    val editProfile = rememberNotYet()
+
     val notReal = card.madeUp?.let { rememberNotReal(it.user.name) }
 
     val isMuted = card.userId in realm.mutedUserIds
@@ -117,17 +126,25 @@ fun PersonCardSheet(
         val openPerson = LocalContentEnvironment.current.onOpenPerson
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
             // Someone you can't see still has a picture, the server's stand-in for it.
-            Header(user, person?.avatarUrl, realm) {
-                when {
-                    user == null || user.isDeleted -> null
-                    !user.isActive -> PresenceStatus.DEACTIVATED
-                    user.isBot -> null
-                    else -> presenceOf(user)
-                }
+            PersonHeader(user, person?.avatarUrl) { user?.shownPresence { presenceOf(user) } }
+            when {
+                user == null || user.isDeleted -> {}
+                yours != null -> YourStatusRow(realm, yours)
+                else -> StatusLine(user.id, realm)
             }
-            if (user != null && !user.isDeleted) Status(user.id, realm)
             if (actions.isNotEmpty()) {
-                Tiles(actions, Modifier.padding(horizontal = SheetMargin).padding(top = 16.dp)) { action, shift ->
+                Tiles(
+                    actions,
+                    Modifier.padding(horizontal = SheetMargin).padding(
+                        top = if (yours ==
+                            null
+                        ) {
+                            16.dp
+                        } else {
+                            8.dp
+                        },
+                    ),
+                ) { action, shift ->
                     Tile(action.look, isDestructive = false, shift) {
                         notReal?.invoke() ?: (if (action.leads) close else leave)(action.run)
                     }
@@ -135,6 +152,19 @@ fun PersonCardSheet(
             }
             if (user != null) {
                 SheetDivider(Modifier.padding(top = 8.dp))
+                if (!user.isDeleted) {
+                    PlainRow(
+                        stringResource(R.string.person_full_profile),
+                        { notReal?.invoke() ?: close { onNavigate(Screen.Profile(user.id)) } },
+                        icon = R.drawable.ic_symbol_info,
+                        summary = stringResource(R.string.person_full_profile_text),
+                    )
+                }
+                if (yours != null) {
+                    PlainRow(stringResource(R.string.profile_edit), editProfile, icon = R.drawable.ic_symbol_edit)
+                    // Where the organization shows nobody's presence, there's nothing to hide.
+                    if (!realm.isPresenceOff) InvisibleSwitch(realm, yours)
+                }
                 PersonFacts(
                     user,
                     realm,
@@ -164,14 +194,21 @@ fun PersonCardSheet(
     }
 }
 
+/** Who someone is, on a card or a page whose color is [behind] it. */
 @Composable
-private fun Header(user: User?, avatarUrl: String?, realm: RealmState, presence: () -> PresenceStatus?) = Row(
+internal fun PersonHeader(
+    user: User?,
+    avatarUrl: String?,
+    behind: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    pictureSize: Dp = PictureSize,
+    presence: () -> PresenceStatus?,
+) = Row(
     Modifier.fillMaxWidth().padding(horizontal = SheetMargin).semantics(mergeDescendants = true) { heading() },
     Arrangement.spacedBy(16.dp),
     Alignment.CenterVertically,
 ) {
     val colors = ZulixTheme.colors
-    WithPresence(presence, MaterialTheme.colorScheme.surfaceContainerLow) { Avatar(avatarUrl?.let { absoluteUrl(it) }, PictureSize) }
+    WithPresence(presence, behind) { Avatar(avatarUrl?.let { absoluteUrl(it) }, pictureSize) }
     Column(Modifier.weight(1f)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -210,7 +247,7 @@ private fun roleName(user: User): Int = when (user.role) {
 }
 
 @Composable
-private fun Status(userId: Int, realm: RealmState) {
+internal fun StatusLine(userId: Int, realm: RealmState) {
     val text = realm.statusText(userId)
     val emoji = realm.statusEmoji(userId)
     if (text.isEmpty() && emoji == null) return
@@ -295,4 +332,12 @@ private fun personActions(
             }
         }
     }
+}
+
+/** What the dot on someone's picture says, or null for none. */
+internal inline fun User.shownPresence(presence: () -> PresenceStatus?): PresenceStatus? = when {
+    isDeleted -> null
+    !isActive -> PresenceStatus.DEACTIVATED
+    isBot -> null
+    else -> presence()
 }

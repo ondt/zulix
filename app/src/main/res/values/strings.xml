@@ -307,6 +307,7 @@
     <string name="person_copy_mention">Copy mention syntax</string>
     <string name="person_copy_mention_short">Copy mention</string>
     <string name="person_active_now">Active now</string>
+    <string name="person_appear_offline">You appear offline</string>
     <string name="person_loading">Loading…</string>
     <plurals name="person_active_minutes_ago">
         <item quantity="one">Active %d minute ago</item>
@@ -328,6 +329,64 @@
     <string name="person_hours"><xliff:g id="hours">%d</xliff:g> h</string>
     <string name="person_minutes"><xliff:g id="minutes">%d</xliff:g> min</string>
     <string name="person_hours_minutes"><xliff:g id="hours">%1$d</xliff:g> h <xliff:g id="minutes">%2$d</xliff:g> min</string>
+    <string name="person_full_profile">Full profile</string>
+    <string name="person_full_profile_text">With channels and groups</string>
+    <string name="status_set">Set status</string>
+    <string name="status_edit">Edit status</string>
+    <string name="status_clear">Clear status</string>
+    <string name="status_text">Your status</string>
+    <string name="status_emoji">Choose an emoji</string>
+    <string name="status_length"><xliff:g id="length">%1$d</xliff:g>/<xliff:g id="most">%2$d</xliff:g></string>
+    <string name="status_suggestions">Suggestions</string>
+    <string name="status_busy">Busy</string>
+    <string name="status_meeting">In a meeting</string>
+    <string name="status_commuting">Commuting</string>
+    <string name="status_sick">Out sick</string>
+    <string name="status_vacationing">Vacationing</string>
+    <string name="status_remote">Working remotely</string>
+    <string name="status_office">At the office</string>
+    <string name="status_invisible">Invisible mode</string>
+    <string name="status_invisible_text">Others can\'t see when you\'re active</string>
+    <string name="profile_edit">Edit your profile</string>
+    <string name="profile_copy_link">Copy link to profile</string>
+    <string name="profile_tab">Profile</string>
+    <string name="profile_channels">Channels</string>
+    <string name="profile_groups">Groups</string>
+    <string name="profile_joined">Joined</string>
+    <string name="profile_created">Created</string>
+    <string name="profile_imported">Account imported</string>
+    <string name="profile_user_id">User ID</string>
+    <string name="profile_copy_user_id">Copy user ID</string>
+    <string name="profile_bot_type">Bot type</string>
+    <string name="profile_bot_generic">Generic bot</string>
+    <string name="profile_bot_incoming">Incoming webhook</string>
+    <string name="profile_bot_outgoing">Outgoing webhook</string>
+    <string name="profile_bot_embedded">Embedded bot</string>
+    <string name="profile_filter_channels">Filter channels</string>
+    <string name="profile_shared_channels">Shared with you</string>
+    <string name="profile_other_channels">Other channels</string>
+    <string name="profile_no_channels">No channel subscriptions</string>
+    <string name="profile_no_channels_you">You aren\'t subscribed to any channels</string>
+    <string name="profile_channels_deactivated">Channels aren\'t shown for deactivated users</string>
+    <string name="profile_channels_failed">Couldn\'t load the channels</string>
+    <string name="profile_subscribe">Subscribe to a channel</string>
+    <string name="profile_unsubscribe_named">Unsubscribe from <xliff:g id="channel">%s</xliff:g></string>
+    <string name="profile_unsubscribe_title">Unsubscribe <xliff:g id="name">%1$s</xliff:g> from <xliff:g id="channel">%2$s</xliff:g>?</string>
+    <string name="profile_unsubscribe_text">They won\'t get its messages anymore.</string>
+    <string name="profile_unsubscribe_private_text">They won\'t get its messages anymore. The channel is private, so they may not be able to rejoin.</string>
+    <string name="profile_filter_groups">Filter groups</string>
+    <string name="profile_shared_groups">Shared with you</string>
+    <string name="profile_other_groups">Other groups</string>
+    <string name="profile_no_groups">Not a member of any groups</string>
+    <string name="profile_no_groups_you">You aren\'t a member of any groups</string>
+    <string name="profile_group_through">Member through <xliff:g id="groups">%s</xliff:g></string>
+    <string name="profile_add_to_group">Add to a group</string>
+    <string name="profile_find_group">Find a group</string>
+    <string name="profile_choose_group">Choose a group</string>
+    <string name="profile_remove">Remove</string>
+    <string name="profile_remove_named">Remove from <xliff:g id="group">%s</xliff:g></string>
+    <string name="profile_remove_title">Remove <xliff:g id="name">%1$s</xliff:g> from <xliff:g id="group">%2$s</xliff:g>?</string>
+    <string name="profile_remove_text">They lose what only this group may do or see.</string>
     <string name="person_mute">Mute this user</string>
     <string name="person_mute_bot">Mute this bot</string>
     <string name="person_unmute">Unmute this user</string>
@@ -1842,6 +1901,10 @@
     <string name="unseen_setting">Couldn\'t change a setting of your account: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_reaction">Couldn\'t change your reaction: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_read">Couldn\'t mark as read or unread: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_status">Couldn\'t change your status: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_add_to_group">Couldn\'t add to the group: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_remove_from_group">Couldn\'t remove from the group: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_group_membership">Couldn\'t join or leave the group: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_change">Couldn\'t save a change: <xliff:g id="reason">%s</xliff:g></string>
     <string name="error_offline">Can\'t reach the server. Check your connection.</string>
     <string name="error_unexpected">Something went wrong: <xliff:g id="detail">%s</xliff:g></string>
@@ -1880,6 +1943,14 @@
     </plurals>
     <string name="group_deactivated">This group has been deactivated.</string>
     <string name="group_empty">This group has no members.</string>
+    <string name="group_you_are_in">You\'re a member</string>
+    <string name="group_you_are_in_through">You\'re a member through <xliff:g id="groups">%s</xliff:g></string>
+    <string name="group_join">Join group</string>
+    <string name="group_leave">Leave group</string>
+    <string name="group_leave_named">Leave <xliff:g id="group">%s</xliff:g></string>
+    <string name="group_leave_title">Leave <xliff:g id="group">%s</xliff:g>?</string>
+    <string name="group_leave_rejoin_text">Mentions of the group won\'t notify you anymore. You can join again.</string>
+    <string name="group_leave_text">Mentions of the group won\'t notify you anymore. You won\'t be able to rejoin by yourself.</string>
     <!-- The menus of files, code and formulas in a message, and what TalkBack calls all of them -->
     <string name="held_options">Options for <xliff:g id="what">%s</xliff:g></string>
     <string name="file_save">Save</string>

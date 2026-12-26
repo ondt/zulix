@@ -62,6 +62,14 @@ enum class Question(
     /** One that you can subscribe to again. */
     LEAVE_CHANNEL(isOffAtFirst = true),
     LEAVE_CHANNEL_FOR_GOOD(isOffAtFirst = false),
+
+    /** One that you can join again. */
+    LEAVE_GROUP(isOffAtFirst = true),
+    LEAVE_GROUP_FOR_GOOD(isOffAtFirst = false),
+
+    /** Someone else, or a bot of yours, from a channel. */
+    UNSUBSCRIBE_PERSON(isOffAtFirst = true),
+    REMOVE_FROM_GROUP(isOffAtFirst = true),
     MUTE_PERSON(isOffAtFirst = true),
     MENTION_CHANNEL(isOffAtFirst = false),
     MENTION_TOPIC(isOffAtFirst = false),

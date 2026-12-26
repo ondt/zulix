@@ -8,6 +8,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -15,6 +16,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
@@ -23,6 +25,8 @@ import dev.ondt.zulix.core.model.allMembers
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canJoin
+import dev.ondt.zulix.core.session.canLeave
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.PlainRow
@@ -30,13 +34,14 @@ import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.person.groupsBetween
 import dev.ondt.zulix.ui.person.rememberHold
 import kotlinx.coroutines.flow.Flow
 import java.text.Collator
 
 /**
  * A user group, from its mention in [conversation], with what the web app's popover says of it (user_group_popover.ts): the groups
- * right in it, and then the people who are in it themselves. A tap on either opens it as the next step.
+ * right in it, and then the people who are in it themselves. Above them you can join it or leave, if you may. A tap on either opens it as the next step.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,6 +51,7 @@ internal fun UserGroupSheet(
     realm: RealmState,
     presence: Flow<Presence?>,
     onDismiss: () -> Unit,
+    viewModel: MembershipViewModel = hiltViewModel(),
 ) {
     val group = realm.userGroups[groupId]
     if (group == null) {
@@ -67,6 +73,15 @@ internal fun UserGroupSheet(
         allMembers(realm.userGroups, group).takeIf { all -> all.all { realm.users[it]?.isInaccessible == false } }?.size
     }
     val name = directory.groupName(group)
+    val canJoin = realm.canJoin(group)
+    val canLeave = realm.canLeave(group)
+    val through = remember(group, realm.userGroups) { groupsBetween(group, realm.selfUserId, realm, directory) }
+    val yours = when {
+        realm.selfUserId in group.members -> stringResource(R.string.group_you_are_in)
+        through.isNotEmpty() -> stringResource(R.string.group_you_are_in_through, through.joinToString())
+        else -> null
+    }
+    DisposableEffect(viewModel, groupId) { onDispose { viewModel.close(group) } }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = name) {
         val environment = LocalContentEnvironment.current
         SheetTitle(AnnotatedString(name), start = { AppIcon(R.drawable.ic_symbol_group) })
@@ -91,11 +106,17 @@ internal fun UserGroupSheet(
                             },
                             if (group.isDeactivated) stringResource(R.string.group_deactivated) else null,
                         )
+                        if (yours !=
+                            null
+                        ) {
+                            Text(yours, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
                         notes.forEach {
                             Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
+                if (canJoin || canLeave) item { MembershipButton(group, realm, isMember = canLeave, viewModel) }
                 items(subgroups, key = { "group ${it.id}" }) {
                     val open = { environment.onOpenGroup(it.id, conversation) }
                     val hold = rememberHold(R.string.group_people, open)

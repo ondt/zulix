@@ -259,8 +259,9 @@ private fun MuteAndPin(isMuted: Boolean, isPinned: Boolean, onMute: (Boolean) ->
         }
     }
 
+/** Asks before you unsubscribe. */
 @Composable
-private fun UnsubscribeDialog(channel: Channel, realm: RealmState, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun UnsubscribeDialog(channel: Channel, realm: RealmState, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val canRejoin = remember(channel.id) { realm.canRejoin(channel) }
     QuestionDialog(
         if (canRejoin) Question.LEAVE_CHANNEL else Question.LEAVE_CHANNEL_FOR_GOOD,

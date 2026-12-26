@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -55,7 +56,7 @@ fun PlainRow(
     },
 ) { Text(title) }
 
-/** Any other row that opens or picks something: [content] with something before it, such as a picture, and [below] it. It's marked if it [takesEnter] from the field above. */
+/** Any other row that opens or picks something: [content] with something before it, such as a picture, [below] it and at its [end]. It's marked if it [takesEnter] from the field above. */
 @Composable
 fun PlainRow(
     onClick: () -> Unit,
@@ -64,14 +65,20 @@ fun PlainRow(
     below: (@Composable () -> Unit)? = null,
     takesEnter: Boolean = false,
     hold: Hold? = null,
+    onClickLabel: String? = null,
+    end: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) = ListItem(
     onClick,
-    modifier.semantics { role = Role.Button },
+    modifier.semantics {
+        role = Role.Button
+        // Material's row has no parameter for it.
+        if (onClickLabel != null) onClick(onClickLabel, null)
+    },
     onLongClick = hold?.onHold,
     onLongClickLabel = hold?.label,
     leadingContent = lead,
-    trailingContent = if (takesEnter) endWithEnter(null) else null,
+    trailingContent = if (takesEnter) endWithEnter(end) else end,
     supportingContent = below,
     colors = if (takesEnter) {
         plainColors().copy(
