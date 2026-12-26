@@ -59,6 +59,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BackBeforeKeyboard
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FoundList
 import dev.ondt.zulix.ui.components.GroupRow
@@ -67,7 +68,6 @@ import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.groupRowColor
 import dev.ondt.zulix.ui.components.isPlainEnter
 import dev.ondt.zulix.ui.components.pillFieldColor
-import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.ContentDirectory
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -370,7 +370,7 @@ private fun SuggestionRow(
         }
 
         is Suggestion.InChannel -> ChannelItem(suggestion.channel, takesEnter, { onHold(suggestion.channel, null) }, onClick) {
-            ChannelLine(suggestion.channel, typed)
+            ChannelName(suggestion.channel, name = suggestion.channel.name.marked(typed))
         }
 
         is Suggestion.InTopic -> {
@@ -385,7 +385,7 @@ private fun SuggestionRow(
             ) {
                 if (topic == null) {
                     // The channel itself, as in the list of channels.
-                    ChannelLine(channel, typed)
+                    ChannelName(channel)
                 } else {
                     val name = topicNameText(topic, realm)
                     PathText(
@@ -460,13 +460,6 @@ private fun ChannelItem(
         end = end,
         content = content,
     )
-}
-
-/** Only the name is cut. */
-@Composable
-private fun ChannelLine(channel: Channel, typed: String) = Row {
-    Line(channel.name.marked(typed), Modifier.weight(1f, fill = false))
-    if (channel.isArchived) Text(" " + stringResource(R.string.archived_mark), color = rowDetailsColor, maxLines = 1)
 }
 
 /** An emoji with its name, which has [typed] in bold. */

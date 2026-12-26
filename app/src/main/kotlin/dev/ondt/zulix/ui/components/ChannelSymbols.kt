@@ -1,18 +1,33 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.em
+import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
+
+// In a list whose rows are channels to look through or pick from, the symbol is in a column of its own, as in the Channels tab.
+// Where a channel's name is part of a text, such as a title or a sentence, the symbol is a character in front of the name.
+
+/** The [channel]'s name on one line, for the row of such a list. "(archived)" stays whole when the [name] is cut. */
+@Composable
+fun ChannelName(channel: Channel, modifier: Modifier = Modifier, name: AnnotatedString = AnnotatedString(channel.name)) = Row(modifier) {
+    Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (channel.isArchived) Text(" " + stringResource(R.string.archived_mark), color = rowDetailsColor, maxLines = 1)
+}
 
 /** What a channel's symbol is in a text: a separator that's invisible and that TalkBack doesn't read. */
 const val CHANNEL_SYMBOL = '\u2063'

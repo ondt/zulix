@@ -45,6 +45,7 @@ import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.FirstDay
 import dev.ondt.zulix.ui.components.Group
@@ -249,7 +250,7 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
                         { openedId = choice.id },
                     )
                 },
-            ) { Text(choice.name, Modifier.padding(vertical = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            ) { ChannelName(choice, Modifier.padding(vertical = 6.dp)) }
         }
         if (channel != null) {
             val topics by remember(channel.id) { viewModel.topics(channel.id) }.collectAsStateWithLifecycle(null)
