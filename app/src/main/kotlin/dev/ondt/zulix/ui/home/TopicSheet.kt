@@ -42,6 +42,7 @@ import dev.ondt.zulix.core.session.canMoveOutOf
 import dev.ondt.zulix.core.session.canMoveWithin
 import dev.ondt.zulix.core.session.canResolveTopics
 import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.ui.LinkTarget
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.AppIcon
@@ -134,10 +135,14 @@ internal fun TopicSheet(
 @Composable
 private fun TopicLinkRows(topic: Conversation.Topic, realm: RealmState) {
     val close = rememberSheetCloser()
-    val open = LocalContentEnvironment.current.onOpenLink
+    val environment = LocalContentEnvironment.current
+    // What opens in Zulix closes the sheet, or is the next step in it, by itself.
+    val open = { url: String ->
+        if (environment.targetOf(url) == LinkTarget.Other) close { environment.onOpenLink(url) } else environment.onOpenLink(url)
+    }
     for (link in remember(topic, realm.linkifiers) { realm.linkifiers.linksIn(topic.topic) }) {
         val text = topic.topic.substring(link.start, link.end)
-        PlainRow({ close { open(link.url) } }, { AppIcon(R.drawable.ic_symbol_open_in_new) }) {
+        PlainRow({ open(link.url) }, { AppIcon(R.drawable.ic_symbol_open_in_new) }) {
             Text(stringResource(R.string.topic_open_link, text), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
