@@ -2218,10 +2218,17 @@ class ZulipSession(
         }
     }
 
-    private val _madeUnread = MutableSharedFlow<Narrow>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** A request to mark everything in [narrow] unread, or a part of it. */
+    class MadeUnread(val narrow: Narrow) {
+        @Volatile
+        var hasFailed = false
+            internal set
+    }
 
-    /** What [markAllUnread] is about to mark, for a feed that shows it not to mark it read again at once. */
-    val madeUnread: SharedFlow<Narrow> = _madeUnread.asSharedFlow()
+    private val _madeUnread = MutableSharedFlow<MadeUnread>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** What [markAllUnread] is about to mark, for a feed that shows it not to mark it read again at once. It comes again if that failed. */
+    val madeUnread: SharedFlow<MadeUnread> = _madeUnread.asSharedFlow()
 
     /**
      * Marks everything in [narrow] unread, or only from the message [from] on, as the web app does. It isn't one of the [WaitingChanges], as only the server
@@ -2230,12 +2237,19 @@ class ZulipSession(
     suspend fun markAllUnread(narrow: Narrow, from: Long? = null) = withContext(confined + NonCancellable) {
         val skipped = HashSet<Int>()
         val self = _state.value?.selfUserId ?: return@withContext
-        _madeUnread.emit(narrow)
+        val made = MadeUnread(narrow)
+        _madeUnread.emit(made)
         var anchor = from
-        do {
-            val isFirst = anchor != null && anchor == from
-            anchor = api.markNarrow(narrow, self, anchor, isRead = false, includesAnchor = isFirst) { skipped += it }
-        } while (anchor != null)
+        try {
+            do {
+                val isFirst = anchor != null && anchor == from
+                anchor = api.markNarrow(narrow, self, anchor, isRead = false, includesAnchor = isFirst) { skipped += it }
+            } while (anchor != null)
+        } catch (e: Exception) {
+            made.hasFailed = true
+            _madeUnread.emit(made)
+            throw e
+        }
         if (skipped.isNotEmpty()) throw naming(skipped)
     }
 

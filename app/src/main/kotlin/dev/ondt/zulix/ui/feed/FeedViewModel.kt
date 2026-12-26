@@ -18,6 +18,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.api.ApiAttachment
 import dev.ondt.zulix.core.api.GifApi
+import dev.ondt.zulix.core.api.SkippedChannelsException
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.content.topicLink
@@ -40,6 +41,7 @@ import dev.ondt.zulix.core.session.MessageMove
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.MessageNotifications
@@ -312,8 +314,13 @@ class FeedViewModel @AssistedInject constructor(
     /** Counts how often all of the feed was marked read here. */
     private val timesRead = MutableStateFlow(0)
 
-    /** After "mark as unread", looking at the messages must not mark them read again. */
+    /** After "mark as unread", looking at the messages must not mark them read again, until you come back from another screen. */
     private val isReadingPaused = MutableStateFlow(false)
+
+    /** What paused it, if that was asked for outside the messages, such as in the topic's sheet. */
+    private var pausedFor: ZulipSession.MadeUnread? = null
+
+    private var isOnScreen = false
 
     private fun unreadReason(chosen: MarkReadOnScroll, realm: RealmState?, isPaused: Boolean): UnreadReason? {
         if (screen.isFound) return null
@@ -559,13 +566,29 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     fun setOnScreen(isOnScreen: Boolean) {
+        this.isOnScreen = isOnScreen
         openConversation.set(this, account.key, conversation.takeIf { isOnScreen })
         if (isOnScreen) conversation?.let { notifications.clear(account, it) }
         writing.setOnScreen(isOnScreen)
     }
 
     init {
-        viewModelScope.launch { session.madeUnread.collect { if (overlaps(it)) isReadingPaused.value = true } }
+        viewModelScope.launch {
+            session.madeUnread.collect { made ->
+                when {
+                    made.hasFailed -> if (made === pausedFor) resumeReading()
+
+                    // Elsewhere, what's marked shows only once you come back, which would end the pause anyway.
+                    isOnScreen && overlaps(made.narrow) && isReadingPaused.compareAndSet(expect = false, update = true) -> pausedFor = made
+                }
+            }
+        }
+    }
+
+    /** Messages seen here are marked read again where Settings say so, as when you come back to a feed in the web app (message_view.ts). */
+    fun resumeReading() {
+        pausedFor = null
+        isReadingPaused.value = false
     }
 
     /** Whether this feed may show messages of [other], a topic or a channel. */
@@ -677,7 +700,7 @@ class FeedViewModel @AssistedInject constructor(
     /** From then on, messages seen here are marked read again where Settings say so. */
     fun markRead() = attempt {
         session.markAllRead(narrow)
-        isReadingPaused.value = false
+        resumeReading()
         timesRead.update { it + 1 }
     }
 
@@ -760,12 +783,20 @@ class FeedViewModel @AssistedInject constructor(
     }
 
     fun markUnread(from: Long) = attempt {
-        isReadingPaused.value = true
+        val isPause = isReadingPaused.compareAndSet(expect = false, update = true)
         val feed = windowNow
         val loaded = feed.messages.filter { it.id >= from }.map { it.id }
         // Those loaded are what's marked without a connection, too.
         val isAll = feed.hasNewest && loaded.size < UNREAD_BY_ID
-        if (isAll || status.value != ConnectionStatus.LIVE) session.markUnread(loaded) else session.markAllUnread(narrow, from)
+        try {
+            if (isAll || status.value != ConnectionStatus.LIVE) session.markUnread(loaded) else session.markAllUnread(narrow, from)
+        } catch (e: Exception) {
+            // Unless some were marked, which reading on would undo.
+            val isPartly = e is SkippedChannelsException &&
+                feed.messages.any { it.id >= from && (it.conversation as? Conversation.Topic)?.channelId !in e.channelIds }
+            if (isPause && !isPartly) resumeReading()
+            throw e
+        }
     }
 
     /** What to tell of a move of messages, once a feed shows again. */

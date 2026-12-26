@@ -92,6 +92,7 @@ import androidx.compose.ui.util.lerp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -418,6 +419,12 @@ fun FeedScreen(
         onPauseOrDispose {
             viewModel.setOnScreen(false)
             locus?.let { activity?.hideLocus(it) }
+        }
+    }
+    LifecycleStartEffect(viewModel, activity) {
+        onStopOrDispose {
+            // Once another screen or view covers it, but not another app, nor as the phone turns.
+            if (activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true) viewModel.resumeReading()
         }
     }
 
