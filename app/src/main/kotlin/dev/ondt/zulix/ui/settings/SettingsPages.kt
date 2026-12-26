@@ -122,6 +122,14 @@ fun AccountSettingsContent(
 
     Group {
         GroupRow(
+            stringResource(R.string.profile),
+            icon = R.drawable.ic_symbol_person_edit,
+            summary = stringResource(R.string.profile_summary),
+            onClick = { onNavigate(Screen.EditProfile) },
+        )
+    }
+    Group {
+        GroupRow(
             stringResource(R.string.settings_notifications),
             icon = R.drawable.ic_symbol_notifications,
             summary = stringResource(R.string.account_notifications_summary),

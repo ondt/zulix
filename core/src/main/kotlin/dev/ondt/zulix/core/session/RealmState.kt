@@ -149,6 +149,8 @@ data class RealmState(
     val typingTimes: TypingTimes = TypingTimes(),
     /** What you may do with your own account. */
     val accountRules: AccountRules = AccountRules(),
+    /** Where your picture is from: "U" for one of your own, "G" for Gravatar, and others the server makes up. */
+    val avatarSource: String = "",
 ) {
     /** The reminders you have for a message, the next one first. */
     fun remindersFor(messageId: Long): List<Reminder> = reminders.values.filter { it.messageId == messageId }.sortedBy { it.at }
@@ -334,6 +336,7 @@ data class RealmState(
                     typingExpiryMilliseconds.milliseconds,
                 ),
                 accountRules = accountRules(),
+                avatarSource = avatarSource,
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
         }
     }
@@ -479,6 +482,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
                         profile = it.profile.with(event.person.profileChange),
                     ),
                 ),
+                avatarSource = event.person.avatarSource?.takeIf { _ -> it.id == selfUserId } ?: avatarSource,
             )
         } ?: this
         ).let { state ->

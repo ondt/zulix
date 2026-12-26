@@ -238,7 +238,7 @@ private fun role(user: User): String {
 }
 
 @StringRes
-private fun roleName(user: User): Int = when (user.role) {
+internal fun roleName(user: User): Int = when (user.role) {
     User.ROLE_OWNER -> R.string.role_owner
     User.ROLE_ADMINISTRATOR -> R.string.role_administrator
     User.ROLE_MODERATOR -> R.string.role_moderator

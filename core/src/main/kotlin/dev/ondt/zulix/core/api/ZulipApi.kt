@@ -15,6 +15,8 @@ import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.basicAuth
 import io.ktor.client.request.forms.FormDataContent
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -25,6 +27,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -626,6 +629,40 @@ class ZulipApi(
     /** Changes your own settings, on every device. Each one's new value is sent the way the API documents it. */
     suspend fun updateSettings(vararg settings: Pair<String, String>) {
         call<JsonObject>(HttpMethod.Patch, "settings") { form(*settings) }
+    }
+
+    /** Changes your name. A server that doesn't allow it ignores this without a word. */
+    suspend fun setName(name: String) = updateSettings("full_name" to name)
+
+    /** Gives you a picture of your own, which the server makes square and small. */
+    suspend fun setAvatar(picture: ByteArray, type: String) {
+        call<JsonObject>(HttpMethod.Post, "users/me/avatar") {
+            val headers = Headers.build {
+                append(HttpHeaders.ContentType, type)
+                append(HttpHeaders.ContentDisposition, "filename=\"avatar.${type.substringAfter('/')}\"")
+            }
+            setBody(MultiPartFormDataContent(formData { append("file", picture, headers) }))
+        }
+    }
+
+    /** Goes back to the picture the server makes up. */
+    suspend fun removeAvatar() {
+        call<JsonObject>(HttpMethod.Delete, "users/me/avatar")
+    }
+
+    /** Fills in a [dev.ondt.zulix.core.model.ProfileField]: a list of IDs for people, a text for all others. */
+    suspend fun setProfileValue(fieldId: Int, value: JsonElement) {
+        val change = buildJsonObject {
+            put("id", fieldId)
+            put("value", value)
+        }
+        call<JsonObject>(HttpMethod.Patch, "users/me/profile_data") { form("data" to JsonArray(listOf(change)).toString()) }
+    }
+
+    suspend fun removeProfileValue(fieldId: Int) {
+        call<JsonObject>(HttpMethod.Delete, "users/me/profile_data") {
+            form("data" to JsonArray(listOf(JsonPrimitive(fieldId))).toString())
+        }
     }
 
     suspend fun addAlertWord(word: String) {

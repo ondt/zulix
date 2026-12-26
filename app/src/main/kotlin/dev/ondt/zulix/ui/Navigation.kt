@@ -107,6 +107,9 @@ sealed interface Screen : NavKey {
     /** Settings saved in the Zulip account, which other Zulip apps share. */
     @Serializable data object AccountSettings : Screen
 
+    /** Your name, picture and what else others see about you. */
+    @Serializable data object EditProfile : Screen
+
     /** What notifies you, from [AccountSettings]. */
     @Serializable data object NotificationSettings : Screen
 

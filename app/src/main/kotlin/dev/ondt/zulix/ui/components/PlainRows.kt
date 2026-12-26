@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -17,7 +18,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 
 /** What a long press does, with what TalkBack calls it. */
@@ -80,16 +84,7 @@ fun PlainRow(
     leadingContent = lead,
     trailingContent = if (takesEnter) endWithEnter(end) else end,
     supportingContent = below,
-    colors = if (takesEnter) {
-        plainColors().copy(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            leadingContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            supportingContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-    } else {
-        plainColors()
-    },
+    colors = if (takesEnter) markedColors() else plainColors(),
     content = content,
 )
 
@@ -142,12 +137,51 @@ fun PlainChoice(
     contentPadding = contentPadding,
 ) { Text(title) }
 
+/**
+ * One of a filtered list that's [isChosen] or not, with a radio button, or with a checkbox if [isOneOfMany] can be. It's marked if it
+ * [takesEnter] from the field above.
+ */
+@Composable
+fun PlainPick(
+    title: String,
+    isChosen: Boolean,
+    onClick: () -> Unit,
+    isOneOfMany: Boolean,
+    takesEnter: Boolean,
+    summary: String? = null,
+    picture: (@Composable () -> Unit)? = null,
+) = ListItem(
+    onClick,
+    Modifier.semantics {
+        role = if (isOneOfMany) Role.Checkbox else Role.RadioButton
+        if (isOneOfMany) toggleableState = ToggleableState(isChosen) else selected = isChosen
+    },
+    leadingContent = {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (isOneOfMany) Checkbox(isChosen, onCheckedChange = null) else RadioButton(isChosen, onClick = null)
+            picture?.invoke()
+        }
+    },
+    trailingContent = if (takesEnter) endWithEnter(null) else null,
+    supportingContent = summary?.let { { Text(it) } },
+    verticalAlignment = RowAlignment,
+    colors = if (takesEnter) markedColors() else plainColors(),
+) { Text(title) }
+
 /** For rows in what has margins of its own, such as a dialog. */
 val NoSidePadding @Composable get() = PaddingValues(vertical = ListItemDefaults.ContentPadding.calculateTopPadding())
 
 /** The radio button or the checkbox says what's chosen; the row stays as it is. */
 @Composable
 private fun plainShapes() = ListItemDefaults.shapes().let { it.copy(selectedShape = it.shape) }
+
+@Composable
+private fun markedColors() = plainColors().copy(
+    containerColor = MaterialTheme.colorScheme.primaryContainer,
+    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    leadingContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    supportingContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+)
 
 @Composable
 private fun plainColors() = ListItemDefaults.colors().let {

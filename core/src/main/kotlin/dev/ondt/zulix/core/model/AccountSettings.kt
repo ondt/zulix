@@ -63,6 +63,12 @@ object AccountSettings {
     val EMAIL_DIGEST = flag("enable_digest_emails")
 
     // endregion
+
+    /** Such as "Europe/Berlin", or empty. */
+    val TIME_ZONE = text("timezone")
+
+    /** Whether to offer the device's time zone where it's another one. */
+    val OFFERS_TIME_ZONE = flag("web_suggest_update_timezone")
 }
 
 /** What the account does about one kind of message: a row of the web app's table of notification triggers. */

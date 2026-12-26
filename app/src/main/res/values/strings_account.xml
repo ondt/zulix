@@ -92,4 +92,43 @@
     <string name="alert_words_none">You have no alert words.</string>
     <string name="unseen_alert_word">Couldn\'t add the alert word: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_alert_word_remove">Couldn\'t remove the alert word: <xliff:g id="reason">%s</xliff:g></string>
+
+    <!-- Profile -->
+    <string name="profile">Profile</string>
+    <string name="profile_summary">Name, picture, time zone and more</string>
+    <string name="profile_card">See your card</string>
+    <string name="profile_card_summary">As other people see you</string>
+    <string name="profile_name">Name</string>
+    <string name="profile_name_empty">Your name can\'t be empty.</string>
+    <string name="profile_name_fixed">Name changes are disabled in this organization.</string>
+    <string name="profile_role">Role</string>
+    <string name="profile_joined">Joined</string>
+    <string name="profile_picture">Profile picture</string>
+    <string name="profile_picture_gravatar">From Gravatar, by your email address</string>
+    <string name="profile_picture_made">Made for you. Choose one of your own.</string>
+    <string name="profile_picture_yours">Your own</string>
+    <string name="profile_picture_fixed">Picture changes are disabled in this organization.</string>
+    <string name="profile_picture_choose">Choose</string>
+    <string name="profile_picture_remove">Remove</string>
+    <string name="profile_picture_remove_title">Remove your profile picture?</string>
+    <string name="profile_picture_remove_text">Others will see one that\'s made for you instead.</string>
+    <string name="profile_picture_crop">Crop the picture</string>
+    <string name="profile_picture_crop_hint">Move it with a finger, zoom with two</string>
+    <string name="profile_picture_unreadable">Zulix couldn\'t open this picture.</string>
+    <string name="profile_about">About you</string>
+    <string name="profile_field_empty">Not filled in</string>
+    <string name="profile_field_required">Not filled in, but your organization asks for it</string>
+    <string name="profile_field_fixed">Only administrators can change this.</string>
+    <string name="profile_field_nothing">Nothing</string>
+    <string name="profile_date_change">Change</string>
+    <string name="profile_field_clear">Clear</string>
+    <string name="profile_field_link">Start with https:// or http://</string>
+    <string name="profile_time_zone">Time zone</string>
+    <string name="profile_time_zone_none">Not set</string>
+    <string name="profile_time_zone_filter">Filter time zones</string>
+    <string name="profile_time_zone_offers">Offer to update to this phone\'s time zone</string>
+    <string name="profile_time_zone_differs">This phone is in another time zone</string>
+    <string name="profile_time_zone_differs_text">The phone has <xliff:g id="phone">%1$s</xliff:g>, your profile <xliff:g id="profile">%2$s</xliff:g>.</string>
+    <string name="profile_time_zone_update">Update</string>
+    <string name="unseen_profile">Couldn\'t change your profile: <xliff:g id="reason">%s</xliff:g></string>
 </resources>

@@ -178,6 +178,7 @@ data class InitialSnapshot(
     @SerialName("server_jitsi_server_url") val serverJitsiUrl: String? = null,
     @SerialName("server_report_message_types") val reportTypes: List<ApiReportType> = emptyList(),
     @SerialName("max_reminder_note_length") val maxReminderNoteLength: Int = 0,
+    @SerialName("avatar_source") val avatarSource: String = "",
     @SerialName("realm_name_changes_disabled") val realmFixesNames: Boolean = false,
     @SerialName("server_name_changes_disabled") val serverFixesNames: Boolean = false,
     @SerialName("realm_avatar_changes_disabled") val realmFixesAvatars: Boolean = false,
@@ -387,9 +388,12 @@ data class ApiProfileField(
     /** Only sent when true. */
     @SerialName("display_in_profile_summary") val isOnCard: Boolean = false,
     @SerialName("use_for_user_matching") val findsPeople: Boolean = false,
+    val required: Boolean = false,
+    @SerialName("editable_by_user") val isEditable: Boolean = true,
+    val hint: String = "",
 ) {
-    fun toProfileField(accountUrls: Map<String, String>) =
-        profileField(id, name, type, isOnCard, data, accountUrls).copy(findsPeople = findsPeople)
+    fun toProfileField(accountUrls: Map<String, String>) = profileField(id, name, type, isOnCard, data, accountUrls)
+        .copy(findsPeople = findsPeople, isRequired = required, isEditable = isEditable, hint = hint)
 }
 
 /** A kind of account the server knows, such as GitHub. */

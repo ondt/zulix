@@ -148,6 +148,7 @@ sealed interface Event {
             @SerialName("user_id") val id: Int,
             @SerialName("full_name") val fullName: String? = null,
             @SerialName("avatar_url") val avatarUrl: String? = null,
+            @SerialName("avatar_source") val avatarSource: String? = null,
             @SerialName("is_active") val isActive: Boolean? = null,
             @SerialName("new_email") val newEmail: String? = null,
             val role: Int? = null,

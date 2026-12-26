@@ -25,6 +25,11 @@ data class ProfileField(
     val urlPattern: String? = null,
     /** Whether what someone wrote there finds them where people are suggested. */
     val findsPeople: Boolean = false,
+    val isRequired: Boolean = false,
+    /** Only administrators can fill in the others. */
+    val isEditable: Boolean = true,
+    /** What to write there, if the organization says. */
+    val hint: String = "",
 ) {
     companion object {
         const val SHORT_TEXT = 1
@@ -96,8 +101,8 @@ private fun entry(field: ProfileField, value: ProfileValue): ProfileEntry? {
     }
 }
 
-/** A list of user IDs in JSON. */
-private fun userIds(json: String): List<Int> = try {
+/** The people in the value of a [ProfileField.USER], which is a list of their IDs in JSON. */
+fun userIds(json: String): List<Int> = try {
     Json.parseToJsonElement(json).jsonArray.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
 } catch (_: IllegalArgumentException) {
     emptyList()

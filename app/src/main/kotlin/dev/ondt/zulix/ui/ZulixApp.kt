@@ -127,6 +127,7 @@ import dev.ondt.zulix.ui.settings.CrashReportScreen
 import dev.ondt.zulix.ui.settings.CrashReportsScreen
 import dev.ondt.zulix.ui.settings.DebugScreen
 import dev.ondt.zulix.ui.settings.DebugViewModel
+import dev.ondt.zulix.ui.settings.EditProfileScreen
 import dev.ondt.zulix.ui.settings.LicenseTextScreen
 import dev.ondt.zulix.ui.settings.LicensesScreen
 import dev.ondt.zulix.ui.settings.MemoryScreen
@@ -811,6 +812,7 @@ private fun LoggedInApp(
                             }
                             entry<Screen.Settings>(metadata = Kept.metadata) { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back, ::navigate) }
+                            entry<Screen.EditProfile> { EditProfileScreen(::back) }
                             entry<Screen.NotificationSettings> { NotificationSettingsScreen(::back, ::navigate) }
                             entry<Screen.ChannelNotifications> { ChannelNotificationsScreen(::back, ::navigate) }
                             entry<Screen.ConfiguredTopics> { ConfiguredTopicsScreen(::back, ::navigate) }
