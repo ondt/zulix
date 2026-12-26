@@ -13,14 +13,16 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,12 +33,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -67,6 +72,7 @@ import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FirstShown
+import dev.ondt.zulix.ui.components.FloatingButtonSize
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoticeMargin
@@ -78,6 +84,7 @@ import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
@@ -477,6 +484,11 @@ private fun ChannelTopicsContent(
     val canStart = state?.realm?.let { realm ->
         realm.channels[channelId]?.let { !it.isGeneralChatOnly && realm.canPostIn(it) && realm.canCreateTopics(it) }
     } == true
+    // Not canScrollBackward, which is false until the first layout, also for a list that comes back scrolled.
+    val isScrolled by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+    }
+    val buttonWidth = remember { mutableIntStateOf(0) }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
@@ -485,9 +497,15 @@ private fun ChannelTopicsContent(
                 val spot = rememberMorphSpot("new topic $channelId", fabLook())
                 val label = stringResource(R.string.new_topic)
                 WithComposeMenu(spot, onNavigate, channelId) { modifier ->
-                    FloatingActionButton(onClick = { spot.open { onNavigate(Screen.NewTopic(channelId)) } }, modifier) {
-                        AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label)
-                    }
+                    SmallExtendedFloatingActionButton(
+                        text = { Text(label) },
+                        // Material leaves the text out for TalkBack.
+                        icon = { AppIcon(R.drawable.ic_symbol_edit_square, contentDescription = label) },
+                        onClick = { spot.open { onNavigate(Screen.NewTopic(channelId)) } },
+                        modifier.onSizeChanged { buttonWidth.intValue = it.width },
+                        // Out of the way of the rows' ends, once you're looking for one.
+                        expanded = !isScrolled && !isLargeFont(),
+                    )
                 }
             }
         },
@@ -530,11 +548,22 @@ private fun ChannelTopicsContent(
                 ConnectionNotice(
                     status,
                     Modifier.align(Alignment.BottomCenter)
-                        .padding(start = NoticeMargin, end = if (canStart) BesideButton else NoticeMargin, bottom = bottom + NoticeMargin),
+                        .padding(start = NoticeMargin, bottom = bottom + NoticeMargin)
+                        .leaveAtEnd {
+                            val button = buttonWidth.intValue + (BesideButton - FloatingButtonSize).roundToPx()
+                            if (canStart) button else NoticeMargin.roundToPx()
+                        },
                 )
             }
         }
     }
+}
+
+/** Padding whose [room], in pixels, is read only in layout, as it changes with each frame while the button does. */
+private fun Modifier.leaveAtEnd(room: Density.() -> Int) = layout { measurable, constraints ->
+    val end = room()
+    val placeable = measurable.measure(constraints.offset(horizontal = -end))
+    layout(placeable.width + end, placeable.height) { placeable.placeRelative(0, 0) }
 }
 
 @Composable

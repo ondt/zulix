@@ -90,7 +90,7 @@ internal data class ContainerLook(val color: Color, val shape: Shape, val elevat
 
 /**
  * A floating action button as a container: Material's FAB color and shape (both defaults of
- * FloatingActionButton) and its resting elevation, level 3.
+ * FloatingActionButton, and the same in SmallExtendedFloatingActionButton) and its resting elevation, level 3.
  */
 @Composable
 internal fun fabLook() = ContainerLook(
