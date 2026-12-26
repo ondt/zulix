@@ -470,6 +470,11 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
 
     is Event.UserAdded -> copy(users = users.put(event.person.id, event.person.toUser()))
 
+    is Event.UserHidden -> copy(
+        users = users.put(event.person.id, User.inaccessible(event.person.id)),
+        userStatus = userStatus.remove(event.person.id),
+    )
+
     is Event.UserUpdated -> (
         users[event.person.id]?.let {
             copy(

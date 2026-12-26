@@ -306,7 +306,7 @@ private fun RealmState.suggestMentions(typed: String, isSilent: Boolean, source:
             Suggestion.Person(user, detail.ifEmpty { null }, "$mention ")
         }
     }
-    for (user in users.values) if (user.isActive) find(user)
+    for (user in users.values) if (user.isActive && user.isOffered) find(user)
     // After those, whose accounts are deactivated, if there are few others.
     val isShort = found.size < FEW_PEOPLE
     if (isShort) for (user in users.values) if (!user.isActive && user.isOffered) find(user)

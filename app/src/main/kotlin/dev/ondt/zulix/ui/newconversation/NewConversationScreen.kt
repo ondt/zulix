@@ -117,7 +117,7 @@ fun RealmState.pickerChoices(): PickerChoices {
     return PickerChoices(
         channels = choices(channels.values.filter { !it.isArchived }, { it.name }, { it.name.lowercase() }),
         people = choices(
-            users.values.filter { it.isActive && it.id !in mutedUserIds },
+            users.values.filter { it.isActive && !it.isInaccessible && it.id !in mutedUserIds },
             { it.name },
             { (if (it.isBot) "1" else "0") + it.name.lowercase() },
         ),

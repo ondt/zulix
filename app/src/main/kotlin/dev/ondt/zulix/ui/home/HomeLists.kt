@@ -223,8 +223,8 @@ fun RealmState.isFound(conversation: Conversation.Direct, query: String): Boolea
 fun RealmState.peopleToWriteTo(query: String): List<User> {
     val mayWriteTo = directCandidates(emptyList())
     return users.values.filter { user ->
-    user.id != selfUserId && user.isActive && !user.isBot && user.id !in mutedUserIds &&
-        Conversation.Direct.of(listOf(user.id), selfUserId) !in recentDirect && directMatches(query, listOf(user)) &&
-        mayWriteTo?.invoke(user.id) != false
-}.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        user.id != selfUserId && user.isActive && !user.isInaccessible && !user.isBot && user.id !in mutedUserIds &&
+            Conversation.Direct.of(listOf(user.id), selfUserId) !in recentDirect && directMatches(query, listOf(user)) &&
+            mayWriteTo?.invoke(user.id) != false
+    }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 }

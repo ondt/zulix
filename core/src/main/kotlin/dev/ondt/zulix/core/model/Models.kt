@@ -95,9 +95,14 @@ data class User(
      * people (zerver/lib/users.py get_data_for_inaccessible_user): the web app shows what the
      * message says for them.
      */
-    val isInaccessible get() = name == "Unknown user" && email.startsWith("user$id@")
+    val isInaccessible get() = name == UNKNOWN && email.startsWith("user$id@")
 
     companion object {
+        private const val UNKNOWN = "Unknown user"
+
+        /** The same stand-in for someone you can't see any more. The address is made up. */
+        fun inaccessible(id: Int) = User(id, UNKNOWN, avatarUrl = null, isBot = false, email = "user$id@unknown.invalid")
+
         const val ROLE_OWNER = 100
         const val ROLE_ADMINISTRATOR = 200
         const val ROLE_MODERATOR = 300

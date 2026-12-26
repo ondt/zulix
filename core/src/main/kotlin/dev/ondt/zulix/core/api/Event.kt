@@ -141,6 +141,13 @@ sealed interface Event {
     @Serializable
     data class UserAdded(val person: ApiUser) : Event
 
+    /** Someone a guest shares no channel with any more, and may not see. The account itself is still there. */
+    @Serializable
+    data class UserHidden(val person: Person) : Event {
+        @Serializable
+        data class Person(@SerialName("user_id") val id: Int, @SerialName("full_name") val name: String)
+    }
+
     @Serializable
     data class UserUpdated(val person: Person) : Event {
         @Serializable
@@ -324,6 +331,7 @@ sealed interface Event {
                 "channel_folder" to "update" -> ChannelFolderUpdated.serializer()
                 "channel_folder" to "reorder" -> ChannelFoldersReordered.serializer()
                 "realm_user" to "add" -> UserAdded.serializer()
+                "realm_user" to "remove" -> UserHidden.serializer()
                 "realm_user" to "update" -> UserUpdated.serializer()
                 "user_group" to "add" -> UserGroupAdded.serializer()
                 "user_group" to "update" -> UserGroupUpdated.serializer()
