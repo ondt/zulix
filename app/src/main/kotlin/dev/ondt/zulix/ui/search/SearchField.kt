@@ -387,6 +387,8 @@ private fun Pill(pill: SearchTerm, realm: RealmState, isMarked: Boolean, onMark:
                 val channel = (pill as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }
                 if (channel != null) PillChannelIcon(channel, style)
                 PillText(value)
+                // On its own, it stays whole when the name is cut.
+                if (channel?.isArchived == true) PillText(AnnotatedString(" " + stringResource(R.string.archived_mark)))
                 PillCross(inWords) { onRemove(null) }
             }
             for (id in people) {

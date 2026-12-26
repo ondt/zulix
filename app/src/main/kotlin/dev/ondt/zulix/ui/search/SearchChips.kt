@@ -48,6 +48,7 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.appendSymbol
 import dev.ondt.zulix.ui.components.channelSymbols
 import dev.ondt.zulix.ui.components.fadingEnds
+import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.topicNameText
 
 // The row under the search field: the filters, or suggestions while you type.
@@ -219,7 +220,10 @@ private fun TermsChip(terms: List<SearchTerm>, realm: RealmState, onClick: () ->
         channels = remember(terms, realm) {
             terms.mapNotNull { (it as? SearchTerm.InChannel)?.let { term -> realm.channel(term.channelId) } }
         },
-        end = inTopic?.let { stringResource(R.string.search_suggested_topic_channel, "$CHANNEL_SYMBOL${it.name}") },
+        end = inTopic?.let {
+            val archived = if (it.isArchived) " " + stringResource(R.string.archived_mark) else ""
+            stringResource(R.string.search_suggested_topic_channel, "$CHANNEL_SYMBOL${it.name}$archived")
+        },
         icon = if (channel != null) {
             null
         } else {
@@ -236,12 +240,14 @@ private fun termText(term: SearchTerm, realm: RealmState): AnnotatedString {
     val channel = (term as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }
     if (channel == null && term !is SearchTerm.Topic) return typedText(term.toText(realm))
     val operator = typedText("${if (term.isNegated) "-" else ""}${term.operator}:")
+    val archived = AnnotatedString(" " + stringResource(R.string.archived_mark), SpanStyle(rowDetailsColor))
     return buildAnnotatedString {
         append(operator)
         append(' ')
         if (channel != null) {
             appendSymbol(channel)
             append(channel.name)
+            if (channel.isArchived) append(archived)
         } else if (term is SearchTerm.Topic) {
             append(topicNameText(term.topic, realm))
         }
