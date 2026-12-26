@@ -292,12 +292,14 @@ fun GroupSwitch(
     modifier: Modifier = Modifier,
     summary: String? = null,
     isEnabled: Boolean = true,
+    @DrawableRes icon: Int? = null,
 ) = SegmentedListItem(
     isOn,
     onChange,
     groupShapes(),
     modifier.semantics { role = Role.Switch }, // Material's row says it's a checkbox
     isEnabled,
+    leadingContent = icon?.let { { AppIcon(it) } },
     trailingContent = { Switch(isOn, onCheckedChange = null, enabled = isEnabled) },
     supportingContent = summary?.let { { Text(it) } },
     verticalAlignment = RowAlignment,

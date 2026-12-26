@@ -1,18 +1,23 @@
 package dev.ondt.zulix.ui.person
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -20,9 +25,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -41,11 +49,13 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.FormField
+import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.PlainRow
-import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetHeading
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.UnfinishedForms
+import dev.ondt.zulix.ui.components.joinedShape
+import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.putBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.compose.FormButtons
@@ -162,6 +172,12 @@ internal fun YourStatusRow(realm: RealmState, viewModel: StatusViewModel) {
         lead = { StatusEmojiOrFace(emoji, realm) },
         end = clear.takeIf { hasStatus },
     ) { viewModel.open(realm) }
+    StatusSheet(realm, viewModel)
+}
+
+/** The form for your status, while it's open. */
+@Composable
+internal fun StatusSheet(realm: RealmState, viewModel: StatusViewModel) {
     viewModel.form?.let { StatusSheet(it, realm, onSave = { viewModel.save(it) }, viewModel::close) }
 }
 
@@ -188,15 +204,16 @@ private fun PlainRow(
 
 /** The web app's "Go invisible": others don't see when you're active, on any device of yours. */
 @Composable
-internal fun InvisibleSwitch(realm: RealmState, viewModel: StatusViewModel) = PlainSwitch(
+internal fun InvisibleSwitch(realm: RealmState, viewModel: StatusViewModel) = GroupSwitch(
     stringResource(R.string.status_invisible),
     !realm.settings.isPresenceShared,
     viewModel::setInvisible,
     summary = stringResource(R.string.status_invisible_text),
+    icon = R.drawable.ic_symbol_visibility_off,
 )
 
 @Composable
-private fun StatusEmojiOrFace(emoji: Emoji?, realm: RealmState) {
+internal fun StatusEmojiOrFace(emoji: Emoji?, realm: RealmState) {
     if (emoji == null) {
         AppIcon(R.drawable.ic_symbol_sentiment_satisfied)
     } else {
@@ -229,35 +246,47 @@ private fun StatusSheet(form: StatusForm, realm: RealmState, onSave: () -> Unit,
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Emoji and text belong together, so they're joined: each has the color of a field, and small corners where they meet. */
 @Composable
-private fun StatusFields(form: StatusForm, realm: RealmState, onSave: () -> Unit, onPickEmoji: () -> Unit) = Row(
+private fun StatusFields(form: StatusForm, realm: RealmState, onSave: () -> Unit, onPickEmoji: () -> Unit) = Column(
     Modifier.fillMaxWidth().padding(horizontal = SheetMargin),
-    Arrangement.spacedBy(8.dp),
 ) {
     val emoji = form.emoji
     val label = stringResource(R.string.status_emoji)
-    // Material's size that is as high as the field.
-    FilledTonalIconButton(
-        onPickEmoji,
-        IconButtonDefaults.shapes(),
-        Modifier.size(IconButtonDefaults.mediumContainerSize()).semantics {
-            contentDescription = if (emoji == null) label else "$label, ${emoji.name}"
-        },
-    ) { StatusEmojiOrFace(emoji, realm) }
-    val count = form.writtenText.characterCount()
-    FormField(
-        form.text,
-        stringResource(R.string.status_text),
-        Modifier.weight(1f),
-        trailingIcon = if (form.isEmpty) {
-            null
-        } else {
-            { AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.status_clear), { form.write("", null) }) }
-        },
-        supportingText = { Text(stringResource(R.string.status_length, count, UserStatus.MAX_LENGTH)) },
-        isError = form.isTooLong,
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        onKeyboardAction = { closeKeyboard -> if (form.canSave) onSave() else closeKeyboard() },
+    // The emoji's part is as high as the field, whatever the size of text.
+    Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        Surface(
+            onPickEmoji,
+            Modifier.width(EmojiWidth).fillMaxHeight().semantics {
+                role = Role.Button
+                contentDescription = if (emoji == null) label else "$label, ${emoji.name}"
+            },
+            shape = joinedShape(joinsStart = false, joinsEnd = true),
+            color = pillFieldColor(isActive = false),
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ) { Box(contentAlignment = Alignment.Center) { StatusEmojiOrFace(emoji, realm) } }
+        FormField(
+            form.text,
+            stringResource(R.string.status_text),
+            Modifier.weight(1f),
+            trailingIcon = if (form.isEmpty) {
+                null
+            } else {
+                { AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.status_clear), { form.write("", null) }) }
+            },
+            isError = form.isTooLong,
+            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            onKeyboardAction = { closeKeyboard -> if (form.canSave) onSave() else closeKeyboard() },
+            shape = joinedShape(joinsStart = true, joinsEnd = false),
+        )
+    }
+    // Below the pair and not the field's own, which would count as its height.
+    Text(
+        stringResource(R.string.status_length, form.writtenText.characterCount(), UserStatus.MAX_LENGTH),
+        Modifier.padding(start = EmojiWidth + ListItemDefaults.SegmentedGap).padding(horizontal = 16.dp).padding(top = 4.dp),
+        color = if (form.isTooLong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
     )
 }
+
+private val EmojiWidth = 64.dp

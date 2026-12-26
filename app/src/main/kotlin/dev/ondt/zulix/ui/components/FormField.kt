@@ -111,18 +111,28 @@ fun JoinedFields(
         val joinsAbove = index > 0 && !isSplitAfter(index - 1)
         val joinsBelow = index < fields.lastIndex && !isSplitAfter(index)
         if (index > 0) Spacer(Modifier.height(if (joinsAbove) ListItemDefaults.SegmentedGap else SplitGap))
-        field(joinedShape(joinsAbove, joinsBelow))
+        field(stackedShape(joinsAbove, joinsBelow))
     }
 }
 
 /** A field's own shape, with the small corners of a segmented list's rows on the sides where it joins another. */
 @Composable
-private fun joinedShape(joinsAbove: Boolean, joinsBelow: Boolean): Shape {
+private fun stackedShape(joinsAbove: Boolean, joinsBelow: Boolean): Shape {
     val outer = TextFieldDefaults.roundedShape as CornerBasedShape
     val inner = groupShapes().shape as CornerBasedShape
     val top = if (joinsAbove) inner else outer
     val bottom = if (joinsBelow) inner else outer
     return outer.copy(top.topStart, top.topEnd, bottom.bottomEnd, bottom.bottomStart)
+}
+
+/** The same for two beside each other. */
+@Composable
+internal fun joinedShape(joinsStart: Boolean, joinsEnd: Boolean): Shape {
+    val outer = TextFieldDefaults.roundedShape as CornerBasedShape
+    val inner = groupShapes().shape as CornerBasedShape
+    val start = if (joinsStart) inner else outer
+    val end = if (joinsEnd) inner else outer
+    return outer.copy(start.topStart, end.topEnd, end.bottomEnd, start.bottomStart)
 }
 
 /** Whether a form is in a dialog, whose color is the one that fields have elsewhere. */
