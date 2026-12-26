@@ -34,6 +34,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
@@ -73,6 +75,8 @@ class PushRegistrar @Inject constructor(
     private val tokens: PushTokenSource,
     private val log: PushLog? = null,
 ) {
+    private val replacingToken = Mutex()
+
     /** Registers [account] in the background as soon as there's a network. A weekly look at all of them sees that they still hold. */
     fun requestRegistration(account: AccountKey) {
         val network = Constraints(requiredNetworkType = NetworkType.CONNECTED)
@@ -149,7 +153,8 @@ class PushRegistrar @Inject constructor(
         }
     }
 
-    private suspend fun register(account: Account, api: ZulipApi, token: String) {
+    private suspend fun register(account: Account, api: ZulipApi, saved: String) {
+        var token = saved
         var push = account.push
         var status = push?.let { api.pushDeviceStatus(it.deviceId) }
         if (push == null || status == null) {
@@ -162,7 +167,16 @@ class PushRegistrar @Inject constructor(
             status = null
         }
 
-        val tokenId = Base64.encode(PushCrypto.tokenId(token))
+        // Nothing but Google's answer that the token is dead makes the server drop a confirmed one. Google's library may keep it for days.
+        val dropped = push.confirmedTokenId
+        if (status != null && status.isEmpty && dropped != null && dropped == idOf(token)) {
+            token = tokenAfter(token)
+            // They all had the same one.
+            accounts.all().filter { !it.hasEnded && it.key != account.key && it.push?.confirmedTokenId == dropped }
+                .forEach { requestRegistration(it.key) }
+        }
+
+        val tokenId = idOf(token)
         val age = status?.lastUpdated?.let { Clock.System.now().epochSeconds - it }
         val isCurrent = status?.tokenId == tokenId && status.errorCode == null &&
             (age == null || age < REFRESH_AFTER.inWholeSeconds)
@@ -182,6 +196,16 @@ class PushRegistrar @Inject constructor(
             awaitConfirmation(api, push.deviceId, tokenId)
         }
         accounts.updatePush(account) { push.copy(confirmedTokenId = tokenId, error = null, confirmedAt = System.currentTimeMillis()) }
+    }
+
+    private fun idOf(token: String) = Base64.encode(PushCrypto.tokenId(token))
+
+    /** The phone's token once [dead] isn't it any more. */
+    private suspend fun tokenAfter(dead: String): String = replacingToken.withLock {
+        // Another account may have replaced it meanwhile.
+        tokens.token().takeIf { it != dead }?.let { return it }
+        tokens.delete()
+        tokens.token()
     }
 
     /** One that no other account has, as it's all that tells their pushes apart from outside. */

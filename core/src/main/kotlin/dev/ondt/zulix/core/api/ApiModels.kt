@@ -722,7 +722,10 @@ data class PushDeviceStatus(
     @SerialName("pending_push_token_id") val pendingTokenId: String? = null,
     @SerialName("push_registration_error_code") val errorCode: String? = null,
     @SerialName("push_token_last_updated_timestamp") val lastUpdated: Long? = null,
-)
+) {
+    /** Whether the server has no token to send to, and none on its way. */
+    val isEmpty get() = tokenId == null && pendingTokenId == null && errorCode == null
+}
 
 /** When one person was last around. */
 @Serializable
