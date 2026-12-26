@@ -234,8 +234,8 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
         OrganizationsUi(list, account, openList = { showsList = true }, organizations::open, organizations::logOut)
     }
 
-    // What's asked for from outside doesn't open under it.
-    if (request != null && showsList) showsList = false
+    // What's asked for from outside doesn't open under it. Logging out of the last one leaves nothing to list.
+    if (showsList && (request != null || list.all.isEmpty())) showsList = false
 
     val asked = request?.owner
     val foreign = asked?.takeIf { it.account != login?.account?.key }

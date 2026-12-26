@@ -587,14 +587,16 @@ private fun HomeNavigation(
         val sides = insets.calculateStartPadding(direction) + insets.calculateEndPadding(direction)
         val sizes = tabSizes(labels.map { it.second }, maxWidth - sides)
         // Not Material's surfaceContainer: messages and groups have it, and would run into the bar.
-        val organizations = LocalOrganizations.current?.takeIf { it.list.hasSeveral }
-        val switchLabel = stringResource(R.string.organization_switch)
+        val organizations = LocalOrganizations.current
+        val listLabel =
+            stringResource(if (organizations?.list?.hasSeveral == true) R.string.organization_switch else R.string.organizations)
         val menuLabel = stringResource(R.string.more_options)
         ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
             // The bar makes all its items equally wide, so it gets one: this row of all the tabs.
             Row {
                 labels.forEachIndexed { index, (tab, label) ->
                     val isMore = tab == HomeView.MORE
+                    // Also with a single organization, as that's where another one is added.
                     val hold = if (isMore && organizations != null) {
                         organizations.openList
                     } else {
@@ -629,7 +631,7 @@ private fun HomeNavigation(
                                 }
                             },
                             modifier = Modifier.onHold(onHold = hold).semantics {
-                                val action = CustomAccessibilityAction(if (isMore && organizations != null) switchLabel else menuLabel) {
+                                val action = CustomAccessibilityAction(if (isMore && organizations != null) listLabel else menuLabel) {
                                     hold()
                                     true
                                 }
