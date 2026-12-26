@@ -30,6 +30,7 @@ import dev.ondt.zulix.core.content.plainText
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.content.sendsLoginTo
 import dev.ondt.zulix.data.FileDownloads
+import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetDivider
@@ -38,6 +39,7 @@ import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.theme.SourceCode
+import java.time.Instant
 
 /** What in a message has a menu of its own when it's held. */
 sealed interface Held
@@ -56,6 +58,9 @@ data class HeldCode(val code: String, val language: String? = null) : Held
 
 /** The source of a formula. */
 data class HeldMath(val tex: String) : Held
+
+/** A time, which opens the same with a tap. */
+data class HeldTime(val at: Instant) : Held
 
 internal fun ContentEnvironment.held(link: Inline.Link): Held {
     if (!isUpload(link.url)) return held(link.url, linkText(link))
@@ -149,6 +154,7 @@ internal val Held.spokenName: String get() = when (this) {
     is HeldFile -> name
     is HeldCode -> code.trim().lineSequence().first().take(LONGEST_SPOKEN)
     is HeldMath -> tex.trim().take(LONGEST_SPOKEN)
+    is HeldTime -> at.toString()
 }
 
 private const val LONGEST_SPOKEN = 60
@@ -165,6 +171,7 @@ internal fun HoldMenuSheet(held: Held, onDismiss: () -> Unit) {
         is HeldFile -> held.name
         is HeldCode -> stringResource(R.string.code)
         is HeldMath -> stringResource(R.string.math)
+        is HeldTime -> Times.dateAndTime(held.at, environment.use24HourTime)
     }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
         val close = rememberSheetCloser()
@@ -214,6 +221,17 @@ internal fun HoldMenuSheet(held: Held, onDismiss: () -> Unit) {
                 is HeldMath -> {
                     Subject(held.tex.trim(), isCode = true)
                     Row(R.string.math_copy, R.drawable.ic_symbol_content_copy) { copy(held.tex) }
+                }
+
+                is HeldTime -> {
+                    Subject(title)
+                    Text(
+                        stringResource(R.string.time_everyone) + "\n" + stringResource(R.string.time_zone, Times.zone(held.at)),
+                        Modifier.padding(horizontal = SheetMargin, vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row(R.string.action_copy, R.drawable.ic_symbol_content_copy) { copy(title) }
                 }
             }
         }

@@ -445,7 +445,21 @@ private class InlineWriter(
             is Inline.CustomEmoji ->
                 if (environment.showsEmojiAsText) append(":${inline.name}:") else picture(inline.key, ":${inline.name}:")
 
-            is Inline.Time -> time(inline)
+            // In a link, or to select it, it's only text.
+            is Inline.Time -> if (inLink || isSelectable) {
+                time(inline)
+            } else {
+                holds(HeldTime(inline.instant)) {
+                    // Empty styles, as without any, Material draws it as a link.
+                    withLink(
+                        LinkAnnotation.Clickable(
+                            "time",
+                            TextLinkStyles(),
+                            linkInteractionListener = { environment.onHold(HeldTime(inline.instant)) },
+                        ),
+                    ) { time(inline) }
+                }
+            }
 
             is Inline.Picture -> picture(inline.key, inline.image.title.ifEmpty { "image" })
 
