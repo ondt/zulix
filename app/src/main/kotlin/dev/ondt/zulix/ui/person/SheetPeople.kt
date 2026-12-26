@@ -4,6 +4,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,12 +14,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import dev.ondt.zulix.ui.LinkTarget
 import dev.ondt.zulix.ui.components.SheetSteps
 import dev.ondt.zulix.ui.components.rememberStepReturn
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import kotlinx.serialization.json.Json
+
+/** The field in use in one of a sheet's steps, if it has [returnsFocus]. */
+private class FieldInUse {
+    var focus: FocusRequester? = null
+}
+
+private val LocalFieldInUse = compositionLocalOf<FieldInUse?> { null }
+
+/** For a field in a list. [SheetPeople] finds the others by itself, but focus is only saved for a group's own fields, not for a list's in it. */
+@Composable
+internal fun Modifier.returnsFocus(): Modifier {
+    val inUse = LocalFieldInUse.current ?: return this
+    val focus = remember { FocusRequester() }
+    return onFocusChanged {
+        if (it.isFocused) {
+            inUse.focus = focus
+        } else if (inUse.focus === focus) {
+            inUse.focus = null
+        }
+    }.focusRequester(focus)
+}
 
 private val HeldSaver = Saver<HasSheet?, String>({ held -> held?.let { Json.encodeToString<HasSheet>(it) } }, Json::decodeFromString)
 
@@ -31,15 +54,22 @@ private val HeldSaver = Saver<HasSheet?, String>({ held -> held?.let { Json.enco
 @Composable
 internal fun SheetPeople(steps: SheetSteps, outside: ContentEnvironment, content: @Composable (Modifier) -> Unit) {
     var opened by rememberSaveable(stateSaver = HeldSaver) { mutableStateOf(null) }
-    var returnsToField by remember { mutableStateOf(false) }
     val fields = remember { FocusRequester() }
+    val inUse = remember { FieldInUse() }
+    var returnTo by remember { mutableStateOf<(() -> Unit)?>(null) }
     val here = LocalContentEnvironment.current
     val environment = remember(here, outside, steps) {
         here.copy(
             onOpenPerson = { userId, conversation -> opened = HasSheet.Person(userId, conversation) },
             onOpenGroup = { groupId, conversation -> opened = HasSheet.Group(groupId, conversation) },
             onOpenHeld = { held, hadKeyboard ->
-                returnsToField = hadKeyboard && fields.saveFocusedChild()
+                val field = inUse.focus
+                returnTo = when {
+                    !hadKeyboard -> null
+                    field != null -> ({ field.requestFocus() })
+                    fields.saveFocusedChild() -> ({ fields.restoreFocusedChild() })
+                    else -> null
+                }
                 opened = held
             },
             onOpenLink = { link ->
@@ -55,16 +85,17 @@ internal fun SheetPeople(steps: SheetSteps, outside: ContentEnvironment, content
             onPlayVideo = { steps.close { outside.onPlayVideo(it) } },
         )
     }
-    CompositionLocalProvider(LocalContentEnvironment provides environment) {
+    CompositionLocalProvider(LocalContentEnvironment provides environment, LocalFieldInUse provides inUse) {
         content(Modifier.focusRequester(fields).focusGroup())
         opened?.let { LocalOwnSheets.current(it) { opened = null } }
     }
-    if (returnsToField && opened == null) {
+    val giveBack = returnTo
+    if (giveBack != null && opened == null) {
         val awaitReturn = rememberStepReturn()
         LaunchedEffect(Unit) {
             awaitReturn()
-            fields.restoreFocusedChild()
-            returnsToField = false
+            giveBack()
+            returnTo = null
         }
     }
 }

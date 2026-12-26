@@ -125,6 +125,7 @@ import dev.ondt.zulix.ui.newconversation.matching
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.rememberHold
+import dev.ondt.zulix.ui.person.returnsFocus
 import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
@@ -601,7 +602,7 @@ private fun TopicFields(form: SendToForm, channel: Channel?, realm: RealmState, 
             FormField(
                 form.topic,
                 stringResource(R.string.new_conversation_topic),
-                keys.fillMaxWidth(),
+                keys.fillMaxWidth().returnsFocus(),
                 enabled = hasTopics,
                 keepsLabelSmall = channel != null,
                 placeholder = {
@@ -660,7 +661,7 @@ private fun PeopleField(form: SendToForm, realm: RealmState, keys: Modifier, onD
     InterceptPlatformTextInput(remember(form) { BackspaceInterceptor(::removeLast) }) {
         BasicTextField(
             form.person,
-            keys.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label }
+            keys.fillMaxWidth().focusRequester(focus).returnsFocus().semantics { contentDescription = label }
                 .onPreviewKeyEvent { it.key == Key.Backspace && it.type == KeyEventType.KeyDown && removeLast() },
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
