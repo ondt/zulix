@@ -503,6 +503,14 @@ class FeedWriting(
         tell(FeedEffect.Sent(conversation, localId))
     }
 
+    /** Empties the box without sending or keeping what's in it. */
+    fun drop() {
+        if (sending != null) return
+        typing.stop()
+        drafts.save(draftId, to, "")
+        show(null)
+    }
+
     /** A message sent as [localId] while its text is still in the box, where it was [written] in the text's [turn]. */
     private class Sending(val localId: String, val turn: Int, val written: String)
 

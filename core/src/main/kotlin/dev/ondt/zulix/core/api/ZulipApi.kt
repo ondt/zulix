@@ -822,6 +822,11 @@ class ZulipApi(
         }
     }
 
+    /** Asks for an answer and nothing else, as the web app's /ping (zcommand.ts). */
+    suspend fun ping() {
+        call<JsonObject>(HttpMethod.Post, "zcommand") { form("command" to "/ping") }
+    }
+
     /** Tells the others in a conversation that you started writing there, or stopped. */
     suspend fun reportTyping(to: Conversation, selfUserId: Int, isStart: Boolean) {
         call<JsonObject>(HttpMethod.Post, "typing") {

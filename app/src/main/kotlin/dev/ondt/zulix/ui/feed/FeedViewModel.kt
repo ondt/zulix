@@ -22,6 +22,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.content.topicLink
 import dev.ondt.zulix.core.model.AccountSettings
+import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.MarkReadOnScroll
@@ -95,6 +96,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.measureTimedValue
 
 data class FeedUiState(
     val realm: RealmState,
@@ -154,6 +156,12 @@ sealed interface FeedEffect {
     data object OpenedDraft : FeedEffect
     data class Scheduled(val at: Instant) : FeedEffect
     data class ReminderScheduled(val at: Instant) : FeedEffect
+
+    /** A command changed the theme to [to]. */
+    data class ThemeChanged(val to: ColorScheme) : FeedEffect
+
+    /** The server answered a command that only asks for that, after [milliseconds]. */
+    data class Pinged(val milliseconds: Long) : FeedEffect
 
     /** The launcher couldn't be asked to put a shortcut on the home screen. */
     data object CannotPin : FeedEffect
@@ -602,6 +610,29 @@ class FeedViewModel @AssistedInject constructor(
 
             else -> After.BELOW
         }
+    }
+
+    /** Does what the web app's slash command [text] says, which is no message (zcommand.ts process). False if it isn't one. */
+    fun runCommand(text: String): Boolean {
+        when (text) {
+            "/ping" -> attempt {
+                val (_, time) = measureTimedValue { session.api.ping() }
+                _effects.send(FeedEffect.Pinged(time.inWholeMilliseconds))
+            }
+
+            "/dark", "/night" -> setTheme(ColorScheme.DARK)
+
+            "/light", "/day" -> setTheme(ColorScheme.LIGHT)
+
+            else -> return false
+        }
+        writing.drop()
+        return true
+    }
+
+    private fun setTheme(theme: ColorScheme) {
+        _effects.trySend(FeedEffect.ThemeChanged(theme))
+        attempt { session.setColorScheme(theme) }
     }
 
     /** Why the message [localId] couldn't be sent, or null once it was. */

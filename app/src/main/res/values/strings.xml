@@ -706,6 +706,11 @@
     <string name="feed_empty">Nothing here yet</string>
     <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
     <string name="channel_archived">This channel has been archived.</string>
+    <!-- After the commands /dark and /light -->
+    <string name="theme_dark">Dark theme on all your devices</string>
+    <string name="theme_light">Light theme on all your devices</string>
+    <!-- After the command /ping -->
+    <string name="pinged">The server answered in <xliff:g id="time">%d</xliff:g> ms</string>
     <!-- For TalkBack, in place of three moving dots beside a message that its sender is typing an edit of -->
     <string name="being_edited">Being edited</string>
     <!-- Between two messages, where it happened -->

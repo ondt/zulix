@@ -9,6 +9,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.api.ZulipJson
 import dev.ondt.zulix.core.model.AccountSetting
 import dev.ondt.zulix.core.model.ChannelNotification
+import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiPick
@@ -2508,6 +2509,10 @@ class ZulipSession(
             }
         }
     }
+
+    /** The account's theme, on every device of yours, as [changeSetting] does. */
+    suspend fun setColorScheme(scheme: ColorScheme) =
+        changeSetting("color_scheme", JsonPrimitive(scheme.apiValue)) { JsonPrimitive(it.colorScheme.apiValue) }
 
     /** Changes a setting of the account, as one of the [WaitingChanges]. Returns once the server has it, or throws why it refused. */
     private suspend fun changeSetting(name: String, value: JsonPrimitive, current: (UserSettings) -> JsonPrimitive) =

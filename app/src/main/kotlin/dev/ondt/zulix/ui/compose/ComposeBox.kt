@@ -196,6 +196,8 @@ internal fun ComposeBox(
     notices: List<Notice>,
     /** Also empties the box. */
     onSend: (String) -> Unit,
+    /** Does what the text says if it's a command, wherever the message would go. False if it's a message. */
+    onCommand: (String) -> Boolean,
     drafts: Int,
     /** The messages for later that go here. */
     scheduled: Int,
@@ -234,6 +236,8 @@ internal fun ComposeBox(
         when {
             // Or it would go twice.
             isScheduling -> Unit
+
+            purpose == Purpose.SEND && onCommand(text.markdown.trim()) -> Unit
 
             to == null && onIncomplete != null -> onIncomplete()
 
