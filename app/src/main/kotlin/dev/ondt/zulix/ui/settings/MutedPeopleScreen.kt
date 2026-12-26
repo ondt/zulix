@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.settings
 
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,6 +19,7 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.WithDeactivation
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.NothingFiltered
@@ -59,7 +61,11 @@ fun MutedPeopleContent(realm: RealmState?, onBack: () -> Unit, onUnmute: (userId
                 onClick = open,
                 onLongClick = open,
                 shapes = shapes,
-                lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 40.dp) },
+                lead = {
+                    WithDeactivation(user, MaterialTheme.colorScheme.surfaceContainer) {
+                        Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 40.dp)
+                    }
+                },
                 buttons = { TextAction(stringResource(R.string.muted_people_unmute), { onUnmute(user.id) }) },
             ) { Text(user.name) }
         }

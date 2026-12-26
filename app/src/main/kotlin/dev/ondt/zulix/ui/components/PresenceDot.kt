@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -22,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.ui.theme.MutedColors
 import dev.ondt.zulix.ui.theme.ZulixColors
@@ -31,12 +33,20 @@ import kotlin.math.sqrt
 private val DotSize = 11.dp
 private val RingWidth = 2.dp
 
-/** Puts a presence dot on the bottom right corner of a picture. [background] is what's behind the picture. */
+/**
+ * Puts a presence dot on the bottom right corner of a picture. [background] is what's behind the picture. As in the web app
+ * (zulip.css .deactivated), the picture is half as strong for a deactivated account.
+ */
 @Composable
 fun WithPresence(status: () -> PresenceStatus?, background: Color, picture: @Composable () -> Unit) = Box {
-    picture()
+    Box(Modifier.graphicsLayer { alpha = if (status() == PresenceStatus.DEACTIVATED) 0.5f else 1f }) { picture() }
     PresenceDot(status, background, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp))
 }
+
+/** The [picture] of [user] where nobody's presence shows, which only says so if their account is deactivated. */
+@Composable
+fun WithDeactivation(user: User?, background: Color, picture: @Composable () -> Unit) =
+    if (user?.isActive == false) WithPresence({ PresenceStatus.DEACTIVATED }, background, picture) else picture()
 
 /**
  * The web app's presence circles, with a ring around them in the [background] color.

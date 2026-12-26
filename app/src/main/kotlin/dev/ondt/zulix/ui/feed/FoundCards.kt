@@ -67,6 +67,7 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.WithDeactivation
 import dev.ondt.zulix.ui.components.holdable
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.content.InlineText
@@ -457,7 +458,8 @@ private fun MatchRow(
             Modifier.heightIn(min = 48.dp).wrapContentHeight().padding(vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(PictureGap),
         ) {
-            Avatar(if (isMuted) null else realm.users[message.senderId]?.avatarUrl?.let { absoluteUrl(it) }, PictureSize)
+            val sender = if (isMuted) null else realm.users[message.senderId]
+            WithDeactivation(sender, colors.surfaceContainer) { Avatar(sender?.avatarUrl?.let { absoluteUrl(it) }, PictureSize) }
             Column(Modifier.weight(1f)) {
                 InlineText(text, style = style, maxLines = if (isLarge) 4 else 2, overflow = TextOverflow.Ellipsis)
                 if (isLarge) time()

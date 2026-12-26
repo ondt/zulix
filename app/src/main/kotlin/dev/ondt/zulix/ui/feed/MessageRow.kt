@@ -93,6 +93,7 @@ import dev.ondt.zulix.ui.components.LocalNameLinks
 import dev.ondt.zulix.ui.components.LocalTapAreas
 import dev.ondt.zulix.ui.components.PulseTint
 import dev.ondt.zulix.ui.components.TapAreas
+import dev.ondt.zulix.ui.components.WithDeactivation
 import dev.ondt.zulix.ui.components.asPress
 import dev.ondt.zulix.ui.components.avatarShape
 import dev.ondt.zulix.ui.components.errorMessage
@@ -345,6 +346,8 @@ private fun MessageRowContent(
                 avatarUrl = message.senderAvatarUrl ?: sender?.avatarUrl,
                 isBot = sender?.isBot == true && !isHidden,
                 isMuted = isHidden,
+                sender = sender,
+                background = background,
                 time = Times.time(message.sentAt, environment.use24HourTime),
                 isStarred = message.isStarred,
                 notice = when {
@@ -548,6 +551,9 @@ private fun MessageLayout(
     isMuted: Boolean = false,
     /** Dots move in the notice's place then. Not in a /me message, whose text would wrap differently for them. */
     isBeingEdited: Boolean = false,
+    /** For showing that their account is deactivated, on the message's [background]. */
+    sender: User? = null,
+    background: Color = Color.Unspecified,
     /** What a tap on the picture and the name does. */
     onOpenSender: (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -557,7 +563,11 @@ private fun MessageLayout(
         if (showSender || meMessage != null) {
             val picture = Modifier.padding(top = AvatarTop)
                 .opensSender(onOpenSender) { tapRipple(it, room = PaddingValues(), shape = avatarShape(AvatarSize)) }
-            if (isMuted) MutedSenderPicture(AvatarSize, picture) else Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, picture)
+            if (isMuted) {
+                MutedSenderPicture(AvatarSize, picture)
+            } else {
+                WithDeactivation(sender, background) { Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, picture) }
+            }
             Spacer(Modifier.width(AvatarColumn - AvatarSize))
         } else {
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.

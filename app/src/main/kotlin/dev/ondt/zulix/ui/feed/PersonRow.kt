@@ -38,6 +38,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.WithDeactivation
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.holdable
 import dev.ondt.zulix.ui.components.markSize
@@ -91,7 +92,7 @@ internal fun PersonRow(
     } else {
         val avatar = @Composable { Avatar(user?.avatarUrl?.let { absoluteUrl(it) }, PersonRowSizes.Avatar, picture) }
         if (user == null || presenceOf == null) {
-            avatar()
+            WithDeactivation(user, BottomSheetDefaults.ContainerColor, avatar)
         } else {
             WithPresence(remember(presenceOf, user) { { presenceOf(user) } }, BottomSheetDefaults.ContainerColor, avatar)
         }
