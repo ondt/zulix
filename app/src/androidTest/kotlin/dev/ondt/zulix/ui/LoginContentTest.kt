@@ -34,7 +34,6 @@ class LoginContentTest {
                         externalMethods = listOf(ExternalAuthMethod("saml:google", "Google", loginUrl = "/accounts/login/social/saml/google")),
                     ),
                 ),
-                wasRevoked = false,
                 canBrowsePrivately,
                 onFindServer = {},
                 onBrowser = { method, isPrivate -> calls += "${method.displayName} private=$isPrivate" },

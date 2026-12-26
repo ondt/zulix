@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
 import androidx.datastore.dataStoreFile
 import dev.ondt.zulix.core.api.Credentials
+import dev.ondt.zulix.core.api.ZulipException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -66,6 +67,8 @@ data class Account(
     val openedAt: Long = 0,
     /** The server ended the login. What you wrote is still here, for when you log in again. */
     val hasEnded: Boolean = false,
+    /** Why, once it [hasEnded]. */
+    val ending: Ending = Ending.LOGIN,
     /**
      * The IDs of mentions and direct messages that aren't read. It's all that's known of an account that isn't open, as only
      * the open one is connected: what was unread when another one opened, and the pushes since. For the open one, it's only
@@ -90,6 +93,28 @@ data class Account(
 
     /** Keeps the key out of logs. */
     override fun toString() = "Account($realmUrl, user $userId)"
+}
+
+/** Why a server ended a login. */
+enum class Ending {
+    /** The API key or address doesn't work any more. */
+    LOGIN,
+
+    /** Nobody can log in until an administrator reactivates the account. */
+    ACCOUNT_DEACTIVATED,
+
+    /** Nobody can log in to the organization at all. */
+    ORGANIZATION_DEACTIVATED,
+
+    ;
+
+    companion object {
+        fun of(refusal: ZulipException) = when {
+            refusal.isAccountDeactivated -> ACCOUNT_DEACTIVATED
+            refusal.isOrganizationDeactivated -> ORGANIZATION_DEACTIVATED
+            else -> LOGIN
+        }
+    }
 }
 
 /** What this device registered with the server for push notifications. */
@@ -184,17 +209,18 @@ class AccountStore @Inject constructor(private val store: DataStore<StoredState>
     }
 
     /**
-     * The server refused the login of [refused]. It gets the address you asked for if the login [works] with that one, and
-     * ends if none does. Does nothing if it has changed already. Throws what [works] does, and then nothing is known yet.
+     * The server refused the login of [refused] with [refusal]. It gets the address you asked for if the login [works] with
+     * that one, and ends if none does. Does nothing if it has changed already. Throws what [works] does, and then nothing is known yet.
      */
-    suspend fun onRefused(refused: Account, works: suspend (Credentials) -> Boolean) = changingLogin.withLock {
+    suspend fun onRefused(refused: Account, refusal: ZulipException, works: suspend (Credentials) -> Boolean) = changingLogin.withLock {
         val account = all().find { it.key == refused.key }?.takeIf { it.credentials == refused.credentials } ?: return@withLock
         val email = account.requestedEmails.asReversed().find { works(account.credentials.copy(email = it)) }
-        if (email != null) setEmail(account, email) else end(account)
+        if (email != null) setEmail(account, email) else end(account, Ending.of(refusal))
     }
 
     /** The server doesn't accept the login of [account] any more. Does nothing if you logged in again meanwhile. */
-    suspend fun end(account: Account) = change(account) { it.copy(apiKey = "", push = null, hasEnded = true, news = emptySet()) }
+    suspend fun end(account: Account, ending: Ending = Ending.LOGIN) =
+        change(account) { it.copy(apiKey = "", push = null, hasEnded = true, ending = ending, news = emptySet()) }
 
     /** Forgets the account, except that it's [leaving]. If it was open, the one opened last before it opens. */
     suspend fun remove(key: AccountKey) {

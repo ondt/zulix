@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountKey
+import dev.ondt.zulix.data.Ending
 import dev.ondt.zulix.data.OrganizationList
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
@@ -102,10 +103,17 @@ fun OrganizationsSheet(
 
 /** With an icon, as on the open one's violet it can't be red. */
 @Composable
-private fun LoggedOut(color: Color) = Row(Modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+private fun EndedText(ending: Ending, color: Color) = Row(Modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     AppIcon(R.drawable.ic_symbol_error, size = with(LocalDensity.current) { 16.sp.toDp() }, tint = color)
-    Text(stringResource(R.string.organization_logged_out), color = color)
+    Text(stringResource(ending.label), color = color)
 }
+
+private val Ending.label
+    get() = when (this) {
+        Ending.LOGIN -> R.string.organization_logged_out
+        Ending.ACCOUNT_DEACTIVATED -> R.string.organization_account_deactivated
+        Ending.ORGANIZATION_DEACTIVATED -> R.string.organization_deactivated
+    }
 
 @Composable
 private fun OrganizationRow(account: Account, isOpen: Boolean, email: String?, name: String, onClick: () -> Unit, onLogOut: () -> Unit) =
@@ -117,7 +125,7 @@ private fun OrganizationRow(account: Account, isOpen: Boolean, email: String?, n
             val color = if (isOpen) colors.onPrimaryContainer else colors.onSurfaceVariant
             Column {
                 when {
-                    account.hasEnded -> LoggedOut(if (isOpen) color else colors.error)
+                    account.hasEnded -> EndedText(account.ending, if (isOpen) color else colors.error)
                     account.realmName.isNotBlank() -> Text(account.serverAddress.breakingAfterDots(), color = color)
                 }
                 if (email != null) Text(email, color = color)

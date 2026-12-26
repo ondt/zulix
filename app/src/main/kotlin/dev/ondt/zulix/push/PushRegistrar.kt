@@ -157,7 +157,7 @@ class PushRegistrar @Inject constructor(
                 else -> log?.add(PushEntry.What.REGISTRATION_FAILED, Trouble.of(e))
             }
             if (e is ZulipException && e.isLoginRefused) {
-                accounts.onRefused(account, httpClient)
+                accounts.onRefused(account, e, httpClient)
                 // It's there only if it has changed.
                 if (accounts.loggedIn(key) != null) return register(key)
             } else {

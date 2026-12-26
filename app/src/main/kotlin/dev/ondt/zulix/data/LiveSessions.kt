@@ -52,7 +52,7 @@ class LiveSessions(
     /** Whether the app is on screen, whichever account it shows. */
     private val isAppVisible: Flow<Boolean>,
     /** The server refused the login: ends it, or changes it to one that works. Throws if that can't be told now. */
-    private val onRefused: suspend (Account) -> Unit = accounts::end,
+    private val onRefused: suspend (Account, ZulipException) -> Unit = { account, refusal -> accounts.end(account, Ending.of(refusal)) },
 ) {
     /** What an account has on the phone. */
     interface Files {
@@ -154,8 +154,8 @@ class LiveSessions(
             while (true) {
                 try {
                     login.session.run()
-                } catch (_: ZulipException) { // only thrown when the login no longer works
-                    if (isSettled(login.account)) return@collectLatest
+                } catch (e: ZulipException) { // only thrown when the login no longer works
+                    if (isSettled(login.account, e)) return@collectLatest
                 }
                 delay(pause)
                 pause = (pause * 2).coerceAtMost(LONGEST_PAUSE)
@@ -163,8 +163,8 @@ class LiveSessions(
         }
 
         /** False if the server couldn't be asked what became of the login. */
-        private suspend fun isSettled(account: Account) = try {
-            onRefused(account)
+        private suspend fun isSettled(account: Account, refusal: ZulipException) = try {
+            onRefused(account, refusal)
             true
         } catch (e: IOException) {
             Log.w(TAG, "Couldn't ask about a refused login: ${e::class.simpleName}")

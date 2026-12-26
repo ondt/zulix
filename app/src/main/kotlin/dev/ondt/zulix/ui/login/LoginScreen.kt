@@ -58,6 +58,7 @@ import dev.ondt.zulix.core.api.ServerSettings
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.data.Account
+import dev.ondt.zulix.data.Ending
 import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.data.LoginRepository
 import dev.ondt.zulix.ui.components.FormField
@@ -142,6 +143,14 @@ class LoginViewModel @Inject constructor(private val logins: LoginRepository) : 
     }
 }
 
+/** What the login screen says of it. */
+private val Ending.explanation
+    get() = when (this) {
+        Ending.LOGIN -> R.string.login_revoked
+        Ending.ACCOUNT_DEACTIVATED -> R.string.login_account_deactivated
+        Ending.ORGANIZATION_DEACTIVATED -> R.string.login_organization_deactivated
+    }
+
 /** What a login screen has besides the login itself, which depends on where it's shown. */
 class LoginOptions(
     /** Whose login the server ended. */
@@ -196,7 +205,6 @@ fun LoginScreen(
     }
     LoginContent(
         state,
-        options.again != null,
         canBrowsePrivately,
         viewModel::findServer,
         viewModel::logInWithBrowser,
@@ -211,7 +219,6 @@ fun LoginScreen(
 @Composable
 fun LoginContent(
     state: LoginUiState,
-    wasRevoked: Boolean,
     canBrowsePrivately: Boolean,
     onFindServer: (String) -> Unit,
     onBrowser: (ExternalAuthMethod, isPrivate: Boolean) -> Unit,
@@ -234,7 +241,7 @@ fun LoginContent(
         ) {
             Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 if (state.server == null) {
-                    ServerStep(state, wasRevoked, hasTitle, address, onFindServer)
+                    ServerStep(state, options.again?.ending, hasTitle, address, onFindServer)
                     OtherWays(options)
                 } else {
                     MethodStep(state, state.server, canBrowsePrivately, onBrowser, onPassword, onApiKey, onChangeServer, options)
@@ -262,7 +269,8 @@ private fun OtherWays(options: LoginOptions) {
 @Composable
 private fun ServerStep(
     state: LoginUiState,
-    wasRevoked: Boolean,
+    /** Why the server ended the login before. */
+    ending: Ending?,
     /** Whether the screen has a title already. */
     hasTitle: Boolean,
     startAddress: String,
@@ -273,7 +281,7 @@ private fun ServerStep(
         if (address.text.isNotBlank()) onFindServer(address.text.toString())
     }
     if (!hasTitle) Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineMedium)
-    if (wasRevoked && state.error == null) Text(stringResource(R.string.login_revoked))
+    if (ending != null && state.error == null) Text(stringResource(ending.explanation))
     FormField(
         address,
         stringResource(R.string.login_server),
@@ -316,7 +324,7 @@ private fun MethodStep(
             Text(server.realmUrl.removePrefix("https://"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if (options.again != null && state.error == null) Text(stringResource(R.string.login_revoked))
+    if (options.again != null && state.error == null) Text(stringResource(options.again.ending.explanation))
     if (state.error != null && refusal == null) RequestError(errorMessage(state.error))
     if (usesApiKey) {
         Text(stringResource(R.string.login_api_key_help), color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -83,6 +83,16 @@ open class ZulipException(val code: String, override val message: String, val ht
     /** The login doesn't work, or not any more. */
     val isLoginRefused get() = httpStatus == 401
 
+    // To a request with an API key, the server answers both of these with the code UNAUTHORIZED (decorator.py
+    // authenticated_rest_api_view), so only the message tells. It's in English unless a request asks for another language.
+
+    /** An administrator, or you yourself, deactivated your account. */
+    val isAccountDeactivated get() = code == "USER_DEACTIVATED" || (isLoginRefused && message == "Account is deactivated")
+
+    /** The whole organization was deactivated. */
+    val isOrganizationDeactivated
+        get() = code == "REALM_DEACTIVATED" || (isLoginRefused && message == "This organization has been deactivated")
+
     companion object {
         /** An edit named the text it was made from, and the message has another one by now. */
         const val EXPECTATION_MISMATCH = "EXPECTATION_MISMATCH"

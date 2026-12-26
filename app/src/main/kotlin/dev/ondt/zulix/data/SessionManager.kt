@@ -107,7 +107,9 @@ class SessionManager @Inject constructor(
     private val audio: Lazy<AudioPlayback>,
     @AppScope private val appScope: CoroutineScope,
 ) {
-    val sessions = LiveSessions(accounts, appScope, Files(), isVisible()) { accounts.onRefused(it, httpClient) }
+    val sessions = LiveSessions(accounts, appScope, Files(), isVisible()) { account, refusal ->
+        accounts.onRefused(account, refusal, httpClient)
+    }
 
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
 

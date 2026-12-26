@@ -24,6 +24,8 @@
     <string name="login_submit">Log in</string>
     <string name="login_other_server">Use a different server</string>
     <string name="login_revoked">Your server ended this login. Please log in again.</string>
+    <string name="login_account_deactivated">Your account was deactivated. Only an administrator of the organization can reactivate it.</string>
+    <string name="login_organization_deactivated">This organization was deactivated, so nobody can log in to it.</string>
     <!-- A shortcut on the home screen was tapped, but its account isn't logged in -->
     <string name="shortcut_logged_out">You\'re logged out of <xliff:g id="organization">%s</xliff:g></string>
     <string name="organizations">Organizations</string>
@@ -31,6 +33,8 @@
     <string name="organization_switch">Switch organization</string>
     <string name="organization_others">Other organizations</string>
     <string name="organization_logged_out">Logged out</string>
+    <string name="organization_account_deactivated">Your account was deactivated</string>
+    <string name="organization_deactivated">Deactivated organization</string>
     <string name="organization_log_out">Log out of <xliff:g id="organization">%s</xliff:g></string>
     <string name="organization_log_out_title">Log out of <xliff:g id="organization">%s</xliff:g>?</string>
     <string name="organization_log_out_text">This phone will stop getting notifications from <xliff:g id="server">%s</xliff:g>.</string>
