@@ -1418,6 +1418,7 @@
 
     <!-- New conversation -->
     <string name="new_conversation_filter">Filter people and channels</string>
+    <string name="new_conversation_groups">User groups</string>
     <string name="new_conversation_people">People</string>
     <string name="new_conversation_topic">Topic</string>
     <string name="new_conversation_start">Start</string>

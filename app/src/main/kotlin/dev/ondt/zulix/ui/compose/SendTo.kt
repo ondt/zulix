@@ -69,12 +69,10 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
-import dev.ondt.zulix.core.model.allMembers
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.TopicProblem
 import dev.ondt.zulix.core.session.canCreateTopics
 import dev.ondt.zulix.core.session.canPostIn
-import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.core.session.directCandidates
 import dev.ondt.zulix.core.session.topicProblem
 import dev.ondt.zulix.core.session.topicToSend
@@ -125,6 +123,7 @@ import dev.ondt.zulix.ui.home.annotatedStringResource
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.PickerChoices
 import dev.ondt.zulix.ui.newconversation.filterWords
+import dev.ondt.zulix.ui.newconversation.groupsToAdd
 import dev.ondt.zulix.ui.newconversation.matching
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
@@ -547,19 +546,7 @@ private fun peopleRows(form: SendToForm, realm: RealmState): List<Offer> {
             }
             choices?.people.orEmpty().matching(words).filter { it.value.id !in form.people && mayWriteTo(it.value) }
                 .mapTo(this) { Offer.Person(it.value) }
-            if (words.isNotEmpty()) {
-                for (group in realm.userGroups.values) {
-                    if (group.isDeactivated || group.isSystemGroup) continue
-                    val name = directory.groupName(group)
-                    if (words.any { it !in name.folded() }) continue
-                    val members = allMembers(realm.userGroups, group).filter { realm.users[it]?.isActive == true }
-                    val added = members - form.people.toSet()
-                    if (members.size > MAX_GROUP || added.isEmpty()) continue
-                    // One of them you may write to is enough, as when picking them one by one.
-                    val together = Conversation.Direct.of(form.people + added, realm.selfUserId)
-                    if (realm.canWriteIn(together)) add(Offer.People(group, name, added))
-                }
-            }
+            realm.groupsToAdd(words, form.people, directory::groupName).mapTo(this) { Offer.People(it.group, it.name, it.added) }
         }
     }
 }
@@ -702,6 +689,3 @@ private const val MAX_RECENT = 12
 
 /** Those that a topic's name typed may have been meant for. */
 private const val MAX_PEOPLE = 3
-
-/** The web app doesn't offer larger groups for a direct message (typeahead_helper.ts). */
-private const val MAX_GROUP = 20

@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -53,8 +54,11 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
+import dev.ondt.zulix.core.model.UserGroup
+import dev.ondt.zulix.core.model.allMembers
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
+import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.core.session.directCandidates
 import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.core.session.topicToSend
@@ -82,6 +86,7 @@ import dev.ondt.zulix.ui.components.rememberFilteredListState
 import dev.ondt.zulix.ui.components.rememberTopicLimit
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.compose.rank
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.StatusEmoji
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
@@ -125,6 +130,31 @@ fun RealmState.pickerChoices(): PickerChoices {
         ),
     )
 }
+
+/** A user group whose members a direct message can go to, with its [name] as shown. [added] are those not chosen yet. */
+internal data class GroupToAdd(val group: UserGroup, val name: String, val added: List<Int>)
+
+/**
+ * The groups found by [words] whose active members can be added to those [picked], without you. As in the web app
+ * (composebox_typeahead.ts filter_groups_for_dm), only small ones, and only those with nobody you may not see.
+ */
+internal fun RealmState.groupsToAdd(words: List<String>, picked: Collection<Int>, nameOf: (UserGroup) -> String): List<GroupToAdd> {
+    if (words.isEmpty()) return emptyList()
+    val found = userGroups.values.filter { !it.isDeactivated && !it.isSystemGroup }.map { Choice(it, nameOf(it).folded()) }
+    return found.sortedBy { it.folded }.matching(words).mapNotNull { choice ->
+        val everyone = allMembers(userGroups, choice.value)
+        if (everyone.any { id -> users[id]?.isInaccessible != false }) return@mapNotNull null
+        val members = everyone.filter { users[it]?.isActive == true }
+        val added = members - picked.toSet() - selfUserId
+        if (members.size > MAX_GROUP || added.isEmpty()) return@mapNotNull null
+        // One of them you may write to is enough, as when picking them one by one.
+        if (!canWriteIn(Conversation.Direct.of(picked + added, selfUserId))) return@mapNotNull null
+        GroupToAdd(choice.value, nameOf(choice.value), added)
+    }
+}
+
+/** As in the web app. */
+private const val MAX_GROUP = 20
 
 @Composable
 fun NewConversationScreen(
@@ -205,23 +235,35 @@ private fun RecipientPicker(
         choices.people.matching(words).filter { it.value.id !in pickedIds && mayWriteTo?.invoke(it.value.id) != false }
     }
 
-    fun pick(user: User) {
-        onPick(pickedIds + user.id)
+    val directory = LocalContentEnvironment.current.directory
+    val groups = remember(realm.userGroups, realm.users, realm.messageRules, words, pickedIds) {
+        realm.groupsToAdd(words, pickedIds, directory::groupName)
+    }
+
+    fun pick(ids: List<Int>) {
+        onPick(pickedIds + ids)
         field.clearText()
     }
 
     // Once you've picked someone, this is a direct message to them.
     val shownChannels = if (pickedIds.isEmpty() && !isDirect) channels else emptyList()
 
-    // The best match is at the top, whichever of the two it's in.
-    fun List<Choice<*>>.bestFit() = firstOrNull()?.let { fit(it.folded, words) } ?: Int.MAX_VALUE
-    val isPeopleFirst = words.isNotEmpty() && people.bestFit() < shownChannels.bestFit()
-    val sections = if (isPeopleFirst) listOf(people, shownChannels) else listOf(shownChannels, people)
-    val found = sections.flatten().map { it.value }
+    // The best match is at the top, whichever of them it's in.
+    fun fitOf(row: Any?): Int = when (row) {
+        is Channel -> fit(row.name.folded(), words)
+        is User -> fit(row.name.folded(), words)
+        is GroupToAdd -> fit(row.name.folded(), words)
+        else -> Int.MAX_VALUE
+    }
+    val inOrder = listOf(shownChannels.map { it.value }, people.map { it.value }, groups).filter { it.isNotEmpty() }
+    val sections = if (words.isEmpty()) inOrder else inOrder.sortedBy { fitOf(it.first()) }
+    val found = sections.flatten()
     val mark = rememberEnterMark(query)
     val marked = found.getOrNull(mark.index)
     val list = rememberFilteredListState(query)
-    ShowMarked(mark, list, before = if (sections[0].isNotEmpty() && mark.index >= sections[0].size) 2 else 1)
+    // The headings above it.
+    val ends = sections.runningFold(0) { end, section -> end + section.size }.drop(1)
+    ShowMarked(mark, list, before = 1 + ends.dropLast(1).count { it <= mark.index })
 
     Column(Modifier.padding(horizontal = GroupMargin, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PickField(
@@ -230,10 +272,10 @@ private fun RecipientPicker(
             found,
             mark,
             {
-                if (it is Channel) {
-                    onPickChannel(it)
-                } else if (it is User) {
-                    pick(it)
+                when (it) {
+                    is Channel -> onPickChannel(it)
+                    is User -> pick(listOf(it.id))
+                    is GroupToAdd -> pick(it.added)
                 }
             },
             Modifier.focusRequester(focus),
@@ -263,39 +305,54 @@ private fun RecipientPicker(
         }
     }
     LazyColumn(Modifier.fillMaxSize().sliced(rememberSlices(list)), list) {
-        fun showChannels() {
-            if (shownChannels.isEmpty()) return
-            item(key = "channels") { GroupHeading(stringResource(R.string.section_channels)) }
-            groupItems(shownChannels, key = { "c${it.value.id}" }) { choice, shapes ->
-                val channel = choice.value
-                PickerRow(
-                    channel.name,
-                    { onPickChannel(channel) },
-                    HasSheet.InChannel(channel.id),
-                    shapes,
-                    takesEnter = channel === marked,
-                    state = channel.shownVisibility,
-                ) {
-                    // In line with the people's pictures.
-                    Box(Modifier.size(28.dp), Alignment.Center) { ChannelIcon(channel, size = 20.dp) }
+        for (section in sections) {
+            val title = when (section.first()) {
+                is Channel -> R.string.section_channels
+                is User -> R.string.new_conversation_people
+                else -> R.string.new_conversation_groups
+            }
+            item(key = title) { GroupHeading(stringResource(title)) }
+            groupItems(section, key = ::pickerKey, contentType = { it::class }) { row, shapes ->
+                val takesEnter = row === marked
+                when (row) {
+                    is Channel -> PickerRow(
+                        row.name,
+                        { onPickChannel(row) },
+                        HasSheet.InChannel(row.id),
+                        shapes,
+                        takesEnter = takesEnter,
+                        state = row.shownVisibility,
+                    ) {
+                        // In line with the people's pictures.
+                        Box(Modifier.size(28.dp), Alignment.Center) { ChannelIcon(row, size = 20.dp) }
+                    }
+
+                    is User -> PickerRow(row.name, { pick(listOf(row.id)) }, row.sheet(), shapes, realm.statusEmojiOf(row.id), takesEnter) {
+                        Avatar(row.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
+                    }
+
+                    is GroupToAdd -> GroupRow(
+                        onClick = { pick(row.added) },
+                        hold = rememberHold(HasSheet.Group(row.group.id)),
+                        shapes = shapes,
+                        takesEnter = takesEnter,
+                        lead = { Box(Modifier.size(28.dp), Alignment.Center) { AppIcon(R.drawable.ic_symbol_group) } },
+                        below = { Text(pluralStringResource(R.plurals.send_to_adds, row.added.size, row.added.size)) },
+                    ) { Text(row.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }
-        if (!isPeopleFirst) showChannels()
-        if (people.isNotEmpty()) {
-            item(key = "people") { GroupHeading(stringResource(R.string.new_conversation_people)) }
-            groupItems(people, key = { "u${it.value.id}" }) { choice, shapes ->
-                val user = choice.value
-                PickerRow(user.name, { pick(user) }, user.sheet(), shapes, realm.statusEmojiOf(user.id), takesEnter = user === marked) {
-                    Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp)
-                }
-            }
-        }
-        if (isPeopleFirst) showChannels()
         if (found.isEmpty()) {
             item(key = "none") { NoMatches() }
         }
     }
+}
+
+private fun pickerKey(row: Any): String = when (row) {
+    is Channel -> "c${row.id}"
+    is User -> "u${row.id}"
+    is GroupToAdd -> "g${row.group.id}"
+    else -> "$row"
 }
 
 /** What each name must contain to match the filter field's [query]. */
