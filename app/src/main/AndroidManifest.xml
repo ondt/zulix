@@ -36,9 +36,11 @@
         tools:targetApi="33"
         android:theme="@style/Theme.App.Starting">
 
-        <!-- The app itself, always enabled. Launchers list only its aliases below. -->
+        <!-- The app itself, always enabled. Launchers list only its aliases below.
+             No activity starts over when the phone's theme changes, as Compose draws the new one by itself. -->
         <activity
             android:name=".ZulixActivity"
+            android:configChanges="uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:relinquishTaskIdentity="true"
@@ -102,6 +104,7 @@
              full app's task. -->
         <activity
             android:name=".BubbleActivity"
+            android:configChanges="uiMode"
             android:allowEmbedded="true"
             android:documentLaunchMode="always"
             android:exported="false"
@@ -114,6 +117,7 @@
              the sheet leads back to them, and only one, so that the last share takes the place of one still open. -->
         <activity
             android:name=".ShareActivity"
+            android:configChanges="uiMode"
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"

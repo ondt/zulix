@@ -153,7 +153,9 @@ import dev.ondt.zulix.ui.theme.CounterLookViewModel
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
 import dev.ondt.zulix.ui.theme.FeedLookViewModel
 import dev.ondt.zulix.ui.theme.MessageFontViewModel
+import dev.ondt.zulix.ui.theme.SplashTheme
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.chosenScheme
 import dev.ondt.zulix.ui.video.VideoPlayerScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.dropWhile
@@ -227,6 +229,8 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
     val isReady by organizations.isReady.collectAsStateWithLifecycle()
     if (state == SessionState.Loading || list == null || !isReady) return Box(Modifier) // the splash screen covers this
     val login = state as? SessionState.LoggedIn
+    val ended = (state as? SessionState.LoggedOut)?.ended
+    val isAnyOpen = login != null || ended != null
     var showsList by rememberSaveable { mutableStateOf(false) }
     // A login asked for here. While an account is open, it becomes one of its screens.
     var asksLogin by rememberSaveable(stateSaver = AskedLogin.Saver) { mutableStateOf(null) }
@@ -252,7 +256,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
         val context = LocalContext.current
         val owner = remember(foreign) { ShortcutOwner.ofShortcuts(context, foreign) }
         if (owner == null) return LaunchedEffect(foreign) { onRequestHandled() }
-        return ZulixTheme {
+        return ThemeOf(login, isAnyOpen) {
             SideEffect { CrashRecorder.screens = "ForeignShortcut" }
             ForeignShortcutScreen(
                 owner,
@@ -265,9 +269,10 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
         }
     }
     if (login == null) {
-        ZulixTheme {
-            val ended = (state as SessionState.LoggedOut).ended
-            LoggedOutApp(state, uiFor(ended?.key), asksLogin?.screen, request?.loginRedirect, onRequestHandled) { asksLogin = null }
+        ThemeOf(login, isAnyOpen) {
+            LoggedOutApp(state as SessionState.LoggedOut, uiFor(ended?.key), asksLogin?.screen, request?.loginRedirect, onRequestHandled) {
+                asksLogin = null
+            }
         }
     } else {
         // Another organization fades in over the last one, like the tabs.
@@ -294,7 +299,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
             }
         }
     }
-    ThemeOf(login) {
+    ThemeOf(login, isAnyOpen) {
         Box(Modifier.fillMaxSize()) {
             val left = note as? SwitchNote.LoggedOut
             LeftNote(left) { left?.let(organizations::dropNote) }
@@ -386,16 +391,21 @@ private fun RemoveDialog(account: Account, organizations: OrganizationsUi, onRem
     }
 }
 
-/** The theme with the choices of the account that's open, if one is. */
+/** The theme with the choices of the account that's open, if one is: [isAnyOpen] is also true for one whose [login] ended. */
 @Composable
-private fun ThemeOf(login: SessionState.LoggedIn?, content: @Composable () -> Unit) {
+private fun ThemeOf(login: SessionState.LoggedIn?, isAnyOpen: Boolean, content: @Composable () -> Unit) {
     val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
     val counterLook by hiltViewModel<CounterLookViewModel>().chosen.collectAsStateWithLifecycle()
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
     val differences by hiltViewModel<DifferencesViewModel>().chosen.collectAsStateWithLifecycle()
     val realm = login?.session?.state?.collectWithoutUnreadsAndColors()?.value
-    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, counterLook, messageFont, isBouncy, differences, content)
+    val scheme = chosenScheme(if (isAnyOpen) realm?.settings?.colorScheme else ColorScheme.AUTOMATIC)
+    SplashTheme(scheme)
+    ZulixTheme(scheme ?: ColorScheme.AUTOMATIC, feedLook, counterLook, messageFont, isBouncy, differences) {
+        SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
+        content()
+    }
 }
 
 /**
@@ -406,16 +416,17 @@ private fun ThemeOf(login: SessionState.LoggedIn?, content: @Composable () -> Un
 fun BubbleApp(state: SessionState.LoggedIn, conversation: Conversation, openInApp: (Screen) -> Unit) {
     key(state.key) {
         val realm by state.session.state.collectAsStateWithLifecycle()
+        val scheme = chosenScheme(realm?.settings?.colorScheme)
         var bubble by remember { mutableStateOf(realm?.let { Bubble(conversation.withEmptyTopic(it.emptyTopicName), openInApp) }) }
         LaunchedEffect(realm == null) {
             val emptyName = realm?.emptyTopicName ?: return@LaunchedEffect
             if (bubble == null) bubble = Bubble(conversation.withEmptyTopic(emptyName), openInApp)
         }
         val ready = bubble
-        if (ready == null) {
-            ZulixTheme { Surface(Modifier.fillMaxSize()) {} }
-        } else {
-            LoggedInApp(state, request = null, onRequestHandled = {}, bubble = ready)
+        when {
+            scheme == null -> Unit // only a moment, rather than the wrong theme
+            ready == null -> ZulixTheme(scheme) { Surface(Modifier.fillMaxSize()) {} }
+            else -> LoggedInApp(state, request = null, onRequestHandled = {}, bubble = ready)
         }
     }
 }
@@ -672,8 +683,10 @@ private fun LoggedInApp(
     // For those opened from a sheet, as a step in it.
     val ownSheets = rememberOwnSheets(state, { realmOfSheets }, people, { rememberHere() }, ::navigate)
 
-    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, feedLook, counterLook, messageFont, isBouncy, differences) {
-        SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
+    val scheme = chosenScheme(realm?.settings?.colorScheme) ?: ColorScheme.AUTOMATIC
+    ZulixTheme(scheme, feedLook, counterLook, messageFont, isBouncy, differences) {
+        // The app does it for whichever account is open, as another one's screens may still be fading out.
+        if (bubble != null) SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
         val startup = remember(state) { StartupInfo(state.session.running, state.account.serverAddress) }
         CompositionLocalProvider(
             LocalContentEnvironment provides environment,

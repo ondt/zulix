@@ -39,6 +39,9 @@ enum class ChoiceFile(val fileName: String, val stays: (key: String) -> Boolean 
 
     /** The screens that accounts were last on aren't chosen. */
     OPENING("opening", stays = { it.startsWith("last_tab ") || it.startsWith("last_screens ") }),
+
+    /** The account's theme isn't chosen here. */
+    THEME("theme", stays = { it == "account_theme" }),
     CHANNEL_TAPS("channel_touch"),
     SWITCH_MOTION("topics_feed_motion"),
     RESOLVED_CHECK("resolved_check"),

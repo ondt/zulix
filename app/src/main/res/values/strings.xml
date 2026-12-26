@@ -1662,6 +1662,11 @@
     <string name="settings_reset_stays">You stay logged in. Drafts, saved messages, recent searches and shortcuts stay, and your Zulip account\'s settings don\'t change.</string>
     <string name="settings_reset_stays_debug">You stay logged in. Drafts, saved messages, recent searches, shortcuts and debug options stay, and your Zulip account\'s settings don\'t change.</string>
     <string name="settings_reset_done">All settings are reset</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System default</string>
+    <!-- What the account has now, after "Follows your Zulip account, now:" -->
+    <string name="settings_theme_automatic">Automatic</string>
+    <string name="settings_theme_desktop">Same as desktop</string>
     <string name="settings_app_icon">App icon</string>
     <string name="settings_app_icon_octopus_peach">Octopus, peach</string>
     <string name="settings_app_icon_octopus_dark">Octopus, dark</string>

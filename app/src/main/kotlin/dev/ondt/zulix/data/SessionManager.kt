@@ -22,6 +22,7 @@ import dev.ondt.zulix.ui.feed.LeftUnread
 import dev.ondt.zulix.ui.feed.MessageMenu
 import dev.ondt.zulix.ui.feed.ReactionRow
 import dev.ondt.zulix.ui.feed.SentNotes
+import dev.ondt.zulix.ui.theme.ThemeChoices
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +94,7 @@ class SessionManager @Inject constructor(
     private val emojiPicks: EmojiPickStore,
     private val markReads: MarkReadStore,
     private val messageMenu: MessageMenu,
+    private val themes: ThemeChoices,
     private val databases: MessageDatabases,
     private val savedAccounts: SavedAccounts,
     private val userInput: UserInput,
@@ -289,6 +291,7 @@ class SessionManager @Inject constructor(
         val session = login.session
         val account = login.account
         launch { emojiPreloader.run(session, account.realmUrl, isVisible, login.reactions.now) }
+        launch { themes.keep(session) }
         launch { channelLooks.keep(account.key, session) }
         launch { peopleNames.keep(account.key, session) { notifications.renameShortcuts(account.key) } }
         launch(Dispatchers.IO) { notifications.refreshShortcuts(session, account) }

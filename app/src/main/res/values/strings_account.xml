@@ -134,10 +134,10 @@
 
     <!-- Preferences -->
     <string name="preferences">Preferences</string>
-    <string name="preferences_summary">Theme, time format, emoji, counts and more</string>
+    <string name="preferences_summary">Time format, emoji, counts and more</string>
     <string name="preferences_look">Look</string>
-    <string name="color_scheme">Theme</string>
-    <string name="color_scheme_automatic">As the phone</string>
+    <string name="color_scheme">Theme on the web and desktop</string>
+    <string name="color_scheme_automatic">Automatic</string>
     <string name="color_scheme_light">Light</string>
     <string name="color_scheme_dark">Dark</string>
     <string name="time_format">Time format</string>

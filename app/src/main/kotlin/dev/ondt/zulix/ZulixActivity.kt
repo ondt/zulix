@@ -1,8 +1,6 @@
 package dev.ondt.zulix
 
 import android.content.Intent
-import android.content.res.Resources
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -96,9 +94,6 @@ class ZulixActivity : ComponentActivity() {
             ZulixApp(state, request, onRequestHandled = { request = null })
         }
         StartTimes.watchFirstFrame(this)
-        // 0.66.0 set a splash screen theme for each app icon, which Android remembers by name until it's cleared. It
-        // ignores the names of removed themes, so this only tidies up and can go once nobody updates from 0.66.0.
-        if (Build.VERSION.SDK_INT >= 31) splashScreen.setSplashScreenTheme(Resources.ID_NULL)
         if (savedInstanceState == null) nameTask()
     }
 

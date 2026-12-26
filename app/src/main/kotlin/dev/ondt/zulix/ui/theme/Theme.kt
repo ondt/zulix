@@ -38,7 +38,7 @@ object ZulixTheme {
         get() = LocalDifferences.current
 }
 
-/** Follows the theme chosen in your Zulip settings, or the phone's if that's automatic. */
+/** [scheme] comes from [chosenScheme]. Automatic is the phone's. */
 @Composable
 fun ZulixTheme(
     scheme: ColorScheme = ColorScheme.AUTOMATIC,

@@ -12,7 +12,12 @@
     <color name="notification_accent">@color/icon_violet</color>
     <!-- The screens' own background (page in Palette.kt), which Android draws before
          the app can. -->
-    <color name="splash_background">#F3F3F8</color>
+    <color name="splash_background_light">#F3F3F8</color>
+    <color name="splash_background_dark">#131316</color>
     <!-- 5.2:1 on that background, and 18.5:1 in the dark theme. -->
-    <color name="splash_z">@color/icon_violet</color>
+    <color name="splash_z_light">@color/icon_violet</color>
+    <color name="splash_z_dark">@color/icon_z</color>
+    <!-- Those of the phone's theme. -->
+    <color name="splash_background">@color/splash_background_light</color>
+    <color name="splash_z">@color/splash_z_light</color>
 </resources>

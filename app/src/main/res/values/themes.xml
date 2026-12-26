@@ -1,4 +1,7 @@
 <resources>
+    <!-- The color of the Z on the splash screen. -->
+    <attr name="splashZ" format="color" />
+
     <style name="Theme.App" parent="android:Theme.Material.Light.NoActionBar" />
 
     <!-- Only a sheet over another app, with its own animation. -->
@@ -10,9 +13,21 @@
 
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="splashZ">@color/splash_z</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_z</item>
         <!-- Android 12 goes by this, not by the icon's own duration, and the library's 10 s would hold the splash screen. -->
         <item name="windowSplashScreenAnimationDuration">0</item>
         <item name="postSplashScreenTheme">@style/Theme.App</item>
+    </style>
+
+    <!-- For a theme other than the phone's (SplashTheme.kt). Android remembers them by name, so these must never change. -->
+    <style name="Theme.App.Starting.Light">
+        <item name="windowSplashScreenBackground">@color/splash_background_light</item>
+        <item name="splashZ">@color/splash_z_light</item>
+    </style>
+
+    <style name="Theme.App.Starting.Dark">
+        <item name="windowSplashScreenBackground">@color/splash_background_dark</item>
+        <item name="splashZ">@color/splash_z_dark</item>
     </style>
 </resources>

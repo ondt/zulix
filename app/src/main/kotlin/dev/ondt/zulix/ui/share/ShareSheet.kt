@@ -36,7 +36,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.OrganizationList
@@ -76,6 +75,7 @@ import dev.ondt.zulix.ui.rememberOwnSheets
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.chosenScheme
 import dev.ondt.zulix.ui.use24HourTime
 
 /** Asks where what another app shared goes, and first which organization that's in, if there are several. */
@@ -89,8 +89,9 @@ fun ShareSheet(viewModel: ShareViewModel, onLogIn: () -> Unit, onOpenInZulix: (L
     val realm = target?.login?.session?.state?.collectAsStateWithLifecycle()?.value
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
     val differences by hiltViewModel<DifferencesViewModel>().chosen.collectAsStateWithLifecycle()
+    val scheme = chosenScheme(realm?.settings?.colorScheme) ?: return
     var choosesOrganization by rememberSaveable { mutableStateOf(false) }
-    ZulixTheme(realm?.settings?.colorScheme ?: ColorScheme.AUTOMATIC, isBouncy = isBouncy, differences = differences) {
+    ZulixTheme(scheme, isBouncy = isBouncy, differences = differences) {
         val nobody = rememberEnvironment(account, realm)
         val held = target?.let { rememberHeldParts(it.login, realm, nobody, onOpenInZulix) }
         CompositionLocalProvider(

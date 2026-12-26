@@ -1,18 +1,21 @@
 package dev.ondt.zulix.ui
 
-import android.app.Activity
 import android.text.format.DateFormat
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -29,19 +32,20 @@ fun use24HourTime(settings: UserSettings?): Boolean = settings?.use24HourTime ?:
 fun absoluteUrl(url: String): String = LocalContentEnvironment.current.absolute(url)
 
 /**
- * Keeps the clock and battery readable when your Zulip theme differs from the phone's, or while a
+ * Keeps the clock and battery readable when the chosen theme differs from the phone's, or while a
  * screen on black is open ([DarkSystemBars]).
  */
 @Composable
 fun SystemBarIcons(isDarkTheme: Boolean) {
-    val view = LocalView.current
-    val window = (view.context as? Activity)?.window ?: return
+    val activity = LocalActivity.current as? ComponentActivity ?: return
     val dark = isDarkTheme || darkScreens > 0
-    SideEffect {
-        WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = !dark
-            isAppearanceLightNavigationBars = !dark
-        }
+    // The library sets the icons for the phone's theme again whenever that changes, the way they were asked for first.
+    val phone = LocalConfiguration.current.uiMode
+    DisposableEffect(activity, dark, phone) {
+        val clear = Color.Transparent.toArgb()
+        val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+        activity.enableEdgeToEdge(style, style)
+        onDispose {}
     }
 }
 

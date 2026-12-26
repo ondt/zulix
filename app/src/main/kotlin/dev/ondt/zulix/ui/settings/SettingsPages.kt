@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.data.BuildCommit
 import dev.ondt.zulix.data.LauncherIcon
@@ -72,6 +73,8 @@ import dev.ondt.zulix.ui.theme.FeedLook
 import dev.ondt.zulix.ui.theme.FeedLookViewModel
 import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.MessageFontViewModel
+import dev.ondt.zulix.ui.theme.ThemeChoice
+import dev.ondt.zulix.ui.theme.ThemeViewModel
 
 // region Zulip account
 
@@ -117,6 +120,7 @@ fun AppSettingsScreen(
     onNavigate: (Screen) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     inboxIndent: InboxIndentViewModel = hiltViewModel(),
+    themes: ThemeViewModel = hiltViewModel(),
     messageFonts: MessageFontViewModel = hiltViewModel(),
     feedLooks: FeedLookViewModel = hiltViewModel(),
     counterLooks: CounterLookViewModel = hiltViewModel(),
@@ -152,6 +156,8 @@ fun AppSettingsScreen(
     val resolvedCheck by resolvedChecks.place.collectAsStateWithLifecycle()
     val newMessageLayout by newMessageLayouts.chosen.collectAsStateWithLifecycle()
     val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
+    val theme by themes.chosen.collectAsStateWithLifecycle()
+    val desktopTheme by viewModel.desktopTheme.collectAsStateWithLifecycle()
     val messageFont by messageFonts.chosen.collectAsStateWithLifecycle()
     val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
     val counterLook by counterLooks.chosen.collectAsStateWithLifecycle()
@@ -207,6 +213,9 @@ fun AppSettingsScreen(
         hasUnreadNote = hasUnreadNote,
         onSetUnreadNote = unreadNote::set,
         onResetAll = reset::reset,
+        theme = theme ?: ThemeChoice.PHONE,
+        onChooseTheme = themes::choose,
+        desktopTheme = desktopTheme,
     )
 }
 
@@ -265,6 +274,10 @@ fun AppSettingsContent(
     hasUnreadNote: Boolean = true,
     onSetUnreadNote: (Boolean) -> Unit = {},
     onResetAll: () -> Unit = {},
+    theme: ThemeChoice = ThemeChoice.PHONE,
+    onChooseTheme: (ThemeChoice) -> Unit = {},
+    /** The account's own, or null before Zulix has heard it. */
+    desktopTheme: ColorScheme? = null,
 ) = SettingsPage(stringResource(R.string.settings_app), onBack) {
     GroupNote(stringResource(R.string.settings_app_note))
 
@@ -282,6 +295,7 @@ fun AppSettingsContent(
 
     GroupHeading(stringResource(R.string.settings_look))
     Group {
+        ThemeRow(theme, desktopTheme, onChooseTheme)
         LauncherIconRow(launcherIcon, onChooseLauncherIcon)
         GroupSwitch(
             stringResource(R.string.settings_short_names),
@@ -435,6 +449,40 @@ private fun markReadName(policy: MarkReadOnScroll) = stringResource(
         MarkReadOnScroll.CONVERSATIONS_ONLY -> R.string.settings_mark_read_conversations
         MarkReadOnScroll.NEVER -> R.string.settings_mark_read_never
         MarkReadOnScroll.SAME_AS_DESKTOP -> R.string.settings_mark_read_desktop
+    },
+)
+
+/** The theme on this phone. */
+@Composable
+private fun ThemeRow(selected: ThemeChoice, desktop: ColorScheme?, onSelect: (ThemeChoice) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_theme),
+    selected,
+    ThemeChoice.entries,
+    name = {
+        stringResource(
+            when (it) {
+                ThemeChoice.PHONE -> R.string.settings_theme_system
+                ThemeChoice.LIGHT -> R.string.color_scheme_light
+                ThemeChoice.DARK -> R.string.color_scheme_dark
+                ThemeChoice.DESKTOP -> R.string.settings_theme_desktop
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        when {
+            it != ThemeChoice.DESKTOP -> null
+            desktop == null -> stringResource(R.string.settings_mark_read_desktop_unknown)
+
+            else -> {
+                val name = when (desktop) {
+                    ColorScheme.AUTOMATIC -> R.string.settings_theme_automatic
+                    ColorScheme.LIGHT -> R.string.color_scheme_light
+                    ColorScheme.DARK -> R.string.color_scheme_dark
+                }
+                stringResource(R.string.settings_mark_read_desktop_now, stringResource(name))
+            }
+        }
     },
 )
 
