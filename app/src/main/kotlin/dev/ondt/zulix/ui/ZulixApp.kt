@@ -165,7 +165,7 @@ data class LaunchRequest(
     val conversation: Conversation? = null,
     val loginRedirect: Uri? = null,
     val screen: Screen? = null,
-    /** From another app, only one that [isZulipLink]. */
+    /** To anything that opens in Zulix, see [isZulipLink]. */
     val link: String? = null,
     val owner: ShortcutOwner? = null,
     /** Another app shared something for [conversation], or the [link], and back returns to that app. */

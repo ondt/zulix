@@ -36,36 +36,19 @@ sealed interface LinkTarget {
     data object Other : LinkTarget
 }
 
-/** Whether [link] is to messages or a person on the server [realmUrl], so that it opens in Zulix rather than in the browser. */
-fun isZulipLink(link: String, realmUrl: String): Boolean = webAppPlace(link, realmUrl)?.first() in setOf("narrow", "topics", "user")
+/**
+ * Whether [link] is to anything on the server [realmUrl] that opens in Zulix rather than in the browser: messages, a person, a
+ * channel, a group, or another view or setting that Zulix has. Whether that person, channel or group exists isn't known here.
+ */
+fun isZulipLink(link: String, realmUrl: String): Boolean {
+    val place = webAppPlace(link, realmUrl) ?: return false
+    return place.first() in setOf("narrow", "topics", "user") || WebAppPlaces.screenOf(place) != null || WebAppPlaces.isSheet(place)
+}
 
-/** Sends Zulip links to the right screen and everything else to the browser. */
-class LinkOpener(
-    private val context: Context,
-    private val scope: CoroutineScope,
-    private val api: ZulipApi,
-    private val selfUserId: Int,
-    private val onNavigate: (Screen) -> Unit,
-    private val onOpenPerson: (Int) -> Unit,
-    private val onOpenChannel: (Int) -> Unit,
-    private val onOpenGroup: (Int) -> Unit,
-    /** Opens other apps in their own task, rather than inside this one (a bubble). */
-    private val newTask: Boolean = false,
-    /** Names in links to searches need it, and it knows who there is. */
-    private val realm: () -> RealmState? = { null },
-) {
-    private val realmUrl = api.credentials.realmUrl
-
-    private fun screen(link: String): Screen? {
-        parseInternalLink(link, realmUrl, selfUserId)?.let { return Screen.Feed(it.narrow, it.messageId) }
-        webAppPlace(link, realmUrl)?.let(::screenOf)?.let { return it }
-        val search = realm()?.let { parseSearchLink(link, realmUrl, it) } ?: return null
-        val narrow = search.toNarrow(selfUserId)
-        return if (narrow is Narrow.Search) Screen.Search(search = search) else Screen.Feed(narrow)
-    }
-
+/** What Zulix has for the places in the web app that aren't messages, see [webAppPlace]. */
+private object WebAppPlaces {
     /** The one that shows what the web app has at [place], other than messages. Null if it's a sheet, or Zulix has none. */
-    private fun screenOf(place: List<String>): Screen? = when (place.first()) {
+    fun screenOf(place: List<String>): Screen? = when (place.first()) {
         "topics" -> place.takeIf { it.size > 2 && it[1] in CHANNEL }?.id(2)?.let(Screen::ChannelTopics)
 
         "inbox" -> HomeView.INBOX.toScreen()
@@ -103,18 +86,52 @@ class LinkOpener(
         else -> null
     }
 
+    /** Whether it's a channel's or a group's own place, which is a sheet here. */
+    fun isSheet(place: List<String>) = place.first() in setOf("channels", "streams", "groups") && place.id(1) != null
+
+    fun List<String>.id(index: Int) = getOrNull(index)?.substringBefore('-')?.toIntOrNull()
+
+    private val CHANNEL = setOf("channel", "stream")
+
+    /** The tabs of the web app's channel settings with the channels you're subscribed to. The others open in the browser. */
+    private val CHANNEL_LISTS = setOf("", "subscribed")
+}
+
+/** Sends Zulip links to the right screen and everything else to the browser. */
+class LinkOpener(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val api: ZulipApi,
+    private val selfUserId: Int,
+    private val onNavigate: (Screen) -> Unit,
+    private val onOpenPerson: (Int) -> Unit,
+    private val onOpenChannel: (Int) -> Unit,
+    private val onOpenGroup: (Int) -> Unit,
+    /** Opens other apps in their own task, rather than inside this one (a bubble). */
+    private val newTask: Boolean = false,
+    /** Names in links to searches need it, and it knows who there is. */
+    private val realm: () -> RealmState? = { null },
+) {
+    private val realmUrl = api.credentials.realmUrl
+
+    private fun screen(link: String): Screen? {
+        parseInternalLink(link, realmUrl, selfUserId)?.let { return Screen.Feed(it.narrow, it.messageId) }
+        webAppPlace(link, realmUrl)?.let(WebAppPlaces::screenOf)?.let { return it }
+        val search = realm()?.let { parseSearchLink(link, realmUrl, it) } ?: return null
+        val narrow = search.toNarrow(selfUserId)
+        return if (narrow is Narrow.Search) Screen.Search(search = search) else Screen.Feed(narrow)
+    }
+
     /** Opens the sheet of the channel or group that the web app has at the place, if [link] is to one. */
     private fun sheet(link: String): (() -> Unit)? {
         val place = webAppPlace(link, realmUrl) ?: return null
-        val id = place.id(1) ?: return null
+        val id = with(WebAppPlaces) { place.id(1) } ?: return null
         return when (place.first()) {
             "channels", "streams" -> if (realm()?.channel(id) == null) null else ({ onOpenChannel(id) })
             "groups" -> if (realm()?.userGroups?.containsKey(id) != true) null else ({ onOpenGroup(id) })
             else -> null
         }
     }
-
-    private fun List<String>.id(index: Int) = getOrNull(index)?.substringBefore('-')?.toIntOrNull()
 
     /** Whether the web app would call it an invalid URL, rather than open it. Without the server's data, that can't be told. */
     private fun isInvalid(link: String) = realm() != null && webAppPlace(link, realmUrl)?.first() in setOf("narrow", "topics")
@@ -215,11 +232,4 @@ class LinkOpener(
     private fun Intent.inTask(): Intent = if (newTask) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else this
 
     private fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
-
-    private companion object {
-        val CHANNEL = setOf("channel", "stream")
-
-        /** The tabs of the web app's channel settings with the channels you're subscribed to. The others open in the browser. */
-        val CHANNEL_LISTS = setOf("", "subscribed")
-    }
 }

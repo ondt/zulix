@@ -133,7 +133,7 @@ class ShareViewModel @Inject constructor(
         saved[ACCOUNT] = account.id
     }
 
-    /** Which login the shared address leads into, if it's a link to messages or a person there: the chosen one if several do. */
+    /** Which login the shared address leads into, if it's a link that Zulix opens there: the chosen one if several do. */
     fun ownerOfLink(organizations: OrganizationList): Account? {
         val link = shared?.address ?: return null
         val all = organizations.all.filter { !it.hasEnded && isZulipLink(link, it.realmUrl) }
