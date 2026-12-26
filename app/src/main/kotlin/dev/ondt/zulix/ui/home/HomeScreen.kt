@@ -320,7 +320,8 @@ fun HomeContent(
                         LocalIsTabLeft provides isLeft,
                         LocalBarsAround provides bars,
                     ) {
-                        viewStates.SaveableStateProvider(tab) {
+                        // By name: the hash of an enum's value, which the saved state depends on, is another one in every process.
+                        viewStates.SaveableStateProvider(tab.name) {
                             if (tab.narrow != null) {
                                 feed(tab.narrow)
                             } else if (tab == HomeView.DRAFTS) {
