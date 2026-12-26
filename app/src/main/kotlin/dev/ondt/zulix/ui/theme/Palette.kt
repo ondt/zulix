@@ -27,7 +27,7 @@ internal class Palette(
     val unread: Color,
     /** A shape on [unread]. */
     val unreadMore: Color,
-    /** What says that something is new: the @, the time, the strip, the dot. */
+    /** What says that something is new: the @, the time, the strip, the dot, a counter on a tab. */
     val unreadMark: Color,
     /** Behind the number of unread messages. */
     val unreadFill: Color,

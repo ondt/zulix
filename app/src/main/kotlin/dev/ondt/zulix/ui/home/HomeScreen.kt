@@ -51,10 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
@@ -525,36 +521,22 @@ private const val MAX_BADGE_FONT_SCALE = 1.3f
 /** How far out a badge moves when the text is twice as large. */
 private val BadgeShift = 16.dp
 
-/** Around a badge in the bar's color, so that it stands out from the chosen tab's pill behind it. */
-private val BadgeEdge = 2.dp
-
 @Composable
 private fun CountBadge(count: Int, isDot: Boolean) {
     if (count > 0 && isDot) {
-        Badge(containerColor = ZulixTheme.colors.counter().mention)
+        Badge(containerColor = ZulixTheme.colors.tabCounter)
     } else if (count > 0) {
         // With large text it grows less than that and moves out, so that its icon can still be seen.
         val density = LocalDensity.current
-        val colors = ZulixTheme.colors.counter()
-        val bar = MaterialTheme.colorScheme.surface
         val fontScale = density.fontScale.coerceAtMost(MAX_BADGE_FONT_SCALE)
         CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
             // BadgedBox lets it be no wider than the tab, which cuts "999+" off in large text.
             Badge(
                 Modifier
                     .wrapContentWidth(Alignment.Start, unbounded = true)
-                    .offset(x = BadgeShift * (fontScale - 1).coerceAtLeast(0f))
-                    .drawBehind {
-                        val edge = BadgeEdge.toPx()
-                        drawRoundRect(
-                            bar,
-                            Offset(-edge, -edge),
-                            Size(size.width + 2 * edge, size.height + 2 * edge),
-                            CornerRadius(size.height / 2 + edge),
-                        )
-                    },
-                containerColor = colors.fill,
-                contentColor = colors.digits,
+                    .offset(x = BadgeShift * (fontScale - 1).coerceAtLeast(0f)),
+                containerColor = ZulixTheme.colors.tabCounter,
+                contentColor = ZulixTheme.colors.tabCounterDigits,
             ) {
                 Text(if (count > 999) "999+" else "$count", maxLines = 1, softWrap = false)
             }

@@ -10,7 +10,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The colors of unread counters, on rows and tabs alike, of the @ beside them and of the time in unread rows. [ZulixColors]
+ * The colors of unread counters on rows, of the @ beside them and of the time in unread rows. [ZulixColors]
  * has the chosen ones, and nothing else knows which are chosen. What's muted is the same in both.
  *
  * TODO: Only one of these will stay. Then its colors go into [ZulixColors], and this file, the parameter of [ZulixTheme]
@@ -20,7 +20,7 @@ enum class CounterLook {
     /** One step from what it's on: violet on rows with something unread, which are violet too, and gray elsewhere. */
     STEP,
 
-    /** One soft violet, wherever it is. */
+    /** One soft violet on every row. */
     EVERYWHERE,
     ;
 

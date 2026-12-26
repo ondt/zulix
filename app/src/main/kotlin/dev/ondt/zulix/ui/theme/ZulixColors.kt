@@ -90,6 +90,10 @@ class ZulixColors internal constructor(
     /** That there's something new in another organization. */
     val newsDot = palette.unreadMark
 
+    /** Of an unread counter on a tab, or the dot in its place. It covers part of a gray icon, where a gray one would be hard to see. */
+    val tabCounter = palette.unreadMark
+    val tabCounterDigits = if (isDark) palette.page else palette.row
+
     // Fields and what opens from them. A field in use is always the brighter one.
 
     /** A field on the page, and a bar on messages. */
