@@ -68,18 +68,32 @@ class BaselineProfileGenerator {
 
         // A long topic with code blocks and photos, read back into its history.
         tab("Channels")
-        device.find(By.text("android")).click()
-        device.find(By.text("baseline profiles")).click()
+        row(By.text("android")).click()
+        row(By.text("baseline profiles")).click()
         device.find(TEXT_BOX)
         repeat(4) { scrollList(Direction.UP) }
         scrollList()
         backTo(CHANNEL_SWITCH)
         backTo(By.text("general"))
 
+        // A channel's topics, scrolled, with a topic's sheet and the screen for a new one.
+        row(By.text("general")).click()
+        device.find(CHANNEL_SWITCH)
+        scrollList()
+        scrollList(Direction.UP)
+        row(By.text("lunch on friday")).longClick()
+        device.find(By.desc("Drag handle"))
+        device.waitForIdle()
+        backTo(By.desc("New topic"))
+        device.waitForIdle()
+        device.find(By.desc("New topic")).click()
+        device.find(By.clazz(EDIT_TEXT))
+        device.waitForIdle()
+        backTo(CHANNEL_SWITCH)
+
         // The topic with every kind of message: math, tables, quotes, spoilers, images, reactions.
-        device.find(By.text("general")).click()
         // Its row's text goes on with "Followed", for the icon behind the name.
-        device.find(By.textStartsWith("markdown showcase")).click()
+        row(By.textStartsWith("markdown showcase")).click()
         device.find(TEXT_BOX)
         jumpToNewest()
         // An image near the end, in the media viewer.
@@ -96,7 +110,7 @@ class BaselineProfileGenerator {
         backTo(CHANNEL_SWITCH)
 
         // A poll.
-        device.find(By.text("lunch on friday")).click()
+        row(By.text("lunch on friday")).click()
         device.find(TEXT_BOX)
         jumpToNewest()
         device.wait(Until.hasObject(By.textStartsWith("Where do we go for lunch")), TIMEOUT_MS)
@@ -109,9 +123,9 @@ class BaselineProfileGenerator {
         device.find(By.text("Format")).click()
         device.find(By.text("Bold"))
         device.find(By.desc("Add emoji")).click()
-        device.find(By.text("Find an emoji"))
+        device.find(By.desc("Find an emoji"))
         device.waitForIdle()
-        device.find(By.desc("Back to the message")).click()
+        device.find(By.desc("Close emoji")).click()
         device.find(By.desc("Send")).click()
         device.waitForIdle()
         backTo(CHANNEL_SWITCH)
@@ -132,12 +146,12 @@ class BaselineProfileGenerator {
         backTo(By.text("Direct"))
         device.waitForIdle()
         tab("Direct")
-        device.find(By.textContains("Alice Nováková, Bob Dvořák")).click()
+        row(By.textContains("Alice Nováková, Bob Dvořák")).click()
         device.find(TEXT_BOX)
         scrollList(Direction.UP)
         backTo(By.text("Direct"))
         tab("More")
-        device.find(By.text("Combined feed")).click()
+        row(By.text("Combined feed")).click()
         device.wait(Until.gone(By.text("Settings")), TIMEOUT_MS)
         device.waitForIdle()
         scrollList(Direction.UP)
@@ -172,6 +186,21 @@ class BaselineProfileGenerator {
         list.setGestureMargin(device.displayWidth / 10)
         list.fling(direction)
         device.waitForIdle()
+    }
+
+    /** A row of the largest list on screen, which is searched from its top if the row isn't in sight. */
+    private fun MacrobenchmarkScope.row(selector: BySelector): UiObject2 {
+        device.wait(Until.findObject(selector), 3_000)?.let { return it }
+        scrollList(Direction.UP)
+        repeat(8) {
+            device.findObject(selector)?.let { return it }
+            device.findObjects(By.scrollable(true)).maxByOrNull { it.visibleBounds.height() }?.run {
+                setGestureMargin(device.displayWidth / 5)
+                scroll(Direction.DOWN, 0.5f)
+            }
+            device.waitForIdle()
+        }
+        return device.find(selector)
     }
 
     /** A topic opens at its first unread message, which can be its oldest. */
