@@ -63,6 +63,7 @@ import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventHandler
 import androidx.navigationevent.NavigationEventInfo
@@ -74,6 +75,7 @@ import dev.ondt.zulix.ui.ScreenChanges
 import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.person.SheetPeople
+import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -486,13 +488,20 @@ fun rememberSheetLeaver(): (navigate: () -> Unit) -> Unit {
 
 /**
  * Lets the screen that comes in have back and the keyboard while the sheet is still on its way down. Touches stay with the
- * sheet: the second one of a double tap would open something on that screen. For what's in the sheet's own window.
+ * sheet: the second one of a double tap would open something on that screen. The status bar's icons already suit that screen. For
+ * what's in the sheet's own window.
  */
 @Composable
 internal fun GivesWay(steps: SheetSteps) {
     if (!steps.isGoing) return
     val view = LocalView.current
-    SideEffect { (view.parent as? DialogWindowProvider)?.window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
+    val isDark = ZulixTheme.colors.isDark
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        // The scrim they were light for fades out.
+        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isDark
+    }
 }
 
 /**
