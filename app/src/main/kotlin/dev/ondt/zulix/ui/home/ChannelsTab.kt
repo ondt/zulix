@@ -62,6 +62,7 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.MutedRow
+import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
@@ -128,8 +129,8 @@ internal fun ChannelsTab(
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val listState = rememberTabListState()
     val notYet = rememberNotYet()
-    var menuFor by rememberSaveable { mutableStateOf<Int?>(null) }
-    val onMenu = { channel: Channel -> menuFor = channel.id }
+    val menuFor = rememberSaveable { mutableStateOf<Int?>(null) }
+    val onMenu = { channel: Channel -> menuFor.value = channel.id }
     val reader = countReader()
     val focusManager = LocalFocusManager.current
     val open = { screen: Screen ->
@@ -211,7 +212,7 @@ internal fun ChannelsTab(
             }
         }
     }
-    menuFor?.let { ChannelSheet(it, realm, open, { menuFor = null }, ChannelTaps.views - tap) }
+    SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, realm, open, onDismiss, ChannelTaps.views - tap) }
 }
 
 /** The rows of a section, the inactive ones behind a row that brings them. */

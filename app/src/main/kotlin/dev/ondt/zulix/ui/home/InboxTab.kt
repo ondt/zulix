@@ -67,6 +67,7 @@ import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
+import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.animatedRow
@@ -127,19 +128,11 @@ internal fun InboxTab(
     val view = found?.view ?: state.inboxView
     val inbox = found?.inbox ?: state.inbox
     val filter = viewModel.inboxFilter
-    var menuFor by rememberSaveable { mutableStateOf<Int?>(null) }
-    var held by rememberHeld()
-    menuFor?.let { id ->
-        ChannelSheet(
-            id,
-            state.realm,
-            onNavigate,
-            { menuFor = null },
-            ChannelTaps.views - lists.taps.inbox,
-        )
-    }
+    val menuFor = rememberSaveable { mutableStateOf<Int?>(null) }
+    val held = rememberHeld()
+    SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, state.realm, onNavigate, onDismiss, ChannelTaps.views - lists.taps.inbox) }
     val reader = countReader()
-    held?.let { ConversationSheet(it, state.realm, onNavigate, onDismiss = { held = null }) }
+    SheetFor(held) { open, onDismiss -> ConversationSheet(open, state.realm, onNavigate, onDismiss) }
     if (viewModel.isInboxViewOpen) InboxViewSheet(state, lists, viewModel) { viewModel.isInboxViewOpen = false }
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
         InboxFilterStrip(state.inboxView, viewModel)
@@ -158,9 +151,9 @@ internal fun InboxTab(
                 reader,
                 onHold = { row ->
                     val conversation = row.conversation
-                    held = HeldConversation(conversation, current.realm.unreads.newest[conversation])
+                    held.value = HeldConversation(conversation, current.realm.unreads.newest[conversation])
                 },
-                onMenu = { menuFor = it.channel.id },
+                onMenu = { menuFor.value = it.channel.id },
                 onNavigate,
             )
         }

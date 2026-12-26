@@ -123,6 +123,7 @@ import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTitle
 import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TopicSnackbar
 import dev.ondt.zulix.ui.components.TopicSnackbarHost
@@ -354,7 +355,7 @@ fun FeedScreen(
     }
 
     var showsAbout by rememberSaveable { mutableStateOf(false) }
-    var held by rememberHeld()
+    val held = rememberHeld()
     val changes = rememberSaveable(saver = viewModel.changes.saver()) { viewModel.changes }
     // The image viewer opened from here follows this feed.
     val environment = LocalContentEnvironment.current
@@ -377,7 +378,7 @@ fun FeedScreen(
                     homeScreenRequest = viewModel::homeScreenRequest,
                     link = viewModel::link,
                     onTitle = { showsAbout = true },
-                    onHoldBar = { conversation, messageId -> held = HeldConversation(conversation, messageId) },
+                    onHoldBar = { conversation, messageId -> held.value = HeldConversation(conversation, messageId) },
                 )
             },
             onBack = onBack, onNavigate = onNavigate, page = page,
@@ -443,7 +444,7 @@ fun FeedScreen(
         }
     }
     if (showsAbout) AboutSheet(viewModel, realm, onNavigate) { showsAbout = false }
-    held?.let { ConversationSheet(it, realm, onNavigate, onDismiss = { held = null }) }
+    SheetFor(held) { open, onDismiss -> ConversationSheet(open, realm, onNavigate, onDismiss) }
     DetachedFilesDialog(viewModel, realm)
     viewModel.scrollForm?.let { form -> ScrollToSheet(form, viewModel) { viewModel.scrollForm = null } }
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }

@@ -90,6 +90,7 @@ import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PresenceDot
+import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.TapTarget
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
@@ -137,7 +138,7 @@ fun RecentList(
     viewModel: RecentViewModel = hiltViewModel(),
 ) {
     val resources = LocalResources.current
-    var menuFor by remember { mutableStateOf<Conversation?>(null) }
+    val menuFor = remember { mutableStateOf<Conversation?>(null) }
     val sheet = rememberHalfSheetState()
     val place = LocalPlace.current
     LaunchedEffect(viewModel) {
@@ -146,7 +147,7 @@ fun RecentList(
             // The menu stays open after a choice, and would cover the snackbar.
             launch {
                 sheet.hide()
-                menuFor = null
+                menuFor.value = null
             }
             launch { snackbar.showSnackbar(resources.errorMessage(error)) }
         }
@@ -186,7 +187,7 @@ fun RecentList(
                 onNavigate(row.conversation.toScreen())
             },
             onMarkRead = { reader.read(row.conversation) },
-            onMenu = { menuFor = row.conversation },
+            onMenu = { menuFor.value = row.conversation },
         )
     }
 
@@ -255,22 +256,24 @@ fun RecentList(
         }
     }
     if (viewModel.isViewOpen) RecentViewSheet(ui, viewModel) { viewModel.isViewOpen = false }
-    val menuRow = menuFor?.let { open -> ui.rows.find { it.conversation == open } ?: ui.leftOut.find { it.row.conversation == open }?.row }
-    when (val conversation = menuRow?.conversation) {
-        is Conversation.Topic -> TopicSheet(
-            conversation,
-            ui.realm,
-            viewModel.link(menuRow),
-            sheet,
-            viewModel::setVisibility,
-            onMarkRead = { viewModel.markRead(conversation) },
-            onNavigate,
-            onDismiss = { menuFor = null },
-        )
+    SheetFor(menuFor) { conversation, onDismiss ->
+        val row = ui.rows.find { it.conversation == conversation } ?: ui.leftOut.find { it.row.conversation == conversation }?.row
+        when {
+            row == null -> Unit
 
-        is Conversation.Direct -> DirectSheet(conversation, ui.realm, onDismiss = { menuFor = null })
+            conversation is Conversation.Topic -> TopicSheet(
+                conversation,
+                ui.realm,
+                viewModel.link(row),
+                sheet,
+                viewModel::setVisibility,
+                onMarkRead = { viewModel.markRead(conversation) },
+                onNavigate,
+                onDismiss,
+            )
 
-        null -> Unit
+            conversation is Conversation.Direct -> DirectSheet(conversation, ui.realm, onDismiss)
+        }
     }
 }
 

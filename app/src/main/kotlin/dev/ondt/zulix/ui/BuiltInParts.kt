@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.SubcomposeLayoutState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastMap
 import kotlinx.coroutines.flow.first
@@ -133,15 +134,16 @@ internal val LocalBuiltInParts = staticCompositionLocalOf<BuiltInParts?> { null 
 
 /**
  * A box whose [content] goes by its width. It's for what's as wide as the [BuiltInParts] it may be in: the width is known there
- * as it's composed, while in a [BoxWithConstraints] all of the content would be composed at once, as it's measured.
+ * as it's composed, while in a [BoxWithConstraints] all of the content would be composed at once, as it's measured. The
+ * [margins] are how much narrower it is, both sides together.
  */
 @Composable
-internal fun WithWidth(modifier: Modifier, content: @Composable BoxScope.(width: Dp) -> Unit) {
+internal fun WithWidth(modifier: Modifier, margins: Dp = 0.dp, content: @Composable BoxScope.(width: Dp) -> Unit) {
     val built = LocalBuiltInParts.current
     if (built == null) {
         BoxWithConstraints(modifier) { content(maxWidth) }
     } else {
-        Box(modifier) { content(with(LocalDensity.current) { built.width.toDp() }) }
+        Box(modifier) { content(with(LocalDensity.current) { built.width.toDp() } - margins) }
     }
 }
 

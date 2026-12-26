@@ -14,6 +14,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -96,6 +97,15 @@ fun AppBottomSheet(
             }
         }
     }
+}
+
+/**
+ * Shows [sheet] for what's [open], and gives it what closes it. Only this composes as that changes. Read by the list around it,
+ * it would compose all of the list's rows in the same frames in which the sheet comes and goes.
+ */
+@Composable
+fun <T : Any> SheetFor(open: MutableState<T?>, sheet: @Composable (open: T, onDismiss: () -> Unit) -> Unit) {
+    open.value?.let { sheet(it) { open.value = null } }
 }
 
 private fun Modifier.goneUnless(isThere: () -> Boolean) = layout { measurable, constraints ->

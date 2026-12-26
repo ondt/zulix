@@ -93,6 +93,7 @@ internal fun ConversationSheet(
  * What can be done with a direct conversation. The web app has no menu for one: it marks it as read from its count, and
  * offers the rest elsewhere. Who it's with is a step inside the sheet.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DirectSheet(
     conversation: Conversation.Direct,

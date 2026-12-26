@@ -25,16 +25,21 @@ import javax.inject.Inject
  */
 @Composable
 internal fun countReader(reader: CountReader = hiltViewModel()): CountReader {
-    reader.counted?.let { counted ->
-        QuestionDialog(
-            if (counted.channel == null) Question.MARK_CONVERSATION_READ else Question.MARK_CHANNEL_READ,
-            stringResource(R.string.count_read_title, counted.channel?.name ?: countedName(counted.conversations.single(), counted.realm)),
-            stringResource(R.string.recent_mark_read),
-            onConfirm = reader::confirm,
-            onDismiss = reader::dismiss,
-        ) { Text(pluralStringResource(R.plurals.mark_read_count, counted.messages.size, counted.messages.size)) }
-    }
+    CountQuestion(reader)
     return reader
+}
+
+/** By itself, so that the list doesn't compose again when it comes and goes. */
+@Composable
+private fun CountQuestion(reader: CountReader) {
+    val counted = reader.counted ?: return
+    QuestionDialog(
+        if (counted.channel == null) Question.MARK_CONVERSATION_READ else Question.MARK_CHANNEL_READ,
+        stringResource(R.string.count_read_title, counted.channel?.name ?: countedName(counted.conversations.single(), counted.realm)),
+        stringResource(R.string.recent_mark_read),
+        onConfirm = reader::confirm,
+        onDismiss = reader::dismiss,
+    ) { Text(pluralStringResource(R.plurals.mark_read_count, counted.messages.size, counted.messages.size)) }
 }
 
 @Composable

@@ -3,7 +3,6 @@ package dev.ondt.zulix.ui.channel
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -52,6 +52,7 @@ import dev.ondt.zulix.core.session.isLostWithoutYou
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
+import dev.ondt.zulix.ui.WithWidth
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ButtonPadding
 import dev.ondt.zulix.ui.components.ChannelIcon
@@ -75,6 +76,7 @@ import javax.inject.Inject
  * it in a list and from its name in a top bar. A channel you aren't subscribed to or that's archived has only what makes sense
  * for it. [views] are those it offers to open: not the one a tap in the list opens already, nor any beside the switch between them.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChannelSheet(
     channelId: Int,
@@ -214,7 +216,7 @@ private fun ChannelActions(
 /** Two connected buttons, each half as wide whatever it says, so that nothing moves as you press them. */
 @Composable
 private fun MuteAndPin(isMuted: Boolean, isPinned: Boolean, onMute: (Boolean) -> Unit, onPin: (Boolean) -> Unit, modifier: Modifier) =
-    BoxWithConstraints(modifier) {
+    WithWidth(modifier, margins = SheetMargin * 2) { width ->
         val labels = listOf(R.string.channel_mute, R.string.channel_muted, R.string.channel_pin, R.string.channel_pinned)
             .map { stringResource(it) }
         val gap = ButtonGroupDefaults.ConnectedSpaceBetween
@@ -222,7 +224,7 @@ private fun MuteAndPin(isMuted: Boolean, isPinned: Boolean, onMute: (Boolean) ->
         val style = MaterialTheme.typography.labelLarge
         val widest = with(LocalDensity.current) { labels.maxOf { measurer.measure(it, style, maxLines = 1).size.width }.toDp() }
         // With very large text on a narrow screen, the icons go.
-        val hasIcons = widest + ButtonPadding * 2 + ToggleButtonDefaults.IconSize + ToggleButtonDefaults.IconSpacing <= (maxWidth - gap) / 2
+        val hasIcons = widest + ButtonPadding * 2 + ToggleButtonDefaults.IconSize + ToggleButtonDefaults.IconSpacing <= (width - gap) / 2
 
         @Composable
         fun RowScope.Toggle(isOn: Boolean, onChange: (Boolean) -> Unit, label: String, icon: Int, shapes: ToggleButtonShapes) =

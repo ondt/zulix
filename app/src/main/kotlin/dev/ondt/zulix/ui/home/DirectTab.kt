@@ -60,6 +60,7 @@ import dev.ondt.zulix.ui.components.MentionMark
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
+import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
@@ -133,9 +134,9 @@ internal fun DirectTab(
         focusManager.clearFocus()
         onNavigate(conversation.toScreen())
     }
-    var held by rememberHeld()
+    val held = rememberHeld()
     val reader = countReader()
-    val hold = { conversation: Conversation -> held = HeldConversation(conversation, messageId = null) }
+    val hold = { conversation: Conversation -> held.value = HeldConversation(conversation, messageId = null) }
     LaunchedEffect(viewModel, listState) {
         // Other text finds other people, the best from the top.
         snapshotFlow { viewModel.finding.field.text.toString() }.drop(1).collect { listState.scrollToItem(0) }
@@ -192,7 +193,7 @@ internal fun DirectTab(
             }
         }
     }
-    held?.let { ConversationSheet(it, realm, onNavigate, onDismiss = { held = null }) }
+    SheetFor(held) { open, onDismiss -> ConversationSheet(open, realm, onNavigate, onDismiss) }
     if (viewModel.isViewOpen) DirectViewSheet(viewModel, onOpenFeed = { onNavigate(Screen.Feed(Narrow.AllDirect)) })
 }
 

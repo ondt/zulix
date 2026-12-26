@@ -40,8 +40,8 @@ import dev.ondt.zulix.core.session.canResolveTopics
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
-import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ChoiceGroup
+import dev.ondt.zulix.ui.components.HalfOpenSheet
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
@@ -87,7 +87,7 @@ internal fun TopicSheet(
     val isOpen = channel?.isArchived == false
     // As it opened. The rows below would move as you go to touch them.
     val hasUnread = remember(topic) { realm.unreads.count(topic) > 0 }
-    AppBottomSheet(onDismiss, sheet) {
+    HalfOpenSheet(onDismiss, sheet) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             SheetTitle { modifier ->
                 ConversationPath(topic, realm, modifier, maxLines = 5, MaterialTheme.typography.titleLarge)
@@ -107,6 +107,7 @@ internal fun TopicSheet(
                         visibility,
                         { onVisibility(topic, it) },
                         icon = { it.symbol },
+                        sheetMargins = SheetMargin * 2,
                     )
                 }
             }

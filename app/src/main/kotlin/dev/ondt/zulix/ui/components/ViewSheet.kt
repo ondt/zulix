@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.WithWidth
 
 // A list's View sheet: what the list shows and in which order, all in one place. Each choice counts at
 // once, on the list behind it. It opens at half the screen, so what changes often comes first.
@@ -65,7 +66,7 @@ fun ViewSheet(
  * One of a few: Material's connected buttons, each as wide as its label needs. The chosen one has a
  * check, or each has the [icon] of its own. Where the labels don't fit beside each other, the icons
  * go first, and then, as with large text, it's a list of radio buttons, or [ifTooWide]. A group that [canBeIcons] has
- * only those instead.
+ * only those instead. In a sheet, [sheetMargins] tell how much narrower it is than that, and it can be built in parts too.
  */
 @Composable
 fun <T> ChoiceGroup(
@@ -76,7 +77,26 @@ fun <T> ChoiceGroup(
     icon: ((T) -> Int)? = null,
     ifTooWide: (@Composable () -> Unit)? = null,
     canBeIcons: Boolean = false,
-) = BoxWithConstraints(modifier.fillMaxWidth()) {
+    sheetMargins: Dp? = null,
+) {
+    val place = modifier.fillMaxWidth()
+    if (sheetMargins == null) {
+        BoxWithConstraints(place) { ChoiceButtons(choices, chosen, onChoose, icon, ifTooWide, canBeIcons, maxWidth) }
+    } else {
+        WithWidth(place, sheetMargins) { ChoiceButtons(choices, chosen, onChoose, icon, ifTooWide, canBeIcons, it) }
+    }
+}
+
+@Composable
+private fun <T> ChoiceButtons(
+    choices: List<Pair<T, String>>,
+    chosen: T,
+    onChoose: (T) -> Unit,
+    icon: ((T) -> Int)?,
+    ifTooWide: (@Composable () -> Unit)?,
+    canBeIcons: Boolean,
+    maxWidth: Dp,
+) {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
@@ -107,7 +127,7 @@ fun <T> ChoiceGroup(
                 }
             }
         }
-        return@BoxWithConstraints
+        return
     }
     val widths = when {
         hasIcons -> withIcons

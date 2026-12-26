@@ -15,10 +15,15 @@ import androidx.compose.material3.BottomSheet
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -42,50 +47,61 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HalfOpenSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val steps = rememberMenuSteps()
+fun HalfOpenSheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState = rememberHalfSheetState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val steps = rememberMenuSteps(sheetState)
     SheetWindow({ steps.close {} }, shrinksOnBack = { steps.top === steps.first }) {
+        // Android's part of opening a window nearly fills a frame, so the sheet comes to it in the next one. It's out of sight then.
+        var hasSheet by remember { mutableStateOf(steps.menuState.isVisible) }
         LaunchedEffect(steps) {
+            withFrameNanos { hasSheet = true }
             // After the screen turned, it's open already.
             if (!steps.menuState.isVisible) {
                 steps.first.built.awaitShown()
                 steps.menuState.show()
             }
         }
-        BoxWithConstraints(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
-            val height = constraints.maxHeight
-            SideEffect { steps.windowHeight = height }
-            val scrim = BottomSheetDefaults.ScrimColor
-            val closeLabel = stringResource(R.string.dismiss)
-            Box(
-                Modifier.fillMaxSize()
-                    .drawBehind { drawRect(scrim, alpha = steps.lift) }
-                    // Going to a lower step, the spot of a double tap is outside by the second one.
-                    .clickable(interactionSource = null, indication = null) { if (!steps.isMoving) steps.close {} }
-                    .semantics {
-                        contentDescription = closeLabel
-                        traversalIndex = 1f
-                    },
-            )
-            val statusBar = WindowInsets.safeDrawing
-            val topInset = remember(steps, statusBar) { TopInset(statusBar, steps) }
-            val motion = MaterialTheme.motionScheme
-            MotionTheme(SteadyMotion) {
-                BottomSheet(
-                    Modifier.align(Alignment.TopCenter)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        .placing(steps),
-                    steps.state,
-                    onDismissRequest = steps::dismiss,
-                    contentWindowInsets = { topInset },
-                ) {
-                    MotionTheme(motion) {
-                        SheetContent(
-                            steps,
-                            onDismissRequest,
-                            Modifier.onPlaced { steps.handleHeight = it.positionInParent().y.roundToInt() },
-                        ) {
-                            Column(Modifier.windowInsetsPadding(BottomSheetDefaults.standardWindowInsets), content = content)
+        // The window is as large as this.
+        Box(Modifier.fillMaxSize()) {
+            if (!hasSheet) return@Box
+            BoxWithConstraints(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
+                val height = constraints.maxHeight
+                SideEffect { steps.windowHeight = height }
+                val scrim = BottomSheetDefaults.ScrimColor
+                val closeLabel = stringResource(R.string.dismiss)
+                Box(
+                    Modifier.fillMaxSize()
+                        .drawBehind { drawRect(scrim, alpha = steps.lift) }
+                        // Going to a lower step, the spot of a double tap is outside by the second one.
+                        .clickable(interactionSource = null, indication = null) { if (!steps.isMoving) steps.close {} }
+                        .semantics {
+                            contentDescription = closeLabel
+                            traversalIndex = 1f
+                        },
+                )
+                val statusBar = WindowInsets.safeDrawing
+                val topInset = remember(steps, statusBar) { TopInset(statusBar, steps) }
+                val motion = MaterialTheme.motionScheme
+                MotionTheme(SteadyMotion) {
+                    BottomSheet(
+                        Modifier.align(Alignment.TopCenter)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .placing(steps),
+                        steps.state,
+                        onDismissRequest = steps::dismiss,
+                        contentWindowInsets = { topInset },
+                    ) {
+                        MotionTheme(motion) {
+                            SheetContent(
+                                steps,
+                                onDismissRequest,
+                                Modifier.onPlaced { steps.handleHeight = it.positionInParent().y.roundToInt() },
+                            ) {
+                                Column(Modifier.windowInsetsPadding(BottomSheetDefaults.standardWindowInsets), content = content)
+                            }
                         }
                     }
                 }
