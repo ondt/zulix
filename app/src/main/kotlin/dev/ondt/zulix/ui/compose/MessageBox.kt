@@ -584,7 +584,14 @@ fun MessageBox(
         },
         suggestions = {
             InPartsWhileThere(suggesting.shown.takeIf { canSuggest }) { now ->
-                SuggestionList(now, realm, suggestions, isAboveField = !isExpanded, onPick = { pickSuggestion(now.query, it) })
+                SuggestionList(
+                    now,
+                    realm,
+                    suggestions,
+                    isAboveField = !isExpanded,
+                    onHold = { channel, topic -> state.held = HeldSuggestion(channel.id, topic, room.hasKeyboard) },
+                    onPick = { pickSuggestion(now.query, it) },
+                )
             }
         },
         corners = { Box(Modifier.background(colors.messageBackground)) },

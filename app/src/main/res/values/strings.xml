@@ -1014,7 +1014,6 @@
     <string name="suggest_everyone_topic">Notify participants in this conversation</string>
     <string name="suggest_everyone_channel">Notify all channel subscribers</string>
     <string name="suggest_silent">Silent mention. Nobody gets a notification.</string>
-    <string name="suggest_archived">Archived</string>
     <string name="suggest_new">New</string>
     <string name="suggest_me">Action message</string>
     <string name="suggest_poll">Create a poll</string>

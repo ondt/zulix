@@ -25,11 +25,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -60,16 +62,19 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FoundList
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.groupRowColor
 import dev.ondt.zulix.ui.components.isPlainEnter
 import dev.ondt.zulix.ui.components.pillFieldColor
+import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.ContentDirectory
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.EmojiView
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
+import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -285,6 +290,7 @@ internal fun SuggestionList(
     realm: RealmState,
     data: SuggestionData,
     isAboveField: Boolean,
+    onHold: (Channel, topic: String?) -> Unit,
     onPick: (Suggestion) -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier) {
@@ -305,7 +311,7 @@ internal fun SuggestionList(
         pluralStringResource(R.plurals.suggestion_count, list.size, list.size),
         isAboveField,
         Modifier.weight(1f, fill = false),
-    ) { suggestion, takesEnter -> SuggestionRow(suggestion, query.text, realm, data, takesEnter) { onPick(suggestion) } }
+    ) { suggestion, takesEnter -> SuggestionRow(suggestion, query.text, realm, data, takesEnter, onHold) { onPick(suggestion) } }
     if (note != null && !isAboveField) ListNote(note, Modifier.padding(top = 8.dp))
 }
 
@@ -324,6 +330,7 @@ private fun SuggestionRow(
     realm: RealmState,
     data: SuggestionData,
     takesEnter: Boolean,
+    onHold: (Channel, topic: String?) -> Unit,
     onClick: () -> Unit,
 ) {
     when (suggestion) {
@@ -362,32 +369,36 @@ private fun SuggestionRow(
             }
         }
 
-        is Suggestion.InChannel -> {
-            val channel = suggestion.channel
-            val about = listOfNotNull(
-                stringResource(R.string.suggest_archived).takeIf { channel.isArchived },
-                channel.description.lineSequence().first().ifBlank { null },
-            ).joinToString(" · ")
-            Item(
-                onClick,
-                takesEnter,
-                below = if (about.isEmpty()) null else ({ Line(about.marked(typed)) }),
-                lead = { ChannelSymbol(channel) },
-            ) { Line(channel.name.marked(typed)) }
+        is Suggestion.InChannel -> ChannelItem(suggestion.channel, takesEnter, { onHold(suggestion.channel, null) }, onClick) {
+            ChannelLine(suggestion.channel, typed)
         }
 
-        is Suggestion.InTopic -> Item(
-            onClick,
-            takesEnter,
-            // Without a topic it's the channel, as in the list of channels.
-            lead = {
-                if (suggestion.topic == null) ChannelSymbol(suggestion.channel) else ItemIcon(R.drawable.ic_symbol_topic)
-            },
-            end = if (suggestion.isNew) ({ Note(stringResource(R.string.suggest_new)) }) else null,
-        ) {
-            val topic = suggestion.topic
-            val name = topic?.let { topicNameText(it, realm) }?.let { if (topic.isEmpty()) it else it.marked(typed) }
-            Line(AnnotatedString(suggestion.channel.name) + if (name == null) AnnotatedString("") else AnnotatedString(" > ") + name)
+        is Suggestion.InTopic -> {
+            val (channel, topic) = suggestion
+            ChannelItem(
+                channel,
+                takesEnter,
+                { onHold(channel, topic) }.takeIf { !suggestion.isNew },
+                onClick,
+                holdLabel = if (topic == null) R.string.channel_menu else R.string.recent_topic_menu,
+                end = if (suggestion.isNew) ({ Note(stringResource(R.string.suggest_new)) }) else null,
+            ) {
+                if (topic == null) {
+                    // The channel itself, as in the list of channels.
+                    ChannelLine(channel, typed)
+                } else {
+                    val name = topicNameText(topic, realm)
+                    PathText(
+                        channel,
+                        if (topic.isEmpty()) name else name.marked(typed),
+                        maxLines = 1,
+                        endStyle = Conversation.Topic(channel.id, topic).nameStyle,
+                        // Leaves room for the topic.
+                        maxChannelWidth = 130.dp,
+                        hasSymbol = false,
+                    )
+                }
+            }
         }
 
         is Suggestion.AnEmoji -> EmojiRow(suggestion.emoji, typed, realm, takesEnter, onClick = onClick)
@@ -421,6 +432,41 @@ private fun SuggestionRow(
             Line(AnnotatedString(stringResource(R.string.suggest_time)))
         }
     }
+}
+
+/** A channel or a topic in it. As in the Channels tab, the symbol has a column of its own and holding it opens a sheet. */
+@Composable
+private fun ChannelItem(
+    channel: Channel,
+    takesEnter: Boolean,
+    onHold: (() -> Unit)?,
+    onClick: () -> Unit,
+    @StringRes holdLabel: Int = R.string.channel_menu,
+    end: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    Item(
+        onClick,
+        takesEnter,
+        onHold = onHold?.let {
+            {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                it()
+            }
+        },
+        holdLabel = stringResource(holdLabel).takeIf { onHold != null },
+        lead = { Symbol { ChannelIcon(channel, size = 20.dp) } },
+        end = end,
+        content = content,
+    )
+}
+
+/** Only the name is cut. */
+@Composable
+private fun ChannelLine(channel: Channel, typed: String) = Row {
+    Line(channel.name.marked(typed), Modifier.weight(1f, fill = false))
+    if (channel.isArchived) Text(" " + stringResource(R.string.archived_mark), color = rowDetailsColor, maxLines = 1)
 }
 
 /** An emoji with its name, which has [typed] in bold. */
@@ -458,9 +504,13 @@ private fun Item(
     end: (@Composable () -> Unit)? = null,
     lead: (@Composable () -> Unit)? = icon?.let { { ItemIcon(it) } },
     container: Color = itemColor(),
+    onHold: (() -> Unit)? = null,
+    holdLabel: String? = null,
     content: @Composable () -> Unit,
 ) = GroupRow(
     onClick = onClick,
+    onLongClick = onHold,
+    onLongClickLabel = holdLabel,
     container = container,
     // There's little room between the messages and the keyboard.
     contentPadding = ItemPadding,
@@ -477,9 +527,6 @@ private fun Symbol(icon: @Composable () -> Unit) = Box(Modifier.width(PictureSiz
 
 @Composable
 private fun ItemIcon(@DrawableRes icon: Int) = Symbol { AppIcon(icon) }
-
-@Composable
-private fun ChannelSymbol(channel: Channel) = Symbol { ChannelIcon(channel, size = 20.dp) }
 
 /** That of the field it belongs to. */
 @Composable

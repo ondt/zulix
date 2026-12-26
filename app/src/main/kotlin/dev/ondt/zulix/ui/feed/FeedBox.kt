@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -37,6 +38,7 @@ import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.core.session.directProblem
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.isLargeFont
@@ -44,11 +46,15 @@ import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.BoxPage
 import dev.ondt.zulix.ui.compose.ComposeBox
 import dev.ondt.zulix.ui.compose.EditBox
+import dev.ondt.zulix.ui.compose.MessageBoxState
 import dev.ondt.zulix.ui.compose.NoPostingNotice
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.obstacle
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.home.ConversationPath
+import dev.ondt.zulix.ui.home.ConversationSheet
+import dev.ondt.zulix.ui.home.HeldConversation
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.organizations.LocalWayBack
@@ -76,6 +82,7 @@ internal fun FeedBox(
     val current = edit
     val home = viewModel.conversation
     val to = writing.to
+    HeldSheet(writing.box.state, realm, onNavigate)
     val open = { page: BoxPage ->
         onNavigate(
             when (page) {
@@ -176,6 +183,35 @@ internal fun FeedBox(
             focus.requestFocus()
             keyboard?.show()
             onTakesFocus(false)
+        }
+    }
+}
+
+/** The sheet of a channel or topic held among the suggestions. The message is as it was after it, with the keyboard if that was open. */
+@Composable
+private fun HeldSheet(state: MessageBoxState, realm: RealmState, onNavigate: (Screen) -> Unit) {
+    val place = LocalPlace.current
+    var returnsToKeyboard by remember { mutableStateOf(false) }
+    state.held?.let { held ->
+        val onDismiss = {
+            returnsToKeyboard = held.hadKeyboard
+            state.held = null
+        }
+        if (held.topic == null) {
+            ChannelSheet(held.channelId, realm, onNavigate, onDismiss, views = ChannelTaps.views)
+        } else {
+            val topic = Conversation.Topic(held.channelId, held.topic)
+            ConversationSheet(HeldConversation(topic, messageId = null), realm, onNavigate, onDismiss)
+        }
+    }
+    if (returnsToKeyboard) {
+        val keyboard = LocalSoftwareKeyboardController.current
+        val window = LocalWindowInfo.current
+        LaunchedEffect(Unit) {
+            snapshotFlow { window.isWindowFocused }.first { it }
+            // Not where the sheet led to.
+            if (place?.isShown != false) keyboard?.show()
+            returnsToKeyboard = false
         }
     }
 }

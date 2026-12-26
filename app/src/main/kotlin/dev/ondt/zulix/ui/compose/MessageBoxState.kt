@@ -8,6 +8,9 @@ import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.TimeChoice
 
+/** A channel, or a [topic] in it, whose sheet is open over the message, and whether the keyboard was open. */
+internal class HeldSuggestion(val channelId: Int, val topic: String?, val hadKeyboard: Boolean)
+
 /** How a message box shows, apart from what's written in it. A view model holds it, so it stays as the screen turns. */
 @Stable
 class MessageBoxState {
@@ -48,6 +51,9 @@ class MessageBoxState {
     /** The GIFs to choose from, while they're open. */
     internal var gifs by mutableStateOf<GifPicker?>(null)
 
+    /** The one of the suggestions that was held, while its sheet is open. */
+    internal var held by mutableStateOf<HeldSuggestion?>(null)
+
     /** The time to send the message at being chosen, or the server being asked for it. Until it has answered, nothing can be sent. */
     internal var schedule by mutableStateOf<ScheduleForm?>(null)
 
@@ -65,7 +71,7 @@ class MessageBoxState {
     /** Something of the box is open besides the text. */
     internal val isInUse: Boolean
         get() = hasTray || finding != null || isExpanded || preview != null || form != null || time.step != null || snippets != null ||
-            gifs != null || schedule != null
+            gifs != null || held != null || schedule != null
 
     fun openTray(tab: ToolTab = this.tab) {
         this.tab = tab
