@@ -15,12 +15,15 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
+import dev.ondt.zulix.ui.LocalPlace
 
 /** Back does [onBack] also while the keyboard is open, which would otherwise close first. A field needs [backBeforeKeyboard] for it. */
 @Composable
 internal fun BackBeforeKeyboard(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    // The window knows nothing of screens: it would take back from the one that's over this.
+    if (LocalPlace.current?.isShown == false) return
     val latest by rememberUpdatedState(onBack)
     val view = LocalView.current
     DisposableEffect(view) {
