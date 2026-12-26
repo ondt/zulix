@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -69,7 +70,8 @@ private const val MIB = 1024L * 1024
 
 @HiltViewModel
 class UploadsViewModel @Inject constructor(shown: ShownLogin, private val failures: UnseenFailures) : ViewModel() {
-    private val session = shown.get().session
+    private val login = shown.get()
+    private val session = login.session
     val realm: StateFlow<RealmState?> = session.state
     val files = ServerContent(viewModelScope, session.status) { session.api.attachments() }
 
@@ -85,6 +87,10 @@ class UploadsViewModel @Inject constructor(shown: ShownLogin, private val failur
     var found by mutableStateOf<Screen?>(null)
         private set
 
+    /** Those that the open file is in, once you ask for them. */
+    var messages by mutableStateOf<FileMessages?>(null)
+        private set
+
     init {
         viewModelScope.launch { session.uploadsChanged.collect { if (files.isAnswered) files.load() } }
     }
@@ -98,10 +104,20 @@ class UploadsViewModel @Inject constructor(shown: ShownLogin, private val failur
         val self = realm.value?.selfUserId ?: return
         val asked = finding
         asked.start {
-            val place = Screen.Feed(Narrow.InConversation(session.api.message(messageId).conversation(self)), messageId)
+            val place = session.savedPlace(messageId) ?: session.api.message(messageId).place(self)
             // Its sheet may be closed by now, and another file's open.
-            if (finding === asked) found = place
+            if (finding === asked) found = Screen.Feed(Narrow.InConversation(place.conversation), messageId)
         }
+    }
+
+    /** Finds out about the messages that [file] is in, unless that's under way. */
+    fun lookUp(file: ApiAttachment) {
+        if (messages == null) messages = FileMessages(file.messageIds, session, login.account.userId, viewModelScope)
+    }
+
+    fun closeMessages() {
+        messages?.close()
+        messages = null
     }
 
     fun closeQuestion() {
@@ -113,6 +129,7 @@ class UploadsViewModel @Inject constructor(shown: ShownLogin, private val failur
         finding.close()
         finding = failures.request(viewModelScope, session, R.string.unseen_upload_message)
         found = null
+        closeMessages()
     }
 }
 
@@ -144,7 +161,7 @@ fun UploadsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: U
         }
     }
     all?.attachments?.find { it.id == openedId }?.let { file ->
-        FileSheet(file, viewModel, onNavigate, { deletedId = file.id }) {
+        FileSheet(file, realm, viewModel, onNavigate, { deletedId = file.id }) {
             openedId = null
             viewModel.closeFile()
         }
@@ -225,6 +242,7 @@ private fun factsOf(file: ApiAttachment): String {
 @Composable
 private fun FileSheet(
     file: ApiAttachment,
+    realm: RealmState?,
     viewModel: UploadsViewModel,
     onNavigate: (Screen) -> Unit,
     onDelete: () -> Unit,
@@ -234,6 +252,7 @@ private fun FileSheet(
     val close = rememberSheetCloser()
     val finding = viewModel.finding
     val found = viewModel.found
+    var showsMessages by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(found) { if (found != null) close { onNavigate(found) } }
     val link = "/user_uploads/${file.path}"
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
@@ -244,17 +263,19 @@ private fun FileSheet(
             { close { environment.onOpenLink(link) } },
             icon = R.drawable.ic_symbol_open_in_new,
         )
-        val newest = file.messageIds.sortedDescending()
-        newest.forEachIndexed { index, id ->
+        val count = file.messageIds.size
+        if (count == 1) {
             PlainRow(
-                if (newest.size == 1) {
-                    stringResource(R.string.uploads_message)
-                } else {
-                    stringResource(R.string.uploads_message_of, index + 1, newest.size)
-                },
-                { viewModel.find(id) },
+                stringResource(R.string.uploads_message),
+                { viewModel.find(file.messageIds.single()) },
                 icon = R.drawable.ic_symbol_chat,
                 isEnabled = !finding.isRunning,
+            )
+        } else if (count > 1) {
+            PlainRow(
+                pluralStringResource(R.plurals.uploads_messages, count, count),
+                { showsMessages = true },
+                icon = R.drawable.ic_symbol_chat,
             )
         }
         finding.error?.let { RequestError(errorMessage(it), Modifier.padding(horizontal = SheetMargin, vertical = 8.dp)) }
@@ -272,6 +293,13 @@ private fun FileSheet(
             icon = R.drawable.ic_symbol_share,
         )
         PlainRow(stringResource(R.string.delete), { close(onDelete) }, icon = R.drawable.ic_symbol_delete, isDestructive = true)
+    }
+    if (showsMessages && realm != null) {
+        LaunchedEffect(Unit) { viewModel.lookUp(file) }
+        FileMessagesSheet(viewModel.messages, realm, onNavigate) {
+            showsMessages = false
+            viewModel.closeMessages()
+        }
     }
 }
 

@@ -140,4 +140,4 @@ class RemindersViewModel @Inject constructor(shown: ShownLogin) : ViewModel() {
 }
 
 /** How the server refuses a message that doesn't exist or that you may not read. */
-private val GoneStatus = setOf(400, 403, 404)
+internal val GoneStatus = setOf(400, 403, 404)

@@ -252,8 +252,17 @@
     <string name="uploads_unused"><xliff:g id="size">%1$s</xliff:g>, <xliff:g id="date">%2$s</xliff:g>, in no message</string>
     <string name="uploads_quota">All files of the organization take <xliff:g id="used">%1$s</xliff:g> of <xliff:g id="quota">%2$s</xliff:g>.</string>
     <string name="uploads_open">Open</string>
-    <string name="uploads_message">Go to the message</string>
-    <string name="uploads_message_of">Go to message <xliff:g id="number">%1$d</xliff:g> of <xliff:g id="count">%2$d</xliff:g></string>
+    <string name="uploads_message">Go to message</string>
+    <plurals name="uploads_messages">
+        <item quantity="one">Used in <xliff:g id="count">%d</xliff:g> message</item>
+        <item quantity="other">Used in <xliff:g id="count">%d</xliff:g> messages</item>
+    </plurals>
+    <!-- Right behind the name of who wrote it. -->
+    <string name="uploads_message_when">, <xliff:g id="date">%1$s</xliff:g>, <xliff:g id="time">%2$s</xliff:g></string>
+    <plurals name="uploads_messages_hidden">
+        <item quantity="one">A message you can\'t see</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> messages you can\'t see</item>
+    </plurals>
     <string name="uploads_delete_title">Delete this file?</string>
     <string name="uploads_delete_text">“<xliff:g id="name">%s</xliff:g>” disappears from the messages it\'s in. You can\'t undo this.</string>
     <string name="uploads_delete_text_unused">“<xliff:g id="name">%s</xliff:g>” is in no message. You can\'t undo this.</string>

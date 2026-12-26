@@ -70,6 +70,7 @@ fun PlainRow(
     takesEnter: Boolean = false,
     hold: Hold? = null,
     onClickLabel: String? = null,
+    isEnabled: Boolean = true,
     end: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) = ListItem(
@@ -79,6 +80,7 @@ fun PlainRow(
         // Material's row has no parameter for it.
         if (onClickLabel != null) onClick(onClickLabel, null)
     },
+    isEnabled,
     onLongClick = hold?.onHold,
     onLongClickLabel = hold?.label,
     leadingContent = lead,
