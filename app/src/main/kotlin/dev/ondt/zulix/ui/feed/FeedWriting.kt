@@ -140,6 +140,9 @@ class FeedWriting(
     /** Whether there's a box to write in. */
     val isOpen: Boolean get() = home() != null || (elsewhere != null && !isClosing)
 
+    /** Whether closing leaves no box: not in a conversation's own feed. */
+    val canClose: Boolean get() = isOpen && home() == null
+
     /** Whether the box says where the text goes, as the feed doesn't. */
     val showsRecipient: Boolean get() = elsewhere != null
 

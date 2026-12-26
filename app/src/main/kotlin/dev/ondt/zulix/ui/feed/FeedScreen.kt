@@ -570,7 +570,7 @@ fun FeedContent(
         isBoxExpanded,
         box = {
             if (state != null && (isBoxOpen || opening.isThere)) {
-                box(state.realm)
+                ClosedByBack(writing) { box(state.realm) }
             }
         },
     ) {
