@@ -245,6 +245,15 @@ private fun fits(name: String, wanted: String) = if (' ' in wanted) name.startsW
 
 private const val TOPIC = "topic"
 
+/** Fewer people than this are joined by those whose accounts are deactivated (composebox_typeahead.ts max_num_items). */
+private const val FEW_PEOPLE = 8
+
+/** After everything else that's found. */
+private const val DEACTIVATED = 20
+
+/** Whether there's still someone behind the name to mention, active or not. */
+private val User.isOffered get() = !isDeleted && !isInaccessible
+
 /** More people than this only some may mention at once (compose_validate.ts wildcard_mention_threshold). */
 private const val MANY = 15
 
@@ -267,16 +276,17 @@ private fun RealmState.suggestMentions(typed: String, isSilent: Boolean, source:
     val senderOrder = source.recentSenders.withIndex().associate { it.value to it.index }
     val other = (conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()
     // Two people can share a name. The ID says which one is meant.
-    val names = users.values.filter { it.isActive }.groupingBy { it.name }.eachCount()
+    val names = users.values.filter { it.isOffered }.groupingBy { it.name }.eachCount()
 
-    for (user in users.values) {
+    fun find(user: User) {
         // People you muted aren't offered.
-        if (!user.isActive || user.id in mutedUserIds) continue
+        if (user.id in mutedUserIds) return
         val name = user.name.folded()
         val field = matching.firstNotNullOfOrNull { field -> user.profile[field.id]?.value?.takeIf { fits(it.folded(), wanted) } }
         val hasAddress = user.deliveryEmail?.let { fits(it.lowercase(), wanted) } == true
-        if (!fits(name, wanted) && field == null && !hasAddress) continue
+        if (!fits(name, wanted) && field == null && !hasAddress) return
         val tier = when {
+            !user.isActive -> DEACTIVATED
             rank(name, wanted) != null -> (if (user.isBot) 4 else 0) + rank(name, wanted)!!
             rank(user.email.lowercase(), wanted) != null -> (if (user.isBot) 8 else 6) + rank(user.email.lowercase(), wanted)!!
             else -> if (user.isBot) 12 else 10
@@ -296,6 +306,10 @@ private fun RealmState.suggestMentions(typed: String, isSilent: Boolean, source:
             Suggestion.Person(user, detail.ifEmpty { null }, "$mention ")
         }
     }
+    for (user in users.values) if (user.isActive) find(user)
+    // After those, whose accounts are deactivated, if there are few others.
+    val isShort = found.size < FEW_PEOPLE
+    if (isShort) for (user in users.values) if (!user.isActive && user.isOffered) find(user)
     for (group in userGroups.values.sortedBy { it.id }) {
         val isOffered = if (isSilent) group.name != "role:internet" else !group.isSystemGroup && canMention(group)
         if (group.isDeactivated || !isOffered) continue

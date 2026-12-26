@@ -27,7 +27,7 @@ class AutocompleteTest {
 
     private fun insertions(text: String) = realm.suggest(findQuery(text, text.length)!!).map { it.insertion }
 
-    @Test fun ignoresAccentsAndRanksFirstNamesFirst() = assertEquals(listOf("@**Žofie Malá** ", "@**Adam Zof** "), insertions("hi @zo"))
+    @Test fun ignoresAccentsAndRanksFirstNamesFirst() = assertEquals(listOf("@**Žofie Malá** ", "@**Adam Zof** ", "@**Zoe** "), insertions("hi @zo"))
 
     @Test fun tellsNamesakesApart() = assertEquals(listOf("@**Sam|3** ", "@**Sam|4** "), insertions("@sam"))
 

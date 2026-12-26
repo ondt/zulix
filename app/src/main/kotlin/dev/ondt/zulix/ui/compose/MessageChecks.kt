@@ -222,7 +222,8 @@ class MessageChecks(
         when (suggestion) {
             is Suggestion.Person -> {
                 val user = suggestion.user
-                if (user.isBot || !mentions(suggestion.insertion, user)) return
+                // Nobody can subscribe a deactivated account.
+                if (user.isBot || !user.isActive || !mentions(suggestion.insertion, user)) return
                 check(message, ReaderWarning.NotSubscribed(user, channelId)) { user.id in it }
             }
 
