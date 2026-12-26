@@ -520,6 +520,9 @@ class ZulipApi(
         call<JsonObject>(HttpMethod.Delete, "messages/$messageId")
     }
 
+    /** Every file you uploaded. */
+    suspend fun attachments(): ApiAttachments = call(HttpMethod.Get, "attachments")
+
     /** Deletes a file you uploaded. */
     suspend fun deleteAttachment(id: Int) {
         call<JsonObject>(HttpMethod.Delete, "attachments/$id")
@@ -957,7 +960,7 @@ class ZulipApi(
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
             "user_settings", "typing", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields",
-            "scheduled_messages", "saved_snippets", "onboarding_steps",
+            "scheduled_messages", "saved_snippets", "onboarding_steps", "attachment",
         )
         private val FETCH_TYPES = listOf(
             "message", "update_message_flags", "subscription", "channel_folders",

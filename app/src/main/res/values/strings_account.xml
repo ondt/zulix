@@ -237,4 +237,25 @@
     <string name="login_deactivate_text">You\'ll be logged out everywhere at once, and any bots you maintain are turned off. Only an administrator of <xliff:g id="organization">%s</xliff:g> can bring the account back.</string>
     <string name="login_deactivate_sure">I want to deactivate my account</string>
     <string name="unseen_login">Couldn\'t change your login: <xliff:g id="reason">%s</xliff:g></string>
+
+    <!-- Uploaded files -->
+    <string name="uploads">Uploaded files</string>
+    <string name="uploads_none">You haven\'t uploaded any files.</string>
+    <string name="uploads_no_match">No uploaded file has this in its name.</string>
+    <string name="uploads_filter">Filter files</string>
+    <string name="uploads_failed">Couldn\'t load your files</string>
+    <string name="uploads_sort">Sort by</string>
+    <string name="uploads_sort_newest">Newest first</string>
+    <string name="uploads_sort_name">Name</string>
+    <string name="uploads_sort_size">Largest first</string>
+    <string name="uploads_size_and_date"><xliff:g id="size">%1$s</xliff:g>, <xliff:g id="date">%2$s</xliff:g></string>
+    <string name="uploads_unused"><xliff:g id="size">%1$s</xliff:g>, <xliff:g id="date">%2$s</xliff:g>, in no message</string>
+    <string name="uploads_quota">All files of the organization take <xliff:g id="used">%1$s</xliff:g> of <xliff:g id="quota">%2$s</xliff:g>.</string>
+    <string name="uploads_open">Open</string>
+    <string name="uploads_message">Go to the message</string>
+    <string name="uploads_message_of">Go to message <xliff:g id="number">%1$d</xliff:g> of <xliff:g id="count">%2$d</xliff:g></string>
+    <string name="uploads_delete_title">Delete this file?</string>
+    <string name="uploads_delete_text">“<xliff:g id="name">%s</xliff:g>” disappears from the messages it\'s in. You can\'t undo this.</string>
+    <string name="unseen_upload_delete">Couldn\'t delete a file: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_upload_message">Couldn\'t open the message: <xliff:g id="reason">%s</xliff:g></string>
 </resources>

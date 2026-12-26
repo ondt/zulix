@@ -677,6 +677,13 @@ data class ApiAttachment(
 )
 
 @Serializable
+data class ApiAttachments(
+    val attachments: List<ApiAttachment>,
+    /** How much all files of the organization take, in bytes. */
+    @SerialName("upload_space_used") val spaceUsed: Long = 0,
+)
+
+@Serializable
 data class ApiTopic(val name: String, @SerialName("max_id") val maxId: Long)
 
 @Serializable

@@ -207,6 +207,10 @@ sealed interface Event {
     @Serializable
     data class AlertWords(@SerialName("alert_words") val words: List<String> = emptyList()) : Event
 
+    /** A file you uploaded was added, went into or out of a message, or was deleted. */
+    @Serializable
+    data object UploadsChanged : Event
+
     /** The organization's code playgrounds changed: always the whole list. */
     @Serializable
     data class RealmPlaygrounds(@SerialName("realm_playgrounds") val playgrounds: List<ApiRealmPlayground> = emptyList()) : Event
@@ -331,6 +335,7 @@ sealed interface Event {
                 "custom_profile_fields" to null -> ProfileFields.serializer()
                 "user_status" to null -> UserStatus.serializer()
                 "alert_words" to null -> AlertWords.serializer()
+                "attachment" to "add", "attachment" to "update", "attachment" to "remove" -> UploadsChanged.serializer()
                 "realm_playgrounds" to null -> RealmPlaygrounds.serializer()
                 "onboarding_steps" to null -> OnboardingSteps.serializer()
                 "realm_linkifiers" to null -> RealmLinkifiers.serializer()

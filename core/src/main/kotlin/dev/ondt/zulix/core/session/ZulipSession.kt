@@ -54,6 +54,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -239,6 +240,11 @@ class ZulipSession(
     val outgoing: StateFlow<List<OutgoingMessage>> = _outgoing.asStateFlow()
 
     private val _sent = MutableSharedFlow<SentMessage>(extraBufferCapacity = 16)
+
+    private val _uploadsChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Whenever the list of the files you uploaded is another one. */
+    val uploadsChanged: SharedFlow<Unit> = _uploadsChanged.asSharedFlow()
 
     /** Each message you send, once the server has it. */
     val sent: SharedFlow<SentMessage> = _sent.asSharedFlow()
@@ -1402,6 +1408,8 @@ class ZulipSession(
         if (lookingUp.isNotEmpty()) changedWhileLookingUp += event.messageIds().filter { it in lookingUp }
         when (event) {
             is Event.Typing -> applyTyping(event, after)
+
+            Event.UploadsChanged -> _uploadsChanged.tryEmit(Unit)
 
             is Event.NewMessage -> {
                 stopTyping(event.message.conversation(after.selfUserId), event.message.senderId)

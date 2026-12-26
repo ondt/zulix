@@ -113,6 +113,9 @@ sealed interface Screen : NavKey {
     /** Your email address, password and API key, and the end of the account. */
     @Serializable data object LoginSettings : Screen
 
+    /** The files you uploaded. */
+    @Serializable data object Uploads : Screen
+
     /** How Zulip looks and behaves for you, from [AccountSettings]. */
     @Serializable data object Preferences : Screen
 

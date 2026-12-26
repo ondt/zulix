@@ -1,0 +1,286 @@
+package dev.ondt.zulix.ui.settings
+
+import android.text.format.Formatter
+import android.webkit.MimeTypeMap
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.ApiAttachment
+import dev.ondt.zulix.core.api.ApiAttachments
+import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.User
+import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.data.FileDownloads
+import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.ui.UnseenFailures
+import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupNote
+import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
+import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.ServerContent
+import dev.ondt.zulix.ui.components.ServerContentView
+import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.compose.iconOf
+import dev.ondt.zulix.ui.content.FileAction
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.file
+import dev.ondt.zulix.ui.home.NothingFiltered
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.time.Instant
+import javax.inject.Inject
+
+private const val MIB = 1024L * 1024
+
+@HiltViewModel
+class UploadsViewModel @Inject constructor(shown: ShownLogin, private val failures: UnseenFailures) : ViewModel() {
+    private val session = shown.get().session
+    val realm: StateFlow<RealmState?> = session.state
+    val files = ServerContent(viewModelScope, session.status) { session.api.attachments() }
+
+    /** Of the question, if it's open. */
+    var deleting by mutableStateOf(failures.request(viewModelScope, session, R.string.unseen_upload_delete))
+        private set
+
+    /** Looks for where a message is. */
+    var finding by mutableStateOf(failures.request(viewModelScope, session, R.string.unseen_upload_message))
+        private set
+
+    /** Where to go, once that's known. */
+    var found by mutableStateOf<Screen?>(null)
+        private set
+
+    init {
+        viewModelScope.launch { session.uploadsChanged.collect { if (files.isAnswered) files.load() } }
+    }
+
+    fun delete(file: ApiAttachment) = deleting.start {
+        session.api.deleteAttachment(file.id)
+        files.load()
+    }
+
+    fun find(messageId: Long) {
+        val self = realm.value?.selfUserId ?: return
+        finding.start { found = Screen.Feed(Narrow.InConversation(session.api.message(messageId).conversation(self)), messageId) }
+    }
+
+    fun closeQuestion() {
+        deleting.close()
+        deleting = failures.request(viewModelScope, session, R.string.unseen_upload_delete)
+    }
+
+    fun closeFile() {
+        finding.close()
+        finding = failures.request(viewModelScope, session, R.string.unseen_upload_message)
+        found = null
+    }
+}
+
+private enum class UploadOrder(@param:StringRes val label: Int, val order: Comparator<ApiAttachment>) {
+    NEWEST(R.string.uploads_sort_newest, compareByDescending { it.createdAt }),
+    NAME(R.string.uploads_sort_name, compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }),
+    SIZE(R.string.uploads_sort_size, compareByDescending { it.size }),
+}
+
+/** The files you uploaded, wherever they are: to open them or their messages, and to delete them. */
+@Composable
+fun UploadsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: UploadsViewModel = hiltViewModel()) {
+    val realm by viewModel.realm.collectAsStateWithLifecycle()
+    val filter = rememberTextFieldState()
+    val query = filter.text.trim().toString()
+    var order by rememberSaveable { mutableStateOf(UploadOrder.NEWEST) }
+    var openedId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var deletedId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val all = viewModel.files.value
+    ListPage(stringResource(R.string.uploads), onBack, filter) {
+        if (all == null) {
+            item(key = "loading") {
+                ServerContentView(viewModel.files, Modifier.fillParentMaxSize(), stringResource(R.string.uploads_failed)) {}
+            }
+        } else {
+            files(all, realm, order, { order = it }, query, { ListFilterField(filter, stringResource(R.string.uploads_filter)) }) {
+                openedId = it.id
+            }
+        }
+    }
+    all?.attachments?.find { it.id == openedId }?.let { file ->
+        FileSheet(file, viewModel, onNavigate, { deletedId = file.id }) {
+            openedId = null
+            viewModel.closeFile()
+        }
+    }
+    all?.attachments?.find { it.id == deletedId }?.let { file ->
+        DeleteQuestion(file, viewModel) {
+            deletedId = null
+            viewModel.closeQuestion()
+        }
+    }
+    LaunchedEffect(viewModel.deleting.isDone) {
+        if (viewModel.deleting.isDone) {
+            deletedId = null
+            viewModel.closeQuestion()
+        }
+    }
+}
+
+private fun LazyListScope.files(
+    all: ApiAttachments,
+    realm: RealmState?,
+    order: UploadOrder,
+    onOrder: (UploadOrder) -> Unit,
+    query: String,
+    filter: @Composable () -> Unit,
+    onOpen: (ApiAttachment) -> Unit,
+) {
+    if (all.attachments.isEmpty()) {
+        item(key = "none") { NothingFiltered(stringResource(R.string.uploads_none)) }
+        return
+    }
+    val shown = all.attachments.filter { it.name.contains(query, ignoreCase = true) }.sortedWith(order.order)
+    if (all.attachments.size >= FILTERED_FROM) item(key = "filter") { filter() }
+    item(key = "order") {
+        Group {
+            DialogChoiceRow(
+                stringResource(R.string.uploads_sort),
+                order,
+                UploadOrder.entries,
+                { stringResource(it.label) },
+                onOrder,
+            )
+        }
+    }
+    groupItems(shown, key = { it.id }, contentType = { "file" }, modifier = { Modifier.animateItem() }) { file, shapes ->
+        GroupRow(
+            onClick = { onOpen(file) },
+            onLongClick = { onOpen(file) },
+            shapes = shapes,
+            lead = { AppIcon(file.icon) },
+            below = { Text(factsOf(file)) },
+        ) { Text(file.name) }
+    }
+    if (shown.isEmpty()) item(key = "nothing") { NothingFiltered(stringResource(R.string.uploads_no_match)) }
+    val quota = realm?.accountRules?.uploadQuota?.takeIf { realm.users[realm.selfUserId]?.role != User.ROLE_GUEST }
+    if (quota != null) {
+        item(key = "quota") { GroupNote(stringResource(R.string.uploads_quota, sizeOf(all.spaceUsed), sizeOf(quota * MIB))) }
+    }
+}
+
+private val ApiAttachment.icon: Int
+    get() {
+        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+        return if (type?.startsWith("image/") == true) R.drawable.ic_symbol_image else iconOf(type)
+    }
+
+@Composable
+private fun sizeOf(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
+
+@Composable
+private fun factsOf(file: ApiAttachment): String {
+    val date = Times.recentDate(Times.day(Instant.ofEpochSecond(file.createdAt)), withYear = true)
+    val text = if (file.messageIds.isEmpty()) R.string.uploads_unused else R.string.uploads_size_and_date
+    return stringResource(text, sizeOf(file.size), date)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FileSheet(
+    file: ApiAttachment,
+    viewModel: UploadsViewModel,
+    onNavigate: (Screen) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) = AppBottomSheet(onDismiss, rememberFullSheetState(), title = file.name) {
+    val environment = LocalContentEnvironment.current
+    val close = rememberSheetCloser()
+    val finding = viewModel.finding
+    val found = viewModel.found
+    LaunchedEffect(found) { if (found != null) close { onNavigate(found) } }
+    val link = "/user_uploads/${file.path}"
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
+        SheetTitle(file.name)
+        Text(factsOf(file), Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp))
+        PlainRow(
+            stringResource(R.string.uploads_open),
+            { close { environment.onOpenLink(link) } },
+            icon = R.drawable.ic_symbol_open_in_new,
+        )
+        val newest = file.messageIds.sortedDescending()
+        newest.forEachIndexed { index, id ->
+            PlainRow(
+                if (newest.size == 1) {
+                    stringResource(R.string.uploads_message)
+                } else {
+                    stringResource(R.string.uploads_message_of, index + 1, newest.size)
+                },
+                { viewModel.find(id) },
+                icon = R.drawable.ic_symbol_chat,
+                isEnabled = !finding.isRunning,
+            )
+        }
+        finding.error?.let { RequestError(errorMessage(it), Modifier.padding(horizontal = SheetMargin, vertical = 8.dp)) }
+        val held = environment.file(link, file.name)
+        if (FileDownloads.canSave) {
+            PlainRow(
+                stringResource(R.string.file_save),
+                { close { environment.onFile(held, FileAction.SAVE) } },
+                icon = R.drawable.ic_symbol_download,
+            )
+        }
+        PlainRow(
+            stringResource(R.string.file_share),
+            { close { environment.onFile(held, FileAction.SHARE) } },
+            icon = R.drawable.ic_symbol_share,
+        )
+        PlainRow(stringResource(R.string.delete), { close(onDelete) }, icon = R.drawable.ic_symbol_delete, isDestructive = true)
+    }
+}
+
+@Composable
+private fun DeleteQuestion(file: ApiAttachment, viewModel: UploadsViewModel, onDismiss: () -> Unit) = QuestionDialog(
+    Question.DELETE_UPLOAD,
+    stringResource(R.string.uploads_delete_title),
+    stringResource(R.string.delete),
+    { viewModel.delete(file) },
+    onDismiss,
+    isDestructive = true,
+    isBusy = viewModel.deleting.isRunning,
+    hasFailed = viewModel.deleting.error != null,
+) {
+    Text(stringResource(R.string.uploads_delete_text, file.name))
+    viewModel.deleting.error?.let { RequestError(errorMessage(it)) }
+}

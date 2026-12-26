@@ -89,6 +89,9 @@ fun AccountSettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit) =
             PageRow(R.string.preferences, R.drawable.ic_symbol_tune, R.string.preferences_summary) { onNavigate(Screen.Preferences) }
             PageRow(R.string.settings_privacy, R.drawable.ic_symbol_visibility, R.string.privacy_summary) { onNavigate(Screen.Privacy) }
         }
+        Group {
+            PageRow(R.string.uploads, R.drawable.ic_symbol_attach_file) { onNavigate(Screen.Uploads) }
+        }
     }
 
 @Composable

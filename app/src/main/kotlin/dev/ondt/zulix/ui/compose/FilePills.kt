@@ -552,7 +552,7 @@ private fun Picture(file: AttachedFile, tint: Color) {
 /** The server's small picture of an uploaded one, in the size it always makes (zerver/lib/thumbnail.py THUMBNAIL_OUTPUT_FORMATS). */
 internal fun thumbnailUrl(url: String): String = url.replaceFirst("/user_uploads/", "/user_uploads/thumbnail/") + "/840x560.webp"
 
-private fun iconOf(type: String?): Int = when (type?.substringBefore('/')) {
+internal fun iconOf(type: String?): Int = when (type?.substringBefore('/')) {
     "audio" -> R.drawable.ic_symbol_music_note
     "video" -> R.drawable.ic_symbol_movie
     else -> R.drawable.ic_symbol_description
