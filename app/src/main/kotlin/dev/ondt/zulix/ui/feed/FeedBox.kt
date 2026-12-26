@@ -52,6 +52,8 @@ import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.composeDirectNames
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.organizations.LocalWayBack
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.flow.first
 
@@ -199,7 +201,7 @@ private fun RecipientRow(to: Conversation?, realm: RealmState, onChange: () -> U
                 }
             }
         },
-        Modifier.weight(1f, fill = false).semantics { onClick(null) { false } },
+        Modifier.weight(1f, fill = false).opensHeld(to?.let(HasSheet::Talk)).semantics { onClick(null) { false } },
         leadingIcon = if (to == null) ({ AppIcon(R.drawable.ic_symbol_forward, size = AssistChipDefaults.IconSize) }) else null,
         trailingIcon = {
             AppIcon(R.drawable.ic_symbol_arrow_drop_down, size = AssistChipDefaults.IconSize, tint = colors.onSurfaceVariant)

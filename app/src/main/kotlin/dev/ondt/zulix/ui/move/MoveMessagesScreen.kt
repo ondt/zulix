@@ -293,7 +293,7 @@ private fun Heading(@StringRes text: Int) = Text(
 /** Where the messages are now. A new name moves them nowhere, so then it's just the topic. */
 @Composable
 private fun Origin(from: Conversation.Topic, realm: RealmState, isRename: Boolean, count: @Composable () -> Unit) = Column(
-    FormMargin.semantics(mergeDescendants = true) {},
+    FormMargin.opensHeld(HasSheet.Talk(from)).semantics(mergeDescendants = true) {},
     Arrangement.spacedBy(4.dp),
 ) {
     Label(if (isRename) R.string.move_topic else R.string.move_from)

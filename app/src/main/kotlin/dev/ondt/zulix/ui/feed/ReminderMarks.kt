@@ -51,6 +51,8 @@ import dev.ondt.zulix.ui.compose.scheduledTime
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 
@@ -116,7 +118,7 @@ fun ReminderSheet(reminder: Reminder, place: Conversation?, request: ServerReque
         LaunchedEffect(isOver) { if (isOver) closeSheet {} }
         SheetTitle(
             AnnotatedString(LocalResources.current.scheduledTime(last.at, LocalContentEnvironment.current.use24HourTime)),
-            below = if (place == null || realm == null) null else ({ ConversationLine(place, realm) }),
+            below = realm?.let { place?.let { { ConversationLine(place, realm, Modifier.opensHeld(HasSheet.Talk(place))) } } },
         )
         // The button keeps its place below a long message, which scrolls.
         Column(

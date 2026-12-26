@@ -42,6 +42,7 @@ import dev.ondt.zulix.ui.newconversation.PickerRow
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
 import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
 
@@ -73,7 +74,8 @@ fun ChannelField(
             )
         }
         Box(
-            Modifier.matchParentSize().clip(shape).clickable(isEnabled, role = Role.DropdownList, onClick = onOpen)
+            Modifier.matchParentSize().clip(shape).opensHeld(channel?.let { HasSheet.InChannel(it.id) })
+                .clickable(isEnabled, role = Role.DropdownList, onClick = onOpen)
                 .semantics { contentDescription = listOfNotNull(label, name, problem).joinToString() },
         )
     }
