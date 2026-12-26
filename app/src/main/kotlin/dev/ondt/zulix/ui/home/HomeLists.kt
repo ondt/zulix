@@ -143,12 +143,14 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
 
         else -> false
     }
-    return inSections(rows, settings.showChannelFolders) { it.channel }.map { (section, sectionRows) ->
+    val groups = inSections(rows, settings.showChannelFolders) { it.channel }.map { (section, sectionRows) ->
         val (active, inactive) = sectionRows.partition {
             !hidesInactive || it.channel.isPinned || it.channel.isRecentlyActive
         }
         ChannelGroup(section, active, inactive)
     }
+    // Folders with only muted and inactive channels go below all others (stream_list_sort.ts demoted_folder_sections).
+    return groups.sortedBy { group -> group.section is ChannelSection.Folder && group.active.all { it.channel.isMuted } }
 }
 
 /** Pinned first, then folders in their set order, then the rest. Muted channels sink within each. */
