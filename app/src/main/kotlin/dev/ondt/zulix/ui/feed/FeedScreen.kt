@@ -66,6 +66,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,6 +81,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,9 +152,11 @@ import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.hasNotice
+import dev.ondt.zulix.ui.components.holdable
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
+import dev.ondt.zulix.ui.components.onHold
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.rememberNameLinks
@@ -335,6 +342,8 @@ fun FeedScreen(
 
                 is FeedEffect.Pinged -> launch { snackbar.showSnackbar(resources.getString(R.string.pinged, effect.milliseconds)) }
 
+                FeedEffect.UnreadNoteOff -> launch { snackbar.showSnackbar(resources.getString(R.string.stays_unread_off)) }
+
                 FeedEffect.CannotPin -> launch { snackbar.showSnackbar(resources.getString(R.string.add_to_home_screen_failed)) }
 
                 is FeedEffect.TestedNotification -> launch {
@@ -424,6 +433,8 @@ fun FeedScreen(
     }
 
     var showsAbout by rememberSaveable { mutableStateOf(false) }
+    var explainsUnsubscribed by rememberSaveable { mutableStateOf(false) }
+    var explainedReason by rememberSaveable { mutableStateOf<UnreadReason?>(null) }
     val held = rememberHeld()
     val changes = rememberSaveable(saver = viewModel.changes.saver()) { viewModel.changes }
     // The image viewer opened from here follows this feed.
@@ -452,6 +463,8 @@ fun FeedScreen(
                     loadUpdates = viewModel::loadUpdates,
                     subscribe = viewModel::subscribe,
                     hasLeftHere = viewModel::hasLeftHere,
+                    explainUnsubscribed = { explainsUnsubscribed = true },
+                    explainUnread = { explainedReason = it },
                     onHoldBar = { conversation, messageId -> held.value = HeldConversation(conversation, messageId) },
                 )
             },
@@ -520,6 +533,16 @@ fun FeedScreen(
     if (showsAbout) AboutSheet(viewModel, realm, onNavigate) { showsAbout = false }
     SheetFor(held) { open, onDismiss -> ConversationSheet(open, realm, onNavigate, onDismiss) }
     DetachedFilesDialog(viewModel, realm)
+    // As it was when it was asked for, also once it changes.
+    explainedReason?.let { reason ->
+        UnreadNoteSheet(reason, { onNavigate(Screen.AppSettings) }, viewModel::turnOffUnreadNote) { explainedReason = null }
+    }
+    val channel = viewModel.narrow.channelId?.takeIf { explainsUnsubscribed }?.let(realm::channel)
+    if (channel != null) {
+        UnsubscribedNoteSheet(channel, state?.feed?.isLoadingNewer == true, viewModel::subscribe, viewModel::loadUpdates) {
+            explainsUnsubscribed = false
+        }
+    }
     viewModel.scrollForm?.let { form -> ScrollToSheet(form, viewModel) { viewModel.scrollForm = null } }
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
     viewModel.reactorsOf?.let { (id, emoji) ->
@@ -591,6 +614,9 @@ class FeedActions(
     val loadUpdates: () -> Unit = {},
     val subscribe: () -> Unit = {},
     val hasLeftHere: () -> Boolean = { false },
+    /** The note below the messages was tapped or held. */
+    val explainUnsubscribed: () -> Unit = {},
+    val explainUnread: (UnreadReason) -> Unit = {},
     /** The bar above a conversation's messages was held, with the ID of one of them. */
     val onHoldBar: (Conversation, messageId: Long?) -> Unit = { _, _ -> },
 )
@@ -1247,6 +1273,7 @@ private fun MessageList(
                             UNSUBSCRIBED_NOTE -> UnsubscribedNote(feed.isLoadingNewer, actions, color)
 
                             UNREAD_NOTE -> UnreadNote(
+                                { state.unreadReason?.let(actions.explainUnread) },
                                 actions.markAllReadBelow,
                                 color,
                                 least = if (hasButton) FloatingButtonSize else 48.dp,
@@ -1563,18 +1590,19 @@ private fun ArchivedNote() = Text(
 /** The same place in a channel you aren't subscribed to, whose changes don't come by themselves. */
 @Composable
 private fun UnsubscribedNote(isLoading: Boolean, actions: FeedActions, color: Color) = NoteWithActions(
+    actions.explainUnsubscribed,
     color,
     R.string.feed_not_subscribed,
     R.string.feed_not_subscribed_short,
-) { modifier, areStacked ->
-    FilledTonalButton(actions.subscribe, ButtonDefaults.shapes(), modifier) { Text(stringResource(R.string.subscribe)) }
+) { held, areStacked ->
+    FilledTonalButton(actions.subscribe, ButtonDefaults.shapes(), held) { Text(stringResource(R.string.subscribe)) }
     val load = stringResource(R.string.feed_load_updates)
     if (areStacked) {
         // With an outline, both have the same edges.
         val colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
-        OutlinedButton(actions.loadUpdates, ButtonDefaults.shapes(), modifier, enabled = !isLoading, colors = colors) { Text(load) }
+        OutlinedButton(actions.loadUpdates, ButtonDefaults.shapes(), held, enabled = !isLoading, colors = colors) { Text(load) }
     } else {
-        TextAction(load, actions.loadUpdates, modifier, enabled = !isLoading)
+        TextAction(load, actions.loadUpdates, held, enabled = !isLoading)
     }
 }
 
@@ -1598,18 +1626,20 @@ private fun BoxScope.EmptyUnsubscribedNote(
 
 /** The same place where messages stay unread, as the web app's banner over the message box. It's at least [least] high. */
 @Composable
-private fun UnreadNote(onMarkAllRead: () -> Unit, color: Color, least: Dp) =
-    NoteWithActions(color, R.string.stays_unread, isOneLine = true, least = least) { modifier, _ ->
-        TextAction(stringResource(R.string.mark_read_confirm), onMarkAllRead, modifier)
+private fun UnreadNote(onExplain: () -> Unit, onMarkAllRead: () -> Unit, color: Color, least: Dp) =
+    NoteWithActions(onExplain, color, R.string.stays_unread, isOneLine = true, least = least) { held, _ ->
+        TextAction(stringResource(R.string.mark_read_confirm), onMarkAllRead, held)
     }
 
 /**
  * On a card of [color], the [buttons] are after the text if [isOneLine] and both fit. Otherwise they're below it, beside each
  * other, or if there's no room for that, stacked and as wide as the text. The text is the [short] one if the other would make the
- * note higher than [HighestNote].
+ * note higher than [HighestNote]. A tap on the card or holding it does [onExplain], and so does holding a button, which takes
+ * the modifier for that.
  */
 @Composable
 private fun NoteWithActions(
+    onExplain: () -> Unit,
     color: Color,
     @StringRes text: Int,
     @StringRes short: Int = text,
@@ -1617,9 +1647,22 @@ private fun NoteWithActions(
     least: Dp = 0.dp,
     buttons: @Composable (Modifier, areStacked: Boolean) -> Unit,
 ) {
+    val label = stringResource(R.string.note_explain)
+    val said = stringResource(text)
+    val held = Modifier.onHold(onHold = onExplain).semantics {
+        onLongClick(label) {
+            onExplain()
+            true
+        }
+    }
     val inset = TextActionInset
     val labelHeight = MaterialTheme.typography.labelLarge.lineHeight
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(color)) {
+    // Material's own clickable card can't be held.
+    Card(
+        Modifier.fillMaxWidth().clip(CardDefaults.shape).holdable(label, onExplain, onClickLabel = label, onClick = onExplain)
+            .semantics { contentDescription = said },
+        colors = CardDefaults.cardColors(color),
+    ) {
         // Without the room for touch around the buttons, so that gaps are as they look. A touch beside a button still counts.
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
             SubcomposeLayout { constraints ->
@@ -1629,8 +1672,10 @@ private fun NoteWithActions(
                 val shift = inset.roundToPx()
 
                 fun textOf(@StringRes option: Int) = subcompose(option) {
+                    // The card says it already.
                     Text(
                         stringResource(option),
+                        Modifier.clearAndSetSemantics {},
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -1638,7 +1683,7 @@ private fun NoteWithActions(
 
                 val long = textOf(text)
                 val row = subcompose(BESIDE) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(NoteButtonGap)) { buttons(Modifier, false) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(NoteButtonGap)) { buttons(held, false) }
                 }.single().measure(Constraints())
                 // The last button ends with empty padding, which may reach into the card's.
                 val rowWidth = row.width - shift
@@ -1656,7 +1701,7 @@ private fun NoteWithActions(
                     row
                 } else {
                     subcompose(STACKED) {
-                        Column(verticalArrangement = Arrangement.spacedBy(NoteButtonGap)) { buttons(Modifier.fillMaxWidth(), true) }
+                        Column(verticalArrangement = Arrangement.spacedBy(NoteButtonGap)) { buttons(held.fillMaxWidth(), true) }
                     }.single().measure(Constraints.fixedWidth(width))
                 }
                 // A button without a background is only its label, which is in line with the text and has the same gaps.

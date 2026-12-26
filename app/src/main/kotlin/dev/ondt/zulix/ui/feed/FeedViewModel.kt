@@ -166,6 +166,9 @@ sealed interface FeedEffect {
     /** The server answered a command that only asks for that, after [milliseconds]. */
     data class Pinged(val milliseconds: Long) : FeedEffect
 
+    /** The note about messages staying unread was turned off. */
+    data object UnreadNoteOff : FeedEffect
+
     /** The launcher couldn't be asked to put a shortcut on the home screen. */
     data object CannotPin : FeedEffect
     data class TestedNotification(val note: TestNotificationNote) : FeedEffect
@@ -674,6 +677,11 @@ class FeedViewModel @AssistedInject constructor(
         val unreads = session.state.value?.unreads?.byConversation.orEmpty()
         val count = unreads.entries.sumOf { (it, ids) -> if ((it as? Conversation.Topic)?.channelId == channelId) ids.size else 0 }
         if (count > 0) channelUnreadToRead = count else markRead()
+    }
+
+    fun turnOffUnreadNote() {
+        unreadNote.set(false)
+        _effects.trySend(FeedEffect.UnreadNoteOff)
     }
 
     /** From then on, messages seen here are marked read again where Settings say so. */

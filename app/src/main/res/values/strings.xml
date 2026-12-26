@@ -752,6 +752,8 @@
     <string name="feed_not_subscribed">You aren\'t subscribed, so new messages and changes don\'t show here by themselves.</string>
     <!-- Where the sentence above is too long -->
     <string name="feed_not_subscribed_short">You aren\'t subscribed</string>
+    <!-- The channel's name with its symbol comes in the middle -->
+    <string name="feed_not_subscribed_about">New messages and changes in <xliff:g id="channel">%s</xliff:g> don\'t show here by themselves. “Load updates” gets new messages, and changes to the latest ones. If you subscribe, both show by themselves from then on.</string>
     <string name="feed_load_updates">Load updates</string>
     <!-- After an archived channel's name, as in "garden (archived) > planting plan" -->
     <string name="archived_mark">(archived)</string>
@@ -821,6 +823,14 @@
     <string name="mark_unread_text">Messages in several conversations may be affected.</string>
     <!-- Below the newest message of a feed with unread ones -->
     <string name="stays_unread">Messages stay unread here</string>
+    <!-- What a tap on such a note does, for TalkBack -->
+    <string name="note_explain">Explain this</string>
+    <string name="stays_unread_never">Your settings say that messages are never marked as read automatically. They stay unread until you mark them yourself.</string>
+    <string name="stays_unread_no_conversation">Zulix marks messages as read only while you read a single conversation. This view can have several.</string>
+    <string name="stays_unread_paused">You just marked messages as unread, so they stay unread for now. When you leave this view and come back, reading marks them as read again.</string>
+    <string name="stays_unread_change">Change when to mark as read</string>
+    <string name="stays_unread_turn_off">Turn off this note</string>
+    <string name="stays_unread_off">Note turned off. You can turn it on again in Settings.</string>
     <plurals name="mark_read_count">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> message will be marked as read.</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> messages will be marked as read.</item>
