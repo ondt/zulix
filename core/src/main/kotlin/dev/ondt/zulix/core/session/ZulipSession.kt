@@ -2254,8 +2254,11 @@ class ZulipSession(
         ) { ON }
     }
 
-    /** Stars a message, or takes the star off, as [setFlag] does. */
-    suspend fun setStarred(messageId: Long, starred: Boolean) = setFlag(messageId, MessageFlag.STARRED, starred)
+    /** Stars a message, or takes the star off, as [setFlag] does. That also marks it read, so that no starred message is unread. */
+    suspend fun setStarred(messageId: Long, starred: Boolean) {
+        markRead(listOf(messageId))
+        setFlag(messageId, MessageFlag.STARRED, starred)
+    }
 
     /** The messages of [topic] you starred, as far as they're saved. */
     suspend fun starredIn(topic: Conversation.Topic): List<Long> {
