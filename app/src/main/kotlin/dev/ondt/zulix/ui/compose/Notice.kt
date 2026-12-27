@@ -35,10 +35,10 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.NamedChannel
+import dev.ondt.zulix.ui.components.NameInText
 import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TextAction
-import dev.ondt.zulix.ui.components.TextWithChannels
+import dev.ondt.zulix.ui.components.TextWithNames
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -54,8 +54,8 @@ internal class Notice(
     val isBusy: Boolean = false,
     /** Null for one that goes only once what it says is dealt with. */
     val onClose: (() -> Unit)? = null,
-    /** Those that the [text] names, as in [TextWithChannels]. */
-    val channels: List<NamedChannel> = emptyList(),
+    /** Those that the [text] names, as in [TextWithNames]. */
+    val channels: List<NameInText> = emptyList(),
 ) {
     /** The most important first. */
     enum class Kind { ERROR, WARNING, NEWS }
@@ -100,7 +100,7 @@ private fun NoticeCard(notice: Notice, more: Int = 0, onMore: () -> Unit = {}) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIcon(notice.icon, tint = tint)
-            TextWithChannels(
+            TextWithNames(
                 notice.text,
                 notice.channels,
                 Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp).semantics {

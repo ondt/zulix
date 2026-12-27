@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -55,13 +56,17 @@ import dev.ondt.zulix.core.session.messageVersions
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.ui.components.NAME
+import dev.ondt.zulix.ui.components.NameInText
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
+import dev.ondt.zulix.ui.components.TextWithNames
 import dev.ondt.zulix.ui.components.appendSymbol
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.channelSymbols
+import dev.ondt.zulix.ui.components.personInText
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.content.InterelementSpace
@@ -226,7 +231,9 @@ private fun VersionHeader(version: MessageVersion, realm: RealmState, modifier: 
         MessageVersion.Kind.EDITED -> R.string.edited_by
         MessageVersion.Kind.MOVED -> R.string.moved_by
     }
-    val title = stringResource(by, realm.users[version.userId]?.name ?: stringResource(R.string.widget_unknown_user))
+    val person = version.userId?.takeIf(realm.users::containsKey)?.let { personInText(it, realm) }
+        ?: NameInText(AnnotatedString(stringResource(R.string.widget_unknown_user)))
+    val title = stringResource(by, person.text)
     val time = Times.dateAndTime(version.at, LocalContentEnvironment.current.use24HourTime)
     // The marks' colors say nothing to a screen reader.
     val inserted = version.content?.inserted.orEmpty().takeIf { it.isNotEmpty() }
@@ -244,12 +251,12 @@ private fun VersionHeader(version: MessageVersion, realm: RealmState, modifier: 
         verticalArrangement = Arrangement.Center,
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            title,
+        TextWithNames(
+            AnnotatedString(stringResource(by, NAME)),
+            listOf(person),
             Modifier.padding(end = 8.dp),
             color = ZulixTheme.colors.textStrong,
-            fontWeight = FontWeight.Medium,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
         )
         Text(time, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }

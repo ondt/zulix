@@ -237,7 +237,8 @@ private fun TermsChip(terms: List<SearchTerm>, realm: RealmState, all: List<Sear
         held = held,
         state = held.shownVisibility(realm),
         endState = inTopic?.shownVisibility,
-        icon = if (channel != null) {
+        // Also in front of one to leave out.
+        icon = if (channel != null || (terms.lastOrNull() as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) } != null) {
             null
         } else {
             {

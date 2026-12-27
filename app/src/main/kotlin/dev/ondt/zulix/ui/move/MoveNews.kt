@@ -5,6 +5,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -12,9 +14,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.PropagateMode
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.components.TopicSnackbar
-import dev.ondt.zulix.ui.components.withTopicCheck
-import dev.ondt.zulix.ui.compose.composeTarget
+import dev.ondt.zulix.ui.components.NameSnackbar
+import dev.ondt.zulix.ui.components.rememberConversationNamer
 import dev.ondt.zulix.ui.feed.FeedViewModel
 import dev.ondt.zulix.ui.toMessage
 import kotlinx.coroutines.flow.filterNotNull
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.filterNotNull
 fun TellMoves(viewModel: FeedViewModel, snackbar: SnackbarHostState, onNavigate: (Screen) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current
     val resources = LocalResources.current
+    val namer by rememberUpdatedState(rememberConversationNamer())
     LaunchedEffect(viewModel, lifecycle) {
         // Only once this feed is the screen in front, as the form may still be closing.
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -37,9 +39,11 @@ fun TellMoves(viewModel: FeedViewModel, snackbar: SnackbarHostState, onNavigate:
                 if (here == move.to || (move.isWhole && here == move.from)) return@collect
                 val realm = viewModel.uiState.value?.realm ?: return@collect
                 val text = if (move.mode == PropagateMode.ONE) R.string.move_done_one else R.string.move_done
+                val (place, names) = namer.of(move.to, realm)
                 val result = snackbar.showSnackbar(
-                    TopicSnackbar(
-                        resources.getString(text, composeTarget(move.to, realm)).withTopicCheck(move.to.topic),
+                    NameSnackbar(
+                        resources.getString(text, place),
+                        names,
                         actionLabel = resources.getString(R.string.move_done_open),
                         duration = SnackbarDuration.Long,
                     ),

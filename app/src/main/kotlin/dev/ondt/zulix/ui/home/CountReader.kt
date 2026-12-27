@@ -15,11 +15,11 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
-import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
-import dev.ondt.zulix.ui.components.NamedChannel
+import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
-import dev.ondt.zulix.ui.components.namedTopic
+import dev.ondt.zulix.ui.components.channelInText
+import dev.ondt.zulix.ui.components.topicInText
 import javax.inject.Inject
 
 /**
@@ -37,15 +37,15 @@ internal fun countReader(reader: CountReader = hiltViewModel()): CountReader {
 private fun CountQuestion(reader: CountReader) {
     val counted = reader.counted ?: return
     val first = counted.conversations.first()
-    val place = counted.channel?.let { NamedChannel(it) } ?: (first as? Conversation.Topic)?.let { namedTopic(it, counted.realm) }
-    val name = if (place == null) conversationNameText(first, counted.realm).text else CHANNEL_SYMBOL
+    val place = counted.channel?.let { channelInText(it) } ?: (first as? Conversation.Topic)?.let { topicInText(it, counted.realm) }
+    val name = if (place == null) conversationNameText(first, counted.realm).text else NAME
     QuestionDialog(
         if (counted.channel == null) Question.MARK_CONVERSATION_READ else Question.MARK_CHANNEL_READ,
         stringResource(R.string.count_read_title, name),
         stringResource(R.string.recent_mark_read),
         onConfirm = reader::confirm,
         onDismiss = reader::dismiss,
-        titleChannels = listOfNotNull(place),
+        titleNames = listOfNotNull(place),
     ) { Text(pluralStringResource(R.plurals.mark_read_count, counted.messages.size, counted.messages.size)) }
 }
 

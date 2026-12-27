@@ -39,7 +39,7 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.ListedChannel
-import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
+import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
@@ -47,10 +47,10 @@ import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SteadyColumn
-import dev.ondt.zulix.ui.components.TextWithChannels
+import dev.ondt.zulix.ui.components.TextWithNames
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
-import dev.ondt.zulix.ui.components.NamedChannel
+import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 
@@ -166,7 +166,7 @@ private fun ExceptionSheet(
     val hasPushes = realm.accountRules.hasPushes
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = channel.name) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            ChannelTitle(channel)
+            ChannelTitle(channel, canHold = true)
             for (kind in ChannelNotification.entries) {
                 val isOn = settings.notifies(channel, kind) ?: continue
                 val isFixed = kind == ChannelNotification.PUSH && !hasPushes
@@ -203,7 +203,7 @@ private fun ExceptionSheet(
             onDismiss = { asksReset = false },
         ) {
             val text = if (channel.isMuted) R.string.notify_exception_reset_muted else R.string.notify_exception_reset_text
-            TextWithChannels(AnnotatedString(stringResource(text, CHANNEL_SYMBOL)), listOf(NamedChannel(channel)))
+            TextWithNames(AnnotatedString(stringResource(text, NAME)), listOf(channelInText(channel)))
         }
     }
 }

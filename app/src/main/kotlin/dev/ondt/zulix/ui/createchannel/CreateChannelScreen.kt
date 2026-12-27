@@ -46,7 +46,6 @@ import dev.ondt.zulix.core.session.creatableChannels
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.FormPage
 import dev.ondt.zulix.ui.components.Group
@@ -57,12 +56,13 @@ import dev.ondt.zulix.ui.components.GroupMenu
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.JoinedFields
-import dev.ondt.zulix.ui.components.NamedChannel
+import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.OneParagraph
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
-import dev.ondt.zulix.ui.components.TextWithChannels
+import dev.ondt.zulix.ui.components.TextWithNames
+import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.channelSymbol
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberLengthLimit
@@ -317,9 +317,9 @@ private fun AnnounceSwitch(form: NewChannelForm, realm: RealmState, isEnabled: B
         form.isAnnounced,
         { form.isAnnounced = it },
         below = {
-            TextWithChannels(
-                AnnotatedString(stringResource(R.string.new_channel_announce_text, CHANNEL_SYMBOL)),
-                listOf(NamedChannel(channel)),
+            TextWithNames(
+                AnnotatedString(stringResource(R.string.new_channel_announce_text, NAME)),
+                listOf(channelInText(channel)),
             )
         },
         isEnabled = isEnabled,

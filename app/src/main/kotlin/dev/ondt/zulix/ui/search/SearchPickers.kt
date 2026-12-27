@@ -255,7 +255,7 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
         if (channel != null) {
             val topics by remember(channel.id) { viewModel.topics(channel.id) }.collectAsStateWithLifecycle(null)
             AppBottomSheet({ openedId = null }, rememberFullSheetState(), channel.name, isReady = topics != null) {
-                ChannelTitle(channel)
+                ChannelTitle(channel, canHold = true)
                 Topics(channel, topics, realm) { onPick(listOf(SearchTerm.InChannel(channel.id), SearchTerm.Topic(it))) }
             }
         }

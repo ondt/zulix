@@ -98,15 +98,15 @@ fun RequestError(
     text: AnnotatedString,
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
-    channels: List<NamedChannel> = emptyList(),
-) = TextWithChannels(text, channels, modifier.semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error, style)
+    channels: List<NameInText> = emptyList(),
+) = TextWithNames(text, channels, modifier.semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error, style)
 
 /** [RequestError] for a form with its button in the top bar. It goes below what scrolls, so it's in view wherever you are and moves nothing. */
 @Composable
 fun RequestErrorBanner(text: String) = RequestErrorBanner(AnnotatedString(text))
 
 @Composable
-fun RequestErrorBanner(text: AnnotatedString, channels: List<NamedChannel> = emptyList()) = RequestError(
+fun RequestErrorBanner(text: AnnotatedString, channels: List<NameInText> = emptyList()) = RequestError(
     text,
     Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp, vertical = 12.dp),
     channels = channels,

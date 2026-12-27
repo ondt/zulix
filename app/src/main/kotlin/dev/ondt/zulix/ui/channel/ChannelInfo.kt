@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
@@ -41,15 +42,20 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.LocalTapAreas
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.NAME
+import dev.ondt.zulix.ui.components.NameInText
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TapAreas
+import dev.ondt.zulix.ui.components.TextWithNames
+import dev.ondt.zulix.ui.components.groupInText
+import dev.ondt.zulix.ui.components.personInText
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.content.InlineText
-import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
+import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.theme.MessageFont
@@ -120,13 +126,13 @@ private fun MessageContent.start(): List<Inline> = blocks.takeWhile { it is Bloc
     listOfNotNull(Inline.Text(" ").takeIf { index > 0 }) + (block as Block.Paragraph).inlines.filter { it !is Inline.Picture }
 }
 
-/** Of a channel's sheet. Its symbol is a character of the name, as in top bars. */
+/** Of a sheet about a channel, whose own sheet holding it opens if it [canHold]. Its symbol is a character of the name, as in top bars. */
 @Composable
-internal fun ChannelTitle(channel: Channel) = SheetTitle { modifier ->
+internal fun ChannelTitle(channel: Channel, canHold: Boolean = false) = SheetTitle { modifier ->
     PathText(
         channel,
         end = null,
-        modifier,
+        modifier.opensHeld(HasSheet.InChannel(channel.id).takeIf { canHold }),
         style = MaterialTheme.typography.titleLarge,
         channelColor = LocalContentColor.current,
         state = channel.shownVisibility,
@@ -186,41 +192,49 @@ internal fun ChannelFacts(channel: Channel, realm: RealmState) = Column(
     }
     Fact(stringResource(channel.kind), listOfNotNull(stringResource(access), history).joinToString(" "))
     val posters = posters(channel, realm)
-    if (posters != null) Fact(stringResource(R.string.channel_who_can_post), posters)
+    if (posters != null) {
+        val text = if (posters.isEmpty()) stringResource(R.string.group_role_nobody) else posters.joinToString { NAME }
+        Fact(stringResource(R.string.channel_who_can_post), text, posters)
+    }
     channel.createdAt?.let {
         val date = Times.recentDate(Times.day(Instant.ofEpochSecond(it)), withYear = true)
         val creator = channel.creatorId?.let(realm.users::get)
-        Note(
-            if (creator == null) {
-                stringResource(R.string.channel_created, date)
-            } else {
-                stringResource(R.string.channel_created_by, creator.name, date)
-            },
-            Modifier.opensHeld(creator?.sheet()),
-        )
+        if (creator == null) {
+            Note(stringResource(R.string.channel_created, date))
+        } else {
+            TextWithNames(
+                AnnotatedString(stringResource(R.string.channel_created_by, NAME, date)),
+                listOf(personInText(creator.id, realm)),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 
 /** Who may post, groups first, or null if everyone may, or an older server doesn't say. */
 @Composable
-private fun posters(channel: Channel, realm: RealmState): String? {
+private fun posters(channel: Channel, realm: RealmState): List<NameInText>? {
     // The setting is new in Zulip 10.0.
     if (realm.featureLevel < 333) return null
     val allowed = channel.rules.canSend
     val groups = allowed.groupIds.mapNotNull(realm.userGroups::get)
     if (groups.any { it.name == "role:everyone" || it.name == "role:internet" }) return null
-    val directory = LocalContentEnvironment.current.directory
-    val order = Collator.getInstance()
-    val names = groups.map(directory::groupName).sortedWith(order) + allowed.userIds.map(realm::userName).sortedWith(order)
-    return names.joinToString(", ").ifEmpty { stringResource(R.string.group_role_nobody) }
+    val order = compareBy<NameInText, String>(Collator.getInstance()) { it.text.text }
+    return groups.map { groupInText(it) }.sortedWith(order) + allowed.userIds.map { personInText(it, realm) }.sortedWith(order)
 }
 
 @Composable
-private fun Fact(label: String, text: String) = Column(Modifier.semantics(mergeDescendants = true) {}) {
-    Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-    Text(text, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
-}
+private fun Fact(label: String, text: String, names: List<NameInText> = emptyList()) =
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        TextWithNames(
+            AnnotatedString(text),
+            names,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
 
 @Composable
-private fun Note(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier, MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+private fun Note(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

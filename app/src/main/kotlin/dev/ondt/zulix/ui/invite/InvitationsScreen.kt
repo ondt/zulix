@@ -41,6 +41,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
@@ -48,17 +49,17 @@ import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.TextWithNames
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.personInText
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.home.ListFilter
 import dev.ondt.zulix.ui.home.NothingFiltered
 import dev.ondt.zulix.ui.home.hasWords
-import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.roleName
-import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.use24HourTime
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -198,7 +199,12 @@ private fun LazyListScope.invitations(
             below = {
                 Column {
                     Text(termsText(invitation.role, invitation.expiresAt, realm))
-                    if (showsWho) Text(stringResource(R.string.invitation_by, realm.userName(invitation.invitedBy)))
+                    if (showsWho) {
+                        TextWithNames(
+                            stringResource(R.string.invitation_by, NAME),
+                            listOf(personInText(invitation.invitedBy, realm).copy(held = null)),
+                        )
+                    }
                 }
             },
         ) { Text(titleOf(invitation), maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
@@ -259,9 +265,9 @@ private fun InvitationSheet(invitation: Invitation, realm: RealmState, onAsk: (I
 private fun InvitationFacts(invitation: Invitation, realm: RealmState) = Column(Modifier.padding(top = 4.dp)) {
     Text(stringResource(R.string.invitation_role, stringResource(roleName(invitation.role))))
     val sent = if (invitation.link == null) R.string.invitation_sent else R.string.invitation_created
-    Text(
-        stringResource(sent, dateAndTime(invitation.invitedAt, realm), realm.userName(invitation.invitedBy)),
-        Modifier.opensHeld(realm.users[invitation.invitedBy]?.sheet()),
+    TextWithNames(
+        stringResource(sent, dateAndTime(invitation.invitedAt, realm), NAME),
+        listOf(personInText(invitation.invitedBy, realm)),
     )
     Text(
         invitation.expiresAt?.let { stringResource(R.string.invitation_expires, dateAndTime(it, realm)) }

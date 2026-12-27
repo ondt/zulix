@@ -27,14 +27,14 @@ import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.session.canMentionMany
 import dev.ondt.zulix.core.session.canSubscribeOthers
 import dev.ondt.zulix.core.session.topicProblem
-import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
-import dev.ondt.zulix.ui.components.NamedChannel
+import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.ServerRequest
-import dev.ondt.zulix.ui.components.TextWithChannels
+import dev.ondt.zulix.ui.components.TextWithNames
+import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.errorMessage
-import dev.ondt.zulix.ui.components.namedTopic
+import dev.ondt.zulix.ui.components.topicInText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -149,9 +149,9 @@ internal fun EveryoneDialog(message: MessageText, realm: RealmState, onConfirm: 
         onDismiss = { message.question = null },
     ) {
         val isTopic = question.question == Question.MENTION_TOPIC
-        val text = stringResource(if (isTopic) R.string.everyone_topic_text else R.string.everyone_text, question.mention, CHANNEL_SYMBOL)
-        val place = if (isTopic) namedTopic(question.to, realm) else realm.channel(question.to.channelId)?.let { NamedChannel(it) }
-        TextWithChannels(text.withBold(question.mention), listOfNotNull(place))
+        val text = stringResource(if (isTopic) R.string.everyone_topic_text else R.string.everyone_text, question.mention, NAME)
+        val place = if (isTopic) topicInText(question.to, realm) else realm.channel(question.to.channelId)?.let { channelInText(it) }
+        TextWithNames(text.withBold(question.mention), listOfNotNull(place))
     }
 }
 
@@ -340,12 +340,12 @@ internal fun checkNotices(
                     AnnotatedString(
                         stringResource(
                             R.string.links_private_channel,
-                            CHANNEL_SYMBOL,
-                            if (linked == null) "#${warning.name}" else CHANNEL_SYMBOL,
+                            NAME,
+                            if (linked == null) "#${warning.name}" else NAME,
                         ),
                     ),
                     onClose = close,
-                    channels = listOfNotNull(channel, linked).map { NamedChannel(it) },
+                    channels = listOfNotNull(channel, linked).map { channelInText(it) },
                 )
             }
         }

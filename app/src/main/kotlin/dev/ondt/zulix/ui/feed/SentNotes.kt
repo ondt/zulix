@@ -16,11 +16,10 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.SentMessage
-import dev.ondt.zulix.ui.components.TopicSnackbar
-import dev.ondt.zulix.ui.components.withTopicCheck
+import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.NameSnackbar
+import dev.ondt.zulix.ui.components.rememberConversationNamer
 import dev.ondt.zulix.ui.compose.BoxNotice
-import dev.ondt.zulix.ui.compose.composeTarget
-import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -91,10 +90,11 @@ internal fun RealmState.noteOf(sent: SentMessage): SentNote? {
 
 /** Tells the [SentNote]s in a feed while it's in front. */
 @Composable
-internal fun TellSent(viewModel: FeedViewModel, snackbar: SnackbarHostState, onBack: (() -> Unit)?) {
+internal fun TellSent(viewModel: FeedViewModel, snackbar: SnackbarHostState, onNavigate: (Screen) -> Unit, onBack: (() -> Unit)?) {
     val lifecycle = LocalLifecycleOwner.current
     val resources = LocalResources.current
-    val open by rememberUpdatedState(LocalContentEnvironment.current.onOpenLink)
+    val namer by rememberUpdatedState(rememberConversationNamer())
+    val navigate by rememberUpdatedState(onNavigate)
     val back by rememberUpdatedState(onBack)
     val notes = viewModel.sentNotes
     LaunchedEffect(viewModel, lifecycle) {
@@ -130,18 +130,19 @@ internal fun TellSent(viewModel: FeedViewModel, snackbar: SnackbarHostState, onB
                         }
 
                         is SentNote.NewVisibility -> launch {
+                            val (place, names) = namer.of(note.topic, realm)
                             val text = if (note.visibility == TopicVisibility.FOLLOWED) R.string.sent_followed else R.string.sent_unmuted
                             val result = snackbar.showSnackbar(
-                                TopicSnackbar(
-                                    resources.getString(text, composeTarget(note.topic, realm)).withTopicCheck(note.topic.topic),
+                                NameSnackbar(
+                                    resources.getString(text, place),
+                                    names,
                                     resources.getString(R.string.settings),
                                     SnackbarDuration.Long,
                                 ),
                             )
                             if (result == SnackbarResult.ActionPerformed) {
                                 writing.markRead(STEP_VISIBILITY)
-                                // The settings for it are only in the web app.
-                                open("/#settings/notifications")
+                                navigate(Screen.NotificationSettings)
                             }
                         }
                     }

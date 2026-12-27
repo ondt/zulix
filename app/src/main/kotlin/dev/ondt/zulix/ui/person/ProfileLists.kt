@@ -58,7 +58,7 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Hold
-import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
+import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.Question
@@ -66,7 +66,7 @@ import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.animatedRow
-import dev.ondt.zulix.ui.components.NamedChannel
+import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.channelPresses
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberEnterMark
@@ -406,11 +406,11 @@ private fun LeaveChannelDialog(channel: Channel, user: User, realm: RealmState, 
     if (user.id == realm.selfUserId) return UnsubscribeDialog(channel, realm, onDismiss, confirm)
     QuestionDialog(
         Question.UNSUBSCRIBE_PERSON,
-        stringResource(R.string.profile_unsubscribe_title, user.name, CHANNEL_SYMBOL),
+        stringResource(R.string.profile_unsubscribe_title, user.name, NAME),
         stringResource(R.string.channel_unsubscribe),
         confirm,
         onDismiss,
-        titleChannels = listOf(NamedChannel(channel)),
+        titleNames = listOf(channelInText(channel)),
         text = if (channel.isPrivate) ({ Text(stringResource(R.string.profile_unsubscribe_private_text)) }) else null,
     )
 }

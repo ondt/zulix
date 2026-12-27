@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
@@ -66,17 +67,24 @@ internal fun rememberVibrating(onHold: () -> Unit): () -> Unit {
  * the finger lifts after that. TalkBack isn't told, which takes an action of its own.
  */
 @Composable
-internal fun Modifier.onHold(onLetGo: () -> Unit = {}, onHold: () -> Unit): Modifier {
-    val hold = rememberVibrating(onHold)
+internal fun Modifier.onHold(onLetGo: () -> Unit = {}, onHold: () -> Unit): Modifier = onHoldAt(onLetGo) { onHold }
+
+/** The same where only some places do something: [holdAt] says what, or null for one that leaves the finger to what's around it. */
+@Composable
+internal fun Modifier.onHoldAt(onLetGo: () -> Unit = {}, holdAt: (Offset) -> (() -> Unit)?): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val at by rememberUpdatedState(holdAt)
     val letGo by rememberUpdatedState(onLetGo)
-    return pointerInput(hold) {
+    return pointerInput(haptics) {
         awaitEachGesture {
             // In the pass before the button's own, so that its press can be ended.
             val pass = PointerEventPass.Initial
-            awaitFirstDown(requireUnconsumed = false, pass)
+            val down = awaitFirstDown(requireUnconsumed = false, pass)
             try {
                 withTimeout(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation(pass) }
             } catch (_: PointerEventTimeoutCancellationException) {
+                val hold = at(down.position) ?: return@awaitEachGesture
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 hold()
                 try {
                     do {

@@ -10,8 +10,8 @@ import dev.ondt.zulix.core.model.isResolved
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canRead
 import dev.ondt.zulix.core.session.canResolveTopics
-import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
-import dev.ondt.zulix.ui.components.namedTopic
+import dev.ondt.zulix.ui.components.NAME
+import dev.ondt.zulix.ui.components.topicInText
 import dev.ondt.zulix.ui.compose.BoxNotice
 import dev.ondt.zulix.ui.compose.GuestsSeen
 import dev.ondt.zulix.ui.compose.MessageText
@@ -119,13 +119,13 @@ internal fun writingNotices(
 
     when (val notice = text.notice) {
         is BoxNotice.Moved -> if (notice.to == to) {
-            val target = namedTopic(notice.to, realm)
+            val target = topicInText(notice.to, realm)
             notices += Notice(
                 "moved",
                 Notice.Kind.NEWS,
                 R.drawable.ic_symbol_drive_file_move,
                 AnnotatedString(
-                    stringResource(R.string.topic_moved, if (target == null) composeTarget(notice.to, realm) else CHANNEL_SYMBOL),
+                    stringResource(R.string.topic_moved, if (target == null) composeTarget(notice.to, realm) else NAME),
                 ),
                 onClose = { text.notice = null },
                 channels = listOfNotNull(target),

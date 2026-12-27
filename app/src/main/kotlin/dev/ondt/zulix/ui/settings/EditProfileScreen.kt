@@ -31,8 +31,6 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.userIds
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Times
-import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
@@ -43,7 +41,9 @@ import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.personInText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.person.roleName
 import java.time.DateTimeException
@@ -182,7 +182,7 @@ private fun ValueRow(name: String, value: String, note: String? = null, isProble
 
 @Composable
 private fun PictureRow(self: User, source: String, isFixed: Boolean, onChoose: () -> Unit, onRemove: () -> Unit) = GroupRow(
-    lead = { Avatar(self.avatarUrl?.let { absoluteUrl(it) }, 80.dp) },
+    lead = { UserPicture(self, 80.dp) },
     below = {
         Column {
             Text(
@@ -211,7 +211,7 @@ private const val GRAVATAR = "G"
 @Composable
 private fun FieldRow(field: ProfileField, self: User, realm: RealmState, onClick: () -> Unit) {
     val value = self.profile[field.id]?.value.orEmpty()
-    val shown = shownValue(field, value, realm)
+    val shown = shownValue(field, value, realm, stringResource(R.string.you_marker))
     val canChange = field.isEditable || self.isAdministrator
     val isMissing = shown.isEmpty() && field.isRequired
     ValueRow(
@@ -224,10 +224,10 @@ private fun FieldRow(field: ProfileField, self: User, realm: RealmState, onClick
 }
 
 /** What's filled in, as others see it. */
-private fun shownValue(field: ProfileField, value: String, realm: RealmState): String = when (field.type) {
+private fun shownValue(field: ProfileField, value: String, realm: RealmState, you: String): String = when (field.type) {
     ProfileField.DROPDOWN -> field.choices[value].orEmpty()
     ProfileField.DATE -> dateOf(value)?.let { Times.recentDate(it, withYear = true) }.orEmpty()
-    ProfileField.USER -> userIds(value).filter { it in realm.users }.joinToString { realm.userName(it) }
+    ProfileField.USER -> userIds(value).filter { it in realm.users }.joinToString { personInText(it, realm, you).text }
     else -> value
 }
 

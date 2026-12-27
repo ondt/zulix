@@ -67,25 +67,36 @@ val TopicCheckOutput = OutputTransformation {
 @Composable
 fun rememberTopicLimit(realm: RealmState) = rememberLengthLimit(realm.maxTopicLength)
 
-/** A snackbar's text with a topic's name in it, for [TopicSnackbarHost]. */
-class TopicSnackbar(val text: AnnotatedString, override val actionLabel: String, override val duration: SnackbarDuration) :
-    SnackbarVisuals {
-    override val message get() = text.text
+/** A snackbar's text with a [NAME] for each of the [names], for [NameSnackbarHost]. */
+class NameSnackbar(
+    val text: String,
+    val names: List<NameInText>,
+    override val actionLabel: String,
+    override val duration: SnackbarDuration,
+) : SnackbarVisuals {
+    override val message get() = text
     override val withDismissAction get() = false
 }
 
-/** Material's host, which only draws plain text, with [TopicSnackbar]s drawn as they are. */
+/** Material's host, which only draws plain text, with the names in [NameSnackbar]s. */
 @Composable
-fun TopicSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) = SnackbarHost(state, modifier) { data ->
+fun NameSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) = SnackbarHost(state, modifier) { data ->
     when (val visuals = data.visuals) {
-        is TopicSnackbar -> Snackbar(
+        is NameSnackbar -> Snackbar(
             Modifier.padding(12.dp),
             action = {
                 TextButton(data::performAction, colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)) {
                     Text(visuals.actionLabel)
                 }
             },
-        ) { Text(visuals.text) }
+        ) {
+            TextWithNames(
+                AnnotatedString(visuals.text),
+                visuals.names,
+                color = SnackbarDefaults.contentColor,
+                fill = SnackbarDefaults.color,
+            )
+        }
 
         else -> Snackbar(data)
     }

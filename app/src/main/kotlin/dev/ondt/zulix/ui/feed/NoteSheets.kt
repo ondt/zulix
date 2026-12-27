@@ -16,12 +16,12 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.NamedChannel
+import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.SheetTitle
-import dev.ondt.zulix.ui.components.TextWithChannels
+import dev.ondt.zulix.ui.components.TextWithNames
+import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberSheetLeaver
@@ -68,9 +68,9 @@ internal fun UnsubscribedNoteSheet(
 ) = NoteSheet(
     stringResource(R.string.feed_not_subscribed_short),
     {
-        TextWithChannels(
-            AnnotatedString(stringResource(R.string.feed_not_subscribed_about, CHANNEL_SYMBOL)),
-            listOf(NamedChannel(channel)),
+        TextWithNames(
+            AnnotatedString(stringResource(R.string.feed_not_subscribed_about, NAME)),
+            listOf(channelInText(channel)),
         )
     },
     onDismiss,

@@ -34,8 +34,8 @@ fun ConfirmDialog(
     isEnabled: Boolean = true,
     /** Null where there's nothing to choose. */
     dismiss: String? = stringResource(R.string.cancel),
-    /** Those that the [title] names, as in [TextWithChannels]. */
-    titleChannels: List<NamedChannel> = emptyList(),
+    /** Those that the [title] names, as in [TextWithNames]. */
+    titleNames: List<NameInText> = emptyList(),
     properties: DialogProperties = DialogProperties(),
     /** Under the text, and always in sight. */
     below: (@Composable () -> Unit)? = null,
@@ -43,7 +43,7 @@ fun ConfirmDialog(
 ) = WhileShown {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { TextWithChannels(AnnotatedString(title), titleChannels) },
+        title = { TextWithNames(AnnotatedString(title), titleNames) },
         text = if (text == null && below == null) {
             null
         } else {

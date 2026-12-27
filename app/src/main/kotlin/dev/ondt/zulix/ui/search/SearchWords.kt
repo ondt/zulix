@@ -19,44 +19,37 @@ import dev.ondt.zulix.core.model.IsKind
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.search.OpenOperator
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.ui.Times
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.GroupSquare
-import dev.ondt.zulix.ui.components.NamedChannel
-import dev.ondt.zulix.ui.components.withTopicCheck
+import dev.ondt.zulix.ui.components.NAME
+import dev.ondt.zulix.ui.components.NameInText
+import dev.ondt.zulix.ui.components.UserPicture
+import dev.ondt.zulix.ui.components.channelInText
+import dev.ondt.zulix.ui.components.topicInText
 
 // A search in words instead of operators, for the recent searches and for TalkBack.
 
 /** One or two terms that are one thing, such as a channel and its topic, with what to call it. */
-internal class Phrase(val term: SearchTerm, val text: String, val channel: NamedChannel? = null)
+internal class Phrase(val term: SearchTerm, val text: String, val name: NameInText? = null)
 
 /**
  * What a search mainly looks for, and the [rest], or null. [main] has the picture that goes with it ([SearchIcon]). A
- * [CHANNEL_SYMBOL] stands for each channel, alone or with its topic: those in the title and those in the rest.
+ * [NAME] stands for each channel, alone or with its topic: those in the title and those in the rest.
  */
 internal class SearchInWords(
     val main: SearchTerm?,
     val title: String,
     val rest: String?,
-    val titleChannels: List<NamedChannel> = emptyList(),
-    val restChannels: List<NamedChannel> = emptyList(),
-    private val archived: String = "",
+    val titleNames: List<NameInText> = emptyList(),
+    val restNames: List<NameInText> = emptyList(),
 ) {
     /** For TalkBack. */
     val whole: String
-        get() = (titleChannels + restChannels).fold(listOfNotNull(title, rest).joinToString(", ")) { text, name ->
-            text.replaceFirst(CHANNEL_SYMBOL, name.spoken(archived))
+        get() = (titleNames + restNames).fold(listOfNotNull(title, rest).joinToString(", ")) { text, name ->
+            text.replaceFirst(NAME, name.text.text)
         }
-}
-
-private fun NamedChannel.spoken(archived: String): String {
-    val name = if (channel.isArchived) "${channel.name} $archived" else channel.name
-    return if (topic == null) name else "$name > $topic"
 }
 
 /** "restart" with "In mobile, from Marta Ruiz", or "From Jonas Weber" with "Has a picture". */
@@ -70,9 +63,8 @@ internal fun List<SearchTerm>.inWords(resources: Resources, realm: RealmState, t
         first.term,
         first.text,
         rest.joinToString(", ").ifEmpty { null },
-        listOfNotNull(first.channel),
-        phrases.drop(1).mapNotNull { it.channel },
-        resources.getString(R.string.archived_mark),
+        listOfNotNull(first.name),
+        phrases.drop(1).mapNotNull { it.name },
     )
 }
 
@@ -92,28 +84,21 @@ private val SearchTerm.rank
 
 /** Each of the terms in words, with a channel and its topic as one. */
 internal fun List<SearchTerm>.phrases(resources: Resources, realm: RealmState, topicsFollowChannel: Boolean): List<Phrase> {
+    val archived = resources.getString(R.string.archived_mark)
+
     fun phrase(term: SearchTerm) = Phrase(
         term,
         term.inWords(resources, realm),
-        (term as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }?.let { NamedChannel(it) },
+        (term as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }?.let { channelInText(it, archived) },
     )
 
     val channel = firstNotNullOfOrNull { term -> (term as? SearchTerm.InChannel)?.takeIf { !it.isNegated } }
     val topic = firstNotNullOfOrNull { term -> (term as? SearchTerm.Topic)?.takeIf { !it.isNegated } }
     if (channel == null || topic == null) return map(::phrase)
     val name = realm.topicName(topic.topic)
-    val place = realm.channel(channel.channelId)?.let {
-        val state = realm.shownVisibility(Conversation.Topic(it.id, topic.topic), topicsFollowChannel)
-        NamedChannel(it, name.withTopicCheck(topic.topic), state)
-    }
-    val placeText =
-        if (place ==
-            null
-        ) {
-            resources.getString(R.string.search_channel_topic, resources.getString(R.string.unknown_channel), name)
-        } else {
-            CHANNEL_SYMBOL
-        }
+    val place = topicInText(Conversation.Topic(channel.channelId, topic.topic), realm, archived, topicsFollowChannel)
+    val unknown = resources.getString(R.string.search_channel_topic, resources.getString(R.string.unknown_channel), name)
+    val placeText = if (place == null) unknown else NAME
     return mapNotNull {
         when {
             it === topic -> null
@@ -124,7 +109,7 @@ internal fun List<SearchTerm>.phrases(resources: Resources, realm: RealmState, t
 }
 
 private fun RealmState.channelName(id: Int, resources: Resources): String =
-    if (channel(id) == null) resources.getString(R.string.unknown_channel) else CHANNEL_SYMBOL
+    if (channel(id) == null) resources.getString(R.string.unknown_channel) else NAME
 
 private fun SearchTerm.inWords(resources: Resources, realm: RealmState): String {
     fun text(@StringRes wanted: Int, @StringRes unwanted: Int, vararg names: String) =
@@ -231,7 +216,7 @@ internal fun SearchIcon(term: SearchTerm?, realm: RealmState, size: Dp, iconSize
             else -> emptyList()
         }
         when {
-            people.size == 1 -> Avatar(realm.users[people.single()]?.avatarUrl?.let { absoluteUrl(it) }, size)
+            people.size == 1 -> UserPicture(realm.users[people.single()], size)
 
             people.size > 1 -> GroupSquare(size)
 

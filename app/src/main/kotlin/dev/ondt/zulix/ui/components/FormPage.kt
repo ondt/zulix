@@ -29,8 +29,8 @@ fun FormPage(
     error: AnnotatedString?,
     onConfirm: () -> Unit,
     onClose: () -> Unit,
-    /** Those that the [error] names, as in [TextWithChannels]. */
-    errorChannels: List<NamedChannel> = emptyList(),
+    /** Those that the [error] names, as in [TextWithNames]. */
+    errorNames: List<NameInText> = emptyList(),
     content: @Composable () -> Unit,
 ) {
     val parts = rememberPartsOfPlace()
@@ -52,7 +52,7 @@ fun FormPage(
                         .padding(vertical = 12.dp),
                     Arrangement.spacedBy(12.dp),
                 ) { content() }
-                if (error != null) RequestErrorBanner(error, errorChannels)
+                if (error != null) RequestErrorBanner(error, errorNames)
             }
         }
     }

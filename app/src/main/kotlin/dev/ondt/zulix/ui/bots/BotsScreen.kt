@@ -29,20 +29,23 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.creatableBots
 import dev.ondt.zulix.data.FileDownloads
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.bots.BotsViewModel.MadeFile
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.NAME
+import dev.ondt.zulix.ui.components.PersonName
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.TextWithNames
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.personInText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.send
 import dev.ondt.zulix.ui.home.NothingFiltered
@@ -214,17 +217,19 @@ private fun LazyListScope.bots(
         onLongClick = { onHold(bot) },
         onLongClickLabel = stringResource(R.string.bot_open_card),
         shapes = shapes,
-        lead = { Avatar(bot.avatarUrl?.let { absoluteUrl(it) }, 40.dp) },
+        lead = { UserPicture(bot, 40.dp) },
         below = {
             Column {
                 Text(bot.email)
                 val type = stringResource(typeName(bot))
                 val owner = bot.botOwnerId?.takeIf { showsOwners }
-                Text(if (owner == null) type else stringResource(R.string.bots_type_and_owner, type, realm.userName(owner)))
+                // The row is the bot's, so holding it opens that.
+                val names = listOfNotNull(owner?.let { personInText(it, realm).copy(held = null) })
+                TextWithNames(if (owner == null) type else stringResource(R.string.bots_type_and_owner, type, NAME), names)
                 if (showsRoles || bot.role != User.ROLE_MEMBER) Text(stringResource(R.string.bots_role, stringResource(roleName(bot))))
             }
         },
-    ) { Text(bot.name) }
+    ) { PersonName(bot.id, realm) }
 }
 
 /** The server doesn't say it of its own bots, which are generic ones. */

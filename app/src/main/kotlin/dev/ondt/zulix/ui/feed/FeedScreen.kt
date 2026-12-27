@@ -136,7 +136,6 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.BesideButton
-import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.ChannelBarTitle
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
@@ -145,7 +144,9 @@ import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.LocalNameLinks
 import dev.ondt.zulix.ui.components.MenuAction
-import dev.ondt.zulix.ui.components.NamedChannel
+import dev.ondt.zulix.ui.components.NAME
+import dev.ondt.zulix.ui.components.NameSnackbar
+import dev.ondt.zulix.ui.components.NameSnackbarHost
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTitle
 import dev.ondt.zulix.ui.components.Question
@@ -154,27 +155,25 @@ import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TextActionInset
-import dev.ondt.zulix.ui.components.TopicSnackbar
-import dev.ondt.zulix.ui.components.TopicSnackbarHost
 import dev.ondt.zulix.ui.components.barTitle
 import dev.ondt.zulix.ui.components.barTitleLines
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.hasNotice
 import dev.ondt.zulix.ui.components.holdable
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.onHold
+import dev.ondt.zulix.ui.components.rememberConversationNamer
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberNameLinks
-import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.BoxBelow
 import dev.ondt.zulix.ui.compose.BoxOpening
 import dev.ondt.zulix.ui.compose.ScheduleStep
 import dev.ondt.zulix.ui.compose.SendToSheet
-import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.insertWord
 import dev.ondt.zulix.ui.compose.offerBack
 import dev.ondt.zulix.ui.compose.rememberBoxOpening
@@ -276,6 +275,7 @@ fun FeedScreen(
     val written = viewModel.writing.text
     var takesFocus by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
+    val namer by rememberUpdatedState(rememberConversationNamer())
     val resources = LocalResources.current
     val context = LocalContext.current
 
@@ -346,17 +346,18 @@ fun FeedScreen(
 
                         FeedViewModel.After.ELSEWHERE -> launch {
                             val realm = viewModel.uiState.value?.realm ?: return@launch
+                            val (target, names) = namer.of(conversation, realm)
                             suspend fun offerToGo(text: String) {
                                 val result = snackbar.showSnackbar(
-                                    TopicSnackbar(
-                                        text.withTopicCheck((conversation as? Conversation.Topic)?.topic),
+                                    NameSnackbar(
+                                        text,
+                                        names,
                                         resources.getString(R.string.sent_go),
                                         SnackbarDuration.Long,
                                     ),
                                 )
                                 if (result == SnackbarResult.ActionPerformed) open()
                             }
-                            val target = composeTarget(conversation, realm)
                             val error = viewModel.failure(effect.localId)
                             if (error == null) {
                                 offerToGo(resources.getString(R.string.sent_elsewhere, target))
@@ -406,7 +407,7 @@ fun FeedScreen(
         }
     }
     TellMoves(viewModel, snackbar, onNavigate)
-    TellSent(viewModel, snackbar, onBack)
+    TellSent(viewModel, snackbar, onNavigate, onBack)
     val realmToRead = state?.realm
     val markAllReadQuestion = viewModel.markAllReadQuestion
     if (viewModel.asksToMarkAllRead && markAllReadQuestion != null && realmToRead != null) {
@@ -425,14 +426,14 @@ fun FeedScreen(
         val close = { viewModel.channelUnreadToRead = null }
         QuestionDialog(
             Question.MARK_CHANNEL_READ,
-            stringResource(R.string.count_read_title, CHANNEL_SYMBOL),
+            stringResource(R.string.count_read_title, NAME),
             stringResource(R.string.recent_mark_read),
             {
                 close()
                 viewModel.markRead()
             },
             close,
-            titleChannels = listOfNotNull(viewModel.narrow.channelId?.let { realmToRead?.channel(it) }?.let { NamedChannel(it) }),
+            titleNames = listOfNotNull(viewModel.narrow.channelId?.let { realmToRead?.channel(it) }?.let { channelInText(it) }),
         ) { Text(pluralStringResource(R.plurals.mark_read_count, count, count)) }
     }
     if (viewModel.asksToUnstarAll) {
@@ -910,7 +911,7 @@ private fun FeedScaffold(
                     )
                 }
                 // Above the text box and the keyboard, rather than on or behind them.
-                TopicSnackbarHost(
+                NameSnackbarHost(
                     snackbar,
                     Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -left(barBehind).roundToPx()) }.then(
                         measured,

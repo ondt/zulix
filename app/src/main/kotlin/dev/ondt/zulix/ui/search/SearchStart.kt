@@ -30,7 +30,7 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.TextAction
-import dev.ondt.zulix.ui.components.TextWithChannels
+import dev.ondt.zulix.ui.components.TextWithNames
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** What's below the field while nothing is typed: what you last searched for, in [SearchStart.ROWS] ways to narrow the search, and help. */
@@ -128,11 +128,11 @@ private fun RecentRow(search: Search, scope: List<SearchTerm>, realm: RealmState
         Modifier.heightIn(min = 56.dp),
         onClick = onSearch,
         lead = { SearchIcon(words.main, realm) },
-        below = words.rest?.let { { TextWithChannels(AnnotatedString(it), words.restChannels) } },
+        below = words.rest?.let { { TextWithNames(AnnotatedString(it), words.restNames) } },
         buttons = {
             AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.search_recent_remove, words.whole), onForget)
         },
-    ) { TextWithChannels(AnnotatedString(words.title), words.titleChannels, Modifier.padding(vertical = 6.dp)) }
+    ) { TextWithNames(AnnotatedString(words.title), words.titleNames, Modifier.padding(vertical = 6.dp)) }
 }
 
 /** Ways to narrow a search, as the web app's search suggestions offer. */
