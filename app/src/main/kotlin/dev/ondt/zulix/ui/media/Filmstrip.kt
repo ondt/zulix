@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -37,10 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -248,7 +246,7 @@ internal class Scrubbing(private val scope: CoroutineScope) {
 }
 
 /**
- * A row of small pictures of all the [media], at the bottom of the viewer: the one shown is in the middle, larger, outlined and with more room
+ * A row of small pictures of all the [media], at the bottom of the viewer: the one shown is in the middle, larger and with more room
  * around it, and the others are darker. As in the galleries of phones, dragging it goes through the media under the finger, a fling runs on, and a tap goes to
  * an item. While pages are swiped, it moves along ([position], in items).
  */
@@ -298,6 +296,7 @@ internal fun Filmstrip(
             haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
         }
     }
+    val shape = MaterialTheme.shapes.extraSmall
     val description = stringResource(R.string.media_strip)
     val place = stringResource(R.string.media_place, current + 1, media.size)
     val last = media.lastIndex
@@ -347,6 +346,7 @@ internal fun Filmstrip(
         val first = window.first
         val side = Large.roundToPx()
         val small = Small / Large
+        val corner = shape.topStart.toPx(Size(side.toFloat(), side.toFloat()), this)
         val placeables = measurables.map { it.measure(Constraints.fixed(side, side)) }
         layout(constraints.maxWidth, constraints.maxHeight) {
             val now = position()
@@ -358,6 +358,9 @@ internal fun Filmstrip(
                     translationX = x
                     scaleX = lerp(small, 1f, (1f - abs(distance)).coerceAtLeast(0f))
                     scaleY = scaleX
+                    // The same corners however large it is.
+                    clip = true
+                    this.shape = RoundedCornerShape(corner / scaleX)
                 }
             }
         }
@@ -376,25 +379,12 @@ private fun SmallPicture(
     Box(
         Modifier
             .fillMaxSize()
-            // The one shown has an outline, and the others are darker. In drawing, as it changes with every step of a drag.
+            // The others are darker. In drawing, as it changes with every step of a drag.
             .drawWithContent {
                 drawContent()
                 val shown = near()
-                val corner = Corner.toPx()
-                if (shown < 1f) drawRoundRect(OnPicture.behind, cornerRadius = CornerRadius(corner), alpha = DIMMED * (1f - shown))
-                if (shown > 0f) {
-                    val out = (OutlineGap + Outline / 2).toPx()
-                    drawRoundRect(
-                        OnPicture.text,
-                        topLeft = Offset(-out, -out),
-                        size = Size(size.width + 2 * out, size.height + 2 * out),
-                        cornerRadius = CornerRadius(corner + out),
-                        style = Stroke(Outline.toPx()),
-                        alpha = shown,
-                    )
-                }
+                if (shown < 1f) drawRect(OnPicture.behind, alpha = DIMMED * (1f - shown))
             }
-            .clip(RoundedCornerShape(Corner))
             .background(OnPicture.track),
         contentAlignment = Alignment.Center,
     ) {
@@ -460,10 +450,7 @@ private const val TICK_GAP_NANOS = 50_000_000L
 private val Small = 44.dp
 private val Large = 56.dp
 private val Gap = 4.dp
-private val CurrentGap = 12.dp
-private val Corner = 8.dp
-private val Outline = 2.dp
-private val OutlineGap = 2.dp
+private val CurrentGap = 8.dp
 
 /** How dark those not shown are. */
 private const val DIMMED = 0.45f
