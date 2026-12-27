@@ -7,21 +7,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -77,6 +74,7 @@ import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
@@ -347,18 +345,13 @@ private fun BrowseTitleBar(
 @Composable
 private fun CreateButton(onClick: () -> Unit) {
     val label = stringResource(R.string.channels_create_spoken)
-    val height = ButtonDefaults.MinHeight
-    FilledTonalButton(
+    MainButton(
+        stringResource(R.string.channels_create),
         onClick,
-        ButtonDefaults.shapes(),
         // The title ends where this begins.
         Modifier.padding(start = 8.dp).semantics { contentDescription = label },
-        contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = true),
-    ) {
-        AppIcon(R.drawable.ic_symbol_add, size = ButtonDefaults.iconSizeFor(height))
-        Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
-        Text(stringResource(R.string.channels_create), softWrap = false, maxLines = 1)
-    }
+        icon = R.drawable.ic_symbol_add,
+    )
 }
 
 @Composable
