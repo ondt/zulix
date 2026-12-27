@@ -43,8 +43,6 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.SheetTitle
-import dev.ondt.zulix.ui.components.Tile
-import dev.ondt.zulix.ui.components.Tiles
 import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.rememberCopy
@@ -150,18 +148,15 @@ fun PersonCardSheet(
                 else -> StatusLine(user.id, realm)
             }
             if (actions.isNotEmpty()) {
-                Tiles(
+                PersonButtons(
                     actions,
                     Modifier.padding(horizontal = GroupMargin).padding(top = if (yours == null) 16.dp else 8.dp, bottom = 12.dp),
-                    isEven = true,
-                ) { action, shift ->
-                    Tile(action.look, isDestructive = false, shift, isMain = action.isMain) {
-                        notReal?.invoke() ?: when (action.leads) {
-                            Leads.TO_SCREEN -> goTo
-                            Leads.HERE -> close
-                            Leads.NOWHERE -> leave
-                        }(action.run)
-                    }
+                ) { action ->
+                    notReal?.invoke() ?: when (action.leads) {
+                        Leads.TO_SCREEN -> goTo
+                        Leads.HERE -> close
+                        Leads.NOWHERE -> leave
+                    }(action.run)
                 }
             }
             if (user == null) return@Column

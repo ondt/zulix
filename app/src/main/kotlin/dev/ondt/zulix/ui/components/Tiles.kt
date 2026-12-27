@@ -67,7 +67,7 @@ private fun <T> TileRow(tiles: List<T>, isEven: Boolean, tile: @Composable (T, s
     }
 }
 
-private val TileGap = 8.dp
+internal val TileGap = 8.dp
 private val TileMinHeight = 72.dp
 private val TilePadding = 14.dp
 
@@ -75,23 +75,15 @@ private val TilePadding = 14.dp
 private val IconInset = 1.5.dp
 
 /**
- * A button with an icon and a name below it. The icon is gray, as violet is for the main action and for what's on.
+ * A button with an icon and a name below it. The icon is gray, as violet is for what's on.
  * Its content is centered by what's seen, from the top of the icon to the label's baseline, and starts [shift] down.
  */
 @Composable
-internal fun Tile(
-    look: MessageAction.Look,
-    isDestructive: Boolean,
-    shift: () -> Int,
-    hold: Hold? = null,
-    isMain: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val standsOut = look.isOn || isMain
+internal fun Tile(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int, hold: Hold? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
     val container = when {
-        standsOut -> colors.primaryContainer
+        look.isOn -> colors.primaryContainer
         LocalIsOnSheet.current -> colors.surfaceContainerHigh
         else -> colors.surfaceContainer
     }
@@ -105,7 +97,7 @@ internal fun Tile(
                 onLongClick = hold?.onHold,
                 onClick = onClick,
             ),
-    ) { TileContent(look, isDestructive, standsOut, shift) }
+    ) { TileContent(look, isDestructive, shift) }
 }
 
 /** As Material's buttons, which can't be held: round while it's on, with corners that tighten while it's pressed. Its size stays. */
@@ -123,7 +115,7 @@ internal fun Modifier.tileShape(isOn: Boolean, interactions: InteractionSource):
 }
 
 @Composable
-private fun TileContent(look: MessageAction.Look, isDestructive: Boolean, standsOut: Boolean, shift: () -> Int) {
+private fun TileContent(look: MessageAction.Look, isDestructive: Boolean, shift: () -> Int) {
     val colors = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp).layout { measurable, constraints ->
@@ -140,7 +132,7 @@ private fun TileContent(look: MessageAction.Look, isDestructive: Boolean, stands
             look.icon,
             tint = when {
                 isDestructive -> colors.error
-                standsOut -> colors.onPrimaryContainer
+                look.isOn -> colors.onPrimaryContainer
                 else -> colors.onSurfaceVariant
             },
         )
@@ -148,7 +140,7 @@ private fun TileContent(look: MessageAction.Look, isDestructive: Boolean, stands
             stringResource(look.short),
             color = when {
                 isDestructive -> colors.error
-                standsOut -> colors.onPrimaryContainer
+                look.isOn -> colors.onPrimaryContainer
                 else -> colors.onSurface
             },
             textAlign = TextAlign.Center,

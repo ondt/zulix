@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,8 +49,6 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.PageTitle
-import dev.ondt.zulix.ui.components.Tile
-import dev.ondt.zulix.ui.components.Tiles
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
@@ -119,7 +119,11 @@ private fun Profile(
     val status = if (isYou) hiltViewModel<StatusViewModel>() else null
     val presences by viewModel.presence.collectWhileShown()
     val presence = presences?.of(user)
-    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = below + 4.dp)) {
+    Column(
+        // As wide as a form at most. The room beside it scrolls too.
+        modifier.verticalScroll(rememberScrollState()).wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth()
+            .padding(bottom = below + 4.dp),
+    ) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -225,9 +229,7 @@ private fun ActionButtons(
             if (isMuted) viewModel.setMuted(false) else asksToMute = true
         }
     }
-    Tiles(actions, Modifier.padding(horizontal = GroupMargin).padding(bottom = 20.dp), isEven = true) { action, shift ->
-        Tile(action.look, isDestructive = false, shift, isMain = action.isMain, onClick = action.run)
-    }
+    PersonButtons(actions, Modifier.padding(horizontal = GroupMargin).padding(bottom = 12.dp)) { it.run() }
     if (asksToMute) {
         MuteUserDialog(user.name, onConfirm = {
             asksToMute = false

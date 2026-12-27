@@ -1,6 +1,11 @@
 package dev.ondt.zulix.ui.person
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
@@ -8,6 +13,10 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.Tile
+import dev.ondt.zulix.ui.components.TileGap
+import dev.ondt.zulix.ui.components.Tiles
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.compose.mention
 import dev.ondt.zulix.ui.feed.MessageAction
@@ -16,7 +25,7 @@ import dev.ondt.zulix.ui.toScreen
 /** Where what a sheet offers leads. [HERE] is something else on the screen that's open. */
 internal enum class Leads { TO_SCREEN, HERE, NOWHERE }
 
-/** Something to do with someone: a tile on their card or a button on their page. One of them [isMain] and stands out. */
+/** Something to do with someone, on their card and their page. One of them [isMain] and stands out. */
 internal class PersonAction(val look: MessageAction.Look, val leads: Leads, val isMain: Boolean, val run: () -> Unit)
 
 /**
@@ -69,6 +78,28 @@ internal fun personActions(
             add(R.string.person_mention, R.string.person_mention, R.drawable.ic_symbol_alternate_email, leadsTo(target)) {
                 writeIn(target, mention)
                 if (here() != target) onNavigate(target.toScreen())
+            }
+        }
+    }
+}
+
+/** [actions] on someone's card or page: the main one as a large button, and the others as tiles below it. */
+@Composable
+internal fun PersonButtons(actions: List<PersonAction>, modifier: Modifier, onAct: (PersonAction) -> Unit) {
+    val (main, others) = actions.partition { it.isMain }
+    Column(modifier, Arrangement.spacedBy(TileGap)) {
+        main.forEach { action ->
+            MainButton(
+                stringResource(action.look.label),
+                { onAct(action) },
+                Modifier.fillMaxWidth(),
+                icon = action.look.icon,
+                isLarge = true,
+            )
+        }
+        if (others.isNotEmpty()) {
+            Tiles(others, Modifier, isEven = true) { action, shift ->
+                Tile(action.look, isDestructive = false, shift) { onAct(action) }
             }
         }
     }
