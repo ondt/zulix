@@ -341,17 +341,16 @@ class ZulipSession(
     private val channelsSubscribers = ChannelsSubscribers(api, confined)
 
     /** Who is subscribed to a channel for which [findSubscribersOf] found out, kept in step with events. Null until it has. */
-    fun subscribersOf(channelId: Int): Flow<Set<Int>?> =
-        combine(channelsSubscribers.known.map { it[channelId] }, state.filterNotNull().map { it.selfUserId to (channelId in it.channels) }) {
-                ids,
-                (you, isIn),
-            ->
+    fun subscribersOf(channelId: Int): Flow<Set<Int>?> {
+        val own = state.filterNotNull().map { it.selfUserId to (channelId in it.channels) }
+        return combine(channelsSubscribers.known.map { it[channelId] }, own) { ids, (you, isIn) ->
             when {
                 ids == null || (you in ids) == isIn -> ids
                 isIn -> ids + you
                 else -> ids - you
             }
         }.distinctUntilChanged()
+    }
 
     /** Finds out who is subscribed to a channel, unless that's known. Ask again once connected again, as events may be missing. */
     suspend fun findSubscribersOf(channelId: Int) = channelsSubscribers.find(channelId)
