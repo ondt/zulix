@@ -103,7 +103,7 @@ internal class SavedChanges(private val parts: SavedParts, private val onError: 
                 .flatMap { of -> of.messages.map { SavedChange(ChangeKey.Flag(it, of.flag), of.wanted, of.onServer, of.places[it]) } }
             val others = entries("others").mapNotNull { runCatching { json.decodeFromJsonElement<Other>(it) }.getOrNull() }
                 .map { SavedChange(it.key, it.wanted, it.onServer) }
-            return flags + others
+            return (flags + others).filter { it.key.canHave(it.wanted) && it.key.canHave(it.onServer) }
         }
     }
 }

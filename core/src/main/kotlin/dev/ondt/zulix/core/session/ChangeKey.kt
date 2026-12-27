@@ -17,6 +17,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /** The one thing a waiting change sets, such as the star of a message. Two changes of the same thing have equal keys. */
@@ -72,6 +73,13 @@ internal val ChangeKey.messageId: Long?
         is ChangeKey.Reaction -> messageId
         is ChangeKey.Topic, is ChangeKey.Channel, is ChangeKey.User, ChangeKey.Status, is ChangeKey.Setting -> null
     }
+
+/** Whether [value] is of the kind that this has. One that was saved can be anything, as an imported file may have brought it. */
+internal fun ChangeKey.canHave(value: JsonElement): Boolean = when (this) {
+    is ChangeKey.Topic -> value is JsonPrimitive && value.intOrNull != null
+    ChangeKey.Status -> value is JsonObject && value.values.all { it is JsonPrimitive }
+    is ChangeKey.Flag, is ChangeKey.Reaction, is ChangeKey.Channel, is ChangeKey.User, is ChangeKey.Setting -> value is JsonPrimitive
+}
 
 /** The value of [ChangeKey.Status]: the fields of an event. */
 internal fun UserStatus?.toJson(): JsonElement = JsonObject(
