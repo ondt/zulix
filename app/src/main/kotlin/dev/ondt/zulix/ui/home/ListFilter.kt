@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -76,6 +77,7 @@ import dev.ondt.zulix.ui.components.OnOffIconButton
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.TextActionInset
 import dev.ondt.zulix.ui.components.chipIconSize
 import dev.ondt.zulix.ui.components.pageTitleStyle
 import kotlin.math.roundToInt
@@ -253,9 +255,19 @@ internal fun FilterStrip(filter: ListFilter, set: List<SetFilter>, onReset: () -
     }
 }
 
+/** On a line of its own, its label starts where the chips above do. After a chip it stays clear of the chip's cross. */
 @Composable
-private fun ResetFilters(onReset: () -> Unit, enabled: Boolean = true) =
-    TextAction(stringResource(R.string.recent_reset), onReset, enabled = enabled)
+private fun ResetFilters(onReset: () -> Unit, enabled: Boolean = true) {
+    val inset = TextActionInset
+    val lined = Modifier.layout { measurable, constraints ->
+        val button = measurable.measure(constraints)
+        layout(button.width, button.height) {
+            val startsLine = coordinates?.positionInParent()?.x == 0f
+            button.placeRelative(if (startsLine) -inset.roundToPx() else 0, 0)
+        }
+    }
+    TextAction(stringResource(R.string.recent_reset), onReset, lined, enabled)
+}
 
 @Composable
 private fun OneByOne(parts: List<@Composable () -> Unit>) {
