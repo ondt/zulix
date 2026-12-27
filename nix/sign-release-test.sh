@@ -16,7 +16,7 @@ aapt2 link -I "$android_jar" --manifest "$work/AndroidManifest.xml" --min-sdk-ve
 zipalign -P 16 4 "$work/raw.apk" "$work/unsigned.apk"
 # The input carries the dev key's signature, like the APK from `nix build`.
 apksigner sign --ks "$dev_keystore" --ks-key-alias zulix-dev --ks-pass pass:zulix-dev --key-pass pass:zulix-dev \
-  --v4-signing-enabled false --out "$work/dev-signed.apk" "$work/unsigned.apk"
+  --alignment-preserved true --v1-signing-enabled false --v4-signing-enabled false --out "$work/dev-signed.apk" "$work/unsigned.apk"
 echo "# a mapping" >"$work/mapping.txt"
 
 new_key() {

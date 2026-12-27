@@ -118,11 +118,12 @@ esac
 # apksigner needs 4-byte alignment and 16 KiB pages for the native libraries.
 zipalign -c -P 16 4 "$input"
 
+# The padding between the files stays, and there's no v1 signature, for the reasons in apk.nix.
 # Without --key-pass, apksigner would ask for the key's password if it's not the file's.
 apksigner sign \
   --ks "$store" --ks-key-alias "$alias" \
   --ks-pass env:ZULIX_KEYSTORE_PASSWORD --key-pass env:ZULIX_KEYSTORE_PASSWORD \
-  --v4-signing-enabled false \
+  --alignment-preserved true --v1-signing-enabled false --v4-signing-enabled false \
   --out "$tmp/signed.apk" "$input" 2>"$tmp/errors" || {
   if grep -q "Failed to load signer" "$tmp/errors"; then
     fail "The key $alias can't be opened with the password of $source. A separate password for the key isn't supported."

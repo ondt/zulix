@@ -103,10 +103,12 @@ let
       # apksigner needs 4-byte alignment and 16 KiB pages for the native libraries.
       ${tools}/zipalign -c -P 16 4 "$unsigned"
       mkdir -p "$out"
+      # apksigner would change the padding between the files, and then the signature of a published APK couldn't be
+      # copied onto a build of one's own to compare them. No v1 signature: only Android 6 and older read it.
       ${tools}/apksigner sign \
         --ks ${../keystore/dev.keystore} --ks-key-alias zulix-dev \
         --ks-pass pass:zulix-dev --key-pass pass:zulix-dev \
-        --v4-signing-enabled false \
+        --alignment-preserved true --v1-signing-enabled false --v4-signing-enabled false \
         --out "$out/zulix-${versionName}.apk" "$unsigned"
       # R8's map from the shortened names back to the source, for retracing crash reports from this APK.
       install -Dm644 app/build/outputs/mapping/release/mapping.txt "$out/zulix-${versionName}-mapping.txt"
