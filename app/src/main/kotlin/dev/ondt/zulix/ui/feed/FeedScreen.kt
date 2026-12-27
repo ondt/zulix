@@ -136,6 +136,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.BesideButton
+import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.ChannelBarTitle
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
@@ -144,6 +145,7 @@ import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.LocalNameLinks
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.NamedChannel
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTitle
 import dev.ondt.zulix.ui.components.Question
@@ -423,13 +425,14 @@ fun FeedScreen(
         val close = { viewModel.channelUnreadToRead = null }
         QuestionDialog(
             Question.MARK_CHANNEL_READ,
-            stringResource(R.string.count_read_title, viewModel.narrow.channelId?.let { realmToRead?.channel(it) }?.name.orEmpty()),
+            stringResource(R.string.count_read_title, CHANNEL_SYMBOL),
             stringResource(R.string.recent_mark_read),
             {
                 close()
                 viewModel.markRead()
             },
             close,
+            titleChannels = listOfNotNull(viewModel.narrow.channelId?.let { realmToRead?.channel(it) }?.let { NamedChannel(it) }),
         ) { Text(pluralStringResource(R.plurals.mark_read_count, count, count)) }
     }
     if (viewModel.asksToUnstarAll) {

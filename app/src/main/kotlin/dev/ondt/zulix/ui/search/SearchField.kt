@@ -82,6 +82,7 @@ import dev.ondt.zulix.ui.components.FieldPillFill
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PillIconInset
 import dev.ondt.zulix.ui.components.PillSelection
+import dev.ondt.zulix.ui.components.StateBehind
 import dev.ondt.zulix.ui.components.WithPills
 import dev.ondt.zulix.ui.components.beforeTap
 import dev.ondt.zulix.ui.components.cursorBrush
@@ -374,6 +375,7 @@ private fun Pill(
                 PillText(value)
                 // On its own, it stays whole when the name is cut.
                 if (channel?.isArchived == true) PillText(AnnotatedString(" " + stringResource(R.string.archived_mark)))
+                held.shownVisibility(realm)?.let { StateBehind(it) }
                 FieldPillCross(inWords) { onRemove(null) }
             }
             for (id in people) {

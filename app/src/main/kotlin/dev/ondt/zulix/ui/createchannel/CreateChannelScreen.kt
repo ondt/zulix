@@ -57,13 +57,13 @@ import dev.ondt.zulix.ui.components.GroupMenu
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.JoinedFields
+import dev.ondt.zulix.ui.components.NamedChannel
 import dev.ondt.zulix.ui.components.OneParagraph
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
-import dev.ondt.zulix.ui.components.appendSymbol
+import dev.ondt.zulix.ui.components.TextWithChannels
 import dev.ondt.zulix.ui.components.channelSymbol
-import dev.ondt.zulix.ui.components.channelSymbols
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberLengthLimit
 import dev.ondt.zulix.ui.components.rowDetailsColor
@@ -312,20 +312,14 @@ private fun FolderRow(form: NewChannelForm, realm: RealmState, isEnabled: Boolea
 private fun AnnounceSwitch(form: NewChannelForm, realm: RealmState, isEnabled: Boolean) {
     val channel = realm.newChannelRules.announcementsChannelId?.let(realm::channel) ?: return
     if (form.kind(realm) == ChannelKind.PRIVATE) return
-    val (before, after) = stringResource(R.string.new_channel_announce_text, CHANNEL_SYMBOL).split(CHANNEL_SYMBOL, limit = 2)
     GroupSwitch(
         stringResource(R.string.new_channel_announce),
         form.isAnnounced,
         { form.isAnnounced = it },
         below = {
-            Text(
-                buildAnnotatedString {
-                    append(before)
-                    appendSymbol(channel)
-                    append(channel.name)
-                    append(after)
-                },
-                inlineContent = channelSymbols(listOf(channel)),
+            TextWithChannels(
+                AnnotatedString(stringResource(R.string.new_channel_announce_text, CHANNEL_SYMBOL)),
+                listOf(NamedChannel(channel)),
             )
         },
         isEnabled = isEnabled,

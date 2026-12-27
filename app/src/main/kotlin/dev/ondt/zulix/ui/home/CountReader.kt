@@ -15,8 +15,11 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
+import dev.ondt.zulix.ui.components.NamedChannel
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
+import dev.ondt.zulix.ui.components.namedTopic
 import javax.inject.Inject
 
 /**
@@ -33,20 +36,17 @@ internal fun countReader(reader: CountReader = hiltViewModel()): CountReader {
 @Composable
 private fun CountQuestion(reader: CountReader) {
     val counted = reader.counted ?: return
+    val first = counted.conversations.first()
+    val place = counted.channel?.let { NamedChannel(it) } ?: (first as? Conversation.Topic)?.let { namedTopic(it, counted.realm) }
+    val name = if (place == null) conversationNameText(first, counted.realm).text else CHANNEL_SYMBOL
     QuestionDialog(
         if (counted.channel == null) Question.MARK_CONVERSATION_READ else Question.MARK_CHANNEL_READ,
-        stringResource(R.string.count_read_title, counted.channel?.name ?: countedName(counted.conversations.single(), counted.realm)),
+        stringResource(R.string.count_read_title, name),
         stringResource(R.string.recent_mark_read),
         onConfirm = reader::confirm,
         onDismiss = reader::dismiss,
+        titleChannels = listOfNotNull(place),
     ) { Text(pluralStringResource(R.plurals.mark_read_count, counted.messages.size, counted.messages.size)) }
-}
-
-@Composable
-private fun countedName(conversation: Conversation, realm: RealmState): String {
-    val name = conversationNameText(conversation, realm).text
-    val channel = (conversation as? Conversation.Topic)?.let { realm.channel(it.channelId) } ?: return name
-    return stringResource(R.string.search_channel_topic, channel.name, name)
 }
 
 @HiltViewModel

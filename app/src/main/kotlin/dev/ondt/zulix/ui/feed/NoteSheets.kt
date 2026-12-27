@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
@@ -20,11 +19,12 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.NamedChannel
 import dev.ondt.zulix.ui.components.SheetTitle
-import dev.ondt.zulix.ui.components.appendSymbol
-import dev.ondt.zulix.ui.components.channelSymbols
+import dev.ondt.zulix.ui.components.TextWithChannels
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 
 /** Why messages stay unread in a feed, and what can be done about it. */
 @Composable
@@ -42,12 +42,12 @@ internal fun UnreadNoteSheet(reason: UnreadReason, onChangeSetting: () -> Unit, 
         )
     },
     onDismiss,
-) { close ->
+) { close, leave ->
     if (reason != UnreadReason.PAUSED) {
         GroupRow(
             stringResource(R.string.stays_unread_change),
             icon = R.drawable.ic_symbol_settings,
-            onClick = { close(onChangeSetting) },
+            onClick = { leave(onChangeSetting) },
         )
     }
     GroupRow(
@@ -68,19 +68,13 @@ internal fun UnsubscribedNoteSheet(
 ) = NoteSheet(
     stringResource(R.string.feed_not_subscribed_short),
     {
-        val (before, after) = stringResource(R.string.feed_not_subscribed_about, CHANNEL_SYMBOL).split(CHANNEL_SYMBOL, limit = 2)
-        Text(
-            buildAnnotatedString {
-                append(before)
-                appendSymbol(channel)
-                append(channel.name)
-                append(after)
-            },
-            inlineContent = channelSymbols(listOf(channel)),
+        TextWithChannels(
+            AnnotatedString(stringResource(R.string.feed_not_subscribed_about, CHANNEL_SYMBOL)),
+            listOf(NamedChannel(channel)),
         )
     },
     onDismiss,
-) { close ->
+) { close, _ ->
     GroupRow(stringResource(R.string.subscribe), icon = R.drawable.ic_symbol_add_circle, onClick = { close(onSubscribe) })
     GroupRow(
         stringResource(R.string.feed_load_updates),
@@ -96,11 +90,13 @@ private fun NoteSheet(
     title: String,
     about: @Composable () -> Unit,
     onDismiss: () -> Unit,
-    rows: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit,
+    /** With what closes the sheet first, and what leaves it for a screen. */
+    rows: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit, leave: (navigate: () -> Unit) -> Unit) -> Unit,
 ) = AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
     val close = rememberSheetCloser()
+    val leave = rememberSheetLeaver()
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
         SheetTitle(AnnotatedString(title), below = { Box(Modifier.padding(top = 4.dp)) { about() } })
-        Group { rows(close) }
+        Group { rows(close, leave) }
     }
 }

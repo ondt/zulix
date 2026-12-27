@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.compose
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -28,10 +27,14 @@ import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.session.canMentionMany
 import dev.ondt.zulix.core.session.canSubscribeOthers
 import dev.ondt.zulix.core.session.topicProblem
+import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
+import dev.ondt.zulix.ui.components.NamedChannel
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.TextWithChannels
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.namedTopic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -65,7 +68,7 @@ internal data class GuestsSeen(val ids: Set<Int>)
 enum class Purpose { SEND, SCHEDULE, SAVE }
 
 /**
- * Whether to really notify the [count] people of a channel or topic, [place], with a [mention] such as "@all". [at] is when
+ * Whether to really notify the [count] people of the channel or the topic of [to] with a [mention] such as "@all". [at] is when
  * to send it, if that was chosen already.
  */
 internal class EveryoneQuestion(
@@ -73,7 +76,7 @@ internal class EveryoneQuestion(
     val question: Question,
     val mention: String,
     val count: Int,
-    val place: String,
+    val to: Conversation.Topic,
     val at: Instant? = null,
 )
 
@@ -116,18 +119,18 @@ internal fun RealmState.everyoneQuestion(
     val mention = mentionOfEveryone(text)
     val subscribers = channel.subscriberCount ?: 0
     if (mention != null && subscribers > MANY) {
-        return EveryoneQuestion(purpose, Question.MENTION_CHANNEL, "@$mention", subscribers, "#${channel.name}", at)
+        return EveryoneQuestion(purpose, Question.MENTION_CHANNEL, "@$mention", subscribers, topic, at)
     }
     // The web app doesn't ask about these, but doesn't offer them in a large topic to whoever may not mention many.
     if (!mentionsTopic(text)) return null
     val participants = checks.participants(topic)
     if (participants <= MANY) return null
-    return EveryoneQuestion(purpose, Question.MENTION_TOPIC, "@topic", participants, "#${channel.name} > ${topicName(topic.topic)}", at)
+    return EveryoneQuestion(purpose, Question.MENTION_TOPIC, "@topic", participants, topic, at)
 }
 
 /** Asks [MessageText.question], if there is one. */
 @Composable
-internal fun EveryoneDialog(message: MessageText, onConfirm: (EveryoneQuestion) -> Unit) {
+internal fun EveryoneDialog(message: MessageText, realm: RealmState, onConfirm: (EveryoneQuestion) -> Unit) {
     val question = message.question ?: return
     QuestionDialog(
         question.question,
@@ -145,8 +148,10 @@ internal fun EveryoneDialog(message: MessageText, onConfirm: (EveryoneQuestion) 
         },
         onDismiss = { message.question = null },
     ) {
-        val text = if (question.question == Question.MENTION_TOPIC) R.string.everyone_topic_text else R.string.everyone_text
-        Text(stringResource(text, question.mention, question.place).withBold(question.mention))
+        val isTopic = question.question == Question.MENTION_TOPIC
+        val text = stringResource(if (isTopic) R.string.everyone_topic_text else R.string.everyone_text, question.mention, CHANNEL_SYMBOL)
+        val place = if (isTopic) namedTopic(question.to, realm) else realm.channel(question.to.channelId)?.let { NamedChannel(it) }
+        TextWithChannels(text.withBold(question.mention), listOfNotNull(place))
     }
 }
 
@@ -327,14 +332,20 @@ internal fun checkNotices(
             )
 
             is ReaderWarning.LinksPrivate -> {
-                val here = "#${channel.name}"
-                val linked = "#${warning.name}"
+                val linked = realm.channel(warning.linkedId)
                 Notice(
                     warning,
                     Notice.Kind.WARNING,
                     R.drawable.ic_symbol_lock,
-                    stringResource(R.string.links_private_channel, here, linked).withBold(here, linked),
+                    AnnotatedString(
+                        stringResource(
+                            R.string.links_private_channel,
+                            CHANNEL_SYMBOL,
+                            if (linked == null) "#${warning.name}" else CHANNEL_SYMBOL,
+                        ),
+                    ),
                     onClose = close,
+                    channels = listOfNotNull(channel, linked).map { NamedChannel(it) },
                 )
             }
         }

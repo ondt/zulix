@@ -35,21 +35,25 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.SearchTerm
+import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.search.SearchSuggestion
 import dev.ondt.zulix.core.search.TypedSearch
 import dev.ondt.zulix.core.search.TypedTerm
 import dev.ondt.zulix.core.search.parseSearch
 import dev.ondt.zulix.core.search.toText
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.ChipText
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.StateBehind
 import dev.ondt.zulix.ui.components.appendSymbol
 import dev.ondt.zulix.ui.components.channelSymbols
 import dev.ondt.zulix.ui.components.fadingEnds
 import dev.ondt.zulix.ui.components.rowDetailsColor
+import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
@@ -218,6 +222,7 @@ private fun TermsChip(terms: List<SearchTerm>, realm: RealmState, all: List<Sear
     val topic = terms.firstNotNullOfOrNull { it as? SearchTerm.Topic }
     val isTopic = topic != null && channel != null && terms.size == 2
     val inTopic = channel?.takeIf { isTopic }?.let { realm.channel(it.channelId) }
+    val held = remember(terms, all) { heldIn(terms, all, realm.selfUserId) }
     val text = (if (isTopic) listOf(topic) else terms).map { termText(it, realm) }
     TextChip(
         text.reduce { all, term -> all + AnnotatedString(" ") + term },
@@ -229,7 +234,9 @@ private fun TermsChip(terms: List<SearchTerm>, realm: RealmState, all: List<Sear
             val archived = if (it.isArchived) " " + stringResource(R.string.archived_mark) else ""
             stringResource(R.string.search_suggested_topic_channel, "$CHANNEL_SYMBOL${it.name}$archived")
         },
-        held = remember(terms, all) { heldIn(terms, all, realm.selfUserId) },
+        held = held,
+        state = held.shownVisibility(realm),
+        endState = inTopic?.shownVisibility,
         icon = if (channel != null) {
             null
         } else {
@@ -255,6 +262,14 @@ internal fun heldIn(terms: List<SearchTerm>, all: List<SearchTerm>, selfUserId: 
         is SearchTerm.Dm -> HasSheet.Talk(Conversation.Direct.of(term.userIds, selfUserId))
         else -> null
     }
+}
+
+/** What the icon behind the name of a held channel or topic tells. */
+@Composable
+internal fun HasSheet?.shownVisibility(realm: RealmState): TopicVisibility? = when (this) {
+    is HasSheet.InChannel -> realm.channel(channelId)?.shownVisibility
+    is HasSheet.Talk -> shownVisibility(conversation, realm)
+    else -> null
 }
 
 /** As it's typed, but a channel and a topic as in the field's pills: `channel: mobile`. */
@@ -298,6 +313,9 @@ private fun TextChip(
     channels: List<Channel> = emptyList(),
     end: String? = null,
     held: HasSheet? = null,
+    /** Of what the [text] names, and of the channel in the [end]. */
+    state: TopicVisibility? = null,
+    endState: TopicVisibility? = null,
     icon: (@Composable () -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -316,6 +334,7 @@ private fun TextChip(
         }
         val symbols = channelSymbols(channels)
         ChipText(text, Modifier.weight(1f, fill = false), symbols)
+        if (state != null) StateBehind(state)
         if (end != null) {
             val shown = buildAnnotatedString {
                 append(end.substringBefore(CHANNEL_SYMBOL))
@@ -324,6 +343,7 @@ private fun TextChip(
                 addStyle(SpanStyle(colors.onSurfaceVariant), 0, length)
             }
             ChipText(shown, Modifier.padding(start = 4.dp).widthIn(max = 120.dp), symbols)
+            if (endState != null) StateBehind(endState)
         }
     }
 }

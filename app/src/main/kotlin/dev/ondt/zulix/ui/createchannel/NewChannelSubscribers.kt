@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.createchannel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -22,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -34,6 +34,7 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canRead
+import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
@@ -44,13 +45,12 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.animatedRow
-import dev.ondt.zulix.ui.components.appendSymbol
-import dev.ondt.zulix.ui.components.channelSymbols
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
@@ -153,17 +153,12 @@ private fun From(source: Added, realm: RealmState) {
     val channel = (source as? Added.OfChannel)?.let { realm.channel(it.id) }
     val group = (source as? Added.Group)?.let { realm.userGroups[it.id] }?.let(LocalContentEnvironment.current.directory::groupName)
     val (before, after) = stringResource(R.string.new_channel_from, CHANNEL_SYMBOL).split(CHANNEL_SYMBOL, limit = 2)
-    Text(
-        buildAnnotatedString {
-            append(before)
-            channel?.let(::appendSymbol)
-            append(channel?.name ?: group.orEmpty())
-            append(after)
-        },
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        inlineContent = channelSymbols(listOfNotNull(channel)),
-    )
+    if (channel == null) return Text(before + group.orEmpty() + after, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row {
+        Text(before, Modifier.alignByBaseline(), maxLines = 1)
+        PathText(channel, end = null, Modifier.weight(1f, fill = false).alignByBaseline(), maxLines = 1, state = channel.shownVisibility)
+        Text(after, Modifier.alignByBaseline(), maxLines = 1)
+    }
 }
 
 /** Everyone, every group and every channel that would add someone. */

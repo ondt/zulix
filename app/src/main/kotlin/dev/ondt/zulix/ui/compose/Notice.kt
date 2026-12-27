@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -36,8 +35,10 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.NamedChannel
 import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.TextWithChannels
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -53,6 +54,8 @@ internal class Notice(
     val isBusy: Boolean = false,
     /** Null for one that goes only once what it says is dealt with. */
     val onClose: (() -> Unit)? = null,
+    /** Those that the [text] names, as in [TextWithChannels]. */
+    val channels: List<NamedChannel> = emptyList(),
 ) {
     /** The most important first. */
     enum class Kind { ERROR, WARNING, NEWS }
@@ -97,13 +100,15 @@ private fun NoticeCard(notice: Notice, more: Int = 0, onMore: () -> Unit = {}) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIcon(notice.icon, tint = tint)
-            Text(
+            TextWithChannels(
                 notice.text,
+                notice.channels,
                 Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp).semantics {
                     liveRegion = if (notice.kind == Notice.Kind.ERROR) LiveRegionMode.Assertive else LiveRegionMode.Polite
                 },
                 color = content,
                 style = MaterialTheme.typography.bodyMedium,
+                nameWeight = FontWeight.Medium,
             )
             notice.onClose?.let { AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.close), it, tint = content) }
         }

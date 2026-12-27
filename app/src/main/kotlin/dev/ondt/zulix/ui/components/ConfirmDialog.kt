@@ -7,11 +7,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.ondt.zulix.R
@@ -34,6 +34,8 @@ fun ConfirmDialog(
     isEnabled: Boolean = true,
     /** Null where there's nothing to choose. */
     dismiss: String? = stringResource(R.string.cancel),
+    /** Those that the [title] names, as in [TextWithChannels]. */
+    titleChannels: List<NamedChannel> = emptyList(),
     properties: DialogProperties = DialogProperties(),
     /** Under the text, and always in sight. */
     below: (@Composable () -> Unit)? = null,
@@ -41,7 +43,7 @@ fun ConfirmDialog(
 ) = WhileShown {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { TextWithChannels(AnnotatedString(title), titleChannels) },
         text = if (text == null && below == null) {
             null
         } else {

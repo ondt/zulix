@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -95,15 +94,20 @@ fun RequestError(text: String, modifier: Modifier = Modifier, style: TextStyle =
     RequestError(AnnotatedString(text), modifier, style)
 
 @Composable
-fun RequestError(text: AnnotatedString, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current) =
-    Text(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = style)
+fun RequestError(
+    text: AnnotatedString,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    channels: List<NamedChannel> = emptyList(),
+) = TextWithChannels(text, channels, modifier.semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error, style)
 
 /** [RequestError] for a form with its button in the top bar. It goes below what scrolls, so it's in view wherever you are and moves nothing. */
 @Composable
 fun RequestErrorBanner(text: String) = RequestErrorBanner(AnnotatedString(text))
 
 @Composable
-fun RequestErrorBanner(text: AnnotatedString) = RequestError(
+fun RequestErrorBanner(text: AnnotatedString, channels: List<NamedChannel> = emptyList()) = RequestError(
     text,
     Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp, vertical = 12.dp),
+    channels = channels,
 )

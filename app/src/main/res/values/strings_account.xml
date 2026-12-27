@@ -19,8 +19,8 @@
     <string name="notify_exceptions_add">Customize a channel</string>
     <string name="notify_exception_reset">Reset to default notifications</string>
     <string name="notify_exception_reset_title">Reset to default notifications?</string>
-    <string name="notify_exception_reset_text">#<xliff:g id="channel">%s</xliff:g> will use the same settings as your other channels.</string>
-    <string name="notify_exception_reset_muted">#<xliff:g id="channel">%s</xliff:g> will be unmuted and use the same settings as your other channels.</string>
+    <string name="notify_exception_reset_text"><xliff:g id="channel">%s</xliff:g> will use the same settings as your other channels.</string>
+    <string name="notify_exception_reset_muted"><xliff:g id="channel">%s</xliff:g> will be unmuted and use the same settings as your other channels.</string>
     <!-- Switches -->
     <string name="notify_push">Send mobile notifications</string>
     <string name="notify_email">Send an email</string>

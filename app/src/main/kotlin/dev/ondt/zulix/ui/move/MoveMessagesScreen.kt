@@ -84,6 +84,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.RestOfTopics
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.ChannelField
 import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.CheckGroup
@@ -98,19 +99,21 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MenuGroup
 import dev.ondt.zulix.ui.components.NameWithState
+import dev.ondt.zulix.ui.components.NamedChannel
 import dev.ondt.zulix.ui.components.OneParagraph
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.RequestErrorBanner
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.TextWithChannels
 import dev.ondt.zulix.ui.components.TopicCheckOutput
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.namedTopic
 import dev.ondt.zulix.ui.components.pickFrom
 import dev.ondt.zulix.ui.components.rememberTopicLimit
 import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.topicNameText
-import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.compose.composeTarget
 import dev.ondt.zulix.ui.compose.suggestTopics
 import dev.ondt.zulix.ui.feed.LoadingMore
@@ -136,6 +139,7 @@ fun MoveMessagesScreen(
     val gone = viewModel.gone
     val isBusy = viewModel.moving.isRunning || viewModel.moving.isDone
     val isWhole = screen.message == null
+    val movedTo = (gone as? Gone.Moved)?.let { namedTopic(it.to, realm) }
     FormPage(
         title = stringResource(
             when {
@@ -150,7 +154,11 @@ fun MoveMessagesScreen(
         error = when {
             gone is Gone.Deleted -> AnnotatedString(stringResource(R.string.move_deleted))
 
-            gone is Gone.Moved -> stringResource(R.string.move_moved_already, composeTarget(gone.to, realm)).withTopicCheck(gone.to.topic)
+            gone is Gone.Moved -> {
+                AnnotatedString(
+                    stringResource(R.string.move_moved_already, if (movedTo == null) composeTarget(gone.to, realm) else CHANNEL_SYMBOL),
+                )
+            }
 
             // A dialog asks about that one.
             viewModel.partly != null -> null
@@ -160,6 +168,7 @@ fun MoveMessagesScreen(
         },
         onConfirm = viewModel::confirm,
         onClose = onClose,
+        errorChannels = listOfNotNull(movedTo),
     ) {
         Origin(viewModel.from, realm, isRename = screen.isRename) {
             // The other numbers are in the rows of the choice.
@@ -460,12 +469,14 @@ private fun UnsubscribedWarning(people: Unsubscribed, realm: RealmState, request
         Row(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottom), Arrangement.spacedBy(12.dp)) {
             AppIcon(R.drawable.ic_symbol_error, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                Text(
-                    when {
-                        people.mode == PropagateMode.ONE -> stringResource(R.string.move_sender_not_subscribed, names, channel.name)
-                        isFew -> stringResource(R.string.move_participants_not_subscribed, names, channel.name)
-                        else -> people.userIds.size.let { pluralStringResource(R.plurals.move_many_not_subscribed, it, it, channel.name) }
-                    },
+                val text = when {
+                    people.mode == PropagateMode.ONE -> stringResource(R.string.move_sender_not_subscribed, names, CHANNEL_SYMBOL)
+                    isFew -> stringResource(R.string.move_participants_not_subscribed, names, CHANNEL_SYMBOL)
+                    else -> people.userIds.size.let { pluralStringResource(R.plurals.move_many_not_subscribed, it, it, CHANNEL_SYMBOL) }
+                }
+                TextWithChannels(
+                    AnnotatedString(text),
+                    listOf(NamedChannel(channel)),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyMedium,
                 )

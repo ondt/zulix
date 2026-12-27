@@ -55,7 +55,9 @@ import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.WithWidth
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ButtonPadding
+import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.HalfOpenSheet
+import dev.ondt.zulix.ui.components.NamedChannel
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
@@ -265,11 +267,12 @@ internal fun UnsubscribeDialog(channel: Channel, realm: RealmState, onDismiss: (
     val canRejoin = remember(channel.id) { realm.canRejoin(channel) }
     QuestionDialog(
         if (canRejoin) Question.LEAVE_CHANNEL else Question.LEAVE_CHANNEL_FOR_GOOD,
-        stringResource(R.string.channel_unsubscribe_title, channel.name),
+        stringResource(R.string.channel_unsubscribe_title, CHANNEL_SYMBOL),
         stringResource(R.string.channel_unsubscribe),
         onConfirm,
         onDismiss,
         isDestructive = !canRejoin,
+        titleChannels = listOf(NamedChannel(channel)),
     ) {
         Text(stringResource(if (canRejoin) R.string.channel_unsubscribe_rejoin_text else R.string.channel_unsubscribe_text))
         if (!canRejoin && realm.isLostWithoutYou(channel)) Text(stringResource(R.string.channel_unsubscribe_last_text))

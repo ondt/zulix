@@ -168,6 +168,8 @@ fun QuestionDialog(
     isBusy: Boolean = false,
     /** What was confirmed didn't work, which [text] says. It shows then even if the question is off. */
     hasFailed: Boolean = false,
+    /** Those that the [title] names, as in [TextWithChannels]. */
+    titleChannels: List<NamedChannel> = emptyList(),
     text: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -190,6 +192,7 @@ fun QuestionDialog(
         onDismiss,
         isDestructive,
         isBusy,
+        titleChannels = titleChannels,
         below = {
             Row(
                 Modifier.fillMaxWidth().toggleable(isTicked, enabled = !isBusy, role = Role.Checkbox) { isTicked = it }

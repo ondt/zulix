@@ -160,7 +160,7 @@ internal fun EditBox(
             header = { EditBanner(edit, timeLeft, text, { if (isChanged()) asksToCancel = true else onCancel() }, onRetry) },
             notices = notices + checkNotices(text, to, realm, parts.checks, obstacle),
         )
-        EveryoneDialog(text) {
+        EveryoneDialog(text, realm) {
             // It may have been changed since the question came.
             if (isSendable && realm.isComplete(text)) save()
         }

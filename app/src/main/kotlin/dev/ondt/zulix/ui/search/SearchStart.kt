@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Search
@@ -29,6 +30,8 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.TextWithChannels
+import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** What's below the field while nothing is typed: what you last searched for, in [SearchStart.ROWS] ways to narrow the search, and help. */
 @Composable
@@ -119,17 +122,17 @@ private fun Recent(
 private fun RecentRow(search: Search, scope: List<SearchTerm>, realm: RealmState, onSearch: () -> Unit, onForget: () -> Unit) {
     val resources = LocalResources.current
     // The heading says where those looked.
-    val words = remember(search, scope, realm, resources) { (search.terms - scope.toSet()).inWords(resources, realm) }
-    val (first, others) = words.channels.partition { it.id == (words.main as? SearchTerm.InChannel)?.channelId }
+    val follow = ZulixTheme.differences.topicsFollowChannel
+    val words = remember(search, scope, realm, resources, follow) { (search.terms - scope.toSet()).inWords(resources, realm, follow) }
     GroupRow(
         Modifier.heightIn(min = 56.dp),
         onClick = onSearch,
         lead = { SearchIcon(words.main, realm) },
-        below = words.rest?.let { { WordsText(it, others) } },
+        below = words.rest?.let { { TextWithChannels(AnnotatedString(it), words.restChannels) } },
         buttons = {
             AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.search_recent_remove, words.whole), onForget)
         },
-    ) { WordsText(words.title, first, Modifier.padding(vertical = 6.dp)) }
+    ) { TextWithChannels(AnnotatedString(words.title), words.titleChannels, Modifier.padding(vertical = 6.dp)) }
 }
 
 /** Ways to narrow a search, as the web app's search suggestions offer. */

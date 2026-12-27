@@ -262,7 +262,7 @@ internal fun ComposeBox(
     }
 
     val checked = checkNotices(text, to, realm, parts.checks, obstacle)
-    EveryoneDialog(text) { question ->
+    EveryoneDialog(text, realm) { question ->
         // It may have been changed since the question came.
         if (isScheduling || !realm.isComplete(text)) return@EveryoneDialog
         if (question.purpose == Purpose.SCHEDULE) return@EveryoneDialog schedule(question.at)

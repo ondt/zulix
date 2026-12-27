@@ -5,25 +5,21 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelsKind
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.HasKind
 import dev.ondt.zulix.core.model.InKind
 import dev.ondt.zulix.core.model.IsKind
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.search.OpenOperator
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
@@ -31,54 +27,53 @@ import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.GroupSquare
-import dev.ondt.zulix.ui.components.appendSymbol
-import dev.ondt.zulix.ui.components.channelSymbols
-import dev.ondt.zulix.ui.components.rowDetailsColor
+import dev.ondt.zulix.ui.components.NamedChannel
+import dev.ondt.zulix.ui.components.withTopicCheck
 
 // A search in words instead of operators, for the recent searches and for TalkBack.
 
 /** One or two terms that are one thing, such as a channel and its topic, with what to call it. */
-internal class Phrase(val term: SearchTerm, val text: String)
+internal class Phrase(val term: SearchTerm, val text: String, val channel: NamedChannel? = null)
 
 /**
- * What a search mainly looks for, and the [rest], or null. [main] has the picture that goes with it ([SearchIcon]). In front
- * of the name of each of [channels], in their order, is a [CHANNEL_SYMBOL].
+ * What a search mainly looks for, and the [rest], or null. [main] has the picture that goes with it ([SearchIcon]). A
+ * [CHANNEL_SYMBOL] stands for each channel, alone or with its topic: those in the title and those in the rest.
  */
-internal class SearchInWords(val main: SearchTerm?, val title: String, val rest: String?, val channels: List<Channel> = emptyList()) {
+internal class SearchInWords(
+    val main: SearchTerm?,
+    val title: String,
+    val rest: String?,
+    val titleChannels: List<NamedChannel> = emptyList(),
+    val restChannels: List<NamedChannel> = emptyList(),
+    private val archived: String = "",
+) {
     /** For TalkBack. */
-    val whole get() = listOfNotNull(title, rest).joinToString(", ").replace("$CHANNEL_SYMBOL", "")
+    val whole: String
+        get() = (titleChannels + restChannels).fold(listOfNotNull(title, rest).joinToString(", ")) { text, name ->
+            text.replaceFirst(CHANNEL_SYMBOL, name.spoken(archived))
+        }
 }
 
-/** The text with the symbols of [channels] drawn. */
-@Composable
-internal fun WordsText(text: String, channels: List<Channel>, modifier: Modifier = Modifier) {
-    val quiet = rowDetailsColor
-    val archived = " " + stringResource(R.string.archived_mark)
-    val drawn = remember(text, channels, quiet, archived) {
-        buildAnnotatedString {
-            val parts = text.split(CHANNEL_SYMBOL, limit = channels.size + 1)
-            append(parts.first())
-            parts.drop(1).zip(channels) { part, channel ->
-                appendSymbol(channel)
-                val start = length
-                append(part)
-                val mark = start + channel.name.length
-                if (part.startsWith(channel.name + archived)) addStyle(SpanStyle(quiet), mark, mark + archived.length)
-            }
-        }
-    }
-    Text(drawn, modifier, inlineContent = channelSymbols(channels))
+private fun NamedChannel.spoken(archived: String): String {
+    val name = if (channel.isArchived) "${channel.name} $archived" else channel.name
+    return if (topic == null) name else "$name > $topic"
 }
 
 /** "restart" with "In mobile, from Marta Ruiz", or "From Jonas Weber" with "Has a picture". */
-internal fun List<SearchTerm>.inWords(resources: Resources, realm: RealmState): SearchInWords {
-    val phrases = phrases(resources, realm).sortedBy { it.term.rank }
+internal fun List<SearchTerm>.inWords(resources: Resources, realm: RealmState, topicsFollowChannel: Boolean = true): SearchInWords {
+    val phrases = phrases(resources, realm, topicsFollowChannel).sortedBy { it.term.rank }
     val first = phrases.firstOrNull() ?: return SearchInWords(null, "", null)
     val rest = phrases.drop(1).mapIndexed { index, phrase ->
         if (index == 0 || phrase.term is SearchTerm.Words) phrase.text else phrase.text.replaceFirstChar { it.lowercase() }
     }
-    val channels = phrases.mapNotNull { (it.term as? SearchTerm.InChannel)?.let { term -> realm.channel(term.channelId) } }
-    return SearchInWords(first.term, first.text, rest.joinToString(", ").ifEmpty { null }, channels)
+    return SearchInWords(
+        first.term,
+        first.text,
+        rest.joinToString(", ").ifEmpty { null },
+        listOfNotNull(first.channel),
+        phrases.drop(1).mapNotNull { it.channel },
+        resources.getString(R.string.archived_mark),
+    )
 }
 
 /** What to say first: the words looked for, then who, where, and the rest. What's left out comes last. */
@@ -96,25 +91,40 @@ private val SearchTerm.rank
     }
 
 /** Each of the terms in words, with a channel and its topic as one. */
-internal fun List<SearchTerm>.phrases(resources: Resources, realm: RealmState): List<Phrase> {
+internal fun List<SearchTerm>.phrases(resources: Resources, realm: RealmState, topicsFollowChannel: Boolean): List<Phrase> {
+    fun phrase(term: SearchTerm) = Phrase(
+        term,
+        term.inWords(resources, realm),
+        (term as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }?.let { NamedChannel(it) },
+    )
+
     val channel = firstNotNullOfOrNull { term -> (term as? SearchTerm.InChannel)?.takeIf { !it.isNegated } }
     val topic = firstNotNullOfOrNull { term -> (term as? SearchTerm.Topic)?.takeIf { !it.isNegated } }
-    if (channel == null || topic == null) return map { Phrase(it, it.inWords(resources, realm)) }
-    val place =
-        resources.getString(R.string.search_channel_topic, realm.channelName(channel.channelId, resources), realm.topicName(topic.topic))
+    if (channel == null || topic == null) return map(::phrase)
+    val name = realm.topicName(topic.topic)
+    val place = realm.channel(channel.channelId)?.let {
+        val state = realm.shownVisibility(Conversation.Topic(it.id, topic.topic), topicsFollowChannel)
+        NamedChannel(it, name.withTopicCheck(topic.topic), state)
+    }
+    val placeText =
+        if (place ==
+            null
+        ) {
+            resources.getString(R.string.search_channel_topic, resources.getString(R.string.unknown_channel), name)
+        } else {
+            CHANNEL_SYMBOL
+        }
     return mapNotNull {
         when {
             it === topic -> null
-            it === channel -> Phrase(channel, resources.getString(R.string.search_term_in_channel, place))
-            else -> Phrase(it, it.inWords(resources, realm))
+            it === channel -> Phrase(channel, resources.getString(R.string.search_term_in_channel, placeText), place)
+            else -> phrase(it)
         }
     }
 }
 
-private fun RealmState.channelName(id: Int, resources: Resources): String {
-    val channel = channel(id) ?: return resources.getString(R.string.unknown_channel)
-    return CHANNEL_SYMBOL + channel.name + if (channel.isArchived) " " + resources.getString(R.string.archived_mark) else ""
-}
+private fun RealmState.channelName(id: Int, resources: Resources): String =
+    if (channel(id) == null) resources.getString(R.string.unknown_channel) else CHANNEL_SYMBOL
 
 private fun SearchTerm.inWords(resources: Resources, realm: RealmState): String {
     fun text(@StringRes wanted: Int, @StringRes unwanted: Int, vararg names: String) =
