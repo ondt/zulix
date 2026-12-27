@@ -95,7 +95,7 @@ class CreateChannelViewModel @Inject constructor(shown: ShownLogin, private val 
             if (e.code == ZulipException.CHANNEL_ALREADY_EXISTS) refusedName = channel.name
             throw e
         }
-        forms.drop(login.account, form)
+        forms.drop(form)
         // Its event comes at about the same time. A private channel without you may stay hidden.
         val comes = channel.kind != ChannelKind.PRIVATE || realm.selfUserId in ids
         withTimeoutOrNull(if (comes) 5.seconds else 1.seconds) { session.state.first { it?.channel(id) != null } }
@@ -104,7 +104,7 @@ class CreateChannelViewModel @Inject constructor(shown: ShownLogin, private val 
 
     override fun onCleared() {
         // If it fails after this, it's all still there when the form opens again.
-        if (!creating.isRunning) forms.drop(login.account, form)
+        if (!creating.isRunning) forms.drop(form)
     }
 
     private companion object {

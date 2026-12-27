@@ -223,6 +223,7 @@ private enum class Strip { NONE, SET, ALL }
  * Under the bar: all the [choices] while editing, otherwise what's [set], with a way to take all of it back. It scrolls away with
  * the list ([rememberStripScroll]), but isn't a part of it, so that the choices also come up in the middle of the list.
  * While editing, that way back always has its room, so that nothing moves with the first filter.
+ * A list with nothing but the field has no strip while editing.
  * The choices come after the field and one in a frame, as all of it at once would take more than a frame's time to build.
  */
 @Composable
@@ -233,7 +234,7 @@ internal fun FilterStrip(filter: ListFilter, set: List<SetFilter>, onReset: () -
         hasField = filter.isEditing
     }
     val strip = when {
-        filter.isEditing && hasField -> Strip.ALL
+        filter.isEditing && hasField -> if (choices.isEmpty()) Strip.NONE else Strip.ALL
         set.isNotEmpty() -> Strip.SET
         else -> Strip.NONE
     }

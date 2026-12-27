@@ -1,8 +1,6 @@
 package dev.ondt.zulix.ui.search
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -10,13 +8,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -27,7 +23,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -61,7 +56,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -88,17 +82,18 @@ import dev.ondt.zulix.core.search.takeFinished
 import dev.ondt.zulix.core.search.toText
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BackspaceInterceptor
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.FadeWidth
+import dev.ondt.zulix.ui.components.FieldPillCross
+import dev.ondt.zulix.ui.components.FieldPillFill
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PillIconInset
 import dev.ondt.zulix.ui.components.fadingEnds
+import dev.ondt.zulix.ui.components.fieldPillHeight
 import dev.ondt.zulix.ui.components.pillFieldColor
-import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
@@ -202,10 +197,6 @@ internal fun rememberSearchFieldState(initial: Search?, realm: RealmState): Sear
 }
 
 private val FieldHeight = 56.dp
-private val PillGap = 8.dp
-
-/** So much of it beside the gap that half the gap belongs to it, for a finger. */
-private val CrossWidth = 36.dp
 
 /**
  * Material's search bar with [state]'s pills and text in one line, which scrolls. While you type its end shows, and
@@ -364,15 +355,10 @@ private fun Pill(
     val resources = LocalResources.current
     val inWords = remember(pill, realm, resources) { listOf(pill).inWords(resources, realm).whole }
     val style = MaterialTheme.typography.bodyLarge
-    val height = with(LocalDensity.current) { style.lineHeight.toDp() } + 6.dp
     val people = pill.people
     val hold = rememberHold(held)
     Box(Modifier.fillMaxHeight(), Alignment.CenterStart) {
-        Box(
-            Modifier.matchParentSize().padding(end = PillGap).wrapContentHeight().height(height).fillMaxWidth()
-                .background(colors.primaryContainer, MaterialTheme.shapes.small)
-                .then(if (isMarked) Modifier.border(1.5.dp, colors.onPrimaryContainer, MaterialTheme.shapes.small) else Modifier),
-        )
+        FieldPillFill(isMarked)
         Row(
             Modifier.fillMaxHeight()
                 // Unlike [opensHeld], it leaves holding the cross to that.
@@ -410,7 +396,7 @@ private fun Pill(
                 PillText(value)
                 // On its own, it stays whole when the name is cut.
                 if (channel?.isArchived == true) PillText(AnnotatedString(" " + stringResource(R.string.archived_mark)))
-                PillCross(inWords) { onRemove(null) }
+                FieldPillCross(inWords) { onRemove(null) }
             }
             for (id in people) {
                 val name = realm.userName(id)
@@ -420,10 +406,10 @@ private fun Pill(
                     Modifier.opensHeld(HasSheet.Person(id)).semantics { contentDescription = name }
                 }
                 Row(own.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, height - 6.dp)
+                    Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, fieldPillHeight - 6.dp)
                     PillText(AnnotatedString(name), Modifier.padding(start = 6.dp))
                 }
-                PillCross(if (people.size == 1) inWords else name) { onRemove(id) }
+                FieldPillCross(if (people.size == 1) inWords else name) { onRemove(id) }
             }
         }
     }
@@ -446,23 +432,3 @@ private fun PillText(text: AnnotatedString, modifier: Modifier = Modifier) = Tex
     overflow = TextOverflow.Ellipsis,
     style = MaterialTheme.typography.bodyLarge,
 )
-
-@Composable
-private fun PillCross(what: String, onClick: () -> Unit) {
-    val label = stringResource(R.string.search_pill_remove, what)
-    val name = rememberHeldName()
-    Box(
-        Modifier.width(CrossWidth).fillMaxHeight().then(name.hold())
-            .clickable(null, ripple(bounded = false, radius = CrossWidth / 2), role = Role.Button, onClick = onClick)
-            .padding(end = PillGap),
-        Alignment.Center,
-    ) {
-        AppIcon(
-            R.drawable.ic_symbol_close,
-            size = 16.dp,
-            contentDescription = label,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-        name.Tooltip(label, 32.dp)
-    }
-}

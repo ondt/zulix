@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.createchannel
 
-import android.os.Bundle
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -25,8 +24,8 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canSetDeletePolicy
 import dev.ondt.zulix.core.session.canSetTopicsPolicy
 import dev.ondt.zulix.core.session.creatableChannels
-import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.ui.components.AccountForms
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.whocan.role
@@ -41,7 +40,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.text.Collator
 import javax.inject.Inject
@@ -70,7 +68,7 @@ class Subscriber(val user: User, val from: Added?)
 @Stable
 class NewChannelForm internal constructor(private val selfUserId: Int, saved: Saved?) {
     @Serializable
-    internal class Saved(
+    class Saved(
         val name: String,
         val description: String,
         val kind: ChannelKind?,
@@ -265,36 +263,12 @@ class NewChannelForm internal constructor(private val selfUserId: Int, saved: Sa
     }
 }
 
-/** The forms of new channels, one for each account, so that Android stopping the app doesn't lose what's in them. */
 @ActivityRetainedScoped
-class NewChannelForms @Inject constructor(@ActivityRetainedSavedState saved: SavedStateHandle) {
-    private val forms = HashMap<String, NewChannelForm>()
-    private val left: Map<String, NewChannelForm.Saved> =
-        saved.get<Bundle>(SAVED)?.getString(SAVED)?.let(::decode).orEmpty()
-
-    init {
-        saved.setSavedStateProvider(SAVED) {
-            Bundle().apply { putString(SAVED, Json.encodeToString(forms.mapValues { (_, form) -> form.save() })) }
-        }
-        // Also of an account that isn't open now.
-        for ((name, form) in left) forms[name] = NewChannelForm(name.substringAfterLast(' ').toInt(), form)
-    }
-
-    fun of(account: Account): NewChannelForm = forms.getOrPut(account.key.name) { NewChannelForm(account.key.userId, null) }
-
-    /** The channel was created, or its form left. */
-    fun drop(account: Account, form: NewChannelForm) {
-        forms.remove(account.key.name, form)
-    }
-
-    private companion object {
-        const val SAVED = "new channels"
-
-        /** Nothing if another version of the app saved it in its own way. */
-        fun decode(text: String): Map<String, NewChannelForm.Saved>? = try {
-            Json.decodeFromString<Map<String, NewChannelForm.Saved>>(text)
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-    }
-}
+class NewChannelForms @Inject constructor(@ActivityRetainedSavedState saved: SavedStateHandle) :
+    AccountForms<NewChannelForm, NewChannelForm.Saved>(
+        saved,
+        "new channels",
+        NewChannelForm.Saved.serializer(),
+        make = ::NewChannelForm,
+        save = NewChannelForm::save,
+    )

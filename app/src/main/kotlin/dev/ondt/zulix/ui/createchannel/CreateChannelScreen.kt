@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.createchannel
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -48,13 +47,13 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
-import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.FormPage
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.GroupMenu
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.JoinedFields
@@ -304,22 +303,13 @@ private fun FolderRow(form: NewChannelForm, realm: RealmState, isEnabled: Boolea
     val folders = remember(realm.folders) { realm.folders.values.filter { !it.isArchived }.sortedBy { it.order } }
     if (folders.isEmpty()) return
     val none = stringResource(R.string.new_channel_no_folder)
-    val chosen = folders.find { it.id == form.folderId }
-    var isOpen by remember { mutableStateOf(false) }
-    GroupRow(
+    GroupMenu(
         stringResource(R.string.new_channel_folder),
-        icon = R.drawable.ic_symbol_folder,
-        summary = chosen?.name ?: none,
-        onClick = { isOpen = true },
+        listOf(null to none) + folders.map { it.id to it.name },
+        folders.find { it.id == form.folderId }?.id,
+        { form.folderId = it },
         isEnabled = isEnabled,
-        end = {
-            Box {
-                AppIcon(R.drawable.ic_symbol_arrow_drop_down)
-                ChoiceMenu(isOpen, { isOpen = false }, listOf(null to none) + folders.map { it.id to it.name }, chosen?.id) {
-                    form.folderId = it
-                }
-            }
-        },
+        icon = R.drawable.ic_symbol_folder,
     )
 }
 
