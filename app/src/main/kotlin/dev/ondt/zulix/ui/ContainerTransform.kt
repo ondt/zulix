@@ -351,11 +351,17 @@ internal class ContainerTransform {
         val transition = checkNotNull(LocalEntryTransition.current) { "Not on a screen" }
         val screen = entry.metadata[SCREEN]
         val opening = remember { openingOf(screen) }
-        if (screen == null || opening == null) entry.Content() else Morphing(entry, screen, opening, transition, back)
+        if (screen == null) return@NavEntryDecorator entry.Content()
+        val morph = if (opening != null) rememberMorph(screen, opening, transition, back) else null
+        // The content has the same place in the composition with and without a morph: what it saves is found by that place, and once
+        // the phone turns, there's no morph anymore.
+        Box(if (morph != null) morphing(screen, opening, morph) else Modifier, propagateMinConstraints = true) {
+            CompositionLocalProvider(LocalEntryMorph provides morph) { entry.Content() }
+        }
     }
 
     @Composable
-    private fun Morphing(entry: NavEntry<*>, screen: Any, opening: Opening, transition: Transition<EnterExitState>, back: ScreenBack) {
+    private fun rememberMorph(screen: Any, opening: Opening, transition: Transition<EnterExitState>, back: ScreenBack): EntryMorph {
         val open = transition.animateFloat(
             transitionSpec = {
                 if (dragClosing == screen && targetState != EnterExitState.Visible) {
@@ -371,30 +377,30 @@ internal class ContainerTransform {
             morphs[screen] = morph
             onDispose { if (morphs[screen] === morph) morphs -= screen }
         }
+        return morph
+    }
+
+    @Composable
+    private fun morphing(screen: Any, opening: Opening?, morph: EntryMorph): Modifier {
         val content = rememberGraphicsLayer()
         val origin = rememberGraphicsLayer()
         val container = rememberGraphicsLayer()
-        Box(
-            Modifier
-                .onPlaced { morph.coordinates = it }
-                .drawWithContent {
-                    val mode = morph.resolve()
-                    // A picture's screen moves the picture itself, reading what resolve() found, and
-                    // one dragged closed leaves on its own, spot or not.
-                    if (mode == Mode.STILL || (mode == Mode.MORPH && opening.look == null) || dragClosing == screen) {
-                        return@drawWithContent drawContent()
-                    }
-                    content.record { this@drawWithContent.drawContent() }
-                    if (mode == Mode.WITHOUT_SPOT) {
-                        drawWithoutSpot(content, morph.raw)
-                    } else {
-                        drawContainer(morph, opening.look!!, content, origin, container)
-                    }
-                },
-            propagateMinConstraints = true,
-        ) {
-            CompositionLocalProvider(LocalEntryMorph provides morph) { entry.Content() }
-        }
+        return Modifier
+            .onPlaced { morph.coordinates = it }
+            .drawWithContent {
+                val mode = morph.resolve()
+                // A picture's screen moves the picture itself, reading what resolve() found, and
+                // one dragged closed leaves on its own, spot or not.
+                if (mode == Mode.STILL || (mode == Mode.MORPH && opening?.look == null) || dragClosing == screen) {
+                    return@drawWithContent drawContent()
+                }
+                content.record { this@drawWithContent.drawContent() }
+                if (mode == Mode.WITHOUT_SPOT) {
+                    drawWithoutSpot(content, morph.raw)
+                } else {
+                    drawContainer(morph, opening!!.look!!, content, origin, container)
+                }
+            }
     }
 
     companion object {

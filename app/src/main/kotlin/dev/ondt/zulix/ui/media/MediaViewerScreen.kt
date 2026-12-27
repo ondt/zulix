@@ -266,7 +266,11 @@ fun MediaViewerScreen(
         LaunchedEffect(Unit) {
             // Starting a player takes longer than a frame.
             snapshotFlow { transition == null || transition.currentState == transition.targetState }.first { it }
-            if (openedItem != null && openedKey != null && openedKey == currentKeyNow && !playback.hasStarted) playback.start(openedKey, absolute(openedItem.url))
+            if (openedItem != null && openedKey != null && openedKey == currentKeyNow &&
+                !playback.hasStarted
+            ) {
+                playback.start(openedKey, absolute(openedItem.url))
+            }
             playsAtOnce = false
         }
     }
@@ -533,7 +537,13 @@ fun MediaViewerScreen(
     // Whether the strip has left the page it was at: until then, that stays.
     var hasLeft by remember { mutableStateOf(false) }
     LaunchedEffect(scrubbing, paged) {
-        snapshotFlow { scrubbed?.let { it != paged() } }.collect { if (it == null) hasLeft = false else if (it) hasLeft = true }
+        snapshotFlow { scrubbed?.let { it != paged() } }.collect {
+            if (it == null) {
+                hasLeft = false
+            } else if (it) {
+                hasLeft = true
+            }
+        }
     }
     val hasScrubbed = { hasLeft && scrubbing.isRunning }
     Box(

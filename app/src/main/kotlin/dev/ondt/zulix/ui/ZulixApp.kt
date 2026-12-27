@@ -46,9 +46,9 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
-import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.CodePlaygrounds
+import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emojiset
@@ -95,8 +95,6 @@ import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.HomeView
 import dev.ondt.zulix.ui.home.LocalStartup
 import dev.ondt.zulix.ui.home.StartupInfo
-import dev.ondt.zulix.ui.media.MediaViewerScreen
-import dev.ondt.zulix.ui.media.ViewerTheme
 import dev.ondt.zulix.ui.invite.InvitationsScreen
 import dev.ondt.zulix.ui.invite.InviteChannelsScreen
 import dev.ondt.zulix.ui.invite.InviteGroupsScreen
@@ -104,6 +102,8 @@ import dev.ondt.zulix.ui.invite.InviteScreen
 import dev.ondt.zulix.ui.login.ForeignShortcutScreen
 import dev.ondt.zulix.ui.login.LoginOptions
 import dev.ondt.zulix.ui.login.LoginScreen
+import dev.ondt.zulix.ui.media.MediaViewerScreen
+import dev.ondt.zulix.ui.media.ViewerTheme
 import dev.ondt.zulix.ui.move.MoveMessagesScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
 import dev.ondt.zulix.ui.newconversation.NewTopicScreen
@@ -845,8 +845,11 @@ private fun LoggedInApp(
                                         it,
                                         environment::absolute,
                                         ::back,
-                                        onOpenExternally = { media ->
-                                            if (media.kind == MediaKind.VIDEO) links.openVideo(media.url, isFile = true) else links.open(media.url)
+                                        onOpenExternally = {
+                                            when (it.kind) {
+                                                MediaKind.VIDEO -> links.openVideo(it.url, isFile = true)
+                                                else -> links.open(it.url)
+                                            }
                                         },
                                     )
                                 }

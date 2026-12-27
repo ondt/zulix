@@ -48,11 +48,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.HUGE_PASTE
 import dev.ondt.zulix.core.compose.LONG_PASTE
 import dev.ondt.zulix.core.compose.Writing
+import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.FileSource
@@ -319,7 +319,11 @@ private fun ContentEnvironment.open(file: AttachedFile, url: String) {
     val address = absolute(url)
     when {
         file.isPicture -> onOpenInViewer(ViewerMedia(address, file.label, thumbnail = absolute(thumbnailUrl(url))))
-        file.type?.startsWith("video/") == true -> onOpenInViewer(ViewerMedia(address, file.label, thumbnail = address, kind = MediaKind.VIDEO))
+
+        file.type?.startsWith("video/") == true -> onOpenInViewer(
+            ViewerMedia(address, file.label, thumbnail = address, kind = MediaKind.VIDEO),
+        )
+
         else -> onOpenLink(address)
     }
 }

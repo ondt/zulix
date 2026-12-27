@@ -10,7 +10,7 @@ import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.OnPicture
 
-// What the media viewer and the video player share. They're black in both themes and have a look of their own.
+// What the pages and bars of the media viewer share. They're black in both themes and have a look of their own.
 
 @Composable
 fun ViewerTheme(content: @Composable () -> Unit) = MaterialTheme(

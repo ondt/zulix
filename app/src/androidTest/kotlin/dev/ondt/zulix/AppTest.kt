@@ -205,7 +205,7 @@ class AppTest {
         assertEquals((screen.bottom - keyboard).value, bounds(hasScrollToIndexAction()).bottom.value, 1f)
     }
 
-    @Test fun theImageViewerHasOneTitleBar() {
+    @Test fun theMediaViewerHasOneTitleBar() {
         start()
         tap("app mockups")
         waitFor(hasContentDescription("inbox.png"))

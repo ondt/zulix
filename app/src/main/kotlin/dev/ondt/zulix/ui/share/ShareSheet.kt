@@ -33,8 +33,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
-import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.OrganizationList

@@ -233,7 +233,7 @@ internal fun PlaybackControls(playback: VideoPlayback, modifier: Modifier = Modi
             delay(200)
         }
     }
-    Row(modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val duration = playback.duration
         val dragging = playback.seeksTo
         val shown = dragging?.let { (it * duration).toInt() } ?: position
@@ -258,7 +258,11 @@ internal fun PlaybackControls(playback: VideoPlayback, modifier: Modifier = Modi
         )
         Text(if (duration > 0) playerLength(duration) else "-:--", color = OnPicture.text, fontSize = 12.sp)
         SpeedButton(playback.speed, playback::playAt, playback.choosesSpeed) { playback.choosesSpeed = it }
-        ViewerButton(R.drawable.ic_symbol_screen_rotation, stringResource(R.string.rotate_video), { playback.landscape = !playback.landscape })
+        ViewerButton(
+            R.drawable.ic_symbol_screen_rotation,
+            stringResource(R.string.rotate_video),
+            { playback.landscape = !playback.landscape },
+        )
     }
 }
 
