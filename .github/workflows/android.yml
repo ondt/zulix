@@ -14,13 +14,13 @@ concurrency:
 
 # Actions are pinned to commit SHAs, since a tag can be moved. To update one, take the SHA of its new release tag.
 #
-# A tag v<versionName> on main becomes a GitHub release: the job build makes the APK and checks the code, sign puts the
+# From 1.0.0 on, a tag v<versionName> on main becomes a GitHub release: the job build makes the APK and checks the code, sign puts the
 # prod key's signature on that APK, and publish makes the release of it. The key is in the environment "release" and
 # reaches one step of sign. GitHub starts nothing at all for tags when more than three are pushed at once: then run this
 # workflow by hand on the tag.
 jobs:
-  # Whether a v* tag gets a release. Without the environment none does, and nothing is built, since the push of main
-  # builds the code anyway.
+  # Whether a v* tag gets a release. None does below 1.0.0 or without the environment, and then nothing is built, since
+  # the push of main builds the code anyway.
   tag:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -39,6 +39,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          tagged=${GITHUB_REF_NAME#v}
+          if [[ "$tagged" =~ ^([0-9]+)\.[0-9]+\.[0-9]+$ ]] && [ "${BASH_REMATCH[1]}" -lt 1 ]; then
+            echo "::notice::Versions below 1.0.0 aren't released, so $GITHUB_REF_NAME gets no release."
+            exit 0
+          fi
+
           version=$(sed -n 's/^ *versionName = "\([^"]*\)"$/\1/p' app/build.gradle.kts)
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match versionName $version; tag v$version instead."
