@@ -44,6 +44,7 @@ import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 
 /**
  * All organizations, always in the order they were added, so that each keeps its place. A tap opens one, or its login if
@@ -64,6 +65,7 @@ fun OrganizationsSheet(
     var leaving by remember { mutableStateOf<Account?>(null) }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
         val close = rememberSheetCloser()
+        val leave = rememberSheetLeaver()
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()) {
             SheetTitle(title)
             Group {
@@ -77,7 +79,7 @@ fun OrganizationsSheet(
                             when {
                                 account.key == organizations.open -> close {}
 
-                                account.hasEnded -> close { onLogInAgain(account.key) }
+                                account.hasEnded -> leave { onLogInAgain(account.key) }
 
                                 else -> {
                                     // It fades in while the sheet goes down.
@@ -90,7 +92,7 @@ fun OrganizationsSheet(
                     )
                 }
             }
-            Group { GroupRow(stringResource(R.string.organization_add), icon = R.drawable.ic_symbol_add, onClick = { close(onAdd) }) }
+            Group { GroupRow(stringResource(R.string.organization_add), icon = R.drawable.ic_symbol_add, onClick = { leave(onAdd) }) }
         }
     }
     leaving?.let { account ->

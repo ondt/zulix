@@ -34,5 +34,5 @@ internal class ScreenChanges(private val backStack: List<Any>, private val place
     }
 }
 
-/** Null above all organizations. */
+/** Above all organizations, it's of the one that's open. Null while none is. */
 internal val LocalScreenChanges = staticCompositionLocalOf<ScreenChanges?> { null }

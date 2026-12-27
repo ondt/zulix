@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -251,6 +253,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
     // Another organization opened instead.
     if (login != null && asksLogin != null && asksLogin?.from != shownId) asksLogin = null
     val screens = rememberAccountScreens(list)
+    val changes = remember { mutableStateOf<ScreenChanges?>(null) }
 
     @Composable
     fun uiFor(account: AccountKey?) = remember(list, organizations, account) {
@@ -304,6 +307,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
                         onLoginAsked = { asksLogin = null },
                         note = (note as? SwitchNote.Opened)?.takeIf { isOpen && it.here == its.account.key },
                         onDropNote = organizations::dropNote,
+                        changesOfOpen = changes.takeIf { isOpen },
                     )
                 }
             }
@@ -317,7 +321,7 @@ fun ZulixApp(state: SessionState, request: LaunchRequest?, onRequestHandled: () 
         if (showsList) {
             // Every sheet asks for one. This one is above all organizations, and shows nothing of what's in them.
             val nobody = remember { ContentEnvironment(realmUrl = "", selfUserId = 0, use24HourTime = false) }
-            CompositionLocalProvider(LocalContentEnvironment provides nobody) {
+            CompositionLocalProvider(LocalContentEnvironment provides nobody, LocalScreenChanges provides changes.value) {
                 OrganizationsSheet(
                     list,
                     onDismiss = { showsList = false },
@@ -459,6 +463,8 @@ private fun LoggedInApp(
     onLoginAsked: () -> Unit = {},
     note: SwitchNote.Opened? = null,
     onDropNote: (SwitchNote) -> Unit = {},
+    /** Where to put its [ScreenChanges], for what's above all organizations. Null unless this one is open. */
+    changesOfOpen: MutableState<ScreenChanges?>? = null,
 ) {
     val debugOptions by hiltViewModel<DebugViewModel>().effective.collectAsStateWithLifecycle()
     val messageFont by hiltViewModel<MessageFontViewModel>().chosen.collectAsStateWithLifecycle()
@@ -717,6 +723,10 @@ private fun LoggedInApp(
             Surface(Modifier.fillMaxSize()) {
                 val places = rememberPlaces<Any>()
                 val changes = remember(places) { ScreenChanges(backStack, places) }
+                DisposableEffect(changes, changesOfOpen) {
+                    changesOfOpen?.value = changes
+                    onDispose { if (changesOfOpen?.value === changes) changesOfOpen.value = null }
+                }
                 val turn = remember { KeyboardTurn() }
                 val systemBack = rememberScreenBack(backStack) {
                     homeStates.freshen(state)
