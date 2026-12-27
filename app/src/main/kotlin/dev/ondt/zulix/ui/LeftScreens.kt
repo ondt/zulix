@@ -80,6 +80,7 @@ class LeftScreens private constructor(private val left: List<Left>) {
         private val Screen.channelId
             get() = when (this) {
                 is Screen.ChannelTopics -> channelId
+                is Screen.ChannelSubscribers -> channelId
                 is Screen.Feed -> (narrow as? Narrow.InChannel)?.channelId
                 else -> null
             }
@@ -96,10 +97,12 @@ class LeftScreens private constructor(private val left: List<Left>) {
                 Screen.ConfiguredTopics, Screen.MutedPeople, Screen.AlertWords, Screen.LoginSettings, Screen.Uploads, Screen.Bots,
                 is Screen.AppSettings, Screen.CustomizeTabs, Screen.MessageMenuSettings, Screen.GoingOnSettings, Screen.FormattingHelp,
                 Screen.About, Screen.Licenses, is Screen.Profile, is Screen.ProfileList, Screen.Invitations,
+                is Screen.ChannelSubscribers,
                 -> true
 
                 is Screen.BotForm, is Screen.IntegrationUrl, Screen.CreateChannel, Screen.NewChannelSubscribers,
-                Screen.NewChannelPermissions, is Screen.NewChannelWhoCan, is Screen.NewChannelWhoElseCan,
+                is Screen.ChannelSettings, is Screen.ChannelPermissions, is Screen.ChannelWhoCan, is Screen.ChannelWhoElseCan,
+                is Screen.AddSubscribers,
                 is Screen.Invite, is Screen.InviteChannels, is Screen.InviteGroups,
                 is Screen.NewConversation, is Screen.NewTopic, is Screen.Search, is Screen.MoveMessages, is Screen.AddOrganization,
                 is Screen.MediaViewer, is Screen.EditHistory, is Screen.LicenseText,

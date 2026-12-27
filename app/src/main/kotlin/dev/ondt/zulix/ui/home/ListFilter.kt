@@ -74,12 +74,14 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChipText
 import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.NameInText
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.OnOffIconButton
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TextActionInset
+import dev.ondt.zulix.ui.components.TextWithNames
 import dev.ondt.zulix.ui.components.chipIconSize
 import dev.ondt.zulix.ui.components.pageTitleStyle
 import kotlin.math.roundToInt
@@ -121,6 +123,7 @@ internal fun FilterTopBar(
     onBack: (() -> Unit)?,
     onView: (() -> Unit)?,
     below: String? = null,
+    titleNames: List<NameInText> = emptyList(),
     firstAction: (@Composable () -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
@@ -140,7 +143,7 @@ internal fun FilterTopBar(
         if (isEditing) {
             FieldBar(filter, hint, leave)
         } else {
-            TitleBar(title, below, count, onBack, { filter.isEditing = true }, onView, firstAction, action)
+            TitleBar(title, titleNames, below, count, onBack, { filter.isEditing = true }, onView, firstAction, action)
         }
     }
 }
@@ -171,6 +174,7 @@ private fun FieldBar(filter: ListFilter, hint: String, onLeave: () -> Unit) {
 @Composable
 private fun TitleBar(
     title: String,
+    names: List<NameInText>,
     below: String?,
     count: Int,
     onBack: (() -> Unit)?,
@@ -186,12 +190,12 @@ private fun TitleBar(
 ) {
     if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
     Column(Modifier.weight(1f).padding(start = if (onBack == null) 12.dp else 4.dp)) {
-        Text(
-            title,
+        TextWithNames(
+            AnnotatedString(title),
+            names,
             Modifier.semantics { heading() },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             style = pageTitleStyle(isTab = onBack == null),
+            maxLines = 1,
         )
         if (below != null) {
             Text(

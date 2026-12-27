@@ -1,17 +1,7 @@
 package dev.ondt.zulix.ui.invite
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,10 +9,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -30,7 +18,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
@@ -38,53 +25,19 @@ import dev.ondt.zulix.core.session.channelsToInviteTo
 import dev.ondt.zulix.core.session.defaultChannels
 import dev.ondt.zulix.core.session.groupsToInviteTo
 import dev.ondt.zulix.ui.InviteWay
-import dev.ondt.zulix.ui.components.EmptyAwareColumn
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.ListedChannel
 import dev.ondt.zulix.ui.components.ListedPicture
 import dev.ondt.zulix.ui.components.NoMatches
-import dev.ondt.zulix.ui.components.behindGestureBar
-import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
-import dev.ondt.zulix.ui.home.FilterStrip
-import dev.ondt.zulix.ui.home.FilterTopBar
+import dev.ondt.zulix.ui.home.FilteredPage
 import dev.ondt.zulix.ui.home.ListFilter
 import dev.ondt.zulix.ui.home.hasWords
-import dev.ondt.zulix.ui.home.rememberStripScroll
-import dev.ondt.zulix.ui.home.typed
-import dev.ondt.zulix.ui.rememberSlices
-import dev.ondt.zulix.ui.sliced
 import dev.ondt.zulix.ui.whocan.GroupAndButtons
-
-/** A long list with the filter button in its top bar. */
-@Composable
-internal fun FilteredPage(filter: ListFilter, title: String, hint: String, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
-    val list = rememberLazyListState()
-    LaunchedEffect(filter, list) {
-        var before = filter.text
-        snapshotFlow { filter.text }.collect {
-            if (it != before) list.scrollToItem(0)
-            before = it
-        }
-    }
-    Scaffold(topBar = { FilterTopBar(filter, title, hint, if (filter.text.isEmpty()) 0 else 1, onBack, onView = null) }) { padding ->
-        val bars = padding.behindGestureBar()
-        val scroll = rememberStripScroll(filter, list)
-        Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding().nestedScroll(scroll)) {
-            FilterStrip(filter, listOfNotNull(filter.typed().takeUnless { filter.isEditing }), { filter.field.clearText() }, emptyList())
-            EmptyAwareColumn(
-                Modifier.fillMaxSize().sliced(rememberSlices(list)),
-                list,
-                PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
-                content = content,
-            )
-        }
-    }
-}
 
 /** The [rows], but a few more with each frame once [key] changes: all that are on screen take longer than one to build. */
 @Composable

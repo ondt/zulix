@@ -13,6 +13,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.home.HomeStates
+import dev.ondt.zulix.ui.members.Added
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -32,6 +33,7 @@ class CreateChannelViewModel @Inject constructor(shown: ShownLogin, private val 
     private val session = login.session
     val realm: StateFlow<RealmState?> = session.state
     val form = forms.of(login.account)
+    private val subscribers = form.subscribers
     val creating = failures.request(viewModelScope, session, R.string.unseen_new_channel)
 
     var created by mutableStateOf<Created?>(null)
@@ -47,7 +49,7 @@ class CreateChannelViewModel @Inject constructor(shown: ShownLogin, private val 
 
     /** What was added when you wanted to create it for nobody. */
     private var addedNobody by mutableStateOf<Pair<List<Added>, Set<Int>>?>(null)
-    val lacksSubscribers get() = addedNobody == form.added to form.removed
+    val lacksSubscribers get() = addedNobody == subscribers.added to subscribers.removed
 
     /** How many people would be subscribed, if that's to be confirmed. */
     var asksAbout by mutableStateOf<Int?>(null)
@@ -55,8 +57,8 @@ class CreateChannelViewModel @Inject constructor(shown: ShownLogin, private val 
 
     init {
         // Not saved with the rest, once Android has stopped the app in between.
-        form.added.filterIsInstance<Added.OfChannel>().forEach { form.load(it, login) }
-        viewModelScope.launch { form.follow(realm) }
+        subscribers.loadAgain(login)
+        viewModelScope.launch { subscribers.follow(realm) }
     }
 
     fun hasName(): Boolean = form.name.text.isNotBlank().also { wasNameMissing = !it }
@@ -76,11 +78,11 @@ class CreateChannelViewModel @Inject constructor(shown: ShownLogin, private val 
         creating.reset()
         addedNobody = null
         creating.start {
-            form.loadAll(session.api)
+            subscribers.loadAll(session.api)
             val realm = session.state.value ?: return@start
-            val ids = withContext(Dispatchers.Default) { form.subscribers(realm).map { it.user.id } }
+            val ids = withContext(Dispatchers.Default) { subscribers.people(realm).map { it.user.id } }
             when {
-                ids.isEmpty() -> addedNobody = form.added to form.removed
+                ids.isEmpty() -> addedNobody = subscribers.added to subscribers.removed
                 ids.size >= MANY && !isConfirmed -> asksAbout = ids.size
                 else -> send(realm, ids)
             }
@@ -113,9 +115,9 @@ class CreateChannelViewModel @Inject constructor(shown: ShownLogin, private val 
     }
 }
 
-/** For the form's other pages. */
+/** For the page with the subscribers. */
 @HiltViewModel
-class NewChannelViewModel @Inject constructor(shown: ShownLogin, forms: NewChannelForms, states: HomeStates) : ViewModel() {
+class NewChannelSubscribersViewModel @Inject constructor(shown: ShownLogin, forms: NewChannelForms, states: HomeStates) : ViewModel() {
     private val login = shown.get()
     val realm: StateFlow<RealmState?> = login.session.state
     val form = forms.of(login.account)
@@ -124,10 +126,10 @@ class NewChannelViewModel @Inject constructor(shown: ShownLogin, forms: NewChann
     val choices = states.picker(login)
 
     init {
-        viewModelScope.launch { form.follow(realm) }
+        viewModelScope.launch { form.subscribers.follow(realm) }
     }
 
-    fun add(added: Added) = form.add(added, login)
+    fun add(added: Added) = form.subscribers.add(added, login)
 
-    fun retry(channel: Added.OfChannel) = form.load(channel, login)
+    fun retry(channel: Added.OfChannel) = form.subscribers.load(channel, login)
 }

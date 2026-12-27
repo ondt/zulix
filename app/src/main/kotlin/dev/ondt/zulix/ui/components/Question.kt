@@ -74,6 +74,9 @@ enum class Question(
 
     /** Someone else, or a bot of yours, from a channel. */
     UNSUBSCRIBE_PERSON(isOffAtFirst = true),
+
+    /** The same where they may not get back in by themselves. */
+    UNSUBSCRIBE_PERSON_FOR_GOOD(isOffAtFirst = false),
     REMOVE_FROM_GROUP(isOffAtFirst = true),
     MUTE_PERSON(isOffAtFirst = true),
     MENTION_CHANNEL(isOffAtFirst = false),
@@ -92,6 +95,14 @@ enum class Question(
 
     /** Leaving the form for a new channel with something in it. */
     DISCARD_CHANNEL(isOffAtFirst = false),
+
+    /** Leaving a channel's settings with changes that aren't saved. */
+    DISCARD_CHANNEL_SETTINGS(isOffAtFirst = false),
+
+    /** Making a private channel public, with all its messages. */
+    OPEN_PRIVATE_CHANNEL(isOffAtFirst = false),
+    ARCHIVE_CHANNEL(isOffAtFirst = false),
+    UNARCHIVE_CHANNEL(isOffAtFirst = false),
 
     /** Creating a channel for many people. */
     SUBSCRIBE_MANY(isOffAtFirst = false),

@@ -61,6 +61,7 @@ import dev.ondt.zulix.ui.components.personInText
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.home.FilteredPage
 import dev.ondt.zulix.ui.home.ListFilter
 import dev.ondt.zulix.ui.home.hasWords
 import dev.ondt.zulix.ui.person.roleName

@@ -19,11 +19,14 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.ui.BuiltInParts
 import dev.ondt.zulix.ui.rememberPartsOfPlace
 
-/** A form that is a page of its own, with its [action] in the top bar and why that failed, the [error], at the bottom. */
+/**
+ * A form that is a page of its own, with its [action] in the top bar and why that failed, the [error], at the bottom. Without an
+ * [action], it only shows what there is.
+ */
 @Composable
 fun FormPage(
     title: String,
-    action: String,
+    action: String?,
     canConfirm: Boolean,
     isBusy: Boolean,
     error: AnnotatedString?,
@@ -36,8 +39,8 @@ fun FormPage(
     val parts = rememberPartsOfPlace()
     Scaffold(
         topBar = {
-            PageTopBar(title, onClose, isForm = true) {
-                FormAction(action, onConfirm, canConfirm, isBusy)
+            PageTopBar(title, onClose, isForm = action != null) {
+                if (action != null) FormAction(action, onConfirm, canConfirm, isBusy)
             }
         },
     ) { padding ->

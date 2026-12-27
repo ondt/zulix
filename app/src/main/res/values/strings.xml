@@ -879,6 +879,62 @@
     <string name="channel_unsubscribe_text">Once you leave this channel, you will not be able to rejoin.</string>
     <string name="channel_unsubscribe_rejoin_text">You can subscribe again in Browse channels.</string>
     <string name="channel_unsubscribe_last_text">You are its last subscriber. Your organization will lose access to its messages, and nobody will be able to subscribe to it in the future.</string>
+    <!-- The same about someone else -->
+    <string name="channel_unsubscribe_last_person_text">They are its last subscriber. Your organization will lose access to its messages, and nobody will be able to subscribe to it in the future.</string>
+    <!-- Its notification settings -->
+    <string name="channel_notifications">Notifications</string>
+    <!-- Its subscribers. The name comes with the channel's icon. -->
+    <string name="channel_subscribers_of">Subscribers of <xliff:g id="channel">%s</xliff:g></string>
+    <string name="channel_subscribers_failed">Couldn\'t load the subscribers</string>
+    <string name="channel_filter_subscribers">Filter subscribers</string>
+    <string name="channel_add_subscribers">Add subscribers</string>
+    <string name="channel_add_subscribers_action">Add</string>
+    <string name="channel_tell_new_subscribers">Send notification message to newly subscribed users</string>
+    <string name="channel_add_nobody">Select at least one person, group or channel.</string>
+    <string name="channel_add_all_there">All selected users are already subscribed.</string>
+    <string name="unseen_subscribe_others">Couldn\'t add the subscribers: <xliff:g id="reason">%s</xliff:g></string>
+    <!-- Its settings -->
+    <string name="channel_settings">Channel settings</string>
+    <string name="channel_settings_read_only">Only channel administrators can edit these settings.</string>
+    <string name="channel_settings_discard">Discard your changes?</string>
+    <string name="unseen_channel_settings">Couldn\'t change the channel\'s settings: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="channel_name_missing">A channel needs a name.</string>
+    <!-- Who can access it, where that can only be read -->
+    <string name="channel_access_public">Public, everyone except guests can view and join</string>
+    <string name="channel_access_private">Private, requires permission to view and join</string>
+    <string name="channel_access_web_public">Web-public, anyone on the internet can view</string>
+    <!-- Below the choice of who can access it. The link is the word "Subscribe" in it. -->
+    <string name="channel_lose_access">You will lose access to content in this channel if you make it private. Subscribe to keep access.</string>
+    <string name="channel_open_title">Change who can access this channel?</string>
+    <string name="channel_open_text">This makes the channel\'s entire message history accessible according to the new setting.</string>
+    <string name="channel_id">Channel ID <xliff:g id="id">%d</xliff:g></string>
+    <!-- Archiving it. The name comes with the channel's icon. -->
+    <string name="channel_archive">Archive channel</string>
+    <string name="channel_archive_title">Archive <xliff:g id="channel">%s</xliff:g>?</string>
+    <string name="channel_archive_action">Archive</string>
+    <string name="channel_archive_text">It is removed from everyone\'s list of channels. Nobody can send messages to it, or edit, delete or move the ones in it. The messages can still be found with search, and you can unarchive the channel at any time.</string>
+    <!-- The names of what's sent to it, such as "Moderation requests, New user announcements" -->
+    <string name="channel_archive_announcements">This also disables what is sent to this channel: <xliff:g id="announcements">%s</xliff:g>.</string>
+    <string name="channel_moderation_requests">Moderation requests</string>
+    <string name="channel_new_channels">New channel announcements</string>
+    <string name="channel_new_users">New user announcements</string>
+    <string name="channel_zulip_updates">Zulip update announcements</string>
+    <string name="channel_unarchive">Unarchive channel</string>
+    <string name="channel_unarchive_title">Unarchive <xliff:g id="channel">%s</xliff:g>?</string>
+    <string name="channel_unarchive_action">Unarchive</string>
+    <string name="channel_unarchive_text">It appears in its subscribers\' list of channels again. Messages can be sent to it, and the ones in it can be edited, deleted and moved.</string>
+    <!-- The address whose emails become messages in it -->
+    <string name="channel_email">Email address</string>
+    <string name="channel_email_sender">Sender of the messages</string>
+    <!-- The name of the server's bot -->
+    <string name="channel_email_gateway">Email Gateway bot</string>
+    <!-- What the messages have besides the text of the email -->
+    <string name="channel_email_parts">Included in the messages</string>
+    <string name="channel_email_sender_address">Sender\'s email address</string>
+    <string name="channel_email_footers">Email footers, such as signatures</string>
+    <string name="channel_email_quotes">Quoted original email in replies</string>
+    <string name="channel_email_html">HTML version of the email (not recommended)</string>
+    <string name="channel_email_copy">Copy email address</string>
     <string name="channel_change_color">Change color</string>
     <!-- Read aloud, one for each color to choose from, in their order -->
     <string-array name="channel_color_names">

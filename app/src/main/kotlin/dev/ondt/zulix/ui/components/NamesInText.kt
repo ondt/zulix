@@ -34,6 +34,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
 import dev.ondt.zulix.R
@@ -140,8 +141,10 @@ fun TextWithNames(
     nameWeight: FontWeight? = null,
     /** What it's on, if that isn't one of the usual backgrounds: the icons then fit to it. */
     fill: Color = Color.Unspecified,
+    /** Cut at the end of these. */
+    maxLines: Int = Int.MAX_VALUE,
 ) {
-    if (names.isEmpty()) return Text(text, modifier, color, style = style)
+    if (names.isEmpty()) return Text(text, modifier, color, overflow = TextOverflow.Ellipsis, maxLines = maxLines, style = style)
     val (written, places) = remember(text, names, nameWeight) { text.withNames(names, nameWeight) }
     val tint = if (fill.isSpecified) color.takeOrElse { LocalContentColor.current } else Color.Unspecified
     val icons = names.mapNotNull { it.state }.distinct().associate { it.key to stateSymbol(it, tint) } +
@@ -166,6 +169,8 @@ fun TextWithNames(
         written,
         modifier.then(held),
         color,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = maxLines,
         onTextLayout = { layout = it },
         inlineContent = channelSymbols(names.mapNotNull { it.channel }, fill) + icons,
         style = style,

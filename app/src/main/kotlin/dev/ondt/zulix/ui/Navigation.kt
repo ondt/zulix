@@ -82,13 +82,22 @@ sealed interface Screen : NavKey {
 
     @Serializable data object NewChannelSubscribers : Screen
 
-    @Serializable data object NewChannelPermissions : Screen
+    /** The settings of a channel that exists. */
+    @Serializable data class ChannelSettings(val channelId: Int) : Screen
 
-    /** Chooses who has the [permission] in the new channel. */
-    @Serializable data class NewChannelWhoCan(val permission: ChannelPermission) : Screen
+    /** A page of [ChannelSettings], or of [CreateChannel] without an ID, as the two below. */
+    @Serializable data class ChannelPermissions(val channelId: Int? = null) : Screen
+
+    /** Chooses who has the [permission]. */
+    @Serializable data class ChannelWhoCan(val permission: ChannelPermission, val channelId: Int? = null) : Screen
 
     /** Finds a group or person to have it too. */
-    @Serializable data class NewChannelWhoElseCan(val permission: ChannelPermission) : Screen
+    @Serializable data class ChannelWhoElseCan(val permission: ChannelPermission, val channelId: Int? = null) : Screen
+
+    /** Who is subscribed to a channel. */
+    @Serializable data class ChannelSubscribers(val channelId: Int) : Screen
+
+    @Serializable data class AddSubscribers(val channelId: Int) : Screen
 
     /** Invites people to the organization, or creates a link to join it. The two pages below are parts of it. */
     @Serializable data class Invite(val way: InviteWay) : Screen

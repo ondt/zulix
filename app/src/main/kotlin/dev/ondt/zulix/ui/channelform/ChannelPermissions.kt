@@ -1,22 +1,19 @@
-package dev.ondt.zulix.ui.createchannel
+package dev.ondt.zulix.ui.channelform
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.ChannelPermission
+import dev.ondt.zulix.core.model.GroupSetting
 import dev.ondt.zulix.core.model.TopicsPolicy
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.core.session.canSetTopicsPolicy
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChoiceMenu
@@ -24,28 +21,34 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.settings.ListPage
 import dev.ondt.zulix.ui.whocan.WhoCanPage
+import dev.ondt.zulix.ui.whocan.WhoCanRow
 import dev.ondt.zulix.ui.whocan.WhoElseCanPage
-import dev.ondt.zulix.ui.whocan.whoCanText
 
-/** The page of the form for a new channel with what's rarely changed. */
+// The pages with who may do what in a channel: the new one, or the one with the ID they get.
+
+/** What's rarely changed. */
 @Composable
-fun NewChannelPermissionsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: NewChannelViewModel = hiltViewModel()) {
+fun ChannelPermissionsScreen(
+    channelId: Int?,
+    onBack: () -> Unit,
+    onNavigate: (Screen) -> Unit,
+    viewModel: ChannelFormViewModel = channelFormViewModel(channelId),
+) {
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
     val form = viewModel.form
     val offered = form.offered(realm)
     ListPage(stringResource(R.string.new_channel_permissions), onBack) {
         for (section in Section.entries) {
             val permissions = section.permissions.filter { it in offered }
-            val hasPolicy = section == Section.TOPICS && realm.canSetTopicsPolicy
+            val hasPolicy = section == Section.TOPICS && (channelId != null || form.canChooseTopicsPolicy(realm))
             if (permissions.isEmpty() && !hasPolicy) continue
             item(key = section, contentType = "heading") { GroupHeading(stringResource(section.title)) }
             item(key = section to "rows", contentType = "rows") {
                 Group {
                     permissions.forEachIndexed { index, permission ->
-                        PermissionRow(permission, form, realm) { onNavigate(Screen.NewChannelWhoCan(permission)) }
+                        PermissionRow(permission, form, realm) { onNavigate(Screen.ChannelWhoCan(permission, channelId)) }
                         if (index == 0 && hasPolicy) TopicsPolicyRow(form, realm)
                     }
                 }
@@ -90,37 +93,35 @@ private val ChannelPermission.title
     }
 
 @Composable
-private fun PermissionRow(permission: ChannelPermission, form: NewChannelForm, realm: RealmState, onOpen: () -> Unit) {
+private fun PermissionRow(permission: ChannelPermission, form: ChannelForm, realm: RealmState, onOpen: () -> Unit) {
     // Who can't see the older topics may start one that exists.
-    val isFixed = permission == ChannelPermission.START_TOPICS && form.isHistoryProtected(realm)
-    val text = whoCanText(form.setting(permission, realm), permission.allowsGuests, realm)
-    GroupRow(
-        onClick = onOpen,
-        isEnabled = !isFixed,
-        below = {
-            if (isFixed) {
-                // To be read, unlike the rest of a row that's off.
-                Text(stringResource(R.string.who_can_start_topics_fixed), color = rowDetailsColor)
-            } else {
-                Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        },
-        end = { AppIcon(R.drawable.ic_symbol_chevron_right) },
-    ) { Text(stringResource(permission.title)) }
+    val isFixed = permission == ChannelPermission.START_TOPICS && form.isHistoryProtected(realm) && form.canChoose(permission, realm)
+    WhoCanRow(
+        stringResource(permission.title),
+        form.setting(permission, realm),
+        permission.allowsGuests,
+        realm,
+        onOpen,
+        fixedText = if (isFixed) stringResource(R.string.who_can_start_topics_fixed) else null,
+    )
 }
 
 @Composable
-private fun TopicsPolicyRow(form: NewChannelForm, realm: RealmState) {
+private fun TopicsPolicyRow(form: ChannelForm, realm: RealmState) {
+    val policy = form.topicsPolicy(realm)
+    if (!form.canChooseTopicsPolicy(realm)) {
+        return GroupRow(stringResource(R.string.new_channel_no_topic), summary = policyName(policy, realm))
+    }
     var isOpen by remember { mutableStateOf(false) }
     val options = TopicsPolicy.entries.map { it to policyName(it, realm) }
     GroupRow(
         stringResource(R.string.new_channel_no_topic),
-        summary = policyName(form.topicsPolicy, realm),
+        summary = policyName(policy, realm),
         onClick = { isOpen = true },
         end = {
             Box {
                 AppIcon(R.drawable.ic_symbol_arrow_drop_down)
-                ChoiceMenu(isOpen, { isOpen = false }, options, form.topicsPolicy) { form.topicsPolicy = it }
+                ChoiceMenu(isOpen, { isOpen = false }, options, policy) { form.chooseTopicsPolicy(it, realm) }
             }
         },
     )
@@ -143,22 +144,24 @@ private fun policyName(policy: TopicsPolicy, realm: RealmState): String = when (
     TopicsPolicy.ONLY_EMPTY -> stringResource(R.string.new_channel_no_topic_only, realm.emptyTopicName)
 }
 
-/** Chooses who has [permission] in the new channel. */
+/** Chooses who has [permission], or only shows it. */
 @Composable
-fun NewChannelWhoCanScreen(
+fun ChannelWhoCanScreen(
     permission: ChannelPermission,
+    channelId: Int?,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
-    viewModel: NewChannelViewModel = hiltViewModel(),
+    viewModel: ChannelFormViewModel = channelFormViewModel(channelId),
 ) {
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
+    val change = { setting: GroupSetting -> viewModel.form.choose(permission, setting, realm) }
     WhoCanPage(
         stringResource(permission.title),
         viewModel.form.setting(permission, realm),
         permission.allowsGuests,
         realm,
-        { viewModel.form.choose(permission, it, realm) },
-        onAdd = { onNavigate(Screen.NewChannelWhoElseCan(permission)) },
+        change.takeIf { viewModel.form.canChoose(permission, realm) },
+        onAdd = { onNavigate(Screen.ChannelWhoElseCan(permission, channelId)) },
         onBack,
         note = permission.note?.let { note ->
             {
@@ -166,7 +169,7 @@ fun NewChannelWhoCanScreen(
                 val text = stringResource(note)
                 // The page it names, unless you may not choose that.
                 if (permission == ChannelPermission.SUBSCRIBE && others in viewModel.form.offered(realm)) {
-                    GroupNote(text, stringResource(others.title)) { onNavigate(Screen.NewChannelWhoCan(others)) }
+                    GroupNote(text, stringResource(others.title)) { onNavigate(Screen.ChannelWhoCan(others, channelId)) }
                 } else {
                     GroupNote(text)
                 }
@@ -195,7 +198,12 @@ private val ChannelPermission.note
 
 /** Adds someone to those who have [permission]. */
 @Composable
-fun NewChannelWhoElseCanScreen(permission: ChannelPermission, onBack: () -> Unit, viewModel: NewChannelViewModel = hiltViewModel()) {
+fun ChannelWhoElseCanScreen(
+    permission: ChannelPermission,
+    channelId: Int?,
+    onBack: () -> Unit,
+    viewModel: ChannelFormViewModel = channelFormViewModel(channelId),
+) {
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
     val choices by viewModel.choices.collectAsStateWithLifecycle()
     WhoElseCanPage(

@@ -63,6 +63,9 @@ import dev.ondt.zulix.ui.bots.BotFormScreen
 import dev.ondt.zulix.ui.bots.BotsScreen
 import dev.ondt.zulix.ui.bots.IntegrationUrlScreen
 import dev.ondt.zulix.ui.channel.ChannelScreen
+import dev.ondt.zulix.ui.channelform.ChannelPermissionsScreen
+import dev.ondt.zulix.ui.channelform.ChannelWhoCanScreen
+import dev.ondt.zulix.ui.channelform.ChannelWhoElseCanScreen
 import dev.ondt.zulix.ui.components.KeyboardTurn
 import dev.ondt.zulix.ui.components.LocalHasNameLinks
 import dev.ondt.zulix.ui.components.LocalKeyboardTurn
@@ -82,10 +85,7 @@ import dev.ondt.zulix.ui.content.file
 import dev.ondt.zulix.ui.content.rememberContentDirectory
 import dev.ondt.zulix.ui.content.viewerSource
 import dev.ondt.zulix.ui.createchannel.CreateChannelScreen
-import dev.ondt.zulix.ui.createchannel.NewChannelPermissionsScreen
 import dev.ondt.zulix.ui.createchannel.NewChannelSubscribersScreen
-import dev.ondt.zulix.ui.createchannel.NewChannelWhoCanScreen
-import dev.ondt.zulix.ui.createchannel.NewChannelWhoElseCanScreen
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.NextUnreadViewModel
@@ -176,6 +176,8 @@ import dev.ondt.zulix.ui.theme.MessageFontViewModel
 import dev.ondt.zulix.ui.theme.SplashTheme
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.chosenScheme
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
@@ -183,8 +185,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * What the activity was asked to show, until it has been shown: a [conversation] from a
@@ -915,9 +915,9 @@ private fun LoggedInApp(
                                 )
                             }
                             entry<Screen.NewChannelSubscribers> { NewChannelSubscribersScreen(::back) }
-                            entry<Screen.NewChannelPermissions> { NewChannelPermissionsScreen(::back, ::navigate) }
-                            entry<Screen.NewChannelWhoCan> { NewChannelWhoCanScreen(it.permission, ::back, ::navigate) }
-                            entry<Screen.NewChannelWhoElseCan> { NewChannelWhoElseCanScreen(it.permission, ::back) }
+                            entry<Screen.ChannelPermissions> { ChannelPermissionsScreen(it.channelId, ::back, ::navigate) }
+                            entry<Screen.ChannelWhoCan> { ChannelWhoCanScreen(it.permission, it.channelId, ::back, ::navigate) }
+                            entry<Screen.ChannelWhoElseCan> { ChannelWhoElseCanScreen(it.permission, it.channelId, ::back) }
                             entry<Screen.Invite> { screen ->
                                 // They may be sent just as you go back yourself.
                                 InviteScreen(screen.way, onClose = { if (backStack.lastOrNull() == screen) back() }, ::navigate)

@@ -240,6 +240,6 @@ class InviteForms @Inject constructor(@ActivityRetainedSavedState saved: SavedSt
         saved,
         "invitations",
         InviteForm.Saved.serializer(),
-        make = { _, before -> InviteForm(before) },
+        make = { _, _, before -> InviteForm(before) },
         save = InviteForm::save,
     )

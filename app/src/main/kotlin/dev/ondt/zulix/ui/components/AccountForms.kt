@@ -17,7 +17,7 @@ abstract class AccountForms<Form : Any, Saved>(
     /** What they're saved as. */
     name: String,
     serializer: KSerializer<Saved>,
-    private val make: (userId: Int, Saved?) -> Form,
+    private val make: (userId: Int, kind: String, Saved?) -> Form,
     private val save: (Form) -> Saved,
 ) {
     private val forms = HashMap<String, Form>()
@@ -40,7 +40,7 @@ abstract class AccountForms<Form : Any, Saved>(
     }
 
     fun of(account: Account, kind: String = ""): Form =
-        (account.key.name + kind).let { key -> forms.getOrPut(key) { make(account.key.userId, left.remove(key)) } }
+        (account.key.name + kind).let { key -> forms.getOrPut(key) { make(account.key.userId, kind, left.remove(key)) } }
 
     /** The form was used, or left. */
     fun drop(form: Form) {

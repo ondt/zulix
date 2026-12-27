@@ -55,6 +55,7 @@ import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
+import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.content.ContentDirectory
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -114,7 +115,36 @@ internal fun whoCanText(setting: GroupSetting, allowsGuests: Boolean, realm: Rea
 
 private fun ContentDirectory.roleName(role: Role) = systemGroupNames[role.groupName] ?: role.groupName
 
-/** Chooses who may do what the [title] says. A tap on a role only selects it, and going back keeps it. */
+/** A row with who may do what the [title] says. With a [fixedText] it can't be changed, which that says instead. */
+@Composable
+internal fun WhoCanRow(
+    title: String,
+    setting: GroupSetting,
+    allowsGuests: Boolean,
+    realm: RealmState,
+    onOpen: () -> Unit,
+    fixedText: String? = null,
+) {
+    val text = whoCanText(setting, allowsGuests, realm)
+    GroupRow(
+        onClick = onOpen,
+        isEnabled = fixedText == null,
+        below = {
+            if (fixedText != null) {
+                // To be read, unlike the rest of a row that's off.
+                Text(fixedText, color = rowDetailsColor)
+            } else {
+                Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        end = { AppIcon(R.drawable.ic_symbol_chevron_right) },
+    ) { Text(title) }
+}
+
+/**
+ * Chooses who may do what the [title] says. A tap on a role only selects it, and going back keeps it. Without [onChange], it only
+ * shows who may.
+ */
 @Composable
 internal fun WhoCanPage(
     title: String,
@@ -122,7 +152,7 @@ internal fun WhoCanPage(
     /** Whether guests may have it, in a role or by themselves. */
     allowsGuests: Boolean,
     realm: RealmState,
-    onChange: (GroupSetting) -> Unit,
+    onChange: ((GroupSetting) -> Unit)?,
     onAdd: () -> Unit,
     onBack: () -> Unit,
     note: (@Composable () -> Unit)? = null,
@@ -140,32 +170,46 @@ internal fun WhoCanPage(
     }
     val others = remember(setting, realm.userGroups, realm.users) { realm.groupsAndPeople(setting.others(realm), directory) }
     ListPage(title, onBack) {
-        item(key = "roles", contentType = "roles") {
-            Group(Modifier.selectableGroup()) {
-                for (one in roles) GroupChoice(directory.roleName(one), one == role, { onChange(setting.with(one, realm)) })
+        val isRoleShown = onChange != null || role != Role.NOBODY || others.isEmpty()
+        if (isRoleShown) {
+            item(key = "roles", contentType = "roles") {
+                Group(if (onChange == null) Modifier else Modifier.selectableGroup()) {
+                    if (onChange == null) return@Group GroupRow(directory.roleName(role))
+                    for (one in roles) GroupChoice(directory.roleName(one), one == role, { onChange(setting.with(one, realm)) })
+                }
             }
         }
         if (note != null) item(key = "note", contentType = "note") { note() }
-        if (hasAll(role, allowsGuests)) return@ListPage
-        item(key = "also", contentType = "heading") { GroupHeading(stringResource(R.string.who_can_also), animatedRow()) }
+        if (hasAll(role, allowsGuests) || (onChange == null && others.isEmpty())) return@ListPage
+        if (isRoleShown) {
+            item(key = "also", contentType = "heading") { GroupHeading(stringResource(R.string.who_can_also), animatedRow()) }
+        }
         // The last one adds another.
-        groupItems(others + null, key = ::keyOf, contentType = {
+        groupItems(if (onChange == null) others else others + null, key = ::keyOf, contentType = {
             it?.let { other -> other::class }
         }, modifier = { animatedRow() }) { other, shapes ->
             when (other) {
-                is UserGroup -> GroupAndButtons(other, realm, shapes, pictureSize = BesideRadios) {
-                    RemoveButton(directory.groupName(other)) {
-                        onChange(setting.copy(groupIds = setting.groupIds - other.id).with(role, realm))
-                    }
-                }
+                is UserGroup -> GroupAndButtons(
+                    other,
+                    realm,
+                    shapes,
+                    pictureSize = if (onChange == null) ListedPicture else BesideRadios,
+                    buttons = onChange?.let {
+                        {
+                            RemoveButton(directory.groupName(other)) {
+                                it(setting.copy(groupIds = setting.groupIds - other.id).with(role, realm))
+                            }
+                        }
+                    },
+                )
 
                 is User -> ListedPerson(
                     other,
                     realm,
                     shapes,
-                    pictureSize = BesideRadios,
-                    buttons = {
-                        RemoveButton(other.name) { onChange(setting.copy(userIds = setting.userIds - other.id).with(role, realm)) }
+                    pictureSize = if (onChange == null) ListedPicture else BesideRadios,
+                    buttons = onChange?.let {
+                        { RemoveButton(other.name) { it(setting.copy(userIds = setting.userIds - other.id).with(role, realm)) } }
                     },
                 )
 
@@ -268,7 +312,7 @@ private val BesideRadios = 24.dp
 
 /** An icon in line with the pictures of people. */
 @Composable
-private fun IconInPlace(icon: Int, size: Dp) = Box(Modifier.size(size), Alignment.Center) { AppIcon(icon) }
+internal fun IconInPlace(icon: Int, size: Dp) = Box(Modifier.size(size), Alignment.Center) { AppIcon(icon) }
 
 @Composable
 internal fun RemoveButton(name: String, onRemove: () -> Unit) =
