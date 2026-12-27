@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -38,31 +37,41 @@ import dev.ondt.zulix.ui.feed.MessageAction
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Up to four [tiles] in a row, or in large text two, since four would have no room for whole words. See [TileRow]. */
-@Composable
-internal fun <T> Tiles(tiles: List<T>, modifier: Modifier, isEven: Boolean = false, tile: @Composable (T, shift: () -> Int) -> Unit) =
-    Column(modifier, Arrangement.spacedBy(TileGap)) {
-        tiles.chunked(if (isLargeFont()) 2 else tiles.size).forEach { TileRow(it, isEven, tile) }
-    }
-
 /**
- * [tiles] beside each other, all as wide and as tall. Their icons are in line, and so are the first
- * lines of their labels. [tile] gets how far down its content starts, in pixels: where the content
- * is centered, or if some labels take a line more than others, halfway between where the short and
+ * Up to four [tiles] beside each other, all as wide and as tall. Where their words don't fit, as in large text, they take more
+ * rows, but none is ever left over in the last one: four are two by two, and three go below each other.
+ *
+ * In a row, the icons are in line, and so are the first lines of the labels. [tile] gets how far down its content starts, in
+ * pixels: where the content is centered, or if some labels take a line more than others, halfway between where the short and
  * the tall ones would be, so that neither look far off. If it [isEven], the tall ones have as much room below as above.
  */
 @Composable
-private fun <T> TileRow(tiles: List<T>, isEven: Boolean, tile: @Composable (T, shift: () -> Int) -> Unit) {
-    var shift by remember { mutableIntStateOf(0) }
-    Layout({ tiles.forEach { tile(it) { shift } } }, Modifier.fillMaxWidth()) { measurables, constraints ->
+internal fun <T> Tiles(tiles: List<T>, modifier: Modifier, isEven: Boolean = false, tile: @Composable (T, shift: () -> Int) -> Unit) {
+    val shifts = remember(tiles.size) { List(tiles.size) { mutableIntStateOf(0) } }
+    Layout({ tiles.forEachIndexed { index, it -> tile(it) { shifts[index].intValue } } }, modifier.fillMaxWidth()) {
+            measurables,
+            constraints,
+        ->
+        if (measurables.isEmpty()) return@Layout layout(constraints.maxWidth, 0) {}
         val gap = TileGap.roundToPx()
-        val width = ((constraints.maxWidth - gap * (measurables.size - 1)) / measurables.size).coerceAtLeast(0)
-        val contents = measurables.map { it.minIntrinsicHeight(width) }
-        val height = max(TileMinHeight.roundToPx(), contents.max() + 2 * TilePadding.roundToPx())
-        shift = (height - (if (isEven) contents.max() else (contents.min() + contents.max()) / 2)) / 2
-        val placeables = measurables.map { it.measure(Constraints.fixed(width, height)) }
-        layout(constraints.maxWidth, height) {
-            placeables.forEachIndexed { index, placeable -> placeable.placeRelative(index * (width + gap), 0) }
+        fun widthIn(columns: Int) = ((constraints.maxWidth - gap * (columns - 1)) / columns).coerceAtLeast(0)
+        // The longest word.
+        val needed = measurables.maxOf { it.minIntrinsicWidth(Constraints.Infinity) }
+        val columns = (measurables.size downTo 1).first { it == 1 || (measurables.size % it == 0 && widthIn(it) >= needed) }
+        val width = widthIn(columns)
+        val rows = measurables.chunked(columns).mapIndexed { row, inRow ->
+            val contents = inRow.map { it.minIntrinsicHeight(width) }
+            val height = max(TileMinHeight.roundToPx(), contents.max() + 2 * TilePadding.roundToPx())
+            val shift = (height - (if (isEven) contents.max() else (contents.min() + contents.max()) / 2)) / 2
+            inRow.indices.forEach { shifts[row * columns + it].intValue = shift }
+            inRow.map { it.measure(Constraints.fixed(width, height)) }
+        }
+        layout(constraints.maxWidth, rows.sumOf { it.first().height } + gap * (rows.size - 1)) {
+            var top = 0
+            rows.forEach { row ->
+                row.forEachIndexed { index, placeable -> placeable.placeRelative(index * (width + gap), top) }
+                top += row.first().height + gap
+            }
         }
     }
 }
