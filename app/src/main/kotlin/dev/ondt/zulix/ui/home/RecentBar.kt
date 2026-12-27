@@ -26,7 +26,7 @@ fun RecentTopBar(onBack: (() -> Unit)?, viewModel: RecentViewModel = hiltViewMod
     val filter = viewModel.filter
     FilterTopBar(
         filter,
-        stringResource(HomeView.RECENT.label),
+        stringResource(HomeView.RECENT.title),
         stringResource(R.string.recent_filter),
         (ui?.filters?.count ?: 0) + if (filter.text.isEmpty()) 0 else 1,
         onBack,
