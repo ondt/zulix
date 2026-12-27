@@ -102,7 +102,7 @@ internal fun AddPeopleList(
         val known = choices ?: return@produceState
         value = withContext(Dispatchers.Default) {
             val ids = people.mapTo(HashSet(present)) { it.value.user.id }
-            offered(realm, known, ids, sources, form.keepsGroups, directory::groupName)
+            offered(realm, known, ids, sources, directory::groupName)
                 .filter { choice -> (choice.value as? UserGroup)?.id !in absentGroups }
         }
     }
@@ -182,7 +182,6 @@ private fun offered(
     choices: PickerChoices,
     present: Set<Int>,
     sources: List<Added>,
-    keepsGroups: Boolean,
     groupName: (UserGroup) -> String,
 ): List<Choice<Any>> {
     val people = choices.people.filter { it.value.id !in present }
@@ -193,8 +192,7 @@ private fun offered(
 
             // Others, such as everyone on the internet, stand for nobody.
             group.isSystemGroup ->
-                !keepsGroups && role != null && role != Role.NOBODY &&
-                    (role != Role.FULL_MEMBERS || realm.newChannelRules.hasWaitingPeriod)
+                role != null && role != Role.NOBODY && (role != Role.FULL_MEMBERS || realm.newChannelRules.hasWaitingPeriod)
 
             else -> true
         }
