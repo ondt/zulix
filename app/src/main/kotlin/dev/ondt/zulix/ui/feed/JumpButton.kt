@@ -1,8 +1,9 @@
 package dev.ondt.zulix.ui.feed
 
-import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,6 +30,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -54,7 +56,9 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.ConversationTrail
 import dev.ondt.zulix.ui.LocalConversationTrail
+import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.StillButtons
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
@@ -67,6 +71,7 @@ import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.home.ConversationSheet
 import dev.ondt.zulix.ui.home.HeldConversation
 import dev.ondt.zulix.ui.home.conversationTitle
+import dev.ondt.zulix.ui.stillButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -127,6 +132,8 @@ internal fun JumpButton(
     /** For messages that aren't loaded. */
     onJump: () -> Unit,
     onNavigate: (Screen) -> Unit,
+    /** The screen this is on. */
+    screen: Screen.Feed?,
     modifier: Modifier,
 ) {
     val trail = LocalConversationTrail.current
@@ -137,7 +144,8 @@ internal fun JumpButton(
     }
     val isAway by remember(isAtEnd) { derivedStateOf { !isAtEnd || list.firstVisibleItemIndex > 3 } }
     val isDone = isAtNewest && reading.left == 0 && !reading.hasPart
-    val leadsOn = kind != null && isDone && memory.isOn
+    // One that's swiped in doesn't know yet what follows it.
+    val leadsOn = kind != null && isDone && reading.leadsOn && trail?.isAt(narrow) != false
     if (leadsOn) {
         LaunchedEffect(following) {
             following?.find()
@@ -149,6 +157,7 @@ internal fun JumpButton(
     if (!leadsOn && hasSaid) SideEffect { hasSaid = false }
     val next = following?.next
     val wanted = when {
+        !reading.isLaidOut -> null
         reading.left > 0 || reading.hasPart -> Look.Down(reading.left)
         !isAtNewest -> Look.Newest.takeIf { isAway || reading.hasEnded || memory.isOn }
         !leadsOn -> null
@@ -158,19 +167,31 @@ internal fun JumpButton(
     }
     var look by remember { mutableStateOf<Look?>(null) }
     LaunchedEffect(wanted) {
+        // What it is at the end of the way, it only becomes there.
+        if (look != null && (wanted as? Look.Down)?.count.let { it == null || it == 0 }) snapshotFlow { reading.isGoing }.first { !it }
         // A message that has just arrived may only be about to come into view. And the end is passed on the way to another place.
-        if (look is Look.Next && memory.isOn && !memory.isPaused) delay(UNTIL_FOLLOWED)
+        if (reading.isOpen && look is Look.Next && memory.isOn && !memory.isPaused) delay(UNTIL_FOLLOWED)
         look = wanted
         if (wanted is Look.Nothing) {
             delay(SAID_FOR)
             hasSaid = true
         }
     }
+    // Until the feed has opened, nothing it was before matters.
+    val shown = if (reading.isOpen) look else wanted
+    // A tap before that counts once its messages have been read.
+    var goesOn by remember(following) { mutableStateOf(false) }
+    if (goesOn && reading.isOpen) {
+        LaunchedEffect(Unit) {
+            goesOn = false
+            if (narrow != null && next != null) viewModel.goOn(narrow, next, trail, isReading = true, onNavigate = onNavigate)
+        }
+    }
     var held by remember { mutableStateOf<Narrow?>(null) }
     val knowsHold by viewModel.knowsHold.collectAsStateWithLifecycle()
     JumpButton(
-        look,
-        name = (look as? Look.Next)?.let { nameOf(it.next, realm) }.orEmpty(),
+        shown,
+        name = (shown as? Look.Next)?.let { nameOf(it.next, realm) }.orEmpty(),
         hasPause = choices.hasPause,
         tellsHold = !knowsHold && memory.taps >= TAPS_UNTIL_TOLD && reading.left >= LEFT_WHEN_TOLD,
         onTold = viewModel::setKnowsHold,
@@ -179,9 +200,19 @@ internal fun JumpButton(
             viewModel.setKnowsHold()
             reading.toNewest { if (!isAtEnd) onJump() }
         },
-        onNext = { to -> narrow?.let { viewModel.goOn(it, to, trail, isReading = true, onNavigate = onNavigate) } },
+        onNext = { to ->
+            when {
+                // The next one is already on its way.
+                narrow == null || trail?.isAt(narrow) == false -> Unit
+
+                !reading.isOpen -> goesOn = true
+
+                else -> viewModel.goOn(narrow, to, trail, isReading = true, onNavigate = onNavigate)
+            }
+        },
         onHoldNext = { held = it },
-        modifier,
+        // Which conversation follows doesn't show.
+        modifier.stillButton(screen, StillButtons.Kind.GO_ON, if (shown is Look.Next) Look.Next::class else shown),
     )
     when (val narrow = held) {
         is Narrow.InConversation -> ConversationSheet(HeldConversation(narrow.conversation, null), realm, onNavigate, { held = null })
@@ -221,26 +252,41 @@ private fun JumpButton(
     if (look != null) SideEffect { last.value = look }
     val shown = look ?: last.value
     val next = (shown as? Look.Next)?.next
-    val changed = remember(next) { SystemClock.uptimeMillis() }
-    var isReady by remember(next) { mutableStateOf(!hasPause) }
-    LaunchedEffect(next) {
-        delay(IGNORED_FOR)
-        isReady = true
+    val isScreenShown = LocalPlace.current?.isShown != false
+    // Nothing shows that taps do nothing yet, as they soon will.
+    var isIgnoring by remember(next) { mutableStateOf(next != null && hasPause) }
+    if (isIgnoring && isScreenShown) {
+        LaunchedEffect(next) {
+            delay(IGNORED_FOR)
+            isIgnoring = false
+        }
     }
-    // When a finger last came down. Nothing shows it, so it isn't a state.
-    val isDownSince = remember { longArrayOf(0) }
-    FloatingButtonVisibility(look != null, modifier) {
+    val latestNext by rememberUpdatedState(next)
+    val ignores by rememberUpdatedState(isIgnoring && hasPause)
+    FloatingButtonVisibility(look != null, modifier, isAtOnce = !isScreenShown) {
         val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
         AnimatedContent(
             shown ?: return@FloatingButtonVisibility,
-            // A finger that came down before the button changed doesn't press what it has become.
             Modifier.pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
-                    isDownSince[0] = SystemClock.uptimeMillis()
+                    val down = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+                    val before = latestNext
+                    val isIgnored = ignores
+                    if (isIgnored) down.consume()
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        // A finger that came down before the button changed doesn't press what it has become.
+                        if (isIgnored || latestNext != before) event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
                 }
             },
-            transitionSpec = { fadeIn(effects) togetherWith fadeOut(effects) using SizeTransform(clip = false) },
+            transitionSpec = {
+                if (isScreenShown) {
+                    fadeIn(effects) togetherWith fadeOut(effects) using SizeTransform(clip = false)
+                } else {
+                    EnterTransition.None togetherWith ExitTransition.None using null
+                }
+            },
             contentAlignment = Alignment.CenterEnd,
             label = "button",
             contentKey = { it::class },
@@ -252,10 +298,9 @@ private fun JumpButton(
 
                 is Look.Next -> Pill(
                     stringResource(R.string.next_unread_to, name),
-                    onClick = { if (isDownSince[0] >= changed) onNext(now.next) },
+                    onClick = { onNext(now.next) },
                     onHold = { onHoldNext(now.next) },
                     stringResource(R.string.more_options),
-                    isEnabled = isReady,
                 ) {
                     Text(stringResource(R.string.next_unread))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
@@ -311,14 +356,7 @@ private fun NewestButton(onClick: () -> Unit) {
 
 /** In the color of the button to write with, as it leads on. */
 @Composable
-private fun Pill(
-    description: String,
-    onClick: () -> Unit,
-    onHold: () -> Unit,
-    holdLabel: String,
-    isEnabled: Boolean = true,
-    content: @Composable () -> Unit,
-) {
+private fun Pill(description: String, onClick: () -> Unit, onHold: () -> Unit, holdLabel: String, content: @Composable () -> Unit) {
     val color = FloatingActionButtonDefaults.containerColor
     val onColor = contentColorFor(color)
     Button(
@@ -331,15 +369,8 @@ private fun Pill(
                 true
             }
         },
-        isEnabled,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = color,
-            contentColor = onColor,
-            // Pale, but not see-through, as messages are behind it.
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        elevation = ButtonDefaults.buttonElevation(FloatingElevation, disabledElevation = FloatingElevation),
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = onColor),
+        elevation = ButtonDefaults.buttonElevation(FloatingElevation),
     ) {
         Row(
             Modifier.clearAndSetSemantics { contentDescription = description },

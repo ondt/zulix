@@ -127,6 +127,7 @@ import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.NoPresence
 import dev.ondt.zulix.ui.Place
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.StillButtons
 import dev.ondt.zulix.ui.channel.ChannelPage
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.channel.channelInfoAction
@@ -206,6 +207,7 @@ import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.scheduled.tell
 import dev.ondt.zulix.ui.search.searchHereAction
 import dev.ondt.zulix.ui.sliced
+import dev.ondt.zulix.ui.stillButton
 import dev.ondt.zulix.ui.swipesToSide
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toMessage
@@ -891,7 +893,9 @@ private fun FeedScaffold(
                         // It stays where it is, and the box comes over it.
                         val pushed = (opening.risen - bar.roundToPx()).coerceAtLeast(0)
                         IntOffset(0, pushed - (snackbarRoom + barBehind).roundToPx())
-                    }.then(page?.run { with(button) { Modifier.button() } } ?: Modifier),
+                    }.then(page?.run { with(button) { Modifier.button() } } ?: Modifier)
+                        .stillButton(opened, StillButtons.Kind.WRITE, "write".takeIf { canOpenBox && !opening.isOpen }),
+                    isAtOnce = LocalPlace.current?.isShown == false,
                 ) { WriteButton(narrow.channelId, onNavigate) { writing?.open(narrow.channelId) } }
                 // At the top of messages, as their bottom is where you read and write.
                 // A search that couldn't start says it itself.
@@ -1133,11 +1137,16 @@ private fun MessageList(
         val isReading = step?.isReading == true && found == null
         // Before the first layout, as nothing may move for it after that.
         memory.hasRoom = hasNextArrow && (step != null || opened?.isFromList == true) &&
-            items.any { it is FeedItem.Posted && !it.message.isRead }
+            (items.any { it is FeedItem.Posted && !it.message.isRead } || state.realm.unreadShownIn(narrow).any())
         memory.isArriving = isReading
         memory.isOn = isReading
         memory.hasUsed = isReading
         memory.isPaused = isReading
+    }
+    if (memory.isArriving && goingOnChoices.opensLong) {
+        // Before it's measured for the first time, as it has to be at its place before anything shows.
+        val first = items.lastOrNull { it is FeedItem.Posted && !it.message.isRead && it.message.id >= (feed.initialAnchor ?: 0) }
+        if (first != null) feedChanges.of((first as FeedItem.Posted).message).length.showAll()
     }
     val endRoom = remember(normalRoom, arrowRoom, memory) { { if (memory.hasRoom) maxOf(normalRoom(), arrowRoom()) else normalRoom() } }
     val besideButton = if (hasButton) FloatingMargin + FloatingButtonSize else 16.dp
@@ -1571,6 +1580,7 @@ private fun MessageList(
         goingOn,
         actions.jumpToNewest,
         onNavigate,
+        opened,
         Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset { IntOffset(0, -buttonLift().roundToPx()) }
             // Centered over the button to write with, which a conversation doesn't have.
             .widthIn(min = if (isConversation) 0.dp else FloatingButtonSize).wrapContentWidth(),
@@ -1603,7 +1613,13 @@ private fun WatchReading(reading: ReadingOn, memory: ReadingMemory, isInPlace: B
             reading.onOpened()
             launch { snapshotFlow { writes() }.filter { it }.collect { reading.end() } }
             launch { snapshotFlow { reading.canDropRoom }.filter { it }.collect { reading.dropRoom() } }
-            snapshotFlow { if (paused || memory.isPaused) null else reading.shown }.collect { if (it != null) reading.look() }
+            // While only the button marks, more of the message it's at may still come onto the screen, as when it's laid out anew.
+            snapshotFlow {
+                when {
+                    paused || (memory.isPaused && (reading.isGoing || !reading.hasPart)) -> null
+                    else -> reading.shown to memory.focused.takeIf { memory.isPaused }
+                }
+            }.collect { if (it != null) reading.look(only = it.second) }
         }
     }
 }

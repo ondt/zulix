@@ -750,6 +750,7 @@ private fun LoggedInApp(
                                 else -> ScreenMotion.BackwardAfterGesture
                             }
                         },
+                        modifier = trail?.still?.run { Modifier.drawStillButtons() } ?: Modifier,
                         side = side,
                         isReturn = { trail?.isReturn(it) == true },
                         entryProvider = entryProvider {

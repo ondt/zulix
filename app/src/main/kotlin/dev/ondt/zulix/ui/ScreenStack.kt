@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -211,9 +212,11 @@ private fun Screen(entry: NavEntry<*>, transition: Transition<Any>, stack: Stack
         }
     }
     val width = LocalWindowInfo.current.containerSize.width
-    CompositionLocalProvider(LocalEntryTransition provides its) {
-        // Kept from the last time, they'd start from where that has ended.
-        val moved = key(LocalPlace.current?.shows) { Modifier.moved(its, stack.move, width) }
+    // Kept from the last time, they'd start from where that has ended.
+    val shows = LocalPlace.current?.shows
+    val slide = key(shows) { its.slide(stack.move, width) }
+    CompositionLocalProvider(LocalEntryTransition provides its, LocalScreenSlide provides slide) {
+        val moved = key(shows) { Modifier.moved(its, stack.move, slide) }
         val aside = when (side) {
             null -> Modifier
             else -> Modifier.aside(side, { transition.currentState == contentKey }, { transition.targetState == contentKey })
@@ -259,14 +262,17 @@ internal class ScreenMove(val enterFrom: Float, val enterFades: Boolean, val lea
 }
 
 @Composable
-private fun Modifier.moved(transition: Transition<EnterExitState>, move: ScreenMove, width: Int): Modifier {
-    val offset = transition.animateIntOffset({ ScreenMotion.SlideSpec }, label = "slide") {
+private fun Transition<EnterExitState>.slide(move: ScreenMove, width: Int): State<IntOffset> =
+    animateIntOffset({ ScreenMotion.SlideSpec }, label = "slide") {
         when (it) {
             EnterExitState.PreEnter -> IntOffset((width * move.enterFrom).toInt(), 0)
             EnterExitState.Visible -> IntOffset.Zero
             EnterExitState.PostExit -> IntOffset((width * move.leaveTo).toInt(), 0)
         }
     }
+
+@Composable
+private fun Modifier.moved(transition: Transition<EnterExitState>, move: ScreenMove, slide: State<IntOffset>): Modifier {
     val alpha = transition.animateFloat({ ScreenMotion.SharedAxisFade }, label = "fade") {
         when (it) {
             EnterExitState.PreEnter -> if (move.enterFades) 0f else 1f
@@ -274,7 +280,7 @@ private fun Modifier.moved(transition: Transition<EnterExitState>, move: ScreenM
             EnterExitState.PostExit -> if (move.leaveFades) 0f else 1f
         }
     }
-    return offset { offset.value }.graphicsLayer { this.alpha = alpha.value }
+    return offset { slide.value }.graphicsLayer { this.alpha = alpha.value }
 }
 
 /** What [ScreenStack] remembers from one change to the next. */

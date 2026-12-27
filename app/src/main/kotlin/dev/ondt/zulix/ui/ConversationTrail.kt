@@ -51,6 +51,9 @@ internal class ConversationTrail private constructor(trails: Map<Int, Trail>) {
     /** Where each conversation that's composed is right now. */
     private val places = HashMap<Screen.Feed, () -> Left>()
 
+    /** The buttons that stay in place as the one that goes on is tapped. */
+    val still = StillButtons()
+
     /** The screen [goToPrevious] put in the place of another, which comes in as with a step back. */
     private var returnedTo: NavKey? = null
 
@@ -98,9 +101,13 @@ internal class ConversationTrail private constructor(trails: Map<Int, Trail>) {
         val asLeft = left.copy(screen = left.screen.copy(step = TrailStep(step.trail, step.number, isReturn = true)))
         trails = trails.filterKeys { it in used } + (step.trail to Trail(key, asLeft, passed, step.number))
         returnedTo = null
+        if (isReading) still.start(from, to)
         navigate(to)
         return true
     }
+
+    /** Whether [narrow] is what's open, and not only on its way out. */
+    fun isAt(narrow: Narrow) = open?.narrow == narrow
 
     fun goToPrevious() {
         if (under() != null) return back()

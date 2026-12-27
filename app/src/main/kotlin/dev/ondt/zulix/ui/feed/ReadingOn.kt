@@ -136,13 +136,49 @@ internal class ReadingOn(
     /** [count] messages are below, also in part, without the focused one. [hasPart] if that one has more to show. */
     private data class Left(val count: Int, val hasPart: Boolean)
 
+    /** Until the feed has opened, as it will be then, so that nobody sees that change. */
     private val ahead by derivedStateOf {
         val from = below()
         val at = pending.binarySearch(from)
-        val count = pending.size - (if (at < 0) -at - 1 else at) + beyond.size
-        val hasPart = memory.focused?.let { it >= from && pending.binarySearch(it) >= 0 } == true
-        Left(if (hasPart) count - 1 else count, hasPart)
+        val first = if (at < 0) -at - 1 else at
+        val count = pending.size - first + beyond.size
+        if (isOpen || (memory.isPaused && !memory.isArriving)) {
+            val hasPart = memory.focused?.let { it >= from && pending.binarySearch(it) >= 0 } == true
+            Left(if (hasPart) count - 1 else count, hasPart)
+        } else if (memory.isArriving) {
+            val focused = pending.getOrNull(first)
+            Left(if (focused == null) count else count - 1, hasPart = focused != null && !willBeSeen(focused))
+        } else {
+            Left(count - (first..<pending.size).count { willBeSeen(pending[it]) }, hasPart = false)
+        }
     }
+
+    /** Whether [onOpened] has been called for this list. */
+    var isOpen by mutableStateOf(false)
+        private set
+
+    /** Whether it's known what's on the screen. */
+    val isLaidOut by derivedStateOf { isOpen || list.layoutInfo.visibleItemsInfo.isNotEmpty() }
+
+    /** Whether the arrow to the next conversation can come. */
+    val leadsOn get() = memory.isOn || (!isOpen && endsAtOnce())
+
+    /** Whether you've read all there is by only opening the feed. */
+    private fun endsAtOnce() = !memory.isPaused && !memory.isArriving && memory.hasRoom && memory.fresh.isNotEmpty() && left == 0 &&
+        !list.canScrollBackward
+
+    /** Whether after [look] nothing of the message with [id] is left from the top of the screen on. */
+    private fun willBeSeen(id: Long): Boolean {
+        val row = rowOf(id)?.takeUnless { isCut(id) } ?: return false
+        val top = topOf(row)
+        val from = (-top).coerceAtLeast(0)
+        val to = minOf(row.size, free - top)
+        return to > from && parts.firstUnseen(id, to, row.size) == null
+    }
+
+    /** While a tap still moves the list. */
+    var isGoing by mutableStateOf(false)
+        private set
 
     /** How many unread messages are below, also in part. The one a tap went to isn't among them. */
     val left get() = ahead.count
@@ -156,6 +192,10 @@ internal class ReadingOn(
 
     private class Step(val id: Long, val unseen: Int, val job: Job)
     private var going: Step? = null
+        set(value) {
+            field = value
+            isGoing = value != null
+        }
 
     /** While a message that was cut short opens, which moves the list by itself. */
     private var isOpening = false
@@ -178,6 +218,7 @@ internal class ReadingOn(
                     memory.marked -= message.id
                     memory.done -= message.id
                     parts.forget(message.id)
+                    if (memory.focused == message.id) memory.focused = null
                 }
             }
         }
@@ -402,14 +443,14 @@ internal class ReadingOn(
             memory.isArriving = false
             next()?.let { id ->
                 memory.focused = id
-                if (isCut(id)) rows.message(id)?.let { changes.of(it).length.showAll() }
                 onArrived(id)
             }
         } else {
             // Until you scroll yourself, only a tap goes on from one to the next.
             if (!memory.isPaused) look()
-            if (memory.hasRoom && memory.fresh.isNotEmpty() && left == 0 && !list.canScrollBackward) memory.isOn = true
+            if (endsAtOnce()) memory.isOn = true
         }
+        isOpen = true
     }
 
     /** Puts the first unread message at its place before anything has been drawn, after you came here with the button. */
