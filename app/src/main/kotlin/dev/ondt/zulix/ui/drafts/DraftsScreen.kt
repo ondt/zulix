@@ -225,7 +225,7 @@ fun DraftsContent(
         }
     }
     if (isConfirming) {
-        DeleteAllDialog(onDismiss = { isConfirming = false }) {
+        DeleteAllDraftsDialog(onDismiss = { isConfirming = false }) {
             isConfirming = false
             onDeleteAll()
         }
@@ -308,7 +308,7 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
                     { isOpen = false },
                     listOf(
                         MenuAction(stringResource(R.string.drafts_select_all), R.drawable.ic_symbol_check, onClick = onSelectAll),
-                        MenuAction(stringResource(R.string.drafts_delete_all), R.drawable.ic_symbol_delete, onClick = onDeleteAll),
+                        deleteAllDraftsAction(onClick = onDeleteAll),
                     ),
                 )
             }
@@ -329,7 +329,16 @@ private fun SelectionTopBar(count: Int, onCancel: () -> Unit, onSelectAll: (() -
 )
 
 @Composable
-private fun DeleteAllDialog(onDismiss: () -> Unit, onDelete: () -> Unit) = QuestionDialog(
+internal fun deleteAllDraftsAction(isEnabled: Boolean = true, onClick: () -> Unit) = MenuAction(
+    stringResource(R.string.drafts_delete_all),
+    R.drawable.ic_symbol_delete,
+    isEnabled,
+    isDestructive = true,
+    onClick = onClick,
+)
+
+@Composable
+internal fun DeleteAllDraftsDialog(onDismiss: () -> Unit, onDelete: () -> Unit) = QuestionDialog(
     Question.DELETE_ALL_DRAFTS,
     stringResource(R.string.drafts_delete_all_title),
     stringResource(R.string.delete),
