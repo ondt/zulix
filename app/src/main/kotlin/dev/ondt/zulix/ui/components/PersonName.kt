@@ -2,12 +2,12 @@ package dev.ondt.zulix.ui.components
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -20,7 +20,6 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** The profile picture of [user], for every place that shows one. Gray for someone who isn't known. */
 @Composable
@@ -53,12 +52,12 @@ fun PersonName(
     if (id == realm.selfUserId) {
         Text(
             " " + stringResource(R.string.you_marker),
-            color = color.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
+            color = color.takeOrElse { rowDetailsColor },
             maxLines = 1,
             style = style,
         )
     }
     // As in the web app's typeahead_list_item.hbs, before the robot.
     realm.statusEmojiOf(id)?.let { StatusEmojiView(it) }
-    if (user?.isBot == true) BotMark(color.takeOrElse { ZulixTheme.colors.botIcon })
+    if (user?.isBot == true) if (color.isSpecified) BotMark(color) else BotMark()
 }

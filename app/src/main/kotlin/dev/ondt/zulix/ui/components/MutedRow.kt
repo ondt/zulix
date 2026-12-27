@@ -38,10 +38,21 @@ fun rowContainer(isUnread: Boolean = false): Color = when {
 val rowNameColor: Color
     @Composable get() = if (isInMutedRow) ZulixTheme.colors.muted.name else MaterialTheme.colorScheme.onSurface
 
+/** Whether it's in the title of a row marked with the accent color, on which the usual gray is hard to read. */
+internal val LocalIsInMarkedRow = compositionLocalOf { false }
+
 /** The rest of a row's text. */
 val rowDetailsColor: Color
-    @Composable get() = if (isInMutedRow) ZulixTheme.colors.muted.name else MaterialTheme.colorScheme.onSurfaceVariant
+    @Composable get() = when {
+        LocalIsInMarkedRow.current -> MaterialTheme.colorScheme.onPrimaryContainer
+        isInMutedRow -> ZulixTheme.colors.muted.name
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
 /** The icons beside it. */
 val rowIconColor: Color
-    @Composable get() = if (isInMutedRow) ZulixTheme.colors.muted.icon else MaterialTheme.colorScheme.onSurfaceVariant
+    @Composable get() = when {
+        LocalIsInMarkedRow.current -> MaterialTheme.colorScheme.onPrimaryContainer
+        isInMutedRow -> ZulixTheme.colors.muted.icon
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }

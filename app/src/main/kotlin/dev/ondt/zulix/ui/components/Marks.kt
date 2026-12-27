@@ -33,7 +33,7 @@ fun Mark(@DrawableRes icon: Int, @StringRes description: Int, modifier: Modifier
 
 /** The robot behind a bot's name, which should leave it its room. */
 @Composable
-fun BotMark(tint: Color = ZulixTheme.colors.botIcon) =
+fun BotMark(tint: Color = if (LocalIsInMarkedRow.current) rowIconColor else ZulixTheme.colors.botIcon) =
     AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, tint, stringResource(R.string.bot))
 
 /**

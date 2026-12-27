@@ -26,6 +26,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -243,6 +244,7 @@ fun GroupRow(
 
         else -> groupColors(container, color.takeOrElse { rowNameColor })
     }
+    val title = @Composable { CompositionLocalProvider(LocalIsInMarkedRow provides (takesEnter || isMarked), content) }
     val padding = contentPadding ?: if (buttons == null) ListItemDefaults.ContentPadding else ButtonsPadding
     val leading = if (buttons == null || lead == null) lead else ({ Box(Modifier.padding(ButtonsContentPadding)) { lead() } })
     val trailing: (@Composable () -> Unit)? = when {
@@ -271,7 +273,7 @@ fun GroupRow(
             colors = colors,
             elevation = ListItemDefaults.elevation(elevation),
             contentPadding = padding,
-            content = content,
+            content = title,
         )
     } else {
         SegmentedListItem(
@@ -289,7 +291,7 @@ fun GroupRow(
             colors = colors,
             elevation = ListItemDefaults.elevation(elevation),
             contentPadding = padding,
-            content = content,
+            content = title,
         )
     }
 }
