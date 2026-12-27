@@ -12,7 +12,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.ProvideTextStyle
@@ -50,16 +49,16 @@ fun MainButton(
     val height = if (isLarge) ButtonDefaults.MediumContainerHeight else ButtonDefaults.MinHeight
     Button(
         onClick,
-        if (isLarge) ButtonDefaults.shapesFor(height) else ButtonDefaults.shapes(),
+        ButtonDefaults.shapesFor(height),
         modifier.heightIn(min = height),
         enabled && !isBusy,
-        contentPadding = if (isLarge) ButtonDefaults.contentPaddingFor(height, icon != null) else ButtonDefaults.ContentPadding,
+        contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = icon != null),
     ) {
         if (icon != null) {
-            AppIcon(icon, size = if (isLarge) ButtonDefaults.iconSizeFor(height) else ButtonDefaults.IconSize)
-            Spacer(Modifier.width(if (isLarge) ButtonDefaults.iconSpacingFor(height) else ButtonDefaults.IconSpacing))
+            AppIcon(icon, size = ButtonDefaults.iconSizeFor(height))
+            Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
         }
-        ProvideTextStyle(if (isLarge) ButtonDefaults.textStyleFor(height) else LocalTextStyle.current) {
+        ProvideTextStyle(ButtonDefaults.textStyleFor(height)) {
             BusyLabel(text, isBusy, LocalContentColor.current)
         }
     }
