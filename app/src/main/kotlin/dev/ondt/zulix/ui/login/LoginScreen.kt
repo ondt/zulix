@@ -333,6 +333,8 @@ private fun AppMark() = Box(
 /** Of the app and of the organization, which takes its place. */
 private val PictureSize = 72.dp
 
+private enum class LoginMethod { BROWSER, PASSWORD, API_KEY }
+
 @Composable
 private fun MethodStep(
     state: LoginUiState,
@@ -345,9 +347,11 @@ private fun MethodStep(
     options: LoginOptions,
 ) {
     var usesApiKey by rememberSaveable { mutableStateOf(false) }
-    var usedBrowser by rememberSaveable { mutableStateOf(false) }
-    // What the server says of a password is shown at its field.
-    val refusal = (state.error as? ZulipException).takeUnless { usedBrowser }?.let { errorMessage(it) }
+    var tried by rememberSaveable { mutableStateOf<LoginMethod?>(null) }
+    // Only where it was tried, so that a wrong password isn't an error of the API key.
+    val error = state.error.takeIf { tried == null || (tried == LoginMethod.API_KEY) == usesApiKey }
+    // What the server says of a password or key is shown at its field.
+    val refusal = (error as? ZulipException).takeUnless { tried == LoginMethod.BROWSER }?.let { errorMessage(it) }
     BackHandler(usesApiKey || options.again == null) { if (usesApiKey) usesApiKey = false else onChangeServer() }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         OrganizationPicture(server.realmIcon?.let { resolveRealmUrl(server.realmUrl, it) }, PictureSize)
@@ -362,10 +366,10 @@ private fun MethodStep(
             )
         }
     }
-    if (options.again != null && state.error == null) {
+    if (options.again != null && error == null) {
         Text(stringResource(options.again.ending.explanation), textAlign = TextAlign.Center)
     }
-    if (state.error != null && refusal == null) RequestError(errorMessage(state.error))
+    if (error != null && refusal == null) RequestError(errorMessage(error))
     if (usesApiKey) {
         Text(
             stringResource(R.string.login_api_key_help),
@@ -374,7 +378,7 @@ private fun MethodStep(
         )
         key("api key") {
             CredentialsForm(state, refusal, R.string.login_email, R.string.login_api_key, options.again?.email.orEmpty()) { email, key ->
-                usedBrowser = false
+                tried = LoginMethod.API_KEY
                 onApiKey(email, key)
             }
         }
@@ -385,7 +389,7 @@ private fun MethodStep(
         Column {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 BrowserMethods(state, server.externalMethods, canBrowsePrivately) { method, isPrivate ->
-                    usedBrowser = true
+                    tried = LoginMethod.BROWSER
                     onBrowser(method, isPrivate)
                 }
             }
@@ -412,7 +416,7 @@ private fun MethodStep(
             R.string.login_password,
             options.again?.email.orEmpty(),
         ) { name, password ->
-            usedBrowser = false
+            tried = LoginMethod.PASSWORD
             onPassword(name, password)
         }
     }
