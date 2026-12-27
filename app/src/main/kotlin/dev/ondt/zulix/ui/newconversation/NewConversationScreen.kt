@@ -51,6 +51,7 @@ import dev.ondt.zulix.core.session.directCandidates
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.FormAction
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
@@ -63,7 +64,6 @@ import dev.ondt.zulix.ui.components.PersonPill
 import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.PillSelection
 import dev.ondt.zulix.ui.components.ShowMarked
-import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.WithPills
 import dev.ondt.zulix.ui.components.beforeTap
 import dev.ondt.zulix.ui.components.groupItems
@@ -210,9 +210,9 @@ fun NewConversationContent(
     Scaffold(
         topBar = {
             PageTopBar(stringResource(if (isDirect) R.string.new_direct_message else R.string.new_message), onBack) {
-                // In the bar, so that it keeps its place and the keyboard never covers it. A channel is picked with a tap.
+                // A channel is picked with a tap.
                 if (pickedIds.isNotEmpty()) {
-                    TextAction(
+                    FormAction(
                         stringResource(R.string.new_conversation_start),
                         { onStart(Conversation.Direct.of(pickedIds, realm.selfUserId)) },
                     )

@@ -1,9 +1,11 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
@@ -17,9 +19,12 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.ui.WhileAwake
@@ -60,6 +65,20 @@ fun MainButton(
     }
 }
 
+/** The main action of a form, at the end of its [PageTopBar], where the keyboard never covers it. */
+@Composable
+fun FormAction(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    isBusy: Boolean = false,
+    /** How far the groups and fields below it are from the edge on a narrow screen. The button ends there too. */
+    margin: Dp = GroupMargin,
+) = MainButton(text, onClick, Modifier.padding(start = 8.dp, end = margin - TopBarEnd), enabled, isBusy)
+
+/** What Material's top bar leaves free after its last action. */
+private val TopBarEnd = 4.dp
+
 /** A text button. [color] is the error color for what deletes something. */
 @Composable
 fun TextAction(
@@ -91,10 +110,12 @@ fun RequestButton(
     ButtonDefaults.textButtonColors(contentColor = color),
 ) { BusyLabel(text, isBusy, color) }
 
-/** What any other kind of button that sends a request has on it. The button has to be disabled while [isBusy]. */
+/** What any other kind of button that sends a request has on it. The button has to be disabled while [isBusy], and keeps its width. */
 @Composable
-fun BusyLabel(text: String, isBusy: Boolean, color: Color = MaterialTheme.colorScheme.primary) =
-    if (isBusy) SmallSpinner(Modifier.loadingSemantics(), color) else Text(text)
+fun BusyLabel(text: String, isBusy: Boolean, color: Color = MaterialTheme.colorScheme.primary) = Box(contentAlignment = Alignment.Center) {
+    Text(text, if (isBusy) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier)
+    if (isBusy) SmallSpinner(Modifier.loadingSemantics(), color)
+}
 
 /** A spinner in a line of text or in a button. */
 @Composable

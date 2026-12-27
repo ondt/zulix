@@ -95,6 +95,7 @@ import dev.ondt.zulix.ui.components.FormPage
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MenuGroup
 import dev.ondt.zulix.ui.components.NAME
@@ -248,7 +249,7 @@ private fun refusal(realm: RealmState, from: Conversation.Topic, channelId: Int)
     }
 }
 
-private val FormMargin = Modifier.padding(horizontal = 16.dp)
+private val FormMargin = Modifier.padding(horizontal = GroupMargin)
 
 /** What's below it, in small letters as a field's own label. */
 @Composable
@@ -428,7 +429,7 @@ private fun TopicNote(exists: Boolean, problem: String?) = Box {
 @Composable
 private fun WhichMessages(selected: PropagateMode?, place: TopicPlace?, isEnabled: Boolean, onChoose: (PropagateMode) -> Unit) = Column {
     Heading(R.string.action_move_short)
-    Group(Modifier.selectableGroup(), sideMargin = 16.dp) {
+    Group(Modifier.selectableGroup()) {
         for (mode in PropagateMode.entries) {
             val label = when (mode) {
                 PropagateMode.ONE -> R.string.move_one

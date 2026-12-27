@@ -37,8 +37,7 @@ fun FormPage(
     Scaffold(
         topBar = {
             PageTopBar(title, onClose, isForm = true) {
-                // In the bar, so that the keyboard never covers it.
-                RequestButton(action, isBusy, onConfirm, enabled = canConfirm)
+                FormAction(action, onConfirm, canConfirm, isBusy)
             }
         },
     ) { padding ->

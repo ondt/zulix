@@ -49,11 +49,11 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.ui.components.FormAction
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.FullScreenDialog
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PlainChoice
-import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestErrorBanner
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.TextAction
@@ -119,7 +119,7 @@ fun ReportMessageDialog(report: MessageReport, viewModel: FeedViewModel, onDismi
 private fun ReportForm(report: MessageReport, realm: RealmState, onSubmit: () -> Unit, onClose: () -> Unit) = Scaffold(
     topBar = {
         PageTopBar(stringResource(R.string.report_title), onClose, isForm = true) {
-            RequestButton(stringResource(R.string.report_submit), report.request.isRunning, onSubmit, enabled = report.canSubmit)
+            FormAction(stringResource(R.string.report_submit), onSubmit, report.canSubmit, report.request.isRunning, RowMargin)
         }
     },
 ) { padding ->
@@ -144,7 +144,8 @@ private fun ReportForm(report: MessageReport, realm: RealmState, onSubmit: () ->
 }
 
 /** The rows bring margins of their own. */
-private val FormMargin = Modifier.padding(horizontal = 16.dp)
+private val RowMargin = 16.dp
+private val FormMargin = Modifier.padding(horizontal = RowMargin)
 
 @Composable
 private fun Question(text: String, modifier: Modifier = Modifier) =

@@ -60,9 +60,9 @@ import coil3.toBitmap
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.Picture
 import dev.ondt.zulix.ui.components.CenteredLoadingIndicator
+import dev.ondt.zulix.ui.components.FormAction
 import dev.ondt.zulix.ui.components.FullScreenDialog
 import dev.ondt.zulix.ui.components.PageTopBar
-import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestErrorBanner
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.errorMessage
@@ -178,9 +178,8 @@ internal fun PictureCropper(uri: Uri, action: String, onDone: () -> Unit, saving
         Scaffold(
             topBar = {
                 PageTopBar(stringResource(R.string.profile_picture_crop), onDone, isForm = true) {
-                    RequestButton(
+                    FormAction(
                         action,
-                        isBusy = isSaving,
                         onClick = {
                             picture?.let {
                                 val square = crop.square(Size(it.width.toFloat(), it.height.toFloat()))
@@ -191,6 +190,7 @@ internal fun PictureCropper(uri: Uri, action: String, onDone: () -> Unit, saving
                             }
                         },
                         enabled = picture != null,
+                        isBusy = isSaving,
                     )
                 }
             },
