@@ -120,7 +120,7 @@ fun ChannelNotificationsContent(
             opened = picked
         }
     }
-    opened?.let { ExceptionSheet(it, realm, onSet, onReset) { opened = null } }
+    opened?.let { ChannelNotificationsSheet(it, realm, onSet, onReset) { opened = null } }
 }
 
 @Composable
@@ -144,10 +144,10 @@ private val ChannelNotification.title
         ChannelNotification.WILDCARDS -> R.string.notify_wildcards
     }
 
-/** What one channel notifies of. */
+/** What one channel notifies of. On another sheet, it's a step of that. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ExceptionSheet(
+internal fun ChannelNotificationsSheet(
     channelId: Int,
     realm: RealmState,
     onSet: (Int, ChannelNotification, Boolean) -> Unit,

@@ -196,20 +196,23 @@ internal fun ChannelFacts(channel: Channel, realm: RealmState) = Column(
         val text = if (posters.isEmpty()) stringResource(R.string.group_role_nobody) else posters.joinToString { NAME }
         Fact(stringResource(R.string.channel_who_can_post), text, posters)
     }
-    channel.createdAt?.let {
-        val date = Times.recentDate(Times.day(Instant.ofEpochSecond(it)), withYear = true)
-        val creator = channel.creatorId?.let(realm.users::get)
-        if (creator == null) {
-            Note(stringResource(R.string.channel_created, date))
-        } else {
-            TextWithNames(
-                AnnotatedString(stringResource(R.string.channel_created_by, NAME, date)),
-                listOf(personInText(creator.id, realm)),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-    }
+    CreatedBy(channel, realm)
+}
+
+/** Who made a channel and when, as far as that's known. */
+@Composable
+internal fun CreatedBy(channel: Channel, realm: RealmState, modifier: Modifier = Modifier) {
+    val date = Times.recentDate(Times.day(Instant.ofEpochSecond(channel.createdAt ?: return)), withYear = true)
+    val creator = channel.creatorId?.let(realm.users::get)
+    TextWithNames(
+        AnnotatedString(
+            if (creator == null) stringResource(R.string.channel_created, date) else stringResource(R.string.channel_created_by, NAME, date),
+        ),
+        listOfNotNull(creator?.let { personInText(it.id, realm) }),
+        modifier,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 /** Who may post, groups first, or null if everyone may, or an older server doesn't say. */

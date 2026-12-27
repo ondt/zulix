@@ -43,6 +43,7 @@ import dev.ondt.zulix.core.session.canRejoin
 import dev.ondt.zulix.core.session.canRemoveFrom
 import dev.ondt.zulix.core.session.canSubscribe
 import dev.ondt.zulix.core.session.canUnsubscribe
+import dev.ondt.zulix.core.session.isLostWithoutYou
 import dev.ondt.zulix.core.session.isYourBot
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.UnsubscribeDialog
@@ -400,21 +401,28 @@ private fun UserGroupRow(
     ) { Text(directory.groupName(group), maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
+/** Asks before someone is taken out of [channel], also yourself. */
 @Composable
-private fun LeaveChannelDialog(channel: Channel, user: User, realm: RealmState, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun LeaveChannelDialog(channel: Channel, user: User, realm: RealmState, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val confirm = {
         onDismiss()
         onConfirm()
     }
     if (user.id == realm.selfUserId) return UnsubscribeDialog(channel, realm, onDismiss, confirm)
+    val isLast = remember(channel.id) { realm.isLostWithoutYou(channel) }
     QuestionDialog(
-        Question.UNSUBSCRIBE_PERSON,
+        if (channel.isPrivate) Question.UNSUBSCRIBE_PERSON_FOR_GOOD else Question.UNSUBSCRIBE_PERSON,
         stringResource(R.string.profile_unsubscribe_title, user.name, NAME),
         stringResource(R.string.channel_unsubscribe),
         confirm,
         onDismiss,
+        isDestructive = channel.isPrivate,
         titleNames = listOf(channelInText(channel)),
-        text = if (channel.isPrivate) ({ Text(stringResource(R.string.profile_unsubscribe_private_text)) }) else null,
+        text = if (channel.isPrivate) {
+            { Text(stringResource(if (isLast) R.string.channel_unsubscribe_last_person_text else R.string.profile_unsubscribe_private_text)) }
+        } else {
+            null
+        },
     )
 }
 

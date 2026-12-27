@@ -41,12 +41,14 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.ChannelNotification
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.search.toLink
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canRead
 import dev.ondt.zulix.core.session.canRejoin
+import dev.ondt.zulix.core.session.canSeeSettings
 import dev.ondt.zulix.core.session.isLostWithoutYou
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
@@ -68,6 +70,7 @@ import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.home.ChannelAction
+import dev.ondt.zulix.ui.settings.ChannelNotificationsSheet
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -107,6 +110,9 @@ internal enum class ChannelDeed(@StringRes val label: Int, @DrawableRes val icon
     MARK_READ(R.string.mark_all_read, R.drawable.ic_symbol_mark_chat_read),
     FEED(R.string.channel_feed, R.drawable.ic_symbol_format_align_left),
     TOPICS(R.string.channel_topic_list, R.drawable.ic_symbol_topic),
+    SUBSCRIBERS(R.string.new_channel_subscribers, R.drawable.ic_symbol_group),
+    NOTIFICATIONS(R.string.channel_notifications, R.drawable.ic_symbol_notifications),
+    SETTINGS(R.string.channel_settings, R.drawable.ic_symbol_settings),
     COPY_LINK(R.string.copy_link_to_channel, R.drawable.ic_symbol_link),
     COLOR(R.string.channel_change_color, R.drawable.ic_symbol_colorize),
     ADD_TO_HOME_SCREEN(R.string.add_to_home_screen, R.drawable.ic_symbol_add_to_home_screen),
@@ -115,6 +121,13 @@ internal enum class ChannelDeed(@StringRes val label: Int, @DrawableRes val icon
     MARK_UNREAD(R.string.mark_all_unread, R.drawable.ic_symbol_mark_chat_unread),
     UNSUBSCRIBE(R.string.channel_unsubscribe, R.drawable.ic_symbol_cancel),
 }
+
+/** Those that lead further. */
+private val ChannelDeed.end: (@Composable () -> Unit)?
+    get() = when (this) {
+        ChannelDeed.SUBSCRIBERS, ChannelDeed.NOTIFICATIONS, ChannelDeed.SETTINGS -> ({ AppIcon(R.drawable.ic_symbol_chevron_right) })
+        else -> null
+    }
 
 /** What a channel's sheet has: [isYours] for mute and pin, [canSubscribe] for that, and the rows below. */
 private class Offer(val isYours: Boolean, val canSubscribe: Boolean, val deeds: List<ChannelDeed>)
@@ -135,6 +148,10 @@ private fun RealmState.offer(channel: Channel, canAddToHomeScreen: Boolean, view
             ChannelDeed.FEED -> hasViews && ChannelAction.FEED in views
 
             ChannelDeed.TOPICS -> hasViews && ChannelAction.TOPICS in views
+
+            ChannelDeed.SUBSCRIBERS, ChannelDeed.SETTINGS -> canSeeSettings(channel)
+
+            ChannelDeed.NOTIFICATIONS -> isYours
 
             ChannelDeed.COPY_LINK -> true
 
@@ -167,6 +184,7 @@ private fun ChannelActions(
     // As it opened. The rows would move as you go to touch them.
     val offer = remember(id) { realm.offer(channel, viewModel.canAddToHomeScreen(), views) }
     var showsColors by rememberSaveable { mutableStateOf(false) }
+    var showsNotifications by rememberSaveable { mutableStateOf(false) }
     var isAsking by rememberSaveable { mutableStateOf(false) }
 
     fun act(deed: ChannelDeed) = when (deed) {
@@ -177,6 +195,12 @@ private fun ChannelActions(
         ChannelDeed.FEED -> goTo { onNavigate(Screen.Feed(Narrow.InChannel(id))) }
 
         ChannelDeed.TOPICS -> goTo { onNavigate(Screen.ChannelTopics(id)) }
+
+        ChannelDeed.SUBSCRIBERS -> goTo { onNavigate(Screen.ChannelSubscribers(id)) }
+
+        ChannelDeed.NOTIFICATIONS -> showsNotifications = true
+
+        ChannelDeed.SETTINGS -> goTo { onNavigate(Screen.ChannelSettings(id)) }
 
         ChannelDeed.COPY_LINK -> {
             viewModel.link(id)?.let(copy)
@@ -204,10 +228,13 @@ private fun ChannelActions(
     // The buttons have 4 dp of their touch area below them.
     if (offer.isYours || offer.canSubscribe) Spacer(Modifier.height(8.dp))
     Group {
-        offer.deeds.forEach { GroupRow(stringResource(it.label), onClick = { act(it) }, icon = it.icon) }
+        offer.deeds.forEach { GroupRow(stringResource(it.label), onClick = { act(it) }, icon = it.icon, end = it.end) }
     }
 
     if (showsColors) ChannelColorSheet(channel, { viewModel.setColor(id, it) }) { showsColors = false }
+    if (showsNotifications) {
+        ChannelNotificationsSheet(id, realm, viewModel::setNotification, viewModel::resetNotifications) { showsNotifications = false }
+    }
     if (isAsking) {
         UnsubscribeDialog(channel, realm, { isAsking = false }) {
             isAsking = false
@@ -307,6 +334,14 @@ internal class ChannelSheetViewModel @Inject constructor(
 
     fun setColor(channelId: Int, color: String) {
         viewModelScope.launch { session.setChannelColor(channelId, color) }
+    }
+
+    fun setNotification(channelId: Int, kind: ChannelNotification, isOn: Boolean) {
+        viewModelScope.launch { session.setChannelNotification(channelId, kind, isOn) }
+    }
+
+    fun resetNotifications(channelId: Int) {
+        viewModelScope.launch { session.resetChannelNotifications(channelId) }
     }
 
     /** The list shows it once the server says so in an event, as the web app does: only it knows what you get along with it. */
