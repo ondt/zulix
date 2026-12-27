@@ -65,9 +65,8 @@ fun rememberSavedTopicLinks(session: ZulipSession): (Conversation.Topic) -> List
 fun rememberTopicLinks(topic: Conversation.Topic, realm: RealmState): List<LinkedText> {
     val savedLinks = LocalSavedTopicLinks.current
     val saved by remember(topic, savedLinks) { derivedStateOf { savedLinks(topic) } }
-    return saved ?: remember(topic, realm.linkifiers) {
-        realm.linkifiers.linksIn(topic.topic).map { LinkedText(topic.topic.substring(it.start, it.end), it.url) }
-    }
+    // By the name's text, as topics are equal in whichever case, and linkifiers aren't.
+    return saved ?: remember(topic.topic, realm.linkifiers) { realm.linkifiers.linksIn(topic.topic) }
 }
 
 /** Whether names have links at all, as chosen in the settings. A topic's sheet has a row for each either way. */

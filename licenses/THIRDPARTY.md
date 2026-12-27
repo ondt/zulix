@@ -30,6 +30,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | emoji-datasource, through Zulip | the emoji picker's catalog | MIT |
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | Pygments and jsx-lexer, through Zulip | the names of code languages | BSD-2-Clause and MIT, popularity from Zulip Apache-2.0 |
+| tlds | the list of top-level domains | MIT |
 | katex.css rules | math layout code | MIT |
 | Compose Material 3 by Google | the loading indicator | Apache-2.0 |
 | Firebase for Android by Google, and UnifiedPush | requests for push tokens, in the version for F-Droid | Apache-2.0 |
@@ -350,6 +351,13 @@ License: BSD-2-Clause (Pygments-BSD-2-Clause.txt), Expat (MIT, jsx-lexer-MIT.txt
  Apache-2.0 (Apache-2.0.txt)
 Comment: The names of the languages for code blocks, and how popular they are according to Zulip, made
  by tools/generate-code-languages.py.
+
+Files: core/src/main/resources/links/top-level-domains.txt
+Source: tlds 2026093003, https://github.com/kichik/tlds
+Copyright: 2017 Amir Szekely
+License: Expat (MIT, tlds-MIT.txt)
+Comment: Made by tools/generate-top-level-domains.py, without a few that are mostly file name extensions, as
+ in Zulip.
 
 Files: core/src/main/kotlin/dev/ondt/zulix/core/content/KatexLayout.kt
 Source: katex.css of KaTeX 0.17.0, https://katex.org

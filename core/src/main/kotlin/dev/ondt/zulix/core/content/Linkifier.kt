@@ -22,20 +22,18 @@ data class Linkifier(val pattern: String, val urlTemplates: List<String>, val re
         }
     }
 
-    /** What it makes links of in the name of a [topic]. */
-    internal fun linksIn(topic: String): List<TopicLink> = buildList {
+    /** What the server's topic_links finds with it in the name of a [topic]. */
+    internal fun matchesIn(topic: String): List<TopicLinkMatch> = buildList {
         val pattern = compiled ?: return@buildList
         val template = urlTemplates.firstOrNull() ?: return@buildList
+        val match = pattern.matcher(topic)
         var from = 0
-        while (from < topic.length) {
-            // Of the rest alone, as what's around one may also be around the next.
-            val match = pattern.matcher(topic.substring(from))
-            if (!match.find()) return@buildList
-            val start = from + match.start(1)
-            val end = from + match.end(1)
-            val values = pattern.namedGroups().keys.mapNotNull { name -> match.group(name)?.let { name to it } }.toMap()
-            if (end > start) add(TopicLink(start, end, expandUriTemplate(template, values)))
-            from = maxOf(end, from + 1)
+        while (from < topic.length && match.find(from)) {
+            val values = pattern.namedGroups().keys.associateWith { name -> match.group(name) }
+            val url = expandServerTemplate(template, values) ?: return@buildList
+            add(TopicLinkMatch(LinkedText(match.group(1), url), topic.codePointCount(0, match.start())))
+            // What's behind one may also be what's in front of the next.
+            from = maxOf(match.end(1), from + 1)
         }
     }
 
