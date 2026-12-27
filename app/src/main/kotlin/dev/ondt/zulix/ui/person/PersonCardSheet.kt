@@ -43,6 +43,8 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.Tile
+import dev.ondt.zulix.ui.components.Tiles
 import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.rememberCopy
@@ -53,8 +55,6 @@ import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.EmojiView
 import dev.ondt.zulix.ui.feed.MessageAction
-import dev.ondt.zulix.ui.feed.Tile
-import dev.ondt.zulix.ui.feed.Tiles
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 private val PictureSize = 72.dp

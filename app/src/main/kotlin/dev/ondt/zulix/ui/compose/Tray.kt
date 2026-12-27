@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -55,6 +54,7 @@ import dev.ondt.zulix.ui.components.FloatingElevation
 import dev.ondt.zulix.ui.components.animatedTile
 import dev.ondt.zulix.ui.components.holdScroll
 import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.components.tileShape
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
 import sh.calvin.reorderable.ReorderableItem
@@ -170,7 +170,7 @@ private fun Tile(
     val shape = MaterialTheme.shapes.large
     val colors = MaterialTheme.colorScheme
     Column(
-        Modifier.scale(scale).shadow(if (isDragging) FloatingElevation else 0.dp, shape).clip(shape)
+        Modifier.scale(scale).shadow(if (isDragging) FloatingElevation else 0.dp, shape).tileShape(isOn = false, interactions)
             .background(if (isDragging) colors.surfaceContainerHighest else colors.surfaceContainer)
             .clickable(interactions, ripple(), state.isEnabled, role = Role.Button, onClick = onClick)
             .then(modifier).fillMaxWidth().padding(horizontal = 2.dp, vertical = 3.dp)
@@ -179,7 +179,7 @@ private fun Tile(
         Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         Alignment.CenterHorizontally,
     ) {
-        AppIcon(tool.icon, tint = colors.primary)
+        AppIcon(tool.icon, tint = colors.onSurfaceVariant)
         val label = state.label ?: stringResource(tool.label)
         val spoken = state.label ?: stringResource(tool.fullLabel)
         val style = MaterialTheme.typography.labelMedium

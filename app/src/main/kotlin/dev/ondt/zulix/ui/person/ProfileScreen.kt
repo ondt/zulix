@@ -4,20 +4,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -32,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -51,14 +44,14 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.Group
-import dev.ondt.zulix.ui.components.GroupHeading
-import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.PageTitle
+import dev.ondt.zulix.ui.components.Tile
+import dev.ondt.zulix.ui.components.Tiles
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
-import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.EmojiView
@@ -212,32 +205,28 @@ private fun StatusPill(userId: Int, realm: RealmState, yours: StatusViewModel?) 
 }
 
 @Composable
-private fun ColumnScope.ActionButtons(
+private fun ActionButtons(
     user: User,
     realm: RealmState,
     screen: Screen.Profile,
     viewModel: ProfileViewModel,
     onNavigate: (Screen) -> Unit,
 ) {
-    val actions = personActions(user.id, user, realm, here = { null }, screen.from, viewModel::writeIn, onNavigate)
-    if (actions.isEmpty()) return
+    val offered = personActions(user.id, user, realm, here = { null }, screen.from, viewModel::writeIn, onNavigate)
+    if (offered.isEmpty()) return
     var asksToMute by rememberSaveable { mutableStateOf(false) }
     val isMuted = user.id in realm.mutedUserIds
-    val count = if (user.id == realm.selfUserId) actions.size else actions.size + 1
-    Row(
-        // Four fill the page, and fewer stay as close to each other.
-        Modifier.align(Alignment.CenterHorizontally).widthIn(max = 108.dp * count).fillMaxWidth().padding(horizontal = 8.dp).padding(
-            bottom = 20.dp,
-        ),
-    ) {
-        actions.forEach { ActionButton(it.look, it.isMain, Modifier.weight(1f), it.run) }
-        if (user.id != realm.selfUserId) {
-            val label = if (isMuted) R.string.unmute else R.string.mute
-            val icon = if (isMuted) R.drawable.ic_symbol_person else R.drawable.ic_symbol_person_off
-            ActionButton(MessageAction.Look(muteLabel(user, isMuted), icon, label), isMain = false, Modifier.weight(1f)) {
-                if (isMuted) viewModel.setMuted(false) else asksToMute = true
-            }
+    val actions = if (user.id == realm.selfUserId) {
+        offered
+    } else {
+        val label = if (isMuted) R.string.unmute else R.string.mute
+        val icon = if (isMuted) R.drawable.ic_symbol_person else R.drawable.ic_symbol_person_off
+        offered + PersonAction(MessageAction.Look(muteLabel(user, isMuted), icon, label), Leads.NOWHERE, isMain = false) {
+            if (isMuted) viewModel.setMuted(false) else asksToMute = true
         }
+    }
+    Tiles(actions, Modifier.padding(horizontal = GroupMargin).padding(bottom = 20.dp), isEven = true) { action, shift ->
+        Tile(action.look, isDestructive = false, shift, isMain = action.isMain, onClick = action.run)
     }
     if (asksToMute) {
         MuteUserDialog(user.name, onConfirm = {
@@ -245,33 +234,6 @@ private fun ColumnScope.ActionButtons(
             viewModel.setMuted(true)
         }) { asksToMute = false }
     }
-}
-
-/** Material's wide icon button, with its name below it. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ActionButton(look: MessageAction.Look, isMain: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
-    modifier,
-    Arrangement.spacedBy(6.dp),
-    Alignment.CenterHorizontally,
-) {
-    val colors = MaterialTheme.colorScheme
-    FilledIconButton(
-        onClick,
-        IconButtonDefaults.shapes(),
-        Modifier.size(IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)),
-        colors = if (isMain) {
-            IconButtonDefaults.filledIconButtonColors(colors.primaryContainer, colors.onPrimaryContainer)
-        } else {
-            IconButtonDefaults.filledIconButtonColors(colors.surfaceContainerHigh, colors.onSurface)
-        },
-    ) { AppIcon(look.icon, contentDescription = stringResource(look.label)) }
-    Text(
-        stringResource(look.short),
-        Modifier.clearAndSetSemantics {},
-        style = MaterialTheme.typography.labelMedium,
-        textAlign = TextAlign.Center,
-    )
 }
 
 /** All the channels or groups someone is in, from their [ProfileScreen]. */
