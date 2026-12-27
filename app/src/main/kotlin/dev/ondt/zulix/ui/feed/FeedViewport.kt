@@ -119,11 +119,12 @@ internal class FeedViewport(
     /**
      * Where the top of [row] goes once it's [growth] pixels taller: right below what covers the
      * feed's top, or lower if the feed ends before that. Known from the start, it's one steady
-     * movement also then, and not one the end of the feed cuts short.
+     * movement also then, and not one the end of the feed cuts short. With [hidden], that much of
+     * its start goes above that.
      */
-    private fun goal(row: LazyListItemInfo, growth: Int): Int {
+    fun goal(row: LazyListItemInfo, growth: Int = 0, hidden: Int = 0): Int {
         val info = list.layoutInfo
-        val top = info.viewportEndOffset - covered()
+        val top = info.viewportEndOffset - covered() + hidden
         val newest = info.visibleItemsInfo.firstOrNull { it.index == 0 } ?: return top
         return min(top, row.offset - newest.offset + row.size + growth)
     }

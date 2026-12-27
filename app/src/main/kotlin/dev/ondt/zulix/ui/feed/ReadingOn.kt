@@ -36,9 +36,6 @@ internal class ReadingMemory {
     /** Until the first message is at its place, after you came here with the button. */
     var isArriving = false
 
-    /** Whether that's from further up in the same feed, whose messages in between weren't loaded. */
-    var isFromHere = false
-
     /** From a tap on the button until you write or scroll back up. The arrow to the next conversation is only there meanwhile. */
     var isOn by mutableStateOf(false)
 
@@ -50,6 +47,9 @@ internal class ReadingMemory {
 
     /** Whether there's room for the button below the newest message. */
     var hasRoom by mutableStateOf(false)
+
+    /** The message a tap on the button went to last, until you scroll yourself, write or leave. */
+    var focused: Long? by mutableStateOf(null)
 
     /** Taps in a row, for telling once what holding the button does. */
     var taps = 0
@@ -90,8 +90,9 @@ internal interface FeedEdges {
 
 /**
  * Goes through the unread messages of a feed with the button over them. A tap brings the next one that hasn't been on the
- * screen whole to its place, which the [step] decides, one that's taller than the screen part by part. It never goes back
- * up, and only knows what's below the top of the screen.
+ * screen whole to the top, where "Show more" brings one too, and marks it as read. One that's taller than the screen then comes
+ * part by part. Near the newest message, where the list can't go on, only [ReadingMemory.focused] does. It never goes back up,
+ * and only knows what's below the top of the screen.
  */
 @Stable
 internal class ReadingOn(
@@ -108,7 +109,6 @@ internal class ReadingOn(
     /** Opens the feed again at an unread message that isn't loaded. */
     private val openAt: (Long) -> Unit,
 ) {
-    var step = ReadingStep.ONE
     var opensLong = true
 
     /** Whether the arrow to the next conversation can come here, which needs room. */
@@ -133,12 +133,22 @@ internal class ReadingOn(
     /** Unread messages newer than those that are loaded. */
     var beyond by mutableStateOf(emptyList<Long>())
 
-    /** How many are below, also in part. */
-    val left by derivedStateOf {
+    /** [count] messages are below, also in part, without the focused one. [hasPart] if that one has more to show. */
+    private data class Left(val count: Int, val hasPart: Boolean)
+
+    private val ahead by derivedStateOf {
         val from = below()
         val at = pending.binarySearch(from)
-        pending.size - (if (at < 0) -at - 1 else at) + beyond.size
+        val count = pending.size - (if (at < 0) -at - 1 else at) + beyond.size
+        val hasPart = memory.focused?.let { it >= from && pending.binarySearch(it) >= 0 } == true
+        Left(if (hasPart) count - 1 else count, hasPart)
     }
+
+    /** How many unread messages are below, also in part. The one a tap went to isn't among them. */
+    val left get() = ahead.count
+
+    /** Whether the message a tap went to has more to show. */
+    val hasPart get() = ahead.hasPart
 
     /** Whether the button showed while you read on. After that it's there as soon as you scroll away from the newest message. */
     var hasEnded by mutableStateOf(false)
@@ -149,6 +159,9 @@ internal class ReadingOn(
 
     /** While a message that was cut short opens, which moves the list by itself. */
     private var isOpening = false
+
+    /** Until the room for the arrow that the last tap made is laid out. */
+    private var makesRoom = false
     private var hasWaitingTap = false
 
     fun update(items: List<FeedItem>, before: Int) {
@@ -231,20 +244,21 @@ internal class ReadingOn(
         return if (visible.isEmpty()) 0 else between.coerceAtLeast(0) * visible.sumOf { it.size } / visible.size
     }
 
-    /** How far the list still has to move for the message with [id] to be at its place. */
+    /** Down to the button, under which nothing counts as seen. */
+    private val aboveButton get() = height - (edges.button - edges.bottom).coerceAtLeast(0)
+
+    /** How far the list still has to move for the message with [id] to be at the top, or its part from [unseen] on. */
     private fun toGo(id: Long, unseen: Int): ToGo {
         if (id !in rows.indexes) return ToGo(0)
-        val row = rowOf(id)
-        val top = row?.let(::topOf) ?: (height + guessBelow(id))
-        val view = StepView(height, height - (edges.button - edges.bottom).coerceAtLeast(0), row?.size ?: 0, unseen, edges.repeated)
-        val place = step.place(view)
+        val row = rowOf(id) ?: return ToGo(height + guessBelow(id), isGuess = true)
+        // Two lines show again above the next part.
+        val hidden = if (row.size > aboveButton) (unseen - edges.repeated).coerceAtLeast(0) else 0
+        val up = viewport.goal(row, hidden = hidden) - (row.offset + row.size)
         // With the last of the newest message, all the way to the end, as the button there is another one.
-        if (row == null || place + view.size > view.free || id != rows.newest) {
-            return ToGo(top - place, isGuess = row == null)
-        }
+        if (row.size - hidden > aboveButton || id != rows.newest) return ToGo(up)
         val end = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
         // While that's out of view, it's at least as far away as the room for the arrow.
-        return ToGo(maxOf(top - place, if (end != null) -end.offset else edges.room(hasArrow)))
+        return ToGo(maxOf(up, if (end != null) -end.offset else edges.room(hasArrow)))
     }
 
     fun tap() {
@@ -261,7 +275,6 @@ internal class ReadingOn(
 
             further != null -> {
                 memory.isArriving = true
-                memory.isFromHere = true
                 openAt(further)
             }
 
@@ -273,7 +286,7 @@ internal class ReadingOn(
         memory.isOn = true
         memory.hasUsed = true
         memory.taps++
-        if (step.isOneByOne) memory.isPaused = true
+        memory.isPaused = true
         makeRoom()
     }
 
@@ -290,6 +303,7 @@ internal class ReadingOn(
     }
 
     private fun goTo(id: Long) {
+        memory.focused = id
         val row = rowOf(id)
         val length = rows.message(id)?.let { changes.of(it).length }
         if (row != null && isCut(id)) return open(id)
@@ -297,7 +311,11 @@ internal class ReadingOn(
         if (row == null && opensLong) length?.showAll()
         val unseen = if (row == null) 0 else parts.firstUnseen(id, (-topOf(row)).coerceAtLeast(0), row.size) ?: 0
         // Known before it's there, so its strip fades on the way.
-        if (step.isOneByOne && row != null && row.size <= height - (edges.button - edges.bottom)) take(id)
+        if (row != null && row.size <= aboveButton) {
+            markRead(id)
+            memory.done += id
+            refresh()
+        }
         // Not started right here: making room may just have ended a fling, which would end this too.
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val self = coroutineContext.job
@@ -329,9 +347,14 @@ internal class ReadingOn(
 
     private fun open(id: Long) {
         isOpening = true
-        rows.message(id)?.let { changes.of(it).length.showMore() }
         scope.launch {
             try {
+                // Room made by this tap moves what the list counts from, and the place at the top is worked out before it opens.
+                if (makesRoom) {
+                    repeat(2) { withFrameNanos {} }
+                    makesRoom = false
+                }
+                rows.message(id)?.let { changes.of(it).length.showMore() }
                 // The hold on its edge begins with the next composition.
                 repeat(2) { withFrameNanos {} }
                 while (viewport.isHolding) withFrameNanos {}
@@ -346,18 +369,20 @@ internal class ReadingOn(
         }
     }
 
-    private fun onArrived(id: Long) = look(id.takeIf { step.isOneByOne })
-
-    private fun take(id: Long) {
-        memory.done += id
-        memory.marked += id
-        onSeen(listOf(id))
-        refresh()
+    private fun onArrived(id: Long) {
+        markRead(id)
+        look(only = id)
     }
 
-    /** Remembers what's on the screen of messages that haven't been there whole, or only of the one with the ID [only], which it then marks as read. */
+    /** However much of it shows, as you're at it now. */
+    private fun markRead(id: Long) {
+        if (memory.marked.add(id)) onSeen(listOf(id))
+    }
+
+    /** Remembers what's on the screen of messages that haven't been there whole, or only of the one with the ID [only]. */
     fun look(only: Long? = null) {
-        if (viewport.isHolding) return
+        // One that's opening is still as short as before until its first step.
+        if (viewport.isHolding || isOpening) return
         val free = free
         var hasNew = false
         for (row in list.layoutInfo.visibleItemsInfo) {
@@ -365,7 +390,6 @@ internal class ReadingOn(
             if ((only != null && id != only) || pending.binarySearch(id) < 0 || isCut(id)) continue
             val top = topOf(row)
             if (!parts.add(id, row.size, layout, from = (-top).coerceAtLeast(0), to = minOf(row.size, free - top))) continue
-            if (only != null) return take(id)
             memory.done += id
             hasNew = true
         }
@@ -376,17 +400,20 @@ internal class ReadingOn(
     fun onOpened() {
         if (memory.isArriving) {
             memory.isArriving = false
-            memory.isFromHere = false
-            next()?.let { id -> if (isCut(id)) rows.message(id)?.let { changes.of(it).length.showAll() } else onArrived(id) }
+            next()?.let { id ->
+                memory.focused = id
+                if (isCut(id)) rows.message(id)?.let { changes.of(it).length.showAll() }
+                onArrived(id)
+            }
         } else {
-            look()
+            // Until you scroll yourself, only a tap goes on from one to the next.
+            if (!memory.isPaused) look()
             if (memory.hasRoom && memory.fresh.isNotEmpty() && left == 0 && !list.canScrollBackward) memory.isOn = true
         }
     }
 
     /** Puts the first unread message at its place before anything has been drawn, after you came here with the button. */
     fun arrive() {
-        if (!step.isOneByOne && !memory.isFromHere) return
         val id = next() ?: return
         val toGo = toGo(id, unseen = 0).pixels
         if (abs(toGo) > 1) list.dispatchRawDelta(-toGo.toFloat())
@@ -398,7 +425,7 @@ internal class ReadingOn(
         going = null
         start()
         memory.taps = 0
-        memory.isPaused = true
+        memory.focused = null
         scope.launch {
             try {
                 if (rows.items.isNotEmpty() && beyond.isEmpty()) list.animateScrollToItem(0)
@@ -411,7 +438,8 @@ internal class ReadingOn(
 
     /** Below the newest message, without moving any. */
     private fun makeRoom() {
-        if (memory.hasRoom || !hasArrow) return
+        makesRoom = !memory.hasRoom && hasArrow
+        if (!makesRoom) return
         val more = arrowRoom()
         memory.hasRoom = true
         list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset + more)
@@ -447,6 +475,7 @@ internal class ReadingOn(
         if (!memory.isOn) return
         memory.isOn = false
         memory.isPaused = false
+        memory.focused = null
         memory.taps = 0
         hasEnded = true
     }
@@ -458,6 +487,7 @@ internal class ReadingOn(
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             if (consumed.y != 0f && source == NestedScrollSource.UserInput) {
                 memory.isPaused = false
+                memory.focused = null
                 up = if (consumed.y > 0) up + consumed.y else 0f
                 if (up > slop) end()
             }

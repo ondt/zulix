@@ -1066,6 +1066,7 @@
         <item quantity="one">%d unread message below, go to it</item>
         <item quantity="other">%d unread messages below, go to the next one</item>
     </plurals>
+    <string name="unread_part_below">Scroll down in this message</string>
     <string name="add_to_home_screen">Add to home screen</string>
     <string name="added_to_home_screen">Added to the home screen</string>
     <string name="add_to_home_screen_failed">Couldn\'t add it to the home screen</string>
@@ -1837,12 +1838,6 @@
     <string name="going_on">Unread navigation</string>
     <string name="going_on_summary">Jump button, arrow and swipe</string>
     <string name="going_on_step">Tapping the jump button</string>
-    <string name="going_on_step_one">One message at a time</string>
-    <string name="going_on_step_one_summary">Scrolls it to the upper half and marks only it as read</string>
-    <string name="going_on_step_top">Next message to the top</string>
-    <string name="going_on_step_top_summary">Marks all fully visible messages as read</string>
-    <string name="going_on_step_fit">Next message into view</string>
-    <string name="going_on_step_fit_summary">Scrolls only as far as needed</string>
     <string name="going_on_opens_long">Expand long messages</string>
     <string name="going_on_opens_long_summary">When the jump button reaches them</string>
     <string name="going_on_hold_note">Touch &amp; hold the jump button to go to the newest message.</string>

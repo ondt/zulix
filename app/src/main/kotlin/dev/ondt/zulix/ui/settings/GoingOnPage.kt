@@ -16,7 +16,6 @@ import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.feed.EndOfUnread
 import dev.ondt.zulix.ui.feed.GoingOnChoices
 import dev.ondt.zulix.ui.feed.GoingOnViewModel
-import dev.ondt.zulix.ui.feed.ReadingStep
 
 /** How the button over the messages goes through unread ones, and what leads on to the next conversation. */
 @Composable
@@ -29,16 +28,6 @@ fun GoingOnScreen(onBack: () -> Unit, viewModel: GoingOnViewModel = hiltViewMode
 fun GoingOnContent(choices: GoingOnChoices, onChange: ((GoingOnChoices) -> GoingOnChoices) -> Unit, onBack: () -> Unit) =
     SettingsPage(stringResource(R.string.going_on), onBack) {
         GroupHeading(stringResource(R.string.going_on_step))
-        Group(Modifier.selectableGroup()) {
-            for (step in ReadingStep.entries) {
-                GroupChoice(
-                    stringResource(step.title),
-                    step == choices.step,
-                    { onChange { it.copy(step = step) } },
-                    stringResource(step.summary),
-                )
-            }
-        }
         Group {
             GroupSwitch(
                 stringResource(R.string.going_on_opens_long),

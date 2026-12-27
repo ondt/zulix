@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.feed
 
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
@@ -50,6 +51,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,6 +95,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import androidx.core.content.getSystemService
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -182,6 +185,7 @@ import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.LocalPictureToShow
 import dev.ondt.zulix.ui.content.PictureToShow
+import dev.ondt.zulix.ui.content.RowFocus
 import dev.ondt.zulix.ui.content.viewerImages
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.home.ConversationPath
@@ -210,6 +214,7 @@ import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.widget.copyText
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
@@ -1131,7 +1136,7 @@ private fun MessageList(
         memory.isArriving = isReading
         memory.isOn = isReading
         memory.hasUsed = isReading
-        memory.isPaused = isReading && goingOnChoices.step.isOneByOne
+        memory.isPaused = isReading
     }
     val endRoom = remember(normalRoom, arrowRoom, memory) { { if (memory.hasRoom) maxOf(normalRoom(), arrowRoom()) else normalRoom() } }
     val besideButton = if (hasButton) FloatingMargin + FloatingButtonSize else 16.dp
@@ -1283,7 +1288,6 @@ private fun MessageList(
     )
     SideEffect {
         reading.update(items, rowsBefore)
-        reading.step = goingOnChoices.step
         reading.opensLong = goingOnChoices.opensLong
         reading.hasArrow = hasNextArrow
     }
@@ -1444,6 +1448,8 @@ private fun MessageList(
                                     toShow.giveUp()
                                 }
                             }
+                            val isFocused by remember(memory, item.message.id) { derivedStateOf { memory.focused == item.message.id } }
+                            if (isFocused) FollowForTalkBack(inFeed.rowFocus)
                             CompositionLocalProvider(
                                 LocalMessageInFeed provides inFeed,
                                 LocalPictureToShow provides toShow,
@@ -1474,6 +1480,7 @@ private fun MessageList(
                                     onDoubleTap = { actions.pickReaction(item.message) }.takeIf {
                                         realm.canReact(item.message, item.isHidden())
                                     },
+                                    isFocused = isFocused,
                                     pulse = asked?.takeIf { it.id == item.message.id }?.pulse?.strength,
                                 )
                             }
@@ -1551,12 +1558,25 @@ private fun MessageList(
     )
 }
 
+/** Has TalkBack go on to the message that the button went to, and read it. */
+@Composable
+private fun FollowForTalkBack(row: RowFocus) {
+    val accessibility = LocalContext.current.getSystemService<AccessibilityManager>()
+    LaunchedEffect(row) {
+        if (accessibility?.isTouchExplorationEnabled == true) row.take()
+    }
+}
+
 /** Records what's read, and ends reading on once you do something else. */
 @Composable
 private fun WatchReading(reading: ReadingOn, memory: ReadingMemory, isInPlace: Boolean, isPaused: Boolean, isWriting: () -> Boolean) {
     val owner = LocalLifecycleOwner.current
     val paused by rememberUpdatedState(isPaused)
     val writes by rememberUpdatedState(isWriting)
+    val place = LocalPlace.current
+    if (place != null) {
+        LaunchedEffect(place, memory) { snapshotFlow { place.isShown }.drop(1).filter { !it }.collect { memory.focused = null } }
+    }
     LaunchedEffect(reading, owner, isInPlace) {
         if (!isInPlace) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

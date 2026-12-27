@@ -73,7 +73,7 @@ import kotlinx.coroutines.flow.first
 
 /** What the button over the messages is now. */
 private sealed interface Look {
-    /** Down to the next of [count] unread messages. */
+    /** Down to the next of [count] unread messages, or with none to more of the one it's at. */
     data class Down(val count: Int) : Look
 
     /** Down to the newest message, with nothing unread on the way. */
@@ -136,7 +136,7 @@ internal fun JumpButton(
         derivedStateOf { isAtEnd && list.layoutInfo.totalItemsCount > 0 && !list.canScrollBackward }
     }
     val isAway by remember(isAtEnd) { derivedStateOf { !isAtEnd || list.firstVisibleItemIndex > 3 } }
-    val isDone = isAtNewest && reading.left == 0
+    val isDone = isAtNewest && reading.left == 0 && !reading.hasPart
     val leadsOn = kind != null && isDone && memory.isOn
     if (leadsOn) {
         LaunchedEffect(following) {
@@ -149,7 +149,7 @@ internal fun JumpButton(
     if (!leadsOn && hasSaid) SideEffect { hasSaid = false }
     val next = following?.next
     val wanted = when {
-        reading.left > 0 -> Look.Down(reading.left)
+        reading.left > 0 || reading.hasPart -> Look.Down(reading.left)
         !isAtNewest -> Look.Newest.takeIf { isAway || reading.hasEnded || memory.isOn }
         !leadsOn -> null
         next != null -> Look.Next(next)
@@ -280,9 +280,13 @@ private fun DownButton(count: Int, tellsHold: Boolean, onTold: () -> Unit, onDow
         }
     }
     Box(contentAlignment = Alignment.Center) {
-        Pill(pluralStringResource(R.plurals.unread_below, count, count), onDown, onNewest, stringResource(R.string.jump_to_newest)) {
-            Text("$count")
-            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        val description =
+            if (count > 0) pluralStringResource(R.plurals.unread_below, count, count) else stringResource(R.string.unread_part_below)
+        Pill(description, onDown, onNewest, stringResource(R.string.jump_to_newest)) {
+            if (count > 0) {
+                Text("$count")
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            }
             AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = null)
         }
         hint.Tooltip(stringResource(R.string.hold_to_newest), 40.dp)

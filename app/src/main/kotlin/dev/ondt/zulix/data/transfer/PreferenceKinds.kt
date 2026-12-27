@@ -26,7 +26,7 @@ private val KINDS: Map<String, Kind> = buildMap {
     all(Kind.TEXTS, "descending folded off")
     all(Kind.TEXT, "look last_tab last_screens start_tab after_switch choice account_theme sort start browser home_tabs")
     all(Kind.TEXT, "channels inbox motion place filter direct_kind browse_sort quick_reactions tiles custom_reactions")
-    all(Kind.TEXT, "counted_reactions layout end step")
+    all(Kind.TEXT, "counted_reactions layout end")
 }
 
 /** Whether this can be the preference [name] in the [file]. One that isn't known here can be anything: it may be newer than this list. */

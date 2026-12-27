@@ -24,7 +24,6 @@ enum class EndOfUnread(@param:StringRes val title: Int, @param:StringRes val sum
 /** How you go on through unread messages, and from a conversation you've read to the next. */
 data class GoingOnChoices(
     val end: EndOfUnread = EndOfUnread.ARROW,
-    val step: ReadingStep = ReadingStep.ONE,
     /** Whether the button opens a long message that's cut short. */
     val opensLong: Boolean = true,
     /** Whether the arrow to the right ignores taps at first. */
@@ -42,7 +41,6 @@ class GoingOn @Inject constructor(stores: ChoiceStores) {
     fun change(change: (GoingOnChoices) -> GoingOnChoices) = store.change {
         val now = change(it.choices())
         it[END] = now.end.name
-        it[STEP] = now.step.name
         it[OPENS_LONG] = now.opensLong
         it[PAUSE] = now.hasPause
         it[SWIPE] = now.hasSwipe
@@ -57,7 +55,6 @@ class GoingOn @Inject constructor(stores: ChoiceStores) {
         val default = GoingOnChoices()
         return GoingOnChoices(
             EndOfUnread.entries.find { it.name == this[END] } ?: default.end,
-            ReadingStep.entries.find { it.name == this[STEP] } ?: default.step,
             this[OPENS_LONG] ?: default.opensLong,
             this[PAUSE] ?: default.hasPause,
             this[SWIPE] ?: default.hasSwipe,
@@ -66,7 +63,6 @@ class GoingOn @Inject constructor(stores: ChoiceStores) {
 
     private companion object {
         val END = stringPreferencesKey("end")
-        val STEP = stringPreferencesKey("step")
         val OPENS_LONG = booleanPreferencesKey("opens_long")
         val PAUSE = booleanPreferencesKey("pause")
         val SWIPE = booleanPreferencesKey("swipe")

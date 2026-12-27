@@ -201,6 +201,8 @@ fun MessageRow(
     onClick: (() -> Unit)? = null,
     /** For two quick taps where a tap does nothing. */
     onDoubleTap: (() -> Unit)? = null,
+    /** Whether the button that goes through unread messages is at it now. */
+    isFocused: Boolean = false,
     /** How much of the tint of an [AskedMessage] shows. */
     pulse: (() -> Float)? = null,
 ) {
@@ -225,8 +227,16 @@ fun MessageRow(
             onDoubleTap = if (onDoubleTap == null || onClick != null) null else remember { { doubleTap?.invoke() } },
         )
         UnreadStrip(isShown = !item.message.isRead)
+        if (isFocused) FocusedLook()
         if (pulse != null) PulseTint(pulse)
     }
+}
+
+/** What marks the message that the button that goes through unread ones is at. */
+@Suppress("UnusedReceiverParameter") // for the size of the row
+@Composable
+private fun BoxScope.FocusedLook() {
+    // TODO: Draw it, once it's decided how. Until then nothing shows.
 }
 
 /** The web app's strip, in Zulip's violet instead of blue, fading once a message counts as read (message_row.css .fast_fade). */
