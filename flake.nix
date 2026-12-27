@@ -226,9 +226,13 @@
           retrace = pkgs.writeShellApplication {
             name = "zulix-retrace";
             meta.description = "Turn R8's short names in a crash report back into Zulix's own: retrace <mapping.txt> [report.txt]";
-            text = ''
-              exec ${sdkRoot}/cmdline-tools/latest/bin/retrace "$@"
-            '';
+            runtimeInputs = [
+              pkgs.coreutils
+              pkgs.gnugrep
+              pkgs.gnused
+            ];
+            runtimeEnv.RETRACE = "${sdkRoot}/cmdline-tools/latest/bin/retrace";
+            text = builtins.readFile ./nix/retrace.sh;
           };
 
           # Rewrites deps.json, the lockfile of every Maven artifact the sandboxed Gradle build may download.

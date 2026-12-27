@@ -42,12 +42,15 @@ object CrashScrub {
      */
     internal fun looksLikeToken(run: String): Boolean {
         if (run.startsWith("_Z")) return false
+        // Stands for the file in R8's stack traces, and says which mapping.txt belongs to them.
+        if (R8_MAP_ID.matches(run)) return false
         if (run.all { it in HEX || it == '-' }) return false
         return run.split('-', '_', '+', '=').any { part ->
             part.length >= 8 && part.any { it.isDigit() } && part.any { it.isLetter() }
         }
     }
 
+    private val R8_MAP_ID = Regex("r8-map-id-[0-9a-f]+")
     private const val HEX = "0123456789abcdefABCDEF"
 
     private val AUTH_HEADER = Regex("""(?i)\b(authorization|proxy-authorization|cookie|set-cookie)\s*[:=]\s*[^\r\n]*""")
