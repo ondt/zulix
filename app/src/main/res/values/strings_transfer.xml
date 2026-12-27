@@ -18,7 +18,6 @@
     <string name="export_failed">Couldn\'t write the file.</string>
 
     <string name="import_data">Import data</string>
-    <string name="import_summary">From a file exported by Zulix</string>
     <string name="import_action">Import</string>
     <string name="import_done">Data imported</string>
     <string name="import_password_note">Enter the password for <xliff:g id="file" example="zulix-2026-12-27.zulix-backup">%s</xliff:g>.</string>

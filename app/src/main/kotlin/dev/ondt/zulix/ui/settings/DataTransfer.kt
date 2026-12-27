@@ -296,7 +296,6 @@ internal fun DataTransferRows(export: DataExportViewModel = hiltViewModel()) {
         GroupRow(
             stringResource(R.string.import_data),
             icon = R.drawable.ic_symbol_file_open,
-            summary = stringResource(R.string.import_summary),
             onClick = import,
         )
     }
