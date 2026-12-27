@@ -3,10 +3,13 @@ package dev.ondt.zulix.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,7 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -60,11 +65,12 @@ fun EmptyState(
         onAction = onAction,
         secondAction = secondAction,
         onSecondAction = onSecondAction,
+        isAlone = true,
     )
 }
 
 /** The same where something else scrolls. In a lazy list it's an [emptyItem]. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun EmptyMessage(
     @DrawableRes icon: Int,
@@ -77,44 +83,63 @@ fun EmptyMessage(
     secondAction: String? = null,
     onSecondAction: () -> Unit = {},
     bottomPadding: Dp = 32.dp,
+    /** Nothing but a top bar takes height from it. */
+    isAlone: Boolean = false,
 ) {
+    val isShort = LocalConfiguration.current.screenHeightDp < 480
+    val hasActions = action != null || secondAction != null
+    val hasKeyboard = WindowInsets.isImeVisible
+    // In landscape, the keyboard or large text leaves no room for one below the other.
+    val isBeside = isShort && (hasKeyboard || (!isAlone && (text != null || hasActions) && LocalDensity.current.fontScale > 1.2f))
+    // Between the picture and a button, it keeps the same distance from both.
+    val isCentered = !isBeside || hasActions
+    val align = if (isCentered) TextAlign.Center else TextAlign.Start
     val picture = @Composable { AppIcon(icon, size = 48.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-    // In landscape, the keyboard leaves no room for one below the other.
-    val isBeside = LocalConfiguration.current.screenHeightDp < 480
-    val align = if (isBeside) TextAlign.Start else TextAlign.Center
     val words = @Composable {
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = align)
+        // Lines of about the same length, so that no single word is left for the last one.
+        Text(title, style = MaterialTheme.typography.titleMedium.copy(lineBreak = LineBreak.Heading), textAlign = align)
         if (text != null) {
             Text(
                 text,
-                // Short lines read better in the middle.
-                if (isBeside) Modifier else Modifier.widthIn(max = 280.dp),
+                // Short lines read better in the middle, but each takes height.
+                if (isShort) Modifier else Modifier.widthIn(max = 280.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
                 textAlign = align,
             )
         }
+    }
+    val actions = @Composable { modifier: Modifier ->
         // Tonal, as the screen's main action is its floating button.
-        if (action != null) FilledTonalButton(onAction, ButtonDefaults.shapes(), Modifier.padding(top = 8.dp)) { Text(action) }
+        if (action != null) FilledTonalButton(onAction, ButtonDefaults.shapes(), modifier) { Text(action) }
         if (secondAction != null) TextAction(secondAction, onSecondAction)
     }
     if (isBeside) {
+        // The text in the middle, with the picture and the button at its sides.
         Row(
-            modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 4.dp),
+            modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = if (hasKeyboard) 4.dp else 16.dp),
             Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
             Alignment.CenterVertically,
         ) {
             picture()
-            Column(Modifier.weight(1f, fill = false), Arrangement.spacedBy(4.dp)) { words() }
+            Column(
+                // A text with several lines takes all of the width, which would push the others away from it.
+                Modifier.weight(1f, fill = false).widthIn(max = 480.dp),
+                Arrangement.spacedBy(4.dp),
+                if (isCentered) Alignment.CenterHorizontally else Alignment.Start,
+            ) { words() }
+            if (hasActions) Column(horizontalAlignment = Alignment.CenterHorizontally) { actions(Modifier) }
         }
     } else {
+        val top = if (isShort) 16.dp else 32.dp
         Column(
-            modifier.fillMaxWidth().padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = bottomPadding),
+            modifier.fillMaxWidth().padding(start = 32.dp, top = top, end = 32.dp, bottom = if (isShort) 8.dp else bottomPadding),
             Arrangement.spacedBy(8.dp),
             Alignment.CenterHorizontally,
         ) {
             picture()
             words()
+            actions(Modifier.padding(top = 8.dp))
         }
     }
 }
