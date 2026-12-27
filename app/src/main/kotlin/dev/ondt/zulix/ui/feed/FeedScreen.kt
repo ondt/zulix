@@ -492,6 +492,7 @@ fun FeedScreen(
                         viewModel.reactorsOf = message.id to emoji
                     },
                     needsWhole = viewModel::needsWhole,
+                    openAt = viewModel::reopenAt,
                     takeFocus = viewModel::takeFocus,
                     onList = { shownList.value = it },
                     onOpenReminder = viewModel::openReminder,
@@ -667,6 +668,8 @@ class FeedActions(
     val onHoldBar: (Conversation, messageId: Long?) -> Unit = { _, _ -> },
     /** Whether a message counts as seen only once all of it was on the screen. */
     val needsWhole: () -> Boolean = { true },
+    /** Opens the feed again at a message that isn't loaded. */
+    val openAt: (Long) -> Unit = {},
 )
 
 @Composable
@@ -1276,6 +1279,7 @@ private fun MessageList(
         },
         width,
         actions.onSeen,
+        actions.openAt,
     )
     SideEffect {
         reading.update(items, rowsBefore)
@@ -1285,7 +1289,7 @@ private fun MessageList(
     }
     val newestLoaded = (items.firstOrNull { it is FeedItem.Posted } as? FeedItem.Posted)?.message?.id ?: 0
     reading.beyond = remember(state.realm.unreads, newestLoaded, feed.hasNewest) {
-        if (feed.hasNewest || found != null) 0 else state.realm.unreadIn(narrow).count { it > newestLoaded }
+        if (feed.hasNewest || found != null) emptyList() else state.realm.unreadShownIn(narrow).filter { it > newestLoaded }.toList()
     }
     WatchReading(
         reading,

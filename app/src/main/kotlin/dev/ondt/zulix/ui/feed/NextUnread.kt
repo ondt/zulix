@@ -219,6 +219,13 @@ internal fun RealmState.unreadIn(narrow: Narrow): Sequence<Long> = when (narrow)
     else -> emptySequence()
 }
 
+/** The unread messages that a feed of [narrow] shows, as far as that's known without the server. */
+internal fun RealmState.unreadShownIn(narrow: Narrow): Sequence<Long> = when (narrow) {
+    Narrow.Mentions -> unreads.mentions.asSequence().filter { id -> unreads.conversationOf(id)?.let { !leavesOut(it, narrow) } == true }
+    Narrow.Starred -> starred.asSequence().filter { it in unreads }
+    else -> unreads.byConversation.keys.asSequence().filter { showsAllOf(it, narrow) }.flatMap(unreads::ids)
+}
+
 /** Reading a conversation changes what's unread several times in a row. */
 private val UNTIL_SETTLED = 300.milliseconds
 

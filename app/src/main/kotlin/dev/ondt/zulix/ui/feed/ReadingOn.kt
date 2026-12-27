@@ -2,13 +2,13 @@ package dev.ondt.zulix.ui.feed
 
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateTo
+import androidx.compose.animation.core.copy
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -21,7 +21,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.ui.content.FeedChanges
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -33,6 +35,9 @@ internal class ReadingMemory {
 
     /** Until the first message is at its place, after you came here with the button. */
     var isArriving = false
+
+    /** Whether that's from further up in the same feed, whose messages in between weren't loaded. */
+    var isFromHere = false
 
     /** From a tap on the button until you write or scroll back up. The arrow to the next conversation is only there meanwhile. */
     var isOn by mutableStateOf(false)
@@ -100,6 +105,8 @@ internal class ReadingOn(
     private val layout: String,
     private val scope: CoroutineScope,
     private val onSeen: (List<Long>) -> Unit,
+    /** Opens the feed again at an unread message that isn't loaded. */
+    private val openAt: (Long) -> Unit,
 ) {
     var step = ReadingStep.ONE
     var opensLong = true
@@ -124,13 +131,13 @@ internal class ReadingOn(
     private var pending by mutableStateOf(LongArray(0))
 
     /** Unread messages newer than those that are loaded. */
-    var beyond by mutableIntStateOf(0)
+    var beyond by mutableStateOf(emptyList<Long>())
 
     /** How many are below, also in part. */
     val left by derivedStateOf {
         val from = below()
         val at = pending.binarySearch(from)
-        pending.size - (if (at < 0) -at - 1 else at) + beyond
+        pending.size - (if (at < 0) -at - 1 else at) + beyond.size
     }
 
     /** Whether the button showed while you read on. After that it's there as soon as you scroll away from the newest message. */
@@ -213,18 +220,31 @@ internal class ReadingOn(
 
     private fun rowOf(id: Long) = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
 
-    /** How far the list still has to move for the message with [id] to be at its place, in pixels. */
-    private fun toGo(id: Long, unseen: Int): Int {
+    /** How far the list still has to move, in [pixels]. That's a guess until the message it goes to is laid out. */
+    private class ToGo(val pixels: Int, val isGuess: Boolean = false)
+
+    /** From the end of the screen to the message with [id] further down, by how tall the rows on the screen are. */
+    private fun guessBelow(id: Long): Int {
+        val visible = list.layoutInfo.visibleItemsInfo
+        val index = rows.indexes[id] ?: return 0
+        val between = list.firstVisibleItemIndex - 1 - (index + rows.before)
+        return if (visible.isEmpty()) 0 else between.coerceAtLeast(0) * visible.sumOf { it.size } / visible.size
+    }
+
+    /** How far the list still has to move for the message with [id] to be at its place. */
+    private fun toGo(id: Long, unseen: Int): ToGo {
+        if (id !in rows.indexes) return ToGo(0)
         val row = rowOf(id)
-        // One further down isn't laid out yet, and starts below the screen.
-        val top = row?.let(::topOf) ?: height
+        val top = row?.let(::topOf) ?: (height + guessBelow(id))
         val view = StepView(height, height - (edges.button - edges.bottom).coerceAtLeast(0), row?.size ?: 0, unseen, edges.repeated)
         val place = step.place(view)
         // With the last of the newest message, all the way to the end, as the button there is another one.
-        if (row == null || place + view.size > view.free || id != rows.newest) return top - place
+        if (row == null || place + view.size > view.free || id != rows.newest) {
+            return ToGo(top - place, isGuess = row == null)
+        }
         val end = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
         // While that's out of view, it's at least as far away as the room for the arrow.
-        return maxOf(top - place, if (end != null) -end.offset else edges.room(hasArrow))
+        return ToGo(maxOf(top - place, if (end != null) -end.offset else edges.room(hasArrow)))
     }
 
     fun tap() {
@@ -235,7 +255,18 @@ internal class ReadingOn(
         finish()
         start()
         val id = next()
-        if (id == null) scope.launch { list.animateScrollToItem(0) } else goTo(id)
+        val further = beyond.minOrNull()
+        when {
+            id != null -> goTo(id)
+
+            further != null -> {
+                memory.isArriving = true
+                memory.isFromHere = true
+                openAt(further)
+            }
+
+            else -> scope.launch { list.animateScrollToItem(0) }
+        }
     }
 
     private fun start() {
@@ -251,8 +282,10 @@ internal class ReadingOn(
         val step = going ?: return
         going = null
         step.job.cancel()
-        val rest = toGo(step.id, step.unseen)
-        if (rest > 0) list.dispatchRawDelta(-rest.toFloat())
+        do {
+            val rest = toGo(step.id, step.unseen)
+            val moved = if (rest.pixels > 0) list.dispatchRawDelta(-rest.pixels.toFloat()) else 0f
+        } while (rest.isGuess && moved != 0f)
         onArrived(step.id)
     }
 
@@ -266,14 +299,32 @@ internal class ReadingOn(
         // Known before it's there, so its strip fades on the way.
         if (step.isOneByOne && row != null && row.size <= height - (edges.button - edges.bottom)) take(id)
         // Not started right here: making room may just have ended a fling, which would end this too.
-        val job = scope.launch {
-            list.glide { toGo(id, unseen) }
-            if (going?.id == id) {
-                going = null
-                onArrived(id)
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext.job
+            try {
+                skipTo(id)
+                list.glide({ toGo(id, unseen).pixels }, isGuess = { rowOf(id) == null })
+                if (going?.job === self) {
+                    going = null
+                    onArrived(id)
+                }
+            } finally {
+                // You scrolled yourself meanwhile, so the rest of the way isn't wanted any more.
+                if (going?.job === self) going = null
             }
         }
         going = Step(id, unseen, job)
+        job.start()
+    }
+
+    /**
+     * Past most of what's between the screen and the message with [id], if that's a long way. Passing everything would build
+     * several screens of messages in a few frames, and nobody could see any of it.
+     */
+    private suspend fun skipTo(id: Long) {
+        if (rowOf(id) != null || guessBelow(id) <= FAR * height) return
+        val visible = list.layoutInfo.visibleItemsInfo
+        list.scrollToItem((rows.indexes[id] ?: return) + rows.before + visible.size)
     }
 
     private fun open(id: Long) {
@@ -325,6 +376,7 @@ internal class ReadingOn(
     fun onOpened() {
         if (memory.isArriving) {
             memory.isArriving = false
+            memory.isFromHere = false
             next()?.let { id -> if (isCut(id)) rows.message(id)?.let { changes.of(it).length.showAll() } else onArrived(id) }
         } else {
             look()
@@ -334,9 +386,9 @@ internal class ReadingOn(
 
     /** Puts the first unread message at its place before anything has been drawn, after you came here with the button. */
     fun arrive() {
-        if (!step.isOneByOne) return
+        if (!step.isOneByOne && !memory.isFromHere) return
         val id = next() ?: return
-        val toGo = toGo(id, unseen = 0)
+        val toGo = toGo(id, unseen = 0).pixels
         if (abs(toGo) > 1) list.dispatchRawDelta(-toGo.toFloat())
     }
 
@@ -349,7 +401,7 @@ internal class ReadingOn(
         memory.isPaused = true
         scope.launch {
             try {
-                if (rows.items.isNotEmpty() && beyond == 0) list.animateScrollToItem(0)
+                if (rows.items.isNotEmpty() && beyond.isEmpty()) list.animateScrollToItem(0)
                 jump()
             } finally {
                 memory.isPaused = false
@@ -424,30 +476,40 @@ internal fun rememberReadingOn(
     edges: FeedEdges,
     layout: String,
     onSeen: (List<Long>) -> Unit,
+    openAt: (Long) -> Unit,
 ): ReadingOn {
     val scope = rememberCoroutineScope()
     val latestOnSeen by rememberUpdatedState(onSeen)
+    val latestOpenAt by rememberUpdatedState(openAt)
     return remember(list, memory, parts, changes, viewport, edges, layout) {
-        ReadingOn(list, memory, parts, changes, viewport, edges, layout, scope) { latestOnSeen(it) }
+        ReadingOn(list, memory, parts, changes, viewport, edges, layout, scope, { latestOnSeen(it) }, { latestOpenAt(it) })
     }
 }
 
-/** Moves the list on by what [toGo] says is left, in pixels, which may change on the way as more gets measured. */
-private suspend fun LazyListState.glide(toGo: () -> Int) = scroll {
+/**
+ * Moves the list on by what [toGo] says is left, in pixels, which may change on the way as more gets measured. While that
+ * [isGuess], it keeps going to where it was first said to be.
+ */
+private suspend fun LazyListState.glide(toGo: () -> Int, isGuess: () -> Boolean) = scroll {
     var state = AnimationState(0f)
-    while (true) {
+    var isStuck = false
+    while (!isStuck) {
         val start = toGo()
         if (start <= 1) return@scroll
         val end = state.value + start
         var before = state.value
-        state.animateTo(end) {
-            scrollBy(before - value)
-            before = value
-            if (abs(toGo() - (end - value)) > 2f) cancelAnimation()
-        }
-        // At the end of the list, where it doesn't get any closer.
-        if (toGo() >= start) return@scroll
         // It goes on as fast as it was.
-        state = AnimationState(0f, state.velocity)
+        state.animateTo(end, sequentialAnimation = state.velocity != 0f) {
+            // Never past the place, as it would have to come back.
+            val step = (value - before).coerceAtMost(if (isGuess()) Float.MAX_VALUE else toGo().toFloat())
+            before = value
+            // At the end of the list, it doesn't get any closer.
+            isStuck = step > 0 && scrollBy(-step) == 0f
+            if (isStuck || (!isGuess() && abs(toGo() - (end - value)) > 2f)) cancelAnimation()
+        }
+        state = state.copy(value = 0f)
     }
 }
+
+/** In heights of the screen, how far away a message is that isn't reached by scrolling all the way. */
+private const val FAR = 2
