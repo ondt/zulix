@@ -439,16 +439,13 @@ fun FeedScreen(
     }
     if (viewModel.asksToUnstarAll) {
         val close = { viewModel.asksToUnstarAll = false }
-        QuestionDialog(
-            Question.UNSTAR_ALL,
-            stringResource(R.string.unstar_all_title),
-            stringResource(R.string.action_unstar),
+        UnstarAllDialog(
             {
                 close()
                 viewModel.unstarAll()
             },
             close,
-        ) { Text(stringResource(R.string.unstar_all_text)) }
+        )
     }
     viewModel.unreadToAsk?.let { asked ->
         val close = { viewModel.unreadToAsk = null }
@@ -998,6 +995,15 @@ internal fun ConversationTitle(
 @Composable
 fun addToHomeScreenAction(onClick: () -> Unit) =
     MenuAction(stringResource(R.string.add_to_home_screen), R.drawable.ic_symbol_add_to_home_screen, onClick = onClick)
+
+@Composable
+internal fun UnstarAllDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) = QuestionDialog(
+    Question.UNSTAR_ALL,
+    stringResource(R.string.unstar_all_title),
+    stringResource(R.string.action_unstar),
+    onConfirm,
+    onDismiss,
+) { Text(stringResource(R.string.unstar_all_text)) }
 
 @Composable
 private fun StarredMenu(onUnstarAll: () -> Unit) = Box {

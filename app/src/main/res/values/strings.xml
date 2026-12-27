@@ -174,8 +174,9 @@
     <string name="recent_filter">Filter conversations</string>
     <string name="recent_clear_filter">Clear</string>
     <string name="recent_unread">Unread</string>
-    <!-- In the menu of the Recent tab -->
-    <string name="recent_unread_only">Unread only</string>
+    <!-- In the menus of the tabs: opens the tab with that filter -->
+    <string name="unread_only">Unread only</string>
+    <string name="followed_only">Followed only</string>
     <string name="recent_view">View</string>
     <string name="recent_reset">Reset</string>
     <string name="view_reset">Reset to default</string>
@@ -1060,7 +1061,8 @@
     <!-- In the menu of the Inbox tab, and the question that it and the feeds of many conversations ask -->
     <string name="inbox_mark_all_read">Mark all as read</string>
     <string name="mark_read_title">Mark all as read?</string>
-    <string name="mark_read_title_direct">Mark all direct messages as read?</string>
+    <string name="mark_all_dms_read">Mark all DMs as read</string>
+    <string name="mark_read_title_direct">Mark all DMs as read?</string>
     <string name="mark_read_confirm">Mark as read</string>
     <!-- Before many messages of several conversations are marked unread. The number may end with a plus: "25+" -->
     <string name="mark_unread_title">Mark messages as unread?</string>
@@ -2256,6 +2258,7 @@
     <string name="unseen_collapse">Couldn\'t collapse or expand the message: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_link_previews">Couldn\'t change the message\'s link previews: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_star">Couldn\'t star or unstar the message: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_unstar_all">Couldn\'t unstar the messages: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_unstar_topic">Couldn\'t unstar the topic\'s messages: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_topic_visibility">Couldn\'t change the topic\'s notifications: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_channel">Couldn\'t change the channel: <xliff:g id="reason">%s</xliff:g></string>

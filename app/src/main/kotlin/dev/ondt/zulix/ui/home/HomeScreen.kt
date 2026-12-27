@@ -56,9 +56,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -93,18 +92,17 @@ import dev.ondt.zulix.ui.Stillness
 import dev.ondt.zulix.ui.TabCrossfade
 import dev.ondt.zulix.ui.TabSwitch
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSquare
+import dev.ondt.zulix.ui.components.Hold
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NewsDot
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
-import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPresence
@@ -184,19 +182,7 @@ fun HomeScreen(
     ) { narrow ->
         FeedScreen(Screen.Feed(narrow), onBack = null, onNavigate, onReplace = onNavigate)
     }
-    val realm = state?.realm
-    if (viewModel.asksToMarkAllRead && realm != null) {
-        val close = { viewModel.asksToMarkAllRead = false }
-        MarkAllReadDialog(
-            realm,
-            Question.MARK_ALL_READ,
-            onConfirm = {
-                close()
-                viewModel.markAllRead()
-            },
-            onDismiss = close,
-        )
-    }
+    TabQuestion(viewModel)
 }
 
 /** What touching a channel does in the lists, and what's folded in the Inbox. [onFold] folds or unfolds all it's given. */
@@ -232,7 +218,7 @@ fun HomeContent(
     onNavigate: (Screen) -> Unit,
     backEnabled: Boolean = true,
     isReturn: () -> Boolean = { false },
-    /** What the menu of a held tab offers above "Customize tabs", and a way to show the tab. */
+    /** What the menu of a held tab offers, or that of a view's row in More, with a way to show it. */
     tabActions: @Composable (HomeView, show: () -> Unit) -> List<MenuAction> = { _, _ -> emptyList() },
     /** The one chosen to start on, or null for the account's home view. */
     startTab: HomeView? = null,
@@ -291,7 +277,6 @@ fun HomeContent(
                 state,
                 Modifier.goneBehindBox(bars),
                 actions = { tab -> tabActions(tab) { chosen = tab } },
-                onCustomize = { onNavigate(Screen.CustomizeTabs) },
             ) { tab ->
                 if (tab == HomeView.MORE && view != tab) before = view
                 if (tab == view) reselected.tryEmit(tab) else chosen = tab
@@ -343,7 +328,8 @@ fun HomeContent(
                                     }
                                     Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
                                         if (moreScroll != null) {
-                                            MoreTab(state, layout, draftCount, moreScroll, onOpen = open, onNavigate)
+                                            val actions = @Composable { view: HomeView -> tabActions(view) { open(view) } }
+                                            MoreTab(state, layout, draftCount, moreScroll, actions, onOpen = open, onNavigate)
                                         } else {
                                             HomeList(
                                                 tab,
@@ -557,7 +543,6 @@ private fun HomeNavigation(
     modifier: Modifier,
     /** Of the menu a held tab opens. */
     actions: @Composable (HomeView) -> List<MenuAction>,
-    onCustomize: () -> Unit,
     onSelect: (HomeView) -> Unit,
 ) {
     // The one held last, whose menu may still be closing.
@@ -579,14 +564,16 @@ private fun HomeNavigation(
             Row {
                 labels.forEachIndexed { index, (tab, label) ->
                     val isMore = tab == HomeView.MORE
-                    // Also with a single organization, as that's where another one is added.
-                    val hold = if (isMore && organizations != null) {
-                        organizations.openList
-                    } else {
-                        {
+                    val hold = when {
+                        // Also with a single organization, as that's where another one is added.
+                        isMore -> organizations?.let { Hold(listLabel, it.openList) }
+
+                        tab.hasMenu -> Hold(menuLabel) {
                             held = tab
                             isMenuOpen = true
                         }
+
+                        else -> null
                     }
                     Box(Modifier.weight(sizes.widths[index].value).fillMaxHeight(), propagateMinConstraints = true) {
                         ShortNavigationBarItem(
@@ -613,19 +600,18 @@ private fun HomeNavigation(
                                     Text(label, maxLines = 1, softWrap = false)
                                 }
                             },
-                            modifier = Modifier.onHold(onHold = hold).semantics {
-                                val action = CustomAccessibilityAction(if (isMore && organizations != null) listLabel else menuLabel) {
-                                    hold()
-                                    true
+                            modifier = if (hold == null) {
+                                Modifier
+                            } else {
+                                Modifier.onHold(onHold = hold.onHold).semantics {
+                                    onLongClick(hold.label) {
+                                        hold.onHold()
+                                        true
+                                    }
                                 }
-                                customActions = listOf(action)
                             },
                         )
-                        if (held == tab) {
-                            val customize =
-                                MenuAction(stringResource(R.string.customize_tabs), R.drawable.ic_symbol_edit, onClick = onCustomize)
-                            AppMenu(isMenuOpen, { isMenuOpen = false }, actions(tab) + customize, isAbove = true)
-                        }
+                        if (held == tab) TabMenu(tab, isMenuOpen, { isMenuOpen = false }, isAbove = true, actions)
                     }
                 }
             }
@@ -671,6 +657,8 @@ private fun MoreTab(
     layout: HomeLayout<HomeView>,
     draftCount: Int,
     scroll: ScrollState,
+    /** Of the menu a held row opens. */
+    actions: @Composable (HomeView) -> List<MenuAction>,
     onOpen: (HomeView) -> Unit,
     onNavigate: (Screen) -> Unit,
 ) = Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 4.dp)) {
@@ -680,9 +668,9 @@ private fun MoreTab(
     }
     Group {
         for (view in layout.onlyUnderMore(HomeView.choosable)) {
-            GroupRow(
-                stringResource(view.title),
-                icon = view.icon,
+            ViewRow(
+                view,
+                actions,
                 onClick = { onOpen(view) },
                 end = {
                     when (view) {
@@ -713,6 +701,26 @@ private fun MoreTab(
     }
     Spacer(Modifier.height(noticeRoom(hasButton = true)))
 }
+
+/** A [view] that isn't a tab. Held, it has the same menu as its tab. */
+@Composable
+private fun ViewRow(view: HomeView, actions: @Composable (HomeView) -> List<MenuAction>, onClick: () -> Unit, end: @Composable () -> Unit) =
+    Box {
+        var isMenuOpen by remember { mutableStateOf(false) }
+        // Nothing of the menu is there before the first hold.
+        var wasHeld by remember { mutableStateOf(false) }
+        val hold = Hold(stringResource(R.string.more_options)) {
+            wasHeld = true
+            isMenuOpen = true
+        }
+        GroupRow(
+            onClick = onClick,
+            hold = hold.takeIf { view.hasMenu },
+            lead = { AppIcon(view.icon) },
+            end = end,
+        ) { Text(stringResource(view.title)) }
+        if (wasHeld) TabMenu(view, isMenuOpen, { isMenuOpen = false }, isAbove = false, actions)
+    }
 
 /** The organization, which opens the list of all. */
 @Composable

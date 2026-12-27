@@ -66,6 +66,7 @@ import dev.ondt.zulix.ui.compose.SendToForms
 import dev.ondt.zulix.ui.compose.emojiNames
 import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.content.hasViewerMedia
+import dev.ondt.zulix.ui.home.mayHaveUnread
 import dev.ondt.zulix.ui.reminders.shown
 import dev.ondt.zulix.ui.theme.ThemeAnswer
 import dev.ondt.zulix.ui.theme.ThemeChoices
@@ -704,12 +705,7 @@ class FeedViewModel @AssistedInject constructor(
 
     fun unstarAll() = attempt { session.unstarAll() }
 
-    /** Whether the combined feed or that of all direct messages has anything unread, as far as that's known. */
-    private fun mayHaveUnread() = session.state.value?.let { realm ->
-        realm.oldUnreadsMissing || realm.unreads.byConversation.keys.any {
-            !realm.isMuted(it) && (narrow == Narrow.CombinedFeed || it is Conversation.Direct)
-        }
-    } == true
+    private fun mayHaveUnread() = session.state.value?.mayHaveUnread(narrow) == true
 
     /** Asks to put this conversation or channel on the home screen. Null where the launcher can't, or for another kind of feed. */
     fun homeScreenRequest(): (() -> Unit)? {

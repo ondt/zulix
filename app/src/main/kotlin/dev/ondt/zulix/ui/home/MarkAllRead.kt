@@ -7,9 +7,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
+
+/** Whether [narrow], the combined feed or that of all direct messages, has anything unread, as far as that's known. */
+internal fun RealmState.mayHaveUnread(narrow: Narrow) = oldUnreadsMissing ||
+    unreads.byConversation.keys.any { !isMuted(it) && (narrow == Narrow.CombinedFeed || it is Conversation.Direct) }
 
 /** Asks before many conversations are marked read at once, with how much that is, as in the web app. */
 @Composable

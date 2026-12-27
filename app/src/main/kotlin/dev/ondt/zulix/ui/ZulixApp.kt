@@ -93,8 +93,10 @@ import dev.ondt.zulix.ui.home.HomeListScreen
 import dev.ondt.zulix.ui.home.HomeScreen
 import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.HomeView
+import dev.ondt.zulix.ui.home.LastChannelsViewModel
 import dev.ondt.zulix.ui.home.LocalStartup
 import dev.ondt.zulix.ui.home.StartupInfo
+import dev.ondt.zulix.ui.home.openedChannel
 import dev.ondt.zulix.ui.invite.InvitationsScreen
 import dev.ondt.zulix.ui.invite.InviteChannelsScreen
 import dev.ondt.zulix.ui.invite.InviteGroupsScreen
@@ -501,8 +503,13 @@ private fun LoggedInApp(
     val scope = rememberCoroutineScope()
     val transforms = remember { ContainerTransform() }
     val focus = LocalFocusManager.current
+    val lastChannels = hiltViewModel<LastChannelsViewModel>()
+    fun recordChannel(screen: NavKey) {
+        screen.openedChannel(state.session.state.value)?.let { lastChannels.onOpened(state.account.key, it) }
+    }
     fun navigate(screen: NavKey) {
         if (bubble != null && !bubble.keeps(screen, backStack.firstOrNull())) return bubble.openInApp(screen as Screen)
+        recordChannel(screen)
         if (backStack.lastOrNull() == screen) return
         transforms.willNavigate(screen, backStack)
         // The keyboard goes down as the screen comes in, unless that has a field for it at once.
@@ -568,6 +575,8 @@ private fun LoggedInApp(
         if (backStack.lastOrNull() != target) {
             while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
             navigate(target)
+        } else {
+            recordChannel(target)
         }
         askedAt = backStack.lastIndex
         returnsToSharer = request.isShared

@@ -75,13 +75,17 @@ internal fun rememberHold(@StringRes label: Int, onHold: () -> Unit): Hold {
     return remember(name) { Hold(name) { hold() } }
 }
 
-/** The same for a button or a menu's row, which only know taps. */
+/** The same for a button or a menu's row, which only know taps. A menu closes [onOpen]. */
 @Composable
-internal fun Modifier.opensHeld(held: HasSheet?): Modifier {
+internal fun Modifier.opensHeld(held: HasSheet?, onOpen: () -> Unit = {}): Modifier {
     val hold = rememberHold(held) ?: return this
-    return onHold(onHold = hold.onHold).semantics {
+    val open = {
+        onOpen()
+        hold.onHold()
+    }
+    return onHold(onHold = open).semantics {
         onLongClick(hold.label) {
-            hold.onHold()
+            open()
             true
         }
     }

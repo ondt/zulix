@@ -3,6 +3,7 @@ package dev.ondt.zulix.data
 import dev.ondt.zulix.ui.channel.TopicViewSettings
 import dev.ondt.zulix.ui.compose.ComposeSettings
 import dev.ondt.zulix.ui.home.InboxSettings
+import dev.ondt.zulix.ui.home.LastChannels
 import dev.ondt.zulix.ui.home.OpeningSettings
 import dev.ondt.zulix.ui.home.RecentSettings
 import dev.ondt.zulix.ui.home.TabFilterSettings
@@ -16,6 +17,7 @@ class AccountChoices @Inject constructor(
     private val topics: TopicViewSettings,
     private val box: ComposeSettings,
     private val opening: OpeningSettings,
+    private val channels: LastChannels,
 ) {
     suspend fun delete(account: AccountKey) {
         recent.delete(account)
@@ -24,5 +26,6 @@ class AccountChoices @Inject constructor(
         topics.delete(account)
         box.delete(account)
         opening.delete(account)
+        channels.delete(account)
     }
 }

@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.home
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,12 +16,14 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.HomeLayout
+import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.UnseenFailures
+import dev.ondt.zulix.ui.components.Question
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -70,6 +73,7 @@ class HomeViewModel @Inject constructor(
     channelTaps: ChannelTapSettings,
     private val openingSettings: OpeningSettings,
     private val states: HomeStates,
+    channels: LastChannels,
 ) : ViewModel() {
     private val login = shown.get()
     private val session = login.session
@@ -147,8 +151,7 @@ class HomeViewModel @Inject constructor(
     fun changeInboxView(change: (InboxView) -> InboxView) = inboxSettings.changeView(login.account, change)
 
     /** Whether the Inbox groups channels by folder, which the account keeps. */
-    fun setInboxFolders(isOn: Boolean) = failures.request(viewModelScope, login.session, R.string.unseen_folders)
-        .also { request -> request.start { login.session.change(AccountSettings.INBOX_FOLDERS, isOn) } }.close()
+    fun setInboxFolders(isOn: Boolean) = request(R.string.unseen_folders) { session.change(AccountSettings.INBOX_FOLDERS, isOn) }
 
     /** Whether the Inbox's View sheet is open. */
     var isInboxViewOpen by mutableStateOf(false)
@@ -170,10 +173,23 @@ class HomeViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Whether marking everything read was asked for and waits for a yes. */
-    var asksToMarkAllRead by mutableStateOf(false)
+    /** The channels last opened, see [LastChannels]. */
+    val lastChannels: StateFlow<List<Int>> = channels.of(login.account.key).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    fun markAllRead() {
+    /** What was asked for in the menu of a held tab and waits for a yes. */
+    var asked by mutableStateOf<Question?>(null)
+
+    /** Marks the messages of a whole feed read. */
+    fun markAllRead(narrow: Narrow) = request(R.string.unseen_read) { session.markAllRead(narrow) }
+
+    fun unstarAll() = request(R.string.unseen_unstar_all) { session.unstarAll() }
+
+    fun deleteAllDrafts() = with(login.drafts) { forget(delete(drafts.value.listed.mapTo(HashSet()) { it.id })) }
+
+    private fun request(@StringRes failure: Int, request: suspend () -> Unit) =
+        failures.request(viewModelScope, session, failure).also { it.start(request) }.close()
+
+    fun markEverythingRead() {
         viewModelScope.launch {
             try {
                 session.markEverythingRead()
