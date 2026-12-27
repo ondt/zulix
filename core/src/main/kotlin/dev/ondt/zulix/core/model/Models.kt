@@ -193,7 +193,7 @@ data class UserSettings(
     val emojiset: String = Emojiset.GOOGLE,
     /** The sets this server offers, in the order its web app lists them. */
     val emojisetChoices: List<Emojiset> = emptyList(),
-    /** "always", "on_hover" or "never": whether moving images in messages move. */
+    /** "always", "on_hover" or "never": when moving images in messages move (web_animate_image_previews). */
     val animateImagePreviews: String = "on_hover",
     /** Whether a message sent from elsewhere opens its conversation (web_navigate_to_sent_message). */
     val goesToSentMessage: Boolean = true,

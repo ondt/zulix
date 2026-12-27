@@ -631,7 +631,7 @@ private fun LoggedInApp(
     val emojiset = realm?.settings?.emojiset ?: Emojiset.GOOGLE
     val selfGroupIds = realm?.selfGroupIds ?: emptySet()
     val mediaPreviewSize = realm?.mediaPreviewSize ?: 100
-    val animatesImagePreviews = realm?.settings?.animateImagePreviews != "never"
+    val animatesImagePreviews = realm?.settings?.animateImagePreviews == "always"
     val directory = rememberContentDirectory(realm)
     val alertWords = remember(realm?.alertWords) { AlertWords(realm?.alertWords.orEmpty()) }
     val codePlaygrounds = remember(realm?.codePlaygrounds) { CodePlaygrounds(realm?.codePlaygrounds.orEmpty()) }

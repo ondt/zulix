@@ -143,7 +143,11 @@ data class ContentEnvironment(
     val onPlayVideo: (Image) -> Unit = { onOpenVideo(it.originalUrl, true) },
     /** The organization's media_preview_size: how tall previews are, in percent of the web app's 10em. */
     val mediaPreviewSize: Int = 100,
-    /** False when your web_animate_image_previews is "never": moving images then show a still. */
+    /**
+     * Whether moving images move in messages, which they do only with your web_animate_image_previews
+     * on "always". With "on_hover" and "never" they show a still and play in the image viewer: a
+     * phone has no hover, though the web app takes "on_hover" as "always" on one.
+     */
     val animatesImagePreviews: Boolean = true,
 ) {
     /** The server writes links to itself without its address. Those of uploads say whose login they need, too: see [withLoginOf]. */

@@ -262,10 +262,8 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     val box = em * (10f * environment.mediaPreviewSize / 100f)
     val minSide = em * 4
     val inner = (limit - frame * 2).coerceAtLeast(minSide)
-    // With previews set not to move (web_animate_image_previews "never"), a still with a play
-    // button.
-    val isStill = image.isAnimated && !environment.animatesImagePreviews
-    val url = galleryPictureUrl(image, environment)
+    val isStill = image.isStill(environment)
+    val url = pictureUrl(image, environment)
     var loaded by remember(url) { mutableStateOf(loadedSizes.get(url)) }
     var missing by remember(url) { mutableStateOf<Int?>(null) }
     val known = when {
@@ -502,27 +500,27 @@ private fun VideoFrameImage(url: String, onSuccess: () -> Unit, onError: (ErrorR
  * of that until hovered, which a phone can't, so always at 0.8.
  */
 @Composable
-private fun PlayButton(em: Dp) = AppIcon(R.drawable.ic_media_play_button, size = em * (32 * WEB_PX * 0.8f), tint = Color.Unspecified)
+private fun PlayButton(em: Dp) = AppIcon(R.drawable.ic_media_play_button, size = em * (PLAY_BUTTON * 0.8f), tint = Color.Unspecified)
+
+/** The play button's full size, in em. */
+private const val PLAY_BUTTON = 32 * WEB_PX
 
 /** What the image viewer grows out of: a picture, by its thumbnail's address. */
 private fun pictureSpotKey(thumbnailUrl: String) = "picture $thumbnailUrl"
 
 /** As above, for [image] in a gallery or in the text. */
-private fun pictureSpotKey(image: Image, inGallery: Boolean, environment: ContentEnvironment) =
-    pictureSpotKey(pictureUrl(image, inGallery, environment))
+private fun pictureSpotKey(image: Image, environment: ContentEnvironment) = pictureSpotKey(pictureUrl(image, environment))
 
-/** The picture the feed shows for [image], in a gallery or in the text. */
-private fun pictureUrl(image: Image, inGallery: Boolean, environment: ContentEnvironment) =
-    if (inGallery) galleryPictureUrl(image, environment) else environment.absolute(image.thumbnailUrl)
+/** Whether messages show this moving image as a still with a play button, and only the image viewer plays it. */
+private fun Image.isStill(environment: ContentEnvironment) = isAnimated && !environment.animatesImagePreviews
 
 /**
- * The picture a gallery shows for [image]: a moving image's still when moving previews are off.
- * The server names its thumbnails by size, with "-anim" for the moving ones.
+ * The picture messages show for [image], in a gallery or in the text. The server names its
+ * thumbnails by size, with "-anim" for the moving ones.
  */
-private fun galleryPictureUrl(image: Image, environment: ContentEnvironment): String {
-    val isStill = image.isAnimated && !environment.animatesImagePreviews
-    return environment.absolute(if (isStill) image.thumbnailUrl.replace(Regex("-anim(\\.[a-z]+)$"), "$1") else image.thumbnailUrl)
-}
+private fun pictureUrl(image: Image, environment: ContentEnvironment): String = environment.absolute(
+    if (image.isStill(environment)) image.thumbnailUrl.replace(Regex("-anim(\\.[a-z]+)$"), "$1") else image.thumbnailUrl,
+)
 
 /**
  * The images of [messages] in their order, for the image viewer to page through, as the web app's
@@ -532,8 +530,8 @@ private fun galleryPictureUrl(image: Image, environment: ContentEnvironment): St
 internal fun viewerImages(messages: List<Message>, environment: ContentEnvironment): List<Pair<Image, ViewerImage>> {
     val found = ArrayList<Pair<Image, ViewerImage>>()
     for (message in messages) {
-        message.content.blocks.forEachViewerImage { image, inGallery ->
-            val picture = pictureUrl(image, inGallery, environment)
+        message.content.blocks.forEachViewerImage { image ->
+            val picture = pictureUrl(image, environment)
             found += image to ViewerImage(
                 image.originalUrl,
                 image.title,
@@ -564,7 +562,7 @@ internal val Image.viewerSource: String?
 /** Whether [viewerImages] finds an image in [message]. */
 internal fun hasViewerImages(message: Message): Boolean {
     var found = false
-    message.content.blocks.forEachViewerImage { _, _ ->
+    message.content.blocks.forEachViewerImage {
         found = true
         false
     }
@@ -574,24 +572,24 @@ internal fun hasViewerImages(message: Message): Boolean {
 /** Whether the image with [spotKey] is in [blocks]. */
 internal fun hasViewerImage(blocks: List<Block>, spotKey: String, environment: ContentEnvironment): Boolean {
     var found = false
-    blocks.forEachViewerImage { image, inGallery ->
-        found = pictureSpotKey(image, inGallery, environment) == spotKey
+    blocks.forEachViewerImage { image ->
+        found = pictureSpotKey(image, environment) == spotKey
         !found
     }
     return found
 }
 
 /**
- * Calls [action] on each image of a message's blocks the viewer shows, with whether it's in a gallery
- * rather than in the text, until it returns false.
+ * Calls [action] on each image of a message's blocks the viewer shows, in a gallery or in the text,
+ * until it returns false.
  */
-private fun List<Block>.forEachViewerImage(action: (image: Image, inGallery: Boolean) -> Boolean) {
+private fun List<Block>.forEachViewerImage(action: (image: Image) -> Boolean) {
     var going = true
-    fun add(image: Image, inGallery: Boolean) {
-        if (going && image.kind == MediaKind.IMAGE) going = action(image, inGallery)
+    fun add(image: Image) {
+        if (going && image.kind == MediaKind.IMAGE) going = action(image)
     }
     fun inlines(list: List<Inline>) {
-        for (inline in pictures(list)) add(inline.image, inGallery = false)
+        for (inline in pictures(list)) add(inline.image)
     }
     fun blocks(list: List<Block>) {
         for (block in list) {
@@ -602,7 +600,7 @@ private fun List<Block>.forEachViewerImage(action: (image: Image, inGallery: Boo
                 is Block.Quote -> blocks(block.blocks)
                 is Block.ItemList -> block.items.forEach(::blocks)
                 is Block.Spoiler -> blocks(block.header + block.content)
-                is Block.Images -> block.images.forEach { add(it, inGallery = true) }
+                is Block.Images -> block.images.forEach(::add)
                 is Block.Table -> (listOf(block.header) + block.rows).forEach { row -> row.forEach { inlines(it.inlines) } }
                 else -> {}
             }
@@ -644,7 +642,11 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
     return remember(found, environment, em, textSize, box, limit) {
         found.associate { picture ->
             val image = picture.image
-            val size = naturalSize(image.width ?: 1, image.height ?: 1, box, limit)
+            val isStill = image.isStill(environment)
+            val natural = naturalSize(image.width ?: 1, image.height ?: 1, box, limit)
+            // A still is never smaller than its play button, as in the web app.
+            val least = if (isStill) em * PLAY_BUTTON else 0.dp
+            val size = DpSize(max(natural.width, least), max(natural.height, least))
             val start = if (inlines.firstOrNull() === picture) 0.dp else em * (2 * WEB_PX)
             val end = em * (2 * WEB_PX)
             val vertical = em * (3 * WEB_PX)
@@ -654,7 +656,7 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                 PlaceholderVerticalAlign.TextCenter,
             )
             picture.key to InlineTextContent(placeholder) {
-                val url = environment.absolute(image.thumbnailUrl)
+                val url = pictureUrl(image, environment)
                 val spotKey = pictureSpotKey(url)
                 val spot = rememberMorphSpot(spotKey)
                 val toShow = LocalPictureToShow.current?.takeIf { it.spotKey == spotKey }
@@ -710,6 +712,9 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                     }
                     if (missing == null) TryAgain(tries, size, em, Modifier.fillMaxSize())
                     missing?.takeIf { hasRoom }?.let { MissingPicture(it, Modifier.fillMaxSize()) }
+                    if (isStill && missing == null && !tries.isFailed && !tries.isAgain) {
+                        Box(Modifier.matchParentSize(), Alignment.Center) { PlayButton(em) }
+                    }
                 }
             }
         }
