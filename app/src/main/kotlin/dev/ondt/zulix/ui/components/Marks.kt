@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,6 +30,11 @@ val markSize: Dp @Composable get() = (18.dp * LocalDensity.current.fontScale).co
 @Composable
 fun Mark(@DrawableRes icon: Int, @StringRes description: Int, modifier: Modifier = Modifier, size: Dp = markSize) =
     AppIcon(icon, modifier, size, rowIconColor, stringResource(description))
+
+/** The robot behind a bot's name, which should leave it its room. */
+@Composable
+fun BotMark(tint: Color = ZulixTheme.colors.botIcon) =
+    AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, tint, stringResource(R.string.bot))
 
 /**
  * The @ of a row whose unread messages mention you, right before their [count]. It belongs to the count, not to the

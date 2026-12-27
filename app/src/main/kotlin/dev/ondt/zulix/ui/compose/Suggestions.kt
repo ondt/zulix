@@ -56,6 +56,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BackBeforeKeyboard
+import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.EnterMark
@@ -76,7 +77,6 @@ import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.person.sheet
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -477,7 +477,7 @@ internal fun PersonLine(user: User, typed: String, realm: RealmState) = Row(vert
     val name = user.name.marked(typed)
     Line(if (isGuest) name + AnnotatedString(" " + stringResource(R.string.guest_marker)) else name, Modifier.weight(1f, fill = false))
     realm.statusEmojiOf(user.id)?.let { StatusEmojiView(it) }
-    if (user.isBot) AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), size = 16.dp, tint = ZulixTheme.colors.botIcon)
+    if (user.isBot) BotMark()
 }
 
 /** Zulip's name for code without colors. */

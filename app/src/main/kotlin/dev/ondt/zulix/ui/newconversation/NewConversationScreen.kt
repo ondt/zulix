@@ -58,6 +58,7 @@ import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
@@ -88,7 +89,6 @@ import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -443,14 +443,6 @@ internal fun PickerRow(
         NameWithState(AnnotatedString(name), state, Modifier.weight(1f, fill = false))
         // As in the web app's typeahead_list_item.hbs.
         if (status != null) StatusEmojiView(status)
-        if (isBot) {
-            AppIcon(
-                R.drawable.ic_bot,
-                Modifier.padding(start = 6.dp),
-                16.dp,
-                ZulixTheme.colors.botIcon,
-                stringResource(R.string.bot),
-            )
-        }
+        if (isBot) BotMark()
     }
 }

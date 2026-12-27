@@ -22,6 +22,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.settings.ListPage
@@ -159,7 +160,18 @@ fun NewChannelWhoCanScreen(
         { viewModel.form.choose(permission, it, realm) },
         onAdd = { onNavigate(Screen.NewChannelWhoElseCan(permission)) },
         onBack,
-        note = permission.note?.let { stringResource(it) },
+        note = permission.note?.let { note ->
+            {
+                val others = ChannelPermission.ADD_SUBSCRIBERS
+                val text = stringResource(note)
+                // The page it names, unless you may not choose that.
+                if (permission == ChannelPermission.SUBSCRIBE && others in viewModel.form.offered(realm)) {
+                    GroupNote(text, stringResource(others.title)) { onNavigate(Screen.NewChannelWhoCan(others)) }
+                } else {
+                    GroupNote(text)
+                }
+            }
+        },
     )
 }
 

@@ -35,15 +35,13 @@ import dev.ondt.zulix.core.session.Reactor
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.reactor
 import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.WithDeactivation
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.holdable
-import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.person.rememberHold
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import java.text.Collator
 
 internal object PersonRowSizes {
@@ -129,9 +127,7 @@ private fun NameWithDetails(name: String, person: Reactor, user: User?, realm: R
             SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant),
         )
         Name(text, Modifier.weight(1f, fill = false), icons)
-        if (user?.isBot == true) {
-            AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, ZulixTheme.colors.botIcon, stringResource(R.string.bot))
-        }
+        if (user?.isBot == true) BotMark()
     }
 
 /** The people with these [ids] by name, you too, below what's [above], in the part of a sheet that scrolls. [presenceOf] as in [PersonRow]. */

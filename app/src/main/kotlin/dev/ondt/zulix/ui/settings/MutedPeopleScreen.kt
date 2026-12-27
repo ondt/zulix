@@ -1,11 +1,13 @@
 package dev.ondt.zulix.ui.settings
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -16,6 +18,7 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.TextAction
@@ -67,7 +70,12 @@ fun MutedPeopleContent(realm: RealmState?, onBack: () -> Unit, onUnmute: (userId
                     }
                 },
                 buttons = { TextAction(stringResource(R.string.muted_people_unmute), { onUnmute(user.id) }) },
-            ) { Text(user.name) }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(user.name, Modifier.weight(1f, fill = false))
+                    if (user.isBot) BotMark()
+                }
+            }
         }
         if (shown.isEmpty()) item(key = "nothing") { NothingFiltered(stringResource(R.string.muted_people_no_match)) }
     }

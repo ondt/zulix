@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.whocan
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -41,11 +42,11 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
-import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
@@ -127,7 +128,7 @@ internal fun WhoCanPage(
     onChange: (GroupSetting) -> Unit,
     onAdd: () -> Unit,
     onBack: () -> Unit,
-    note: String? = null,
+    note: (@Composable () -> Unit)? = null,
 ) {
     val role = setting.role(realm)
     val directory = LocalContentEnvironment.current.directory
@@ -147,7 +148,7 @@ internal fun WhoCanPage(
                 for (one in roles) GroupChoice(directory.roleName(one), one == role, { onChange(setting.with(one, realm)) })
             }
         }
-        if (note != null) item(key = "note", contentType = "note") { GroupNote(note) }
+        if (note != null) item(key = "note", contentType = "note") { note() }
         if (hasAll(role, allowsGuests)) return@ListPage
         item(key = "also", contentType = "heading") { GroupHeading(stringResource(R.string.who_can_also), animatedRow()) }
         // The last one adds another.
@@ -326,8 +327,13 @@ internal fun PersonAndButtons(
         lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, pictureSize) },
         below = if (user.id == realm.selfUserId) ({ Text(stringResource(R.string.you)) }) else about,
         buttons = { buttons() },
-    ) { Name(user.name) }
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Name(user.name, Modifier.weight(1f, fill = false))
+            if (user.isBot) BotMark()
+        }
+    }
 }
 
 @Composable
-private fun Name(text: String) = Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun Name(text: String, modifier: Modifier = Modifier) = Text(text, modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -45,6 +45,7 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.EmptyMessage
@@ -188,6 +189,7 @@ private fun PickPerson(realm: RealmState, viewModel: SearchViewModel, onPick: (L
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(user.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     realm.statusEmojiOf(user.id)?.let { StatusEmojiView(it) }
+                    if (user.isBot) BotMark()
                 }
             }
         }

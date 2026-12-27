@@ -54,6 +54,7 @@ import dev.ondt.zulix.ui.collectWhileShown
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupRow
@@ -395,7 +396,7 @@ private fun Names(
     if (others.size > 1) GroupSize(others.size + 1)
     if (others.size == 1 && realm.users[others.single()]?.isBot == true) {
         val tint = if (isMuted) rowIconColor else ZulixTheme.colors.botIcon
-        AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, tint, stringResource(R.string.bot))
+        BotMark(tint)
     }
     if (isMuted) {
         // The web app's icon for muting a person, not the bell of topics.

@@ -9,11 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.Presence
@@ -21,13 +19,11 @@ import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.NoPresence
 import dev.ondt.zulix.ui.collectWhileShown
-import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.markSize
+import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.home.DirectAvatar
 import dev.ondt.zulix.ui.home.GroupSize
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.person.shownPresence
-import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -61,9 +57,7 @@ internal fun DirectBarTitle(
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
         )
         if (others.size > 1) GroupSize(others.size + 1)
-        if (person?.isBot == true) {
-            AppIcon(R.drawable.ic_bot, Modifier.padding(start = 6.dp), markSize, ZulixTheme.colors.botIcon, stringResource(R.string.bot))
-        }
+        if (person?.isBot == true) BotMark()
     }
 }
 
