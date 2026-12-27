@@ -3,6 +3,8 @@ package dev.ondt.zulix.ui.components
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.requiredSize
@@ -15,6 +17,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -72,6 +75,23 @@ internal fun Modifier.onHold(onLetGo: () -> Unit = {}, onHold: () -> Unit): Modi
 /** Holding does nothing: no vibration, and no press once the finger lifts. For what stands among others that can be held. */
 @Composable
 internal fun Modifier.ignoresHold(): Modifier = onHoldAt(vibrates = false) { {} }
+
+/**
+ * For what a menu belongs to: it stays marked for as long as that [isOpen], as Material has it. It counts as hovered, not
+ * pressed, because the finger that opened the menu ends every press of a ripple once it lifts.
+ */
+@Composable
+internal fun rememberMarkedWhile(isOpen: Boolean): MutableInteractionSource {
+    val interactions = remember { MutableInteractionSource() }
+    if (isOpen) {
+        DisposableEffect(interactions) {
+            val hover = HoverInteraction.Enter()
+            interactions.tryEmit(hover)
+            onDispose { interactions.tryEmit(HoverInteraction.Exit(hover)) }
+        }
+    }
+    return interactions
+}
 
 /** The same where only some places do something: [holdAt] says what, or null for one that leaves the finger to what's around it. */
 @Composable

@@ -111,6 +111,7 @@ import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.ignoresHold
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.onHold
+import dev.ondt.zulix.ui.components.rememberMarkedWhile
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.LocalBarsAround
 import dev.ondt.zulix.ui.compose.goneBehindBox
@@ -611,6 +612,7 @@ private fun HomeNavigation(
                                     }
                                 }
                             },
+                            interactionSource = rememberMarkedWhile(isMenuOpen && held == tab),
                         )
                         if (held == tab) TabMenu(tab, isMenuOpen, { isMenuOpen = false }, isAbove = true, actions)
                     }
@@ -720,6 +722,7 @@ private fun ViewRow(view: HomeView, actions: @Composable (HomeView) -> List<Menu
             hold = hold.takeIf { view.hasMenu },
             lead = { AppIcon(view.icon) },
             end = end,
+            interactionSource = rememberMarkedWhile(isMenuOpen),
         ) { Text(stringResource(view.title)) }
         if (wasHeld) TabMenu(view, isMenuOpen, { isMenuOpen = false }, isAbove = false, actions)
     }

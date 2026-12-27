@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -245,6 +246,7 @@ fun GroupRow(
     below: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     buttons: (@Composable RowScope.() -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = when {
@@ -302,6 +304,7 @@ fun GroupRow(
             colors = colors,
             elevation = ListItemDefaults.elevation(elevation),
             contentPadding = padding,
+            interactionSource = interactionSource,
             content = title,
         )
     }
