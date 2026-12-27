@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -61,6 +59,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.Picture
+import dev.ondt.zulix.ui.components.CenteredLoadingIndicator
 import dev.ondt.zulix.ui.components.FullScreenDialog
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.RequestButton
@@ -164,7 +163,6 @@ internal fun rememberPicturePicker(onPick: (Uri) -> Unit): () -> Unit {
  * Chooses the square of the picture at [uri] that becomes a profile picture, as the web app's editor does. It stays open while
  * it's being saved with [saving], if there's such a request.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PictureCropper(uri: Uri, action: String, onDone: () -> Unit, saving: ServerRequest? = null, onCrop: (CroppedPicture) -> Unit) {
     val context = LocalContext.current
@@ -203,7 +201,7 @@ internal fun PictureCropper(uri: Uri, action: String, onDone: () -> Unit, saving
                     if (loaded != null) {
                         CropFrame(loaded, crop, isEnabled = !isSaving)
                     } else if (!isUnreadable) {
-                        LoadingIndicator()
+                        CenteredLoadingIndicator()
                     }
                 }
                 val error = when {

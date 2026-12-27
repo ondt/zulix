@@ -31,6 +31,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Pygments styles, through Zulip | code colors | BSD-3-Clause as Zulip lists it |
 | Pygments and jsx-lexer, through Zulip | the names of code languages | BSD-2-Clause and MIT, popularity from Zulip Apache-2.0 |
 | katex.css rules | math layout code | MIT |
+| Compose Material 3 by Google | the loading indicator | Apache-2.0 |
 | Firebase for Android by Google, and UnifiedPush | requests for push tokens, in the version for F-Droid | Apache-2.0 |
 | A frame from Seinfeld | 1 picture | None, all rights with its owners |
 
@@ -355,6 +356,14 @@ Source: katex.css of KaTeX 0.17.0, https://katex.org
 Copyright: 2013-2020 Khan Academy and other contributors
 License: Expat (MIT, KaTeX-MIT.txt)
 Comment: Lays out the server's KaTeX HTML by rules quoted from katex.css.
+
+Files: app/src/main/kotlin/dev/ondt/zulix/ui/components/CenteredLoadingIndicator.kt
+Source: LoadingIndicator.kt of Compose Material 3 1.5.0,
+ https://android.googlesource.com/platform/frameworks/support
+Copyright: 2024 The Android Open Source Project
+License: Apache-2.0 (Apache-2.0.txt)
+Comment: Only the indeterminate indicator without a container. Changed so that shapes rotate around their
+ centroid and a morph doesn't end with a jump.
 
 Files: app/src/fdroid/kotlin/dev/ondt/zulix/push/Installations.kt, PlayServicesTokenSource.kt and
  PlayServicesReceiver.kt

@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +39,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.ZulixActivity
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.CenteredLoadingIndicator
 import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.errorMessage
@@ -127,7 +126,6 @@ internal fun WithLoadingScreen(
  * The indicator and the line under it stay where they are as these change. Where the text is too tall for the room above
  * the button, it scrolls.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LoadingScreen(serverAddress: String, error: Throwable?, offersSettings: Boolean, onOpenSettings: () -> Unit) =
     Surface(Modifier.fillMaxSize()) {
@@ -138,7 +136,7 @@ private fun LoadingScreen(serverAddress: String, error: Throwable?, offersSettin
             // As much room above the indicator as below, so that it never moves, whatever comes under it.
             Spacer(Modifier.weight(1f))
             // TalkBack says "Loading" for it and the lines, which it doesn't read; the error it does.
-            LoadingIndicator(Modifier.loadingSemantics())
+            CenteredLoadingIndicator(Modifier.loadingSemantics())
             Column(
                 Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
                 horizontalAlignment = Alignment.CenterHorizontally,

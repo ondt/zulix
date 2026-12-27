@@ -10,8 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +47,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.TellUnseenFailures
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.CenteredLoadingIndicator
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
@@ -259,14 +258,13 @@ private fun Instead(title: String, row: (@Composable () -> Unit)?, content: @Com
     }
 
 /** The organization starts, from the server if nothing of it is saved. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Loading(login: SessionState.LoggedIn?) = Column(
     Modifier.fillMaxSize().padding(horizontal = 32.dp),
     Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     Alignment.CenterHorizontally,
 ) {
-    LoadingIndicator(Modifier.loadingSemantics())
+    CenteredLoadingIndicator(Modifier.loadingSemantics())
     if (login == null) return@Column
     val error by login.session.connectionError.collectAsStateWithLifecycle()
     Text(
