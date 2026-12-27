@@ -212,6 +212,9 @@ data class InitialSnapshot(
     @SerialName("realm_can_set_topics_policy_group") val canSetTopicsPolicy: JsonElement? = null,
     @SerialName("realm_can_set_delete_message_policy_group") val canSetDeletePolicy: JsonElement? = null,
     @SerialName("realm_new_stream_announcements_stream_id") val announcementsChannelId: Int = -1,
+    @SerialName("realm_signup_announcements_stream_id") val signupsChannelId: Int = -1,
+    @SerialName("realm_zulip_update_announcements_stream_id") val updatesChannelId: Int = -1,
+    @SerialName("max_bulk_subscription_messages") val maxBulkSubscriptionMessages: Int = Int.MAX_VALUE,
     @SerialName("realm_waiting_period_threshold") val waitingPeriod: Int = 0,
     @SerialName("max_stream_name_length") val maxChannelNameLength: Int = 60,
     @SerialName("max_stream_description_length") val maxChannelDescriptionLength: Int = 1024,
@@ -239,9 +242,12 @@ data class InitialSnapshot(
         GroupSetting.of(canSetTopicsPolicy),
         GroupSetting.of(canSetDeletePolicy),
         announcementsChannelId.takeIf { it > 0 },
+        signupsChannelId.takeIf { it > 0 },
+        updatesChannelId.takeIf { it > 0 },
         hasWaitingPeriod = waitingPeriod > 0,
         maxChannelNameLength,
         maxChannelDescriptionLength,
+        maxBulkSubscriptionMessages,
     )
 
     fun botRules() = BotRules(GroupSetting.of(canCreateBots), GroupSetting.of(canCreateIncomingBots), botDomain)

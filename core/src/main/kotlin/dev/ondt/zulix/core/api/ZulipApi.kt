@@ -3,6 +3,7 @@ package dev.ondt.zulix.core.api
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.BotType
 import dev.ondt.zulix.core.model.CallProvider
+import dev.ondt.zulix.core.model.ChannelChange
 import dev.ondt.zulix.core.model.ChannelKind
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
@@ -538,6 +539,46 @@ class ZulipApi(
         }.id
     }
 
+    /** Changes a channel's settings. The server takes them one after another, so some may have changed even if this fails. */
+    suspend fun updateChannel(channelId: Int, change: ChannelChange) {
+        call<JsonObject>(HttpMethod.Patch, "streams/$channelId") {
+            form(
+                "new_name" to change.name,
+                "description" to change.description,
+                "is_private" to change.kind?.let { "${it == ChannelKind.PRIVATE}" },
+                "is_web_public" to change.kind?.let { "${it == ChannelKind.WEB_PUBLIC}" },
+                "history_public_to_subscribers" to change.hasSharedHistory?.toString(),
+                "folder_id" to change.folder?.let { "${it.id}" },
+                "topics_policy" to change.topicsPolicy?.let { JsonPrimitive(it.apiValue).toString() },
+                *change.permissions.map { (permission, setting) ->
+                    permission.apiName to buildJsonObject {
+                        put("new", setting.new.toJson())
+                        put("old", setting.old.toJson())
+                    }.toString()
+                }.toTypedArray(),
+            )
+        }
+    }
+
+    /** Archives a channel: nobody can write in it or change what's in it. */
+    suspend fun archiveChannel(channelId: Int) {
+        call<JsonObject>(HttpMethod.Delete, "streams/$channelId")
+    }
+
+    suspend fun unarchiveChannel(channelId: Int) {
+        call<JsonObject>(HttpMethod.Patch, "streams/$channelId") { form("is_archived" to "false") }
+    }
+
+    /**
+     * The address whose emails become messages in a channel. [senderId] sends them: you, a bot of yours, or the server's own bot for
+     * that if it's null.
+     */
+    suspend fun channelEmailAddress(channelId: Int, senderId: Int?): String {
+        @Serializable
+        class Result(val email: String)
+        return call<Result>(HttpMethod.Get, "streams/$channelId/email_address") { parameter("sender_id", senderId) }.email
+    }
+
     /** Subscribes you to a channel, which the server only takes by its name. */
     suspend fun subscribe(channelName: String) {
         call<JsonObject>(HttpMethod.Post, "users/me/subscriptions") {
@@ -571,13 +612,13 @@ class ZulipApi(
         }
     }
 
-    /** Subscribes people to a channel, which the server only takes by its name. Notification Bot tells them. */
-    suspend fun subscribe(channelName: String, userIds: Collection<Int>) {
+    /** Subscribes people to a channel, which the server only takes by its name. With [tells], Notification Bot tells them. */
+    suspend fun subscribe(channelName: String, userIds: Collection<Int>, tells: Boolean = true) {
         call<JsonObject>(HttpMethod.Post, "users/me/subscriptions") {
             form(
                 "subscriptions" to JsonArray(listOf(buildJsonObject { put("name", channelName) })).toString(),
                 "principals" to userIds.joinToString(",", "[", "]"),
-                "send_new_subscription_messages" to "true",
+                "send_new_subscription_messages" to "$tells",
             )
         }
     }

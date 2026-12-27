@@ -18,12 +18,18 @@ data class NewChannelRules(
     val canSetDeletePolicy: GroupSetting = GroupSetting.NOBODY,
     /** Where new channels are announced, or null if they aren't. You may not know that channel. */
     val announcementsChannelId: Int? = null,
+    /** The same for new people. */
+    val signupsChannelId: Int? = null,
+    /** The same for what's new in Zulip. */
+    val updatesChannelId: Int? = null,
     /** Whether new members have to wait before they're full ones. */
     val hasWaitingPeriod: Boolean = false,
     /** In Unicode code points, as of register. */
     val maxNameLength: Int = 60,
     /** The same. */
     val maxDescriptionLength: Int = 1024,
+    /** If more people are subscribed at once, none of them is told. */
+    val maxTold: Int = Int.MAX_VALUE,
 ) {
     val allowsWebPublic get() = hasWebPublic && allowsSpectators
 
@@ -91,3 +97,46 @@ class NewChannel(
     val topicsPolicy: TopicsPolicy?,
     val permissions: Map<ChannelPermission, GroupSetting>,
 )
+
+/** What to change about a channel. What's null, and any of the [permissions] that isn't there, stays. */
+class ChannelChange(
+    val name: String? = null,
+    val description: String? = null,
+    /** Only with [hasSharedHistory], as the server takes them together. */
+    val kind: ChannelKind? = null,
+    /** Whether later subscribers see what was sent before. */
+    val hasSharedHistory: Boolean? = null,
+    val folder: Folder? = null,
+    val topicsPolicy: TopicsPolicy? = null,
+    val permissions: Map<ChannelPermission, Setting> = emptyMap(),
+) {
+    /** Into the folder with that [id], or out of all of them if it's null. */
+    class Folder(val id: Int?)
+
+    /** The server refuses it if the setting isn't the [old] one anymore. */
+    class Setting(val old: GroupSetting, val new: GroupSetting)
+
+    val isEmpty: Boolean
+        get() = listOfNotNull(name, description, kind, hasSharedHistory, folder, topicsPolicy).isEmpty() && permissions.isEmpty()
+}
+
+val Channel.accessKind: ChannelKind
+    get() = when {
+        isWebPublic -> ChannelKind.WEB_PUBLIC
+        isPrivate -> ChannelKind.PRIVATE
+        else -> ChannelKind.PUBLIC
+    }
+
+operator fun ChannelRules.get(permission: ChannelPermission): GroupSetting = when (permission) {
+    ChannelPermission.START_TOPICS -> canCreateTopic
+    ChannelPermission.POST -> canSend
+    ChannelPermission.MOVE_WITHIN -> canMoveWithin
+    ChannelPermission.MOVE_OUT -> canMoveOut
+    ChannelPermission.RESOLVE_TOPICS -> canResolveTopics
+    ChannelPermission.DELETE_ANY -> canDeleteAny
+    ChannelPermission.DELETE_OWN -> canDeleteOwn
+    ChannelPermission.SUBSCRIBE -> canSubscribe
+    ChannelPermission.ADD_SUBSCRIBERS -> canAddSubscribers
+    ChannelPermission.REMOVE_SUBSCRIBERS -> canRemoveSubscribers
+    ChannelPermission.ADMINISTER -> canAdminister
+}

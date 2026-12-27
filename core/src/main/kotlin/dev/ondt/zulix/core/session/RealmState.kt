@@ -914,6 +914,10 @@ private fun RealmState.withRealmSetting(name: String, value: JsonElement): Realm
     "new_stream_announcements_stream_id" ->
         copy(newChannelRules = newChannelRules.copy(announcementsChannelId = value.int?.takeIf { it > 0 }))
 
+    "signup_announcements_stream_id" -> copy(newChannelRules = newChannelRules.copy(signupsChannelId = value.int?.takeIf { it > 0 }))
+
+    "zulip_update_announcements_stream_id" -> copy(newChannelRules = newChannelRules.copy(updatesChannelId = value.int?.takeIf { it > 0 }))
+
     "waiting_period_threshold" -> copy(newChannelRules = newChannelRules.copy(hasWaitingPeriod = (value.int ?: 0) > 0))
 
     "can_invite_users_group" -> copy(inviteRules = inviteRules.copy(canInviteByEmail = GroupSetting.of(value)))

@@ -4,6 +4,7 @@ import dev.ondt.zulix.core.content.hasLinkPreview
 import dev.ondt.zulix.core.model.BotType
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelKind
+import dev.ondt.zulix.core.model.ChannelPermission
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.EditHistoryVisibility
 import dev.ondt.zulix.core.model.GroupSetting
@@ -13,6 +14,7 @@ import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.TopicsPolicy
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
+import dev.ondt.zulix.core.model.accessKind
 import dev.ondt.zulix.core.model.isUserInGroup
 import java.time.Instant
 import kotlin.time.Duration
@@ -243,8 +245,33 @@ fun RealmState.canSubscribeOthers(channel: Channel): Boolean = canRead(channel) 
         )
 
 /** Whether you may unsubscribe others from [channel] (stream_data.ts can_unsubscribe_others). */
-fun RealmState.canUnsubscribeOthers(channel: Channel): Boolean = users[selfUserId]?.isAdministrator == true ||
-    allows(channel.rules.canAdminister, guests = false) || allows(channel.rules.canRemoveSubscribers)
+fun RealmState.canUnsubscribeOthers(channel: Channel): Boolean =
+    canSeeSettings(channel) && (canAdminister(channel) || allows(channel.rules.canRemoveSubscribers))
+
+/** Whether you may change the settings of [channel], except those that also need [canRead] (stream_data.ts can_administer_channel). */
+fun RealmState.canAdminister(channel: Channel): Boolean =
+    users[selfUserId]?.isAdministrator == true || allows(channel.rules.canAdminister, guests = false)
+
+/** Whether you may see the settings of [channel] and who is subscribed to it, though maybe not its messages (has_metadata_access there). */
+fun RealmState.canSeeSettings(channel: Channel): Boolean = canRead(channel) || canAdminister(channel)
+
+/** Whether you may change who has [permission] in [channel] (stream_ui_updates.ts, streams.py update_stream_backend). */
+fun RealmState.canChoose(permission: ChannelPermission, channel: Channel): Boolean = canAdminister(channel) && when (permission) {
+    // They let people read the messages.
+    ChannelPermission.SUBSCRIBE, ChannelPermission.ADD_SUBSCRIBERS -> canRead(channel)
+
+    ChannelPermission.DELETE_ANY, ChannelPermission.DELETE_OWN -> canSetDeletePolicy
+
+    else -> true
+}
+
+/** Your bots that may post in [channel], by name: its emails can come from them (get_current_user_and_their_bots_with_post_messages_permission). */
+fun RealmState.botsPostingIn(channel: Channel): List<User> =
+    users.values.filter { it.isActive && isYourBot(it) && includes(channel.rules.canSend, it.id) }.sortedBy { it.name.lowercase() }
+
+/** What [channel] can be made, with what it is. Only that if you may not change it. */
+fun RealmState.accessKinds(channel: Channel): List<ChannelKind> =
+    ChannelKind.entries.filter { it == channel.accessKind || (it in creatableChannels && canAdminister(channel) && canRead(channel)) }
 
 /** Whether you may delete the message (message_delete.ts get_deletability). */
 fun RealmState.canDelete(message: Message, now: Instant): Boolean {
