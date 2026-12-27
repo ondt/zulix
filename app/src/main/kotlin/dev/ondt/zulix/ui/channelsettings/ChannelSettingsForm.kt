@@ -87,8 +87,7 @@ class ChannelSettingsForm internal constructor(private val channelId: Int, saved
     private var topicsPolicy by mutableStateOf(saved?.topicsPolicy)
     private var permissions by mutableStateOf(saved?.permissions.orEmpty())
 
-    internal fun save() =
-        Saved(nameField.save(), descriptionField.save(), kind, hasSharedHistory, folder, topicsPolicy, permissions)
+    internal fun save() = Saved(nameField.save(), descriptionField.save(), kind, hasSharedHistory, folder, topicsPolicy, permissions)
 
     /** Puts what the channel has into the fields. */
     internal fun follow(channel: Channel) = Snapshot.withMutableSnapshot {
@@ -127,8 +126,7 @@ class ChannelSettingsForm internal constructor(private val channelId: Int, saved
         topicsPolicy = policy.takeIf { it != realm.channel()?.topicsPolicy }
     }
 
-    override fun canChooseTopicsPolicy(realm: RealmState) =
-        realm.canSetTopicsPolicy && realm.channel()?.let(realm::canAdminister) == true
+    override fun canChooseTopicsPolicy(realm: RealmState) = realm.canSetTopicsPolicy && realm.channel()?.let(realm::canAdminister) == true
 
     override fun setting(permission: ChannelPermission, realm: RealmState): GroupSetting =
         permissions[permission] ?: realm.channel()?.rules?.get(permission) ?: GroupSetting.NOBODY

@@ -419,7 +419,10 @@ internal fun LeaveChannelDialog(channel: Channel, user: User, realm: RealmState,
         isDestructive = channel.isPrivate,
         titleNames = listOf(channelInText(channel)),
         text = if (channel.isPrivate) {
-            { Text(stringResource(if (isLast) R.string.channel_unsubscribe_last_person_text else R.string.profile_unsubscribe_private_text)) }
+            {
+                val text = if (isLast) R.string.channel_unsubscribe_last_person_text else R.string.profile_unsubscribe_private_text
+                Text(stringResource(text))
+            }
         } else {
             null
         },

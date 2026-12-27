@@ -265,7 +265,10 @@ fun RealmState.canChoose(permission: ChannelPermission, channel: Channel): Boole
     else -> true
 }
 
-/** Your bots that may post in [channel], by name: its emails can come from them (get_current_user_and_their_bots_with_post_messages_permission). */
+/**
+ * Your bots that may post in [channel], by name: its emails can come from them
+ * (get_current_user_and_their_bots_with_post_messages_permission).
+ */
 fun RealmState.botsPostingIn(channel: Channel): List<User> =
     users.values.filter { it.isActive && isYourBot(it) && includes(channel.rules.canSend, it.id) }.sortedBy { it.name.lowercase() }
 

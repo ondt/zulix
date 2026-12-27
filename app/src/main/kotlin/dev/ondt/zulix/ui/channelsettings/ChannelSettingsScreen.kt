@@ -57,7 +57,8 @@ fun ChannelSettingsScreen(
     channelId: Int,
     onClose: () -> Unit,
     onNavigate: (Screen) -> Unit,
-    viewModel: ChannelSettingsViewModel = hiltViewModel<ChannelSettingsViewModel, ChannelSettingsViewModel.Factory> { it.create(channelId) },
+    viewModel: ChannelSettingsViewModel =
+        hiltViewModel<ChannelSettingsViewModel, ChannelSettingsViewModel.Factory> { it.create(channelId) },
 ) {
     LaunchedEffect(viewModel.saving.isDone) { if (viewModel.saving.isDone) onClose() }
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return

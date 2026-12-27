@@ -204,10 +204,9 @@ internal fun ChannelFacts(channel: Channel, realm: RealmState) = Column(
 internal fun CreatedBy(channel: Channel, realm: RealmState, modifier: Modifier = Modifier) {
     val date = Times.recentDate(Times.day(Instant.ofEpochSecond(channel.createdAt ?: return)), withYear = true)
     val creator = channel.creatorId?.let(realm.users::get)
+    val text = if (creator == null) R.string.channel_created else R.string.channel_created_by
     TextWithNames(
-        AnnotatedString(
-            if (creator == null) stringResource(R.string.channel_created, date) else stringResource(R.string.channel_created_by, NAME, date),
-        ),
+        AnnotatedString(if (creator == null) stringResource(text, date) else stringResource(text, NAME, date)),
         listOfNotNull(creator?.let { personInText(it.id, realm) }),
         modifier,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
