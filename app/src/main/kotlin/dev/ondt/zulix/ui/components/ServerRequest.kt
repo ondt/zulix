@@ -95,7 +95,7 @@ fun RequestError(text: String, modifier: Modifier = Modifier, style: TextStyle =
     RequestError(AnnotatedString(text), modifier, style)
 
 @Composable
-private fun RequestError(text: AnnotatedString, modifier: Modifier, style: TextStyle = LocalTextStyle.current) =
+fun RequestError(text: AnnotatedString, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current) =
     Text(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = style)
 
 /** [RequestError] for a form with its button in the top bar. It goes below what scrolls, so it's in view wherever you are and moves nothing. */

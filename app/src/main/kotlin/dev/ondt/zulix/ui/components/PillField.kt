@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -123,7 +124,7 @@ fun PillField(
     )
 }
 
-/** A [PillField] that filters the list below it as you type. */
+/** A [PillField] that filters the list below it as you type. It has another [icon] where what it finds is added to that list. */
 @Composable
 fun FilterField(
     state: TextFieldState,
@@ -131,6 +132,7 @@ fun FilterField(
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
     onKeyboardAction: KeyboardActionHandler? = null,
+    @DrawableRes icon: Int = R.drawable.ic_symbol_filter_alt,
 ) = PillField(
     state,
     hint,
@@ -139,4 +141,4 @@ fun FilterField(
     modifier.fillMaxWidth(),
     keyboardOptions,
     onKeyboardAction,
-) { AppIcon(R.drawable.ic_symbol_filter_alt) }
+) { AppIcon(icon) }

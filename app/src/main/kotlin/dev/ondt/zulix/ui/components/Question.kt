@@ -90,6 +90,12 @@ enum class Question(
     CLEAR_RECENT_SEARCHES(isOffAtFirst = true),
     LOG_OUT(isOffAtFirst = false),
 
+    /** Leaving the form for a new channel with something in it. */
+    DISCARD_CHANNEL(isOffAtFirst = false),
+
+    /** Creating a channel for many people. */
+    SUBSCRIBE_MANY(isOffAtFirst = false),
+
     /** Turning off the last thing that notifies of direct messages and mentions. */
     SILENCE_DIRECT(isOffAtFirst = false),
     RESET_CHANNEL_NOTIFICATIONS(isOffAtFirst = true),

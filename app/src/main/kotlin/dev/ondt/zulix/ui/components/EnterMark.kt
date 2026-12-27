@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.components
 
 import android.os.SystemClock
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -135,12 +136,14 @@ fun <T> PickField(
     onPick: (T) -> Unit,
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+    @DrawableRes icon: Int = R.drawable.ic_symbol_filter_alt,
 ) = FilterField(
     state,
     hint,
     modifier.takesEnter(found, mark, onPick),
     keyboardOptions,
     onKeyboardAction = { closeKeyboard -> if (!mark.pickFrom(found, onPick)) closeKeyboard() },
+    icon,
 )
 
 /** Gives [onPick] the marked one of what a field [found]. Returns whether there is one. */

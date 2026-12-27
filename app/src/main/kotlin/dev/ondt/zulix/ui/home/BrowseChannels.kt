@@ -91,7 +91,6 @@ import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.pickFrom
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.rememberEnterMark
-import dev.ondt.zulix.ui.components.rememberNotYet
 import dev.ondt.zulix.ui.components.takesEnter
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.newconversation.Choice
@@ -303,7 +302,7 @@ private fun BrowseTitleBar(
 ) = Column {
     val canCreate = remember(realm) { realm?.canCreateChannels == true }
     PageTopBar(stringResource(R.string.channels_browse), onBack) {
-        if (canCreate) ForBar { CreateButton() }
+        if (canCreate) ForBar { CreateButton { onNavigate(Screen.CreateChannel) } }
         val actions = listOfNotNull(
             MenuAction(
                 stringResource(R.string.channels_group_by_folder),
@@ -346,13 +345,11 @@ private fun BrowseTitleBar(
 }
 
 @Composable
-private fun CreateButton() {
-    // TODO: the form to create a channel. Until then the button only says that it's missing.
-    val notYet = rememberNotYet()
+private fun CreateButton(onClick: () -> Unit) {
     val label = stringResource(R.string.channels_create_spoken)
     val height = ButtonDefaults.MinHeight
     FilledTonalButton(
-        notYet,
+        onClick,
         ButtonDefaults.shapes(),
         // The title ends where this begins.
         Modifier.padding(start = 8.dp).semantics { contentDescription = label },

@@ -74,6 +74,11 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.file
 import dev.ondt.zulix.ui.content.rememberContentDirectory
 import dev.ondt.zulix.ui.content.viewerSource
+import dev.ondt.zulix.ui.createchannel.CreateChannelScreen
+import dev.ondt.zulix.ui.createchannel.NewChannelPermissionsScreen
+import dev.ondt.zulix.ui.createchannel.NewChannelSubscribersScreen
+import dev.ondt.zulix.ui.createchannel.NewChannelWhoCanScreen
+import dev.ondt.zulix.ui.createchannel.NewChannelWhoElseCanScreen
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.NextUnreadViewModel
@@ -875,6 +880,23 @@ private fun LoggedInApp(
                                 clazzContentKey = { "BrowseChannels ${numberOf(it)}" },
                             ) { BrowseChannelsScreen(it, ::back, ::navigate) }
                             entry<Screen.ArchivedChannels>(metadata = Kept.metadata) { ArchivedChannelsScreen(::back, ::navigate) }
+                            entry<Screen.CreateChannel> { screen ->
+                                CreateChannelScreen(
+                                    // It may be created just as you go back yourself.
+                                    onClose = { if (backStack.lastOrNull() == screen) back() },
+                                    onCreated = { channelId ->
+                                        if (backStack.lastOrNull() == screen) {
+                                            back()
+                                            navigate(Screen.ChannelTopics(channelId))
+                                        }
+                                    },
+                                    ::navigate,
+                                )
+                            }
+                            entry<Screen.NewChannelSubscribers> { NewChannelSubscribersScreen(::back) }
+                            entry<Screen.NewChannelPermissions> { NewChannelPermissionsScreen(::back, ::navigate) }
+                            entry<Screen.NewChannelWhoCan> { NewChannelWhoCanScreen(it.permission, ::back, ::navigate) }
+                            entry<Screen.NewChannelWhoElseCan> { NewChannelWhoElseCanScreen(it.permission, ::back) }
                             entry<Screen.Settings>(metadata = Kept.metadata) { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back, ::navigate) }
                             entry<Screen.EditProfile> { EditProfileScreen(::back) }

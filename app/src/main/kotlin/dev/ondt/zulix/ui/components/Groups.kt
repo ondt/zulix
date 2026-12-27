@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // Material's segmented lists: rows in rounded groups, on the screen's background.
@@ -308,6 +310,7 @@ fun GroupSwitch(
     onChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     summary: String? = null,
+    below: (@Composable () -> Unit)? = summary?.let { { Text(it) } },
     isEnabled: Boolean = true,
     @DrawableRes icon: Int? = null,
 ) = SegmentedListItem(
@@ -318,12 +321,12 @@ fun GroupSwitch(
     isEnabled,
     leadingContent = icon?.let { { AppIcon(it) } },
     trailingContent = { Switch(isOn, onCheckedChange = null, enabled = isEnabled) },
-    supportingContent = summary?.let { { Text(it) } },
+    supportingContent = below,
     verticalAlignment = RowAlignment,
     colors = groupColors(),
 ) { Text(title) }
 
-/** One of several to choose from. Its group needs [androidx.compose.foundation.selection.selectableGroup]. */
+/** One of several to choose from, with an [icon] in front of its name. Its group needs [androidx.compose.foundation.selection.selectableGroup]. */
 @Composable
 fun GroupChoice(
     title: String,
@@ -333,6 +336,7 @@ fun GroupChoice(
     below: (@Composable () -> Unit)? = summary?.let { { Text(it) } },
     end: (@Composable () -> Unit)? = null,
     isEnabled: Boolean = true,
+    @DrawableRes icon: Int? = null,
 ) = SegmentedListItem(
     isSelected,
     onSelect,
@@ -343,7 +347,13 @@ fun GroupChoice(
     supportingContent = below,
     verticalAlignment = RowAlignment,
     colors = groupColors(),
-) { Text(title) }
+) {
+    if (icon == null) return@SegmentedListItem Text(title)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(icon, size = with(LocalDensity.current) { 18.sp.toDp() }, tint = rowIconColor)
+        Text(title)
+    }
+}
 
 /**
  * One of a filtered list that's [isChosen] or not, with a radio button, or with a checkbox if [isOneOfMany] can be. It's marked if it

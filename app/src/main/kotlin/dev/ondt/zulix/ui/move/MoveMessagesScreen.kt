@@ -18,7 +18,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -99,6 +98,7 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MenuGroup
 import dev.ondt.zulix.ui.components.NameWithState
+import dev.ondt.zulix.ui.components.OneParagraph
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
@@ -414,14 +414,6 @@ private fun TopicNote(exists: Boolean, problem: String?) = Box {
         problem != null -> RequestError(problem)
         exists -> Text(merges, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
-}
-
-/** A name wraps in its field, but has no line breaks: a typed one is dropped, and pasted ones become spaces. */
-private val OneParagraph = InputTransformation {
-    val breaks = asCharSequence().indices.filter { charAt(it) == '\n' }
-    if (breaks.isEmpty()) return@InputTransformation
-    if (changes.changeCount == 1 && changes.getRange(0).length == 1) return@InputTransformation revertAllChanges()
-    for (at in breaks) replace(at, at + 1, " ")
 }
 
 @Composable

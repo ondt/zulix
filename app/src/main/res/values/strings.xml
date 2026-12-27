@@ -303,6 +303,90 @@
     <string name="channels_create">Create</string>
     <!-- The same button for TalkBack. -->
     <string name="channels_create_spoken">Create a channel</string>
+    <!-- The form for a new channel -->
+    <string name="new_channel_name">Name</string>
+    <string name="new_channel_name_missing">Choose a name for the new channel.</string>
+    <string name="new_channel_name_taken">A channel with this name already exists.</string>
+    <string name="new_channel_name_archived">An archived channel with this name already exists.</string>
+    <string name="new_channel_name_taken_hidden">A channel with this name already exists, but you can\'t see it.</string>
+    <!-- A link right after one of the lines above: opens a sheet about the channel with that name. -->
+    <string name="new_channel_name_show">Show it</string>
+    <string name="new_channel_description">Description</string>
+    <string name="new_channel_kind">Who can see it</string>
+    <string name="new_channel_public_text">Everyone except guests can view and join</string>
+    <string name="new_channel_private_text">Requires permission to view and join</string>
+    <string name="new_channel_web_public_text">Anyone on the internet can view</string>
+    <string name="new_channel_history">Show older messages</string>
+    <string name="new_channel_history_text">New subscribers see what was sent before they joined</string>
+    <!-- Instead of the line above, while the switch is on and can't be changed -->
+    <string name="new_channel_history_fixed">Can only be turned off while everyone, including guests, can start topics</string>
+    <string name="new_channel_subscribers">Subscribers</string>
+    <string name="new_channel_only_you">Only you</string>
+    <string name="new_channel_nobody">Nobody</string>
+    <string name="new_channel_subscribers_unknown">Not all loaded yet</string>
+    <string name="new_channel_no_subscribers">A new channel needs at least one subscriber.</string>
+    <string name="new_channel_folder">Folder</string>
+    <string name="new_channel_no_folder">None</string>
+    <string name="new_channel_announce">Announce it</string>
+    <!-- Where a new channel is announced. The name comes with the channel's icon. -->
+    <string name="new_channel_announce_text">In <xliff:g id="channel">%s</xliff:g></string>
+    <string name="new_channel_permissions">Topics and permissions</string>
+    <string name="new_channel_permissions_usual">Who can post, start topics, move, delete</string>
+    <plurals name="new_channel_permissions_changed">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> setting changed</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> settings changed</item>
+    </plurals>
+    <string name="new_channel_discard">Discard this channel?</string>
+    <string name="new_channel_many">Large number of subscribers</string>
+    <plurals name="new_channel_many_text">
+        <item quantity="one">Create the channel \"<xliff:g id="channel">%1$s</xliff:g>\" and subscribe <xliff:g id="count">%2$d</xliff:g> person to it?</item>
+        <item quantity="other">Create the channel \"<xliff:g id="channel">%1$s</xliff:g>\" and subscribe <xliff:g id="count">%2$d</xliff:g> people to it?</item>
+    </plurals>
+    <!-- When you can't see it yourself, or it takes long to show up -->
+    <string name="new_channel_created">Created <xliff:g id="channel">%s</xliff:g></string>
+    <string name="unseen_new_channel">The channel wasn\'t created. <xliff:g id="reason">%s</xliff:g></string>
+    <!-- Its subscribers -->
+    <string name="new_channel_add">Add a person, group or channel</string>
+    <!-- Below someone's name: the group or channel they were added with -->
+    <string name="new_channel_from">From <xliff:g id="group">%s</xliff:g></string>
+    <plurals name="new_channel_of_channel">
+        <item quantity="one">Channel, <xliff:g id="count">%d</xliff:g> person</item>
+        <item quantity="other">Channel, <xliff:g id="count">%d</xliff:g> people</item>
+    </plurals>
+    <string name="new_channel_of_channel_loading">Loading its subscribers</string>
+    <string name="new_channel_of_channel_failed">Couldn\'t load its subscribers</string>
+    <!-- Its topics and permissions -->
+    <string name="new_channel_topics">Topics</string>
+    <string name="new_channel_messages">Messages</string>
+    <string name="new_channel_administration">Administration</string>
+    <!-- Whether messages may go to the general chat, and the choices for that -->
+    <string name="new_channel_no_topic">Messages without a topic</string>
+    <string name="new_channel_no_topic_usual">Allowed, the organization\'s default</string>
+    <string name="new_channel_no_topic_usual_not">Not allowed, the organization\'s default</string>
+    <string name="new_channel_no_topic_allowed">Allowed</string>
+    <string name="new_channel_no_topic_not">Not allowed</string>
+    <string name="new_channel_no_topic_only">Only those, in <xliff:g id="topic">%s</xliff:g></string>
+    <string name="who_can_start_topics">Who can start topics</string>
+    <string name="who_can_start_topics_fixed">Everyone, as new subscribers can\'t see older messages</string>
+    <string name="who_can_resolve">Who can resolve topics</string>
+    <string name="who_can_move_within">Who can move messages inside it</string>
+    <string name="who_can_move_out">Who can move messages out of it</string>
+    <string name="who_can_delete_any">Who can delete any message</string>
+    <string name="who_can_delete_own">Who can delete their own messages</string>
+    <string name="who_can_subscribe">Who can subscribe</string>
+    <string name="who_can_add_subscribers">Who can add others</string>
+    <string name="who_can_remove_subscribers">Who can remove others</string>
+    <string name="who_can_administer">Who can administer the channel</string>
+    <string name="who_can_administer_note">Organization administrators can administer certain aspects of all channels.</string>
+    <!-- Below the choice of a role: who has the permission whatever is chosen -->
+    <string name="who_can_note_both">Whoever administers the channel or has the organization\'s permission for this can do it too.</string>
+    <string name="who_can_note_organization">Whoever has the organization\'s permission for this can do it too.</string>
+    <string name="who_can_note_administrators">Whoever administers the channel can do it too.</string>
+    <string name="who_can_note_subscribe">Whoever is chosen in \"Who can add others\" can subscribe too.</string>
+    <!-- Who may do something: a role, and below it other groups and people -->
+    <string name="who_can_also">And also</string>
+    <string name="who_can_add">Add a group or person</string>
+    <string name="who_can_filter">Filter groups and people</string>
     <string name="channels_empty">You aren\'t subscribed to any channels</string>
     <string name="section_direct">Direct messages</string>
     <string name="section_pinned">Pinned channels</string>

@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -66,9 +65,7 @@ val TopicCheckOutput = OutputTransformation {
 
 /** Takes no more than the server does for a topic's name. */
 @Composable
-fun rememberTopicLimit(realm: RealmState) = remember(realm.maxTopicLength) {
-    InputTransformation { if (Character.codePointCount(asCharSequence(), 0, length) > realm.maxTopicLength) revertAllChanges() }
-}
+fun rememberTopicLimit(realm: RealmState) = rememberLengthLimit(realm.maxTopicLength)
 
 /** A snackbar's text with a topic's name in it, for [TopicSnackbarHost]. */
 class TopicSnackbar(val text: AnnotatedString, override val actionLabel: String, override val duration: SnackbarDuration) :

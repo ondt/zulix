@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation3.runtime.NavKey
+import dev.ondt.zulix.core.model.ChannelPermission
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.StoragePart
@@ -71,6 +72,19 @@ sealed interface Screen : NavKey {
     @Serializable data class BrowseChannels(val text: String = "") : Screen
 
     @Serializable data object ArchivedChannels : Screen
+
+    /** The form for a new channel. The pages below are parts of it. */
+    @Serializable data object CreateChannel : Screen
+
+    @Serializable data object NewChannelSubscribers : Screen
+
+    @Serializable data object NewChannelPermissions : Screen
+
+    /** Chooses who has the [permission] in the new channel. */
+    @Serializable data class NewChannelWhoCan(val permission: ChannelPermission) : Screen
+
+    /** Finds a group or person to have it too. */
+    @Serializable data class NewChannelWhoElseCan(val permission: ChannelPermission) : Screen
 
     /** Everything about someone, from their card. A mention of them goes to the conversation that was opened [from]. */
     @Serializable data class Profile(val userId: Int, val from: Conversation? = null) : Screen

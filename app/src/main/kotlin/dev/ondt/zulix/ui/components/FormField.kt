@@ -173,3 +173,17 @@ internal fun formFieldColors(): TextFieldColors {
         disabledContainerColor = fill.copy(alpha = colors.disabledContainerColor.alpha),
     )
 }
+
+/** For text that wraps in its field, but has no line breaks: a typed one is dropped, and pasted ones become spaces. */
+val OneParagraph = InputTransformation {
+    val breaks = asCharSequence().indices.filter { charAt(it) == '\n' }
+    if (breaks.isEmpty()) return@InputTransformation
+    if (changes.changeCount == 1 && changes.getRange(0).length == 1) return@InputTransformation revertAllChanges()
+    for (at in breaks) replace(at, at + 1, " ")
+}
+
+/** Takes no more than [most] Unicode code points, which is how the server counts. */
+@Composable
+fun rememberLengthLimit(most: Int) = remember(most) {
+    InputTransformation { if (Character.codePointCount(asCharSequence(), 0, length) > most) revertAllChanges() }
+}
