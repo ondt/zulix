@@ -104,6 +104,8 @@
               text = ''
                 # aapt2 and apksigner, which the SDK package leaves off PATH.
                 export PATH="$BUILD_TOOLS:$PATH"
+                # Gradle fails when a machine's own SDK is in it.
+                unset ANDROID_SDK_ROOT
                 root=$(git rev-parse --show-toplevel 2>/dev/null) || {
                   echo "Run this from inside the Zulix checkout." >&2
                   exit 1
@@ -371,25 +373,42 @@
                 + builtins.readFile ./nix/baseline-profile.sh
               );
 
-          check =
-            script "zulix-check"
-              "Run everything that must pass before a merge: formatting, script tests, JVM tests, Android lint and the debug build (nix build makes the release)"
-              ''
-                treefmt --ci
-                bash ${./nix}/install-and-run-test.sh
-                # script (util-linux) gives the signing test its pseudo-terminal.
-                PATH="$PATH:${pkgs.util-linux}/bin" bash ${./nix}/sign-release-test.sh "$root/keystore/dev.keystore"
-                cd "$root"
-                # "Reset all settings" resets what ChoiceStores opens. These others keep nothing that is a choice, or have a reset of their own.
-                if git grep -nE '[pP]referencesDataStore|preferencesStore\(|getSharedPreferences' -- 'app/src/main/*.kt' \
-                  ':!*/ChoiceStores.kt' ':!*/DebugOptions.kt' ':!*/EmojiPickStore.kt' ':!*/RecentSearches.kt' ':!*/AppStorage.kt' \
-                  ':!*/StoredFiles.kt'; then
-                  echo 'Open it through ChoiceStores, or "Reset all settings" would miss it.' >&2
-                  exit 1
-                fi
-                gradle -q --console=plain :core:test :app:testDebugUnitTest :app:lint :app:assembleDebug \
-                  :app:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin
-              '';
+          runChecks = script "zulix-run-checks" "What the check app runs in its clean environment" ''
+            treefmt --ci
+            bash ${./nix}/install-and-run-test.sh
+            # script (util-linux) gives the signing test its pseudo-terminal.
+            PATH="$PATH:${pkgs.util-linux}/bin" bash ${./nix}/sign-release-test.sh "$root/keystore/dev.keystore"
+            cd "$root"
+            # "Reset all settings" resets what ChoiceStores opens. These others keep nothing that is a choice, or have a reset of their own.
+            if git grep -nE '[pP]referencesDataStore|preferencesStore\(|getSharedPreferences' -- 'app/src/main/*.kt' \
+              ':!*/ChoiceStores.kt' ':!*/DebugOptions.kt' ':!*/EmojiPickStore.kt' ':!*/RecentSearches.kt' ':!*/AppStorage.kt' \
+              ':!*/StoredFiles.kt'; then
+              echo 'Open it through ChoiceStores, or "Reset all settings" would miss it.' >&2
+              exit 1
+            fi
+            gradle -q --console=plain :core:test :app:testDebugUnitTest :app:lint :app:assembleDebug \
+              :app:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin
+          '';
+
+          # Starts from an empty environment, so that no SDK, JDK or Gradle option of the machine changes the result. The
+          # last two variables are how Gradle reports its builds to the action that keeps its cache in CI.
+          check = pkgs.writeShellApplication {
+            name = "zulix-check";
+            meta.description = "Run everything that must pass before a merge: formatting, script tests, JVM tests, Android lint and the debug build (nix build makes the release)";
+            text = ''
+              keep=(LANG=C.UTF-8 PATH=${
+                lib.makeBinPath [
+                  pkgs.bash
+                  pkgs.diffutils
+                  pkgs.findutils
+                ]
+              })
+              for name in HOME TERM TMPDIR CI GRADLE_USER_HOME GRADLE_RO_DEP_CACHE RUNNER_TEMP GITHUB_ACTION; do
+                if [ -n "''${!name:-}" ]; then keep+=("$name=''${!name}"); fi
+              done
+              exec ${pkgs.coreutils}/bin/env -i "''${keep[@]}" ${lib.getExe runChecks} "$@"
+            '';
+          };
 
           app = drv: {
             type = "app";
@@ -424,6 +443,8 @@
             # zulix-debug is `nix run .#debug` without evaluating the flake again, which costs 1-2 s after every edit.
             packages = tools ++ [ debug ];
             inherit env;
+            # Gradle fails when a machine's own SDK is in it.
+            shellHook = "unset ANDROID_SDK_ROOT";
           };
           formatter = treefmt;
         };

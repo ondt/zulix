@@ -10,6 +10,8 @@ port=5582
 serial=emulator-$port
 state=${XDG_STATE_HOME:-$HOME/.local/state}/zulix/emulator
 log=$state/emulator.log
+# It could name another SDK than ANDROID_HOME.
+unset ANDROID_SDK_ROOT
 export ANDROID_AVD_HOME=$state/avd ANDROID_USER_HOME=$state/android-user
 
 running() {
