@@ -157,28 +157,21 @@ private fun OrganizationRow(account: Account, isOpen: Boolean, email: String?, n
 /** With large text an address may have to break, which reads best after a dot. */
 internal fun String.breakingAfterDots() = replace(".", ".\u200B")
 
-/** Asks before logging out of [account], or before removing it if its login is over already. [name] is null for the only one. */
+/** Asks before logging out of [account], or before removing it if its login is over already. */
 @Composable
-fun LogOutDialog(account: Account, name: String?, draftCount: suspend (AccountKey) -> Int, onDismiss: () -> Unit, onLogOut: () -> Unit) {
+fun LogOutDialog(account: Account, name: String, draftCount: suspend (AccountKey) -> Int, onDismiss: () -> Unit, onLogOut: () -> Unit) {
     // Once it's known what's lost, so that nothing moves under the finger.
     val drafts by produceState<Int?>(null, account.key) { value = draftCount(account.key) }
     val count = drafts ?: return
     QuestionDialog(
         Question.LOG_OUT,
-        when {
-            account.hasEnded -> stringResource(R.string.organization_remove_title, name ?: account.organization)
-            name == null -> stringResource(R.string.settings_log_out_title)
-            else -> stringResource(R.string.organization_log_out_title, name)
-        },
+        stringResource(if (account.hasEnded) R.string.organization_remove_title else R.string.organization_log_out_title, name),
         stringResource(if (account.hasEnded) R.string.organization_remove_short else R.string.settings_log_out),
         onLogOut,
         onDismiss,
         isDestructive = true,
     ) {
-        if (!account.hasEnded) {
-            val text = if (name == null) R.string.settings_log_out_confirm else R.string.organization_log_out_text
-            Text(stringResource(text, account.serverAddress))
-        }
+        if (!account.hasEnded) Text(stringResource(R.string.organization_log_out_text, account.serverAddress))
         if (count > 0) Text(pluralStringResource(R.plurals.settings_log_out_drafts, count, count))
     }
 }

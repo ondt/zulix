@@ -140,9 +140,6 @@ class OrganizationsUi(
     val logOut: (Account) -> Unit,
 ) {
     val account: Account? get() = list.find(shown)
-
-    /** What it's called where there are others, or null. */
-    val name: String? get() = account?.takeIf { list.hasSeveral }?.let(list::nameOf)
 }
 
 /** Null in a bubble, which stays in its own. */

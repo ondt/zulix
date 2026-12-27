@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -130,8 +131,8 @@ class SettingsViewModel @Inject constructor(
 }
 
 /**
- * Settings' first page: what keeps notifications from coming, if anything does, who you are, then a page
- * for what your Zulip account keeps, one for what only this phone keeps, about, debug tools, and logging out.
+ * Settings' first page: what keeps notifications from coming, if anything does, then your account in the organization that's
+ * open, the app with what it keeps for all of them, and about it with the debug tools.
  */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
@@ -150,7 +151,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: 
             onBack,
             onNavigate,
             onLogOut = { organizations?.logOut(it) },
-            organization = organizations?.name,
+            organization = organizations?.list?.nameOf(it) ?: it.organization,
             pushProblem = pushProblem(it, areAllowed, progress, isBlockedByPhone = obstacle != null),
             pushObstacle = obstacle,
             isRegistering = progress == RegistrationProgress.RUNNING,
@@ -181,8 +182,8 @@ fun SettingsContent(
     onOpenAndroidSettings: () -> Unit = {},
     draftCount: Int = 0,
     showsDebug: Boolean = false,
-    /** What the organization is called where there are others, or null. */
-    organization: String? = null,
+    /** What logging out calls the organization. */
+    organization: String = account.organization,
 ) {
     var isConfirming by remember { mutableStateOf(false) }
     var isInviting by rememberSaveable { mutableStateOf(false) }
@@ -190,90 +191,47 @@ fun SettingsContent(
         PartVisibility(pushProblem?.let { it to account.push?.error }) { (problem, error) ->
             PushProblemCard(problem, error, pushObstacle, isRegistering, onRetryPush, onOpenAndroidSettings)
         }
-        val logOut = @Composable {
-            GroupRow(
-                organization?.let { stringResource(R.string.organization_log_out, it) } ?: stringResource(R.string.settings_log_out),
-                icon = R.drawable.ic_symbol_logout,
-                color = MaterialTheme.colorScheme.error,
-                onClick = { isConfirming = true },
-            )
-        }
-        val add = @Composable {
-            GroupRow(
-                stringResource(R.string.organization_add),
-                icon = R.drawable.ic_symbol_add,
-                onClick = { onNavigate(Screen.AddOrganization()) },
-            )
-        }
-        val accountSettings = @Composable {
+        GroupHeading(stringResource(R.string.settings_section_account))
+        Group {
+            You(account, realm)
             GroupRow(
                 stringResource(R.string.settings_account),
                 icon = R.drawable.ic_symbol_manage_accounts,
-                summary = organization?.let { stringResource(R.string.settings_account_summary_in, it) }
-                    ?: stringResource(R.string.settings_account_summary),
+                summary = stringResource(R.string.settings_account_summary),
                 onClick = { onNavigate(Screen.AccountSettings) },
             )
+            if (realm?.canInvite == true) InviteRow(realm) { isInviting = true }
+            LogOutRow(organization) { isConfirming = true }
         }
-        val appSettings = @Composable {
+        GroupHeading(stringResource(R.string.settings_section_app))
+        Group {
             GroupRow(
                 stringResource(R.string.settings_app),
                 icon = R.drawable.ic_symbol_smartphone,
                 summary = stringResource(R.string.settings_app_summary),
                 onClick = { onNavigate(Screen.AppSettings()) },
             )
+            GroupRow(
+                stringResource(R.string.organization_add),
+                icon = R.drawable.ic_symbol_add,
+                onClick = { onNavigate(Screen.AddOrganization()) },
+            )
         }
-        val about = @Composable {
+        GroupHeading(stringResource(R.string.settings_section_about))
+        Group {
             GroupRow(
                 stringResource(R.string.settings_about),
                 icon = R.drawable.ic_symbol_info,
                 summary = stringResource(R.string.settings_about_summary),
                 onClick = { onNavigate(Screen.About) },
             )
-        }
-        val invite = @Composable {
-            if (realm?.canInvite == true) {
+            if (showsDebug) {
                 GroupRow(
-                    stringResource(R.string.invite_users),
-                    icon = R.drawable.ic_symbol_person_add,
-                    summary =
-                    stringResource(
-                        when {
-                            !realm.canCreateInviteLinks -> R.string.invite_by_email
-                            !realm.canInviteByEmail -> R.string.invite_by_link
-                            else -> R.string.invite_users_summary
-                        },
-                    ),
-                    onClick = { isInviting = true },
+                    stringResource(R.string.debug),
+                    icon = R.drawable.ic_symbol_bug_report,
+                    summary = stringResource(R.string.debug_summary),
+                    onClick = { onNavigate(Screen.Debug) },
                 )
-            }
-        }
-        if (organization == null) {
-            Group { You(account, realm) }
-            Group {
-                accountSettings()
-                appSettings()
-                invite()
-            }
-            Group { about() }
-            if (showsDebug) Group { DebugRow(onNavigate) }
-            Group {
-                add()
-                logOut()
-            }
-        } else {
-            GroupHeading(organization)
-            Group {
-                You(account, realm)
-                accountSettings()
-                invite()
-                logOut()
-            }
-            GroupHeading(stringResource(R.string.settings_all_organizations))
-            Group {
-                appSettings()
-                about()
-                if (showsDebug) DebugRow(onNavigate)
-                add()
             }
         }
     }
@@ -294,10 +252,13 @@ private fun You(account: Account, realm: RealmState?) {
     GroupRow(
         onClick = self?.let { { openPerson(it.id, null) } },
         hold = rememberHold(self?.sheet()),
+        // As Material has it from three lines on.
+        verticalAlignment = Alignment.Top,
         lead = { Avatar(self?.avatarUrl?.let { absoluteUrl(it) }, 56.dp) },
         below = {
             Column {
                 Text(account.email)
+                if (account.realmName.isNotBlank()) Text(account.realmName)
                 Text(account.serverAddress)
             }
         },
@@ -305,12 +266,28 @@ private fun You(account: Account, realm: RealmState?) {
 }
 
 @Composable
-private fun DebugRow(onNavigate: (Screen) -> Unit) = GroupRow(
-    stringResource(R.string.debug),
-    icon = R.drawable.ic_symbol_bug_report,
-    summary = stringResource(R.string.debug_summary),
-    onClick = { onNavigate(Screen.Debug) },
+private fun InviteRow(realm: RealmState, onClick: () -> Unit) = GroupRow(
+    stringResource(R.string.invite_users),
+    icon = R.drawable.ic_symbol_person_add,
+    summary = stringResource(
+        when {
+            !realm.canCreateInviteLinks -> R.string.invite_by_email
+            !realm.canInviteByEmail -> R.string.invite_by_link
+            else -> R.string.invite_users_summary
+        },
+    ),
+    onClick = onClick,
 )
+
+/** One line, as the question that follows has the name in full. */
+@Composable
+private fun LogOutRow(organization: String, onClick: () -> Unit) = MaterialTheme.colorScheme.error.let { color ->
+    GroupRow(
+        onClick = onClick,
+        color = color,
+        lead = { AppIcon(R.drawable.ic_symbol_logout, tint = color) },
+    ) { Text(stringResource(R.string.organization_log_out, organization), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+}
 
 /** Why push notifications don't reach this phone, most pressing first. */
 enum class PushProblem { BLOCKED, FAILED, MISSING }

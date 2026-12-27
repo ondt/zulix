@@ -1762,11 +1762,13 @@
     <string name="quick_actions_rest">Only in the list below them</string>
     <string name="move_action">Move <xliff:g id="action">%s</xliff:g></string>
 
+    <!-- The headings on Settings' first page. -->
+    <string name="settings_section_account">Account</string>
+    <string name="settings_section_app">App</string>
+    <string name="settings_section_about">About</string>
     <string name="settings_account">Zulip account</string>
     <string name="settings_account_summary">For all your Zulip apps</string>
     <string name="settings_account_note">Synced with desktop and your other Zulip apps.</string>
-    <string name="settings_account_summary_in">In <xliff:g id="organization">%s</xliff:g>, for all your Zulip apps</string>
-    <string name="settings_all_organizations">All organizations</string>
     <string name="settings_app">This app</string>
     <string name="settings_app_summary">Only on this phone</string>
     <string name="settings_app_note">Saved on this phone, not in your Zulip account.</string>
@@ -1954,8 +1956,6 @@
     <string name="settings_emojiset">Emoji theme</string>
     <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>
     <string name="settings_log_out">Log out</string>
-    <string name="settings_log_out_title">Log out?</string>
-    <string name="settings_log_out_confirm">This phone will stop getting notifications from <xliff:g id="server">%s</xliff:g>.</string>
     <plurals name="settings_log_out_drafts">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> draft on this phone will be deleted.</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts on this phone will be deleted.</item>
