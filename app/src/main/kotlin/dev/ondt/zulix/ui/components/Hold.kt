@@ -69,13 +69,17 @@ internal fun rememberVibrating(onHold: () -> Unit): () -> Unit {
 @Composable
 internal fun Modifier.onHold(onLetGo: () -> Unit = {}, onHold: () -> Unit): Modifier = onHoldAt(onLetGo) { onHold }
 
+/** Holding does nothing: no vibration, and no press once the finger lifts. For what stands among others that can be held. */
+@Composable
+internal fun Modifier.ignoresHold(): Modifier = onHoldAt(vibrates = false) { {} }
+
 /** The same where only some places do something: [holdAt] says what, or null for one that leaves the finger to what's around it. */
 @Composable
-internal fun Modifier.onHoldAt(onLetGo: () -> Unit = {}, holdAt: (Offset) -> (() -> Unit)?): Modifier {
+internal fun Modifier.onHoldAt(onLetGo: () -> Unit = {}, vibrates: Boolean = true, holdAt: (Offset) -> (() -> Unit)?): Modifier {
     val haptics = LocalHapticFeedback.current
     val at by rememberUpdatedState(holdAt)
     val letGo by rememberUpdatedState(onLetGo)
-    return pointerInput(haptics) {
+    return pointerInput(haptics, vibrates) {
         awaitEachGesture {
             // In the pass before the button's own, so that its press can be ended.
             val pass = PointerEventPass.Initial
@@ -84,7 +88,7 @@ internal fun Modifier.onHoldAt(onLetGo: () -> Unit = {}, holdAt: (Offset) -> (()
                 withTimeout(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation(pass) }
             } catch (_: PointerEventTimeoutCancellationException) {
                 val hold = at(down.position) ?: return@awaitEachGesture
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                if (vibrates) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 hold()
                 try {
                     do {

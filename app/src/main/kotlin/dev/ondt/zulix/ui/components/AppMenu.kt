@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.components
 
+import android.graphics.Rect
 import android.view.WindowManager.LayoutParams
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
@@ -30,11 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -189,16 +190,19 @@ private fun MenuPopup(
     staysClear: Boolean = false,
     groups: @Composable ColumnScope.() -> Unit,
 ) {
-    // On the higher side of what it's for. It opens once that's known.
+    // On the higher side of what it's for, by the window's height as popups have it: without the system bars. It opens once that's
+    // known.
     var room by remember { mutableStateOf<Dp?>(null) }
     if (staysClear) {
         val density = LocalDensity.current
+        val view = LocalView.current
         Spacer(
             Modifier.onGloballyPositioned { here ->
                 val anchor = here.parentLayoutCoordinates ?: return@onGloballyPositioned
                 val top = anchor.positionInRoot().y
-                val below = anchor.findRootCoordinates().size.height - top - anchor.size.height
-                room = with(density) { maxOf(top, below).toDp() } - ToWindowEdge
+                val edge = with(density) { ToWindowEdge.toPx() }
+                val bottom = Rect().also(view::getWindowVisibleDisplayFrame).height() - edge
+                room = with(density) { maxOf(minOf(top, bottom) - edge, bottom - top - anchor.size.height).toDp() }
             },
         )
     }

@@ -108,6 +108,7 @@ import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.ignoresHold
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.onHold
 import dev.ondt.zulix.ui.components.topicNameText
@@ -601,7 +602,7 @@ private fun HomeNavigation(
                                 }
                             },
                             modifier = if (hold == null) {
-                                Modifier
+                                Modifier.ignoresHold()
                             } else {
                                 Modifier.onHold(onHold = hold.onHold).semantics {
                                     onLongClick(hold.label) {
@@ -714,6 +715,7 @@ private fun ViewRow(view: HomeView, actions: @Composable (HomeView) -> List<Menu
             isMenuOpen = true
         }
         GroupRow(
+            if (view.hasMenu) Modifier else Modifier.ignoresHold(),
             onClick = onClick,
             hold = hold.takeIf { view.hasMenu },
             lead = { AppIcon(view.icon) },
