@@ -126,7 +126,7 @@ private fun OrganizationRow(account: Account, isOpen: Boolean, email: String?, n
             Column {
                 when {
                     account.hasEnded -> EndedText(account.ending, if (isOpen) color else colors.error)
-                    account.realmName.isNotBlank() -> Text(account.serverAddress.breakingAfterDots(), color = color)
+                    account.organizationName != null -> Text(account.serverAddress.breakingAfterDots(), color = color)
                 }
                 if (email != null) Text(email, color = color)
             }

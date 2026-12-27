@@ -258,7 +258,7 @@ private fun You(account: Account, realm: RealmState?) {
         below = {
             Column {
                 Text(account.email)
-                if (account.realmName.isNotBlank()) Text(account.realmName)
+                account.organizationName?.let { Text(it) }
                 Text(account.serverAddress)
             }
         },

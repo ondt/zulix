@@ -316,7 +316,7 @@ private fun OrganizationPicker(
                             leave()
                         },
                         summary = listOfNotNull(
-                            account.serverAddress.takeIf { account.realmName.isNotBlank() },
+                            account.serverAddress.takeIf { account.organizationName != null },
                             account.email.takeIf { organizations.needsEmail(account) },
                         ).joinToString("\n").ifEmpty { null },
                     )

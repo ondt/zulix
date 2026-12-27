@@ -721,7 +721,7 @@ private fun OrganizationRow(organizations: OrganizationsUi) {
         onClick = organizations.openList,
         onClickLabel = stringResource(R.string.organization_switch),
         lead = { AppIcon(R.drawable.ic_symbol_domain) },
-        below = if (account.realmName.isBlank()) {
+        below = if (account.organizationName == null) {
             null
         } else {
             { Text(account.serverAddress, maxLines = 1, overflow = TextOverflow.Ellipsis) }

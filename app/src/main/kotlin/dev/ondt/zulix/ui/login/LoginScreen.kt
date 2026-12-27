@@ -65,6 +65,7 @@ import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.Ending
 import dev.ondt.zulix.data.LoginException
 import dev.ondt.zulix.data.LoginRepository
+import dev.ondt.zulix.data.organizationName
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
@@ -327,7 +328,7 @@ private fun MethodStep(
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         OrganizationPicture(server.realmIcon?.let { resolveRealmUrl(server.realmUrl, it) }, 52.dp)
         Column {
-            if (server.realmName.isVisible()) Text(server.realmName, style = MaterialTheme.typography.headlineSmall)
+            organizationName(server.realmName, server.realmUrl)?.let { Text(it, style = MaterialTheme.typography.headlineSmall) }
             Text(server.realmUrl.removePrefix("https://"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -465,10 +466,3 @@ private fun CredentialsForm(
     )
     MainButton(stringResource(R.string.login_submit), ::submit, Modifier.fillMaxWidth(), enabled = isComplete, isBusy = state.isBusy)
 }
-
-/** Some organizations have a name made only of spaces or characters that draw nothing. */
-internal fun String.isVisible() =
-    any { !it.isWhitespace() && !it.isISOControl() && it.category != CharCategory.FORMAT && it !in BLANK_LETTERS }
-
-/** Hangul fillers and the empty braille pattern count as letters and symbols, but look like nothing. */
-private const val BLANK_LETTERS = "\u115F\u1160\u2800\u3164\uFFA0"

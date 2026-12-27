@@ -83,8 +83,11 @@ data class Account(
 ) {
     @Transient val key = AccountKey(realmUrl, userId)
 
-    /** The organization's name, or while that isn't known, its address. */
-    val organization get() = realmName.ifBlank { serverAddress }
+    /** The organization's name, or null if it has none besides its address, or it isn't known yet. */
+    val organizationName get() = organizationName(realmName, realmUrl)
+
+    /** The organization's name, or its address if there's no other. */
+    val organization get() = organizationName ?: serverAddress
 
     val credentials get() = Credentials(realmUrl, email, apiKey)
 

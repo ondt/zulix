@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.ondt.zulix.R
+import dev.ondt.zulix.data.organizationName
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.components.EmptyState
 
@@ -15,7 +16,7 @@ import dev.ondt.zulix.ui.components.EmptyState
 @Composable
 fun ForeignShortcutScreen(owner: ShortcutOwner, onLogIn: () -> Unit, onBack: () -> Unit) = Surface(Modifier.fillMaxSize()) {
     BackHandler(onBack = onBack)
-    val name = owner.realmName.takeIf { it.isVisible() }
+    val name = organizationName(owner.realmName, owner.account.realmUrl)
     EmptyState(
         R.drawable.ic_symbol_logout,
         stringResource(R.string.shortcut_logged_out, name ?: owner.serverAddress),

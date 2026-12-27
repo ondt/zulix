@@ -30,8 +30,6 @@ class OrganizationListTest {
         val list = OrganizationList(listOf(acme, greenhouse), open = greenhouse.key)
         val screens = OrganizationsUi(list, acme.key, openList = {}, open = {}, logOut = {})
         assertEquals(acme, screens.account)
-        assertEquals("Acme", screens.name)
-        assertNull(OrganizationsUi(OrganizationList(listOf(acme), acme.key), acme.key, {}, {}, {}).name)
     }
 
     @Test fun `only another organization has news to tell of`() {

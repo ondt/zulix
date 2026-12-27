@@ -39,7 +39,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -247,7 +246,7 @@ class SessionManager @Inject constructor(
         scope.launch { emojiPicks.keep(session, account) }
         scope.launch { reactions.follow() }
         scope.launch {
-            session.state.mapNotNull { it?.realmName }.filter { it.isNotBlank() }.distinctUntilChanged().collect {
+            session.state.mapNotNull { it?.realmName }.distinctUntilChanged().collect {
                 accounts.setRealmName(account, it)
             }
         }
