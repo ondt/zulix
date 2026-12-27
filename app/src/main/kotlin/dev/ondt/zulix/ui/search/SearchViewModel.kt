@@ -47,7 +47,6 @@ import javax.inject.Inject
 class SearchViewModel @Inject constructor(
     shown: ShownLogin,
     private val recentSearches: RecentSearches,
-    private val looks: SearchLooks,
     states: HomeStates,
     saved: SavedStateHandle,
 ) : ViewModel() {
@@ -65,11 +64,11 @@ class SearchViewModel @Inject constructor(
      * What a search found: a feed of its own, whose view model lives in [store] for as long as the
      * search stays, so that you come back to it as you left it.
      */
-    class Results(val search: Search, val screen: Screen.Feed, val leftAt: Long?) {
+    class Results(val search: Search, val screen: Screen.Feed) {
         val store = ViewModelStore()
 
         /** Tells the message at the start of the list, or null where the results open by themselves. */
-        var place: () -> Long? = { leftAt ?: screen.messageId }
+        var place: () -> Long? = { screen.messageId }
     }
 
     /** Which message the results of [search] were scrolled to. */
@@ -113,17 +112,9 @@ class SearchViewModel @Inject constructor(
         val old = results
         if (search == old?.search) return
         results = search?.let {
-            // The cards have the newest on top, but a day or a message searched around is where they open.
-            val opensAtNewest = looks.results.value == SearchResults.CARDS && it.day == null && it.near == null
             val narrow = it.toNarrow(realm.filterNotNull().first().selfUserId)
             val messageId = left?.takeIf { left -> left.search == it }?.messageId
-            // Results may have been scrolled far. A feed opens around that message, but which cards there are depends on all from
-            // the newest down to it.
-            Results(
-                it,
-                Screen.Feed(narrow, messageId.takeIf { !opensAtNewest }, isFound = true, opensAtNewest = opensAtNewest),
-                leftAt = messageId.takeIf { opensAtNewest },
-            )
+            Results(it, Screen.Feed(narrow, messageId, isFound = true))
         }
         if (search != null) left = null
         old?.store?.clear()

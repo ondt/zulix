@@ -18,14 +18,12 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
-import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Search
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.errorMessage
-import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.delay
 import java.io.IOException
@@ -41,13 +39,8 @@ data class FoundFeed(
     val isReading: Boolean,
     /** You opened one of the messages. */
     val onOpened: () -> Unit,
-    val look: SearchResults,
     /** Given what tells the message at the start of the list, or null where the results open by themselves. */
     val onPlace: (() -> Long?) -> Unit,
-    /** The message that cards were left at, which are to show only once they're loaded down to it. */
-    val leftAt: Long?,
-    /** Searches for the same only in this conversation. */
-    val onSearchIn: (Conversation) -> Unit,
     /** Searches for something else in place of this. */
     val onSearch: (Search) -> Unit,
     /** Shown when nothing was found. */

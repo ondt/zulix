@@ -689,11 +689,6 @@
     <string name="search_recent_clear">Clear</string>
     <string name="search_recent_clear_title">Clear recent searches?</string>
     <string name="search_show_more">Show <xliff:g id="count">%d</xliff:g> more</string>
-    <string name="search_show_more_unknown">Show more</string>
-    <!-- Under the matches of one conversation, of which the server may have more -->
-    <string name="search_all_here">Search only in this conversation</string>
-    <string name="search_load_older">Search in older messages</string>
-    <string name="search_found_messages">Messages</string>
     <string name="search_narrow_by">Narrow by</string>
     <string name="search_person">Person</string>
     <string name="search_person_summary">Sent by, direct messages, mentions</string>
@@ -1941,11 +1936,6 @@
     <string name="settings_search_start_rows_summary">Recent searches, with the filters in a list below them</string>
     <string name="settings_search_start_chips">Chips</string>
     <string name="settings_search_start_chips_summary">The filters in one row under the field, then recent searches</string>
-    <string name="settings_search_results">Search results</string>
-    <string name="settings_search_results_feed">Like a feed</string>
-    <string name="settings_search_results_feed_summary">Whole messages, the newest at the bottom</string>
-    <string name="settings_search_results_cards">By conversation</string>
-    <string name="settings_search_results_cards_summary">A card for each conversation with its newest matches</string>
     <string name="settings_profile_look">User profiles</string>
     <string name="settings_profile_look_page">On a page</string>
     <string name="settings_profile_look_page_summary">A short card that links to the full profile</string>

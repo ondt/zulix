@@ -159,7 +159,6 @@ import dev.ondt.zulix.ui.components.hasNotice
 import dev.ondt.zulix.ui.components.holdable
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
-import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.onHold
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberNameLinks
@@ -201,7 +200,6 @@ import dev.ondt.zulix.ui.organizations.AboveWayBack
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.scheduled.tell
-import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.searchHereAction
 import dev.ondt.zulix.ui.sliced
 import dev.ondt.zulix.ui.swipesToSide
@@ -805,7 +803,7 @@ private fun FeedScaffold(
                 val noticeRoom = with(LocalDensity.current) { noticeRoom(hasButton = false).roundToPx() }
                 val roomAbove = with(LocalDensity.current) { noticeHeight.toDp() }
                 // Below the bar stuck to the top, which names the messages under it.
-                val hasBars = if (found == null) narrow !is Narrow.InConversation else found.look == SearchResults.FEED
+                val hasBars = found != null || narrow !is Narrow.InConversation
                 val barHeight = if (hasBars) RecipientBarHeight else 0.dp
                 val feed = state?.feed
                 val error = feed?.error
@@ -815,12 +813,6 @@ private fun FeedScaffold(
                 // Under the button that opens the box, the last message would be hard to read.
                 val bottomPadding = remember(barBehind, canOpenBox, left) {
                     { left(barBehind + if (canOpenBox) BesideButton else 0.dp) }
-                }
-                // From the top down, so the notice is at the bottom, where its room moves nothing.
-                val isCards = found?.look == SearchResults.CARDS
-                val noticeBelow = noticeRoomOnceShown(status)
-                val cardsPadding = remember(bottomPadding, barBehind, left, noticeBelow) {
-                    { maxOf(bottomPadding(), left(barBehind) + noticeBelow) }
                 }
                 if (feed?.isLoaded == true) StartContentShown()
                 when {
@@ -854,22 +846,6 @@ private fun FeedScaffold(
                         TypingNotice(
                             state,
                             Modifier.align(Alignment.BottomStart).offset { IntOffset(0, -(FeedPadding + bottomPadding()).roundToPx()) },
-                        )
-                    }
-
-                    found != null && found.look == SearchResults.CARDS -> key(state.opening) {
-                        LaunchedEffect(state.items) { writing?.onNearest(state.items.nearestConversation(0)) }
-                        FoundCards(
-                            narrow,
-                            state,
-                            found,
-                            actions,
-                            onLongPress,
-                            onOpen = { conversation, messageId ->
-                                found.onOpened()
-                                onNavigate(conversation.toMessage(messageId))
-                            },
-                            cardsPadding,
                         )
                     }
 
@@ -914,13 +890,8 @@ private fun FeedScaffold(
                 if (found == null || feed?.isLoaded == true) {
                     ConnectionNotice(
                         status,
-                        if (isCards) {
-                            Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -left(barBehind).roundToPx()) }
-                                .padding(NoticeMargin).padding(end = if (canOpenBox) BesideButton - NoticeMargin else 0.dp)
-                        } else {
-                            Modifier.align(Alignment.TopCenter).padding(top = barHeight).onSizeChanged { noticeHeight = it.height }
-                                .padding(NoticeMargin)
-                        },
+                        Modifier.align(Alignment.TopCenter).padding(top = barHeight).onSizeChanged { noticeHeight = it.height }
+                            .padding(NoticeMargin),
                     )
                 }
                 // Above the text box and the keyboard, rather than on or behind them.
@@ -1625,7 +1596,7 @@ private class Kept(list: LazyListState, items: List<FeedItem>, before: Int) {
 }
 
 /** Around a feed whose bottom moves, without composing it again each time. */
-internal class MovingPadding(private val top: Dp, private val bottom: () -> Dp) : PaddingValues {
+private class MovingPadding(private val top: Dp, private val bottom: () -> Dp) : PaddingValues {
     override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
     override fun calculateTopPadding() = top
     override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
@@ -1762,7 +1733,7 @@ internal fun QuietLine(text: String) = Text(
 
 /** At an end of the feed that isn't the end of the history. It goes on by itself once the connection is back. */
 @Composable
-internal fun PagingFailed(@StringRes text: Int, error: Throwable, onRetry: () -> Unit) = Column(
+private fun PagingFailed(@StringRes text: Int, error: Throwable, onRetry: () -> Unit) = Column(
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {

@@ -65,7 +65,6 @@ import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.person.ProfileLook
 import dev.ondt.zulix.ui.person.ProfileLookViewModel
 import dev.ondt.zulix.ui.search.SearchLookViewModel
-import dev.ondt.zulix.ui.search.SearchResults
 import dev.ondt.zulix.ui.search.SearchStart
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
 import dev.ondt.zulix.ui.theme.CounterLook
@@ -155,7 +154,6 @@ fun AppSettingsScreen(
     val tools by messageBox.tools.collectAsStateWithLifecycle()
     val entersSend by messageBox.enterSends.collectAsStateWithLifecycle()
     val searchStart by searchLooks.start.collectAsStateWithLifecycle()
-    val searchResults by searchLooks.results.collectAsStateWithLifecycle()
     val profileLook by profileLooks.chosen.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val channelTaps by viewModel.channelTaps.collectAsStateWithLifecycle()
@@ -192,8 +190,6 @@ fun AppSettingsScreen(
         resolvedCheck,
         resolvedChecks::set,
         searchStart,
-        searchLooks::choose,
-        searchResults,
         searchLooks::choose,
         launcherIcon,
         launcherIcons::choose,
@@ -254,8 +250,6 @@ fun AppSettingsContent(
     onSetResolvedCheck: (ResolvedCheck) -> Unit = {},
     searchStart: SearchStart = SearchStart.CHIPS,
     onChooseSearchStart: (SearchStart) -> Unit = {},
-    searchResults: SearchResults = SearchResults.CARDS,
-    onChooseSearchResults: (SearchResults) -> Unit = {},
     launcherIcon: LauncherIcon? = LauncherIcon.ZULIX,
     onChooseLauncherIcon: (LauncherIcon) -> Unit = {},
     hasShortNames: Boolean = true,
@@ -345,7 +339,6 @@ fun AppSettingsContent(
         ResolvedCheckRow(resolvedCheck, onSetResolvedCheck)
         NewMessageLayoutRow(newMessageLayout, onChooseNewMessageLayout)
         SearchStartRow(searchStart, onChooseSearchStart)
-        SearchResultsRow(searchResults, onChooseSearchResults)
         ProfileLookRow(profileLook, onChooseProfileLook)
     }
 
@@ -740,31 +733,6 @@ private fun SearchStartRow(selected: SearchStart, onSelect: (SearchStart) -> Uni
             when (it) {
                 SearchStart.ROWS -> R.string.settings_search_start_rows_summary
                 SearchStart.CHIPS -> R.string.settings_search_start_chips_summary
-            },
-        )
-    },
-)
-
-/** The same for what search finds. */
-@Composable
-private fun SearchResultsRow(selected: SearchResults, onSelect: (SearchResults) -> Unit) = DialogChoiceRow(
-    stringResource(R.string.settings_search_results),
-    selected,
-    SearchResults.entries,
-    name = {
-        stringResource(
-            when (it) {
-                SearchResults.FEED -> R.string.settings_search_results_feed
-                SearchResults.CARDS -> R.string.settings_search_results_cards
-            },
-        )
-    },
-    onSelect,
-    summary = {
-        stringResource(
-            when (it) {
-                SearchResults.FEED -> R.string.settings_search_results_feed_summary
-                SearchResults.CARDS -> R.string.settings_search_results_cards_summary
             },
         )
     },

@@ -129,7 +129,6 @@ private fun SearchContent(
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     val startLook by looks.start.collectAsStateWithLifecycle()
-    val resultsLook by looks.results.collectAsStateWithLifecycle()
     // A search from a conversation or a channel starts with its operators.
     val scope = remember(screen, realm.selfUserId) { screen.scope?.toSearch(realm.selfUserId)?.terms.orEmpty() }
     val field = rememberSearchFieldState(remember { screen.search ?: Search(scope) }, realm)
@@ -255,7 +254,6 @@ private fun SearchContent(
                     Results(
                         viewModel,
                         bars,
-                        resultsLook,
                         isTyping,
                         onNavigate,
                         onKeep = { viewModel.keep(field.pills, field.text) },
@@ -327,7 +325,6 @@ private fun List<SearchTerm>.with(added: List<SearchTerm>): List<SearchTerm> {
 private fun Results(
     viewModel: SearchViewModel,
     bars: BarsAround,
-    look: SearchResults,
     isTyping: Boolean,
     onNavigate: (Screen) -> Unit,
     onKeep: () -> Unit,
@@ -350,14 +347,11 @@ private fun Results(
     val owner = remember(results, parent) { ResultsOwner(results.store, parent) }
     val keep by rememberUpdatedState(onKeep)
     val search by rememberUpdatedState(onSearch)
-    val found = remember(results, isTyping, look) {
+    val found = remember(results, isTyping) {
         FoundFeed(
             isReading = !isTyping,
             onOpened = { keep() },
-            look,
             onPlace = { results.place = it },
-            leftAt = results.leftAt,
-            onSearchIn = { conversation -> search(results.search.within(conversation, viewModel.realm.value?.selfUserId ?: 0)) },
             onSearch = { search(it) },
         ) { realm ->
             NothingFound(
@@ -375,13 +369,6 @@ private fun Results(
             }
         }
     }
-}
-
-/** The same search in only one conversation. */
-private fun Search.within(conversation: Conversation, selfUserId: Int): Search {
-    val place = Narrow.InConversation(conversation).toSearch(selfUserId).terms
-    val operators = setOf("channel", "topic", "dm", "dm-including", "channels")
-    return Search.of(place + terms.filter { it.operator !in operators || it.isNegated })
 }
 
 /** Keeps the view models of one search in its own [viewModelStore], made as those of the screen are. */
