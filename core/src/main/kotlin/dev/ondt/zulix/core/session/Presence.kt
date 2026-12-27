@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -110,6 +111,15 @@ internal class PresenceExchange(private val session: ZulipSession, private val n
     /** How far the server's changes are in [known], for it to send only what changed since. */
     private var lastUpdateId = -1L
 
+    /** When people were last active, by user ID, as far as the server has told. */
+    val lastActive = MutableStateFlow<Map<Int, Instant>>(emptyMap())
+
+    /** Whether [findHistory] was called. */
+    private var wantsHistory = false
+
+    /** Whether the server has told it, or is being asked. */
+    private var hasHistory = false
+
     /** Reports while [isOnScreen] says so. */
     suspend fun report(isOnScreen: Flow<Boolean>, hadUserInput: AtomicBoolean): Nothing {
         this.hadUserInput = hadUserInput
@@ -160,21 +170,62 @@ internal class PresenceExchange(private val session: ZulipSession, private val n
 
     private suspend fun report() {
         val newUserInput = hadUserInput.get()
-        attempt {
-            add(session.api.reportPresence(newUserInput, lastUpdateId))
-            if (newUserInput) hadUserInput.set(false)
+        val asksHistory = wantsHistory && !hasHistory
+        if (asksHistory) hasHistory = true
+        var isAnswered = false
+        try {
+            isAnswered = attempt {
+                val since = if (asksHistory) -1 else lastUpdateId
+                add(session.api.reportPresence(newUserInput, since, historyDays = if (asksHistory) HISTORY_DAYS else 1))
+                if (newUserInput) hadUserInput.set(false)
+            }
+        } finally {
+            if (asksHistory && !isAnswered) hasHistory = false
         }
+        if (!isAnswered) return
+        if (asksHistory) hearJoined()
+        // Wanted while this was under way.
+        if (wantsHistory && !hasHistory && isOnScreen.value == true) report()
     }
 
     private suspend fun ask() = attempt { add(session.api.presence()) }
 
-    private inline fun attempt(request: () -> Unit) {
-        try {
-            request()
-        } catch (_: IOException) {
-            // What's known gets older, and goes away once it's too old.
-        } catch (_: ZulipException) {
-        }
+    /** Whether it was answered. */
+    private inline fun attempt(request: () -> Unit): Boolean = try {
+        request()
+        true
+    } catch (_: IOException) {
+        // What's known gets older, and goes away once it's too old.
+        false
+    } catch (_: ZulipException) {
+        false
+    }
+
+    /**
+     * Has [lastActive] go back a year, which the web app asks for at every start. It's one report that asks for more, sent once, and
+     * not in invisible mode, where a report would give you away. If the session's first report hasn't been sent yet, that one asks.
+     * If it fails, the next one does. Only on [ZulipSession.confined].
+     */
+    suspend fun findHistory() {
+        wantsHistory = true
+        val realm = session.state.value ?: return
+        if (hasHistory || lastUpdateId == -1L || session.status.value != ConnectionStatus.LIVE) return
+        if (isOnScreen.value != true || realm.isPresenceOff || !realm.settings.isPresenceShared) return
+        lastSentAt = now()
+        report()
+    }
+
+    /** Who wasn't active in all that time counts from when they joined. */
+    private fun hearJoined() {
+        val joined = session.state.value?.users.orEmpty().values.filter { !it.isBot && it.isActive }
+        hear(joined.mapNotNull { user -> user.joinedAt?.let { user.id to it } })
+    }
+
+    /** People were active at these times, in seconds. */
+    private fun hear(activeAt: List<Pair<Int, Long>>) {
+        val before = lastActive.value
+        val later = activeAt.filter { (id, at) -> at > 0 && at > (before[id]?.epochSecond ?: 0) }
+        if (later.isNotEmpty()) lastActive.update { it + later.map { (id, at) -> id to Instant.ofEpochSecond(at) } }
     }
 
     private fun add(update: PresenceUpdate) {
@@ -192,14 +243,17 @@ internal class PresenceExchange(private val session: ZulipSession, private val n
         add(people, all.serverTimestamp)
     }
 
-    private fun add(people: Map<Int, Seen>, serverSeconds: Double) =
+    private fun add(people: Map<Int, Seen>, serverSeconds: Double) {
         known.update { Known(it.people + people.filterNewer(it), serverSeconds, now()) }
+        hear(people.map { (id, seen) -> id to seen.activeAt })
+    }
 
     /** Someone came online, or changed whether they share it. Only on [ZulipSession.confined]. */
     fun hear(event: Event.PresenceChanged) {
         val latest = event.latest ?: return
         val people = mapOf(event.userId to seen(event.userId, latest, event.serverTimestamp))
         known.update { it.copy(people = it.people + people.filterNewer(it)) }
+        hear(people.map { (id, seen) -> id to seen.activeAt })
     }
 
     /** Without what's older than what's known: events can come late, after an answer that was sent later. */
@@ -239,5 +293,8 @@ internal class PresenceExchange(private val session: ZulipSession, private val n
     private companion object {
         /** How closely a dot follows the clock between two answers. */
         val CLOCK_STEP = 10.seconds
+
+        /** As presence_history_limit_days in the web app's ui_init.js. */
+        const val HISTORY_DAYS = 365
     }
 }

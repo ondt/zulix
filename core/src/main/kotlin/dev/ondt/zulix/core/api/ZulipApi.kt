@@ -908,15 +908,18 @@ class ZulipApi(
 
     /**
      * Tells the server you're active now, and reads who was around since the answer with [lastUpdateId],
-     * or in the last day with -1. [newUserInput] says you touched or typed something since the last
+     * or in the last [historyDays] with -1. [newUserInput] says you touched or typed something since the last
      * report, which only feeds the server's activity statistics.
      */
-    suspend fun reportPresence(newUserInput: Boolean, lastUpdateId: Long): PresenceUpdate = call(HttpMethod.Post, "users/me/presence") {
+    suspend fun reportPresence(newUserInput: Boolean, lastUpdateId: Long, historyDays: Int = 1): PresenceUpdate = call(
+        HttpMethod.Post,
+        "users/me/presence",
+    ) {
         form(
             "status" to "active",
             "new_user_input" to newUserInput.toString(),
             "last_update_id" to lastUpdateId.toString(),
-            "history_limit_days" to "1",
+            "history_limit_days" to historyDays.toString(),
         )
     }
 

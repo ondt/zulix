@@ -309,10 +309,11 @@ class ZulipSession(
      */
     val presence: StateFlow<Presence?> = presenceExchange.presence
 
-    private val _lastActive = MutableStateFlow<Map<Int, Instant>>(emptyMap())
+    /** When people were last active, by user ID, as far as the server has told. [findLastActive] and [findPresenceHistory] ask for more. */
+    val lastActive: StateFlow<Map<Int, Instant>> = presenceExchange.lastActive.asStateFlow()
 
-    /** When people were last active, by user ID, as [findLastActive] last heard. */
-    val lastActive: StateFlow<Map<Int, Instant>> = _lastActive.asStateFlow()
+    /** Asks the server once when everyone was last active, for a list of them all. Only while the app is on screen. */
+    suspend fun findPresenceHistory() = withContext(confined) { presenceExchange.findHistory() }
 
     /**
      * Asks the server when [user] was last active, for someone who isn't around now. Counts from when
@@ -327,7 +328,7 @@ class ZulipSession(
             null
         }
         val at = listOfNotNull(seen, user.joinedAt).maxOrNull() ?: return
-        _lastActive.update { it + (user.id to Instant.ofEpochSecond(at)) }
+        presenceExchange.lastActive.update { it + (user.id to Instant.ofEpochSecond(at)) }
     }
 
     private val peoplesChannels = PeoplesChannels(api, confined)
