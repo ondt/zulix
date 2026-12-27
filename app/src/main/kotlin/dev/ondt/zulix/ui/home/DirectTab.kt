@@ -50,6 +50,7 @@ import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.collectWhileShown
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -152,7 +153,7 @@ internal fun DirectTab(
     val people = remember(realm.users, realm.mutedUserIds, realm.recentDirect, query) {
         if (query.isEmpty()) emptyList() else realm.peopleToWriteTo(query)
     }
-    val current = presence.collectAsStateWithLifecycle(null)
+    val current = presence.collectWhileShown()
     val presenceOf: (User) -> PresenceStatus? = remember(current) { { current.value?.of(it) } }
     val now by rememberNow()
     val use24Hour = use24HourTime(realm.settings)

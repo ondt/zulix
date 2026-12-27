@@ -70,6 +70,7 @@ import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
+import dev.ondt.zulix.ui.collectWhileShown
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.EmptyMessage
@@ -152,7 +153,7 @@ fun RecentList(
     val now by rememberNow()
     // Presence is only asked for while direct messages are shown.
     val hasDirect = ui.filters.includeDms || ui.leftOut.any { it.reason == LeftOut.DIRECT }
-    val presence = if (hasDirect) viewModel.presence.collectAsStateWithLifecycle(null) else null
+    val presence = if (hasDirect) viewModel.presence.collectWhileShown() else null
     // Read only by the dots, not by each row.
     val presenceOf: (User) -> PresenceStatus? = remember(presence) { { presence?.value?.of(it) } }
     val use24Hour = use24HourTime(ui.realm.settings)

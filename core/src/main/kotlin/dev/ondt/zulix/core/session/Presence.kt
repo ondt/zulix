@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
@@ -75,9 +77,12 @@ internal class PresenceWatcher(private val session: ZulipSession, private val no
     private val answer = MutableStateFlow<Answer?>(null)
     private var lastAskedAt: Long? = null
 
-    /** Asks the server only while collected. Null while there's nothing recent enough to show. */
+    /** Held by the one that asks for everyone who collects. When it stops, the next one goes on. */
+    private val asking = Mutex()
+
+    /** Asks the server only while collected, however many do. Null while there's nothing recent enough to show. */
     val presence: Flow<Presence?> = channelFlow {
-        launch { refresh() }
+        launch { asking.withLock { refresh() } }
         val clock = flow {
             while (true) {
                 emit(Unit)

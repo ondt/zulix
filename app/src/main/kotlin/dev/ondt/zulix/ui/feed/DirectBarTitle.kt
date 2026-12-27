@@ -13,13 +13,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.collectWhileShown
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.home.DirectAvatar
@@ -46,7 +46,7 @@ internal fun DirectBarTitle(
     val person = others.singleOrNull()?.let(realm.users::get)
     // Asked for only while someone's picture shows it, and read only by the dot.
     val hasDot = others.size <= 1 && person?.isBot != true
-    val current = remember(presence, hasDot) { if (hasDot) presence else emptyFlow() }.collectAsStateWithLifecycle(null)
+    val current = remember(presence, hasDot) { if (hasDot) presence else emptyFlow() }.collectWhileShown()
     val presenceOf: (User) -> PresenceStatus? = remember(current) { { user -> user.shownPresence { current.value?.of(user) } } }
     DirectAvatar(conversation, realm, PICTURE, presenceOf, MaterialTheme.colorScheme.surface)
     Row(verticalAlignment = Alignment.CenterVertically) {

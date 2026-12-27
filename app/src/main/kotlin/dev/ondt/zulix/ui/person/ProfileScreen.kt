@@ -40,11 +40,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.collectWhileShown
 import dev.ondt.zulix.ui.collectWithoutUnreads
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
@@ -124,7 +124,7 @@ private fun Profile(
     val copy = rememberCopy()
     val isYou = user.id == realm.selfUserId
     val status = if (isYou) hiltViewModel<StatusViewModel>() else null
-    val presences by viewModel.presence.collectAsStateWithLifecycle(null)
+    val presences by viewModel.presence.collectWhileShown()
     val presence = presences?.of(user)
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = below + 4.dp)) {
         Column(
