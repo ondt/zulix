@@ -289,15 +289,19 @@ internal fun GroupAndButtons(
     takesEnter: Boolean = false,
     onClick: (() -> Unit)? = null,
     pictureSize: Dp = PictureSize,
+    modifier: Modifier = Modifier,
+    end: (@Composable () -> Unit)? = null,
     buttons: (@Composable () -> Unit)? = null,
 ) {
     val hold = rememberHold(HasSheet.Group(group.id))
     val count = remember(realm.userGroups, group) { memberCount(realm.userGroups, group) }
     GroupRow(
+        modifier,
         onClick = onClick ?: hold?.onHold,
         hold = hold,
         shapes = shapes,
         takesEnter = takesEnter,
+        end = end,
         lead = { IconInPlace(R.drawable.ic_symbol_group, pictureSize) },
         below = { Text(pluralStringResource(R.plurals.suggest_group, count, count)) },
         buttons = buttons?.let { { it() } },

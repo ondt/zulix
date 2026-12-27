@@ -20,6 +20,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,9 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canCreateInviteLinks
+import dev.ondt.zulix.core.session.canInvite
+import dev.ondt.zulix.core.session.canInviteByEmail
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.LocalDebugOptions
@@ -62,6 +66,7 @@ import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.ChannelTapSettings
 import dev.ondt.zulix.ui.home.ChannelTaps
+import dev.ondt.zulix.ui.invite.InviteSheet
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.LogOutDialog
 import dev.ondt.zulix.ui.person.rememberHold
@@ -180,6 +185,7 @@ fun SettingsContent(
     organization: String? = null,
 ) {
     var isConfirming by remember { mutableStateOf(false) }
+    var isInviting by rememberSaveable { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.settings), onBack) {
         PartVisibility(pushProblem?.let { it to account.push?.error }) { (problem, error) ->
             PushProblemCard(problem, error, pushObstacle, isRegistering, onRetryPush, onOpenAndroidSettings)
@@ -224,11 +230,29 @@ fun SettingsContent(
                 onClick = { onNavigate(Screen.About) },
             )
         }
+        val invite = @Composable {
+            if (realm?.canInvite == true) {
+                GroupRow(
+                    stringResource(R.string.invite_users),
+                    icon = R.drawable.ic_symbol_person_add,
+                    summary =
+                    stringResource(
+                        when {
+                            !realm.canCreateInviteLinks -> R.string.invite_by_email
+                            !realm.canInviteByEmail -> R.string.invite_by_link
+                            else -> R.string.invite_users_summary
+                        },
+                    ),
+                    onClick = { isInviting = true },
+                )
+            }
+        }
         if (organization == null) {
             Group { You(account, realm) }
             Group {
                 accountSettings()
                 appSettings()
+                invite()
             }
             Group { about() }
             if (showsDebug) Group { DebugRow(onNavigate) }
@@ -241,6 +265,7 @@ fun SettingsContent(
             Group {
                 You(account, realm)
                 accountSettings()
+                invite()
                 logOut()
             }
             GroupHeading(stringResource(R.string.settings_all_organizations))
@@ -252,6 +277,7 @@ fun SettingsContent(
             }
         }
     }
+    if (isInviting && realm?.canInvite == true) InviteSheet(realm, onNavigate, { isInviting = false })
     if (isConfirming) {
         LogOutDialog(account, organization, draftCount = { draftCount }, onDismiss = { isConfirming = false }) {
             isConfirming = false

@@ -96,6 +96,12 @@ enum class Question(
     /** Creating a channel for many people. */
     SUBSCRIBE_MANY(isOffAtFirst = false),
 
+    /** Leaving the form for inviting people with something in it. */
+    DISCARD_INVITATION(isOffAtFirst = false),
+    SEND_INVITATION_AGAIN(isOffAtFirst = true),
+    REVOKE_INVITATION(isOffAtFirst = false),
+    REVOKE_INVITE_LINK(isOffAtFirst = false),
+
     /** Turning off the last thing that notifies of direct messages and mentions. */
     SILENCE_DIRECT(isOffAtFirst = false),
     RESET_CHANNEL_NOTIFICATIONS(isOffAtFirst = true),

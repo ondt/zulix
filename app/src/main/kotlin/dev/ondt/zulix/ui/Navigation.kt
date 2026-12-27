@@ -86,6 +86,16 @@ sealed interface Screen : NavKey {
     /** Finds a group or person to have it too. */
     @Serializable data class NewChannelWhoElseCan(val permission: ChannelPermission) : Screen
 
+    /** Invites people to the organization, or creates a link to join it. The two pages below are parts of it. */
+    @Serializable data class Invite(val way: InviteWay) : Screen
+
+    @Serializable data class InviteChannels(val way: InviteWay) : Screen
+
+    @Serializable data class InviteGroups(val way: InviteWay) : Screen
+
+    /** The invitations that weren't used yet. */
+    @Serializable data object Invitations : Screen
+
     /** Everything about someone, from their card. A mention of them goes to the conversation that was opened [from]. */
     @Serializable data class Profile(val userId: Int, val from: Conversation? = null) : Screen
 
@@ -268,3 +278,6 @@ fun HomeView.toScreen(): Screen = when {
     this == HomeView.SEARCH -> Screen.Search()
     else -> Screen.HomeList(this)
 }
+
+/** How people are invited to the organization. */
+enum class InviteWay { EMAIL, LINK }

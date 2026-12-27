@@ -366,6 +366,140 @@
     <string name="new_channel_no_topic_allowed">Allowed</string>
     <string name="new_channel_no_topic_not">Not allowed</string>
     <string name="new_channel_no_topic_only">Only those, in <xliff:g id="topic">%s</xliff:g></string>
+
+    <!-- Inviting people to the organization. -->
+    <string name="invite_users">Invite users</string>
+    <string name="invite_users_summary">By email or link</string>
+    <string name="invite_by_email">By email</string>
+    <string name="invite_by_link">By link</string>
+    <string name="invite_by_email_title">Invite by email</string>
+    <string name="invite_by_link_title">Invite by link</string>
+    <string name="invite_needs_email">Add your own email address before inviting others.</string>
+    <string name="invite_action">Invite</string>
+    <string name="invite_create_link">Create link</string>
+    <string name="invite_emails">Email addresses</string>
+    <string name="invite_no_addresses">Enter at least one email address.</string>
+    <string name="invite_no_address">“<xliff:g id="text">%s</xliff:g>” isn\'t an email address.</string>
+    <!-- An address, and why the server refused it. -->
+    <string name="invite_refused"><xliff:g id="address">%1$s</xliff:g>: <xliff:g id="reason">%2$s</xliff:g></string>
+    <string name="invite_none_sent">No invitations were sent.</string>
+    <plurals name="invite_others_sent">
+        <item quantity="one">The other invitation was sent.</item>
+        <item quantity="other">The other invitations were sent.</item>
+    </plurals>
+    <string name="invite_daily_limit">You can still invite with a link.</string>
+    <string name="invite_license_limit">The organization needs more licenses, or has to deactivate inactive users.</string>
+    <string name="invite_deactivated">Organization administrators can reactivate deactivated users.</string>
+    <plurals name="invite_sent">
+        <item quantity="one">Invitation sent</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> invitations sent</item>
+    </plurals>
+    <string name="invite_role">Users join as</string>
+    <string name="roles_owners">Owners</string>
+    <string name="roles_administrators">Administrators</string>
+    <string name="roles_moderators">Moderators</string>
+    <string name="roles_members">Members</string>
+    <string name="roles_guests">Guests</string>
+    <string name="invite_channels">Channels</string>
+    <plurals name="invite_default_channels">
+        <item quantity="one">The default channel</item>
+        <item quantity="other">The <xliff:g id="count">%d</xliff:g> default channels</item>
+    </plurals>
+    <plurals name="invite_channel_count">
+        <item quantity="one">1 channel</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> channels</item>
+    </plurals>
+    <string name="invite_use_defaults">Default channels for this organization</string>
+    <string name="invite_chosen"><xliff:g id="count">%d</xliff:g> chosen</string>
+    <string name="invite_none">None</string>
+    <string name="invite_groups">User groups</string>
+    <plurals name="invite_group_count">
+        <item quantity="one">1 group</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> groups</item>
+    </plurals>
+    <string name="invite_groups_filter">Filter groups</string>
+    <string name="invite_no_group">No group has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
+    <string name="invite_expiry">Invitation expires after</string>
+    <string name="invite_expiry_1">1 day</string>
+    <string name="invite_expiry_3">3 days</string>
+    <string name="invite_expiry_10">10 days</string>
+    <string name="invite_expiry_30">30 days</string>
+    <string name="invite_never">Never expires</string>
+    <string name="invite_expiry_custom">Custom</string>
+    <!-- Such as "10 days, on Jan 5 at 14:05". -->
+    <string name="invite_expires_after"><xliff:g id="time">%1$s</xliff:g>, on <xliff:g id="date">%2$s</xliff:g></string>
+    <string name="invite_date_at"><xliff:g id="date">%1$s</xliff:g> at <xliff:g id="time">%2$s</xliff:g></string>
+    <string name="invite_custom_time">Custom time</string>
+    <string name="invite_custom_unit">Unit</string>
+    <string name="invite_custom_time_wrong">Enter a number from 1 to 999.</string>
+    <string name="invite_minutes">minutes</string>
+    <string name="invite_hours">hours</string>
+    <string name="invite_days">days</string>
+    <string name="invite_weeks">weeks</string>
+    <plurals name="invite_count_minutes">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> minute</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> minutes</item>
+    </plurals>
+    <plurals name="invite_count_hours">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> hour</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> hours</item>
+    </plurals>
+    <plurals name="invite_count_days">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> day</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> days</item>
+    </plurals>
+    <plurals name="invite_count_weeks">
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> week</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> weeks</item>
+    </plurals>
+    <string name="invite_notify">Send me a direct message when my invitation is accepted</string>
+    <string name="invite_guests_see">Guests will be able to see only the users in their channels.</string>
+    <plurals name="invite_guests_see_count">
+        <item quantity="one">Guests will be able to see 1 user in their channels when they join.</item>
+        <item quantity="other">Guests will be able to see <xliff:g id="count">%d</xliff:g> users in their channels when they join.</item>
+    </plurals>
+    <string name="invite_welcome_default">Send the default Welcome Bot message</string>
+    <string name="invite_welcome_custom">Send a custom Welcome Bot message</string>
+    <string name="invite_welcome_text">Message text</string>
+    <string name="invite_share">Share</string>
+    <string name="invite_discard">Discard this invitation?</string>
+    <!-- A role, and when an invitation to it ends: "Member, expires on Jan 5". -->
+    <string name="invite_row"><xliff:g id="role">%1$s</xliff:g>, expires on <xliff:g id="date">%2$s</xliff:g></string>
+    <string name="invite_row_never"><xliff:g id="role">%s</xliff:g>, never expires</string>
+    <string name="unseen_invite">Couldn\'t send the invitations: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_invite_link">Couldn\'t create the invite link: <xliff:g id="reason">%s</xliff:g></string>
+
+    <!-- The invitations that weren't used yet. -->
+    <string name="invitations">Invitations sent</string>
+    <plurals name="invitations_open">
+        <item quantity="one">1 open</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> open</item>
+    </plurals>
+    <string name="invitations_filter">Filter invitations</string>
+    <string name="invitations_failed">Couldn\'t load the invitations</string>
+    <string name="invitations_none">There are no invitations.</string>
+    <string name="invitations_no_match">No invitations match your current filter.</string>
+    <string name="invitations_yours">You can only view or manage invitations that you sent.</string>
+    <string name="invitations_emails">Emails</string>
+    <string name="invitations_links">Links</string>
+    <!-- Names an invite link by the day it was created. -->
+    <string name="invitation_link">Link from <xliff:g id="date">%s</xliff:g></string>
+    <string name="invitation_by">Invited by <xliff:g id="name">%s</xliff:g></string>
+    <string name="invitation_role">Invited as: <xliff:g id="role">%s</xliff:g></string>
+    <string name="invitation_sent">Sent on <xliff:g id="date">%1$s</xliff:g> by <xliff:g id="name">%2$s</xliff:g></string>
+    <string name="invitation_created">Created on <xliff:g id="date">%1$s</xliff:g> by <xliff:g id="name">%2$s</xliff:g></string>
+    <string name="invitation_expires">Expires on <xliff:g id="date">%s</xliff:g></string>
+    <string name="invitation_owners_only">Only owners can manage invitations for owners</string>
+    <string name="invitation_send_again">Send again</string>
+    <string name="invitation_send_again_title">Send the invitation again?</string>
+    <string name="invitation_send_again_text"><xliff:g id="address">%s</xliff:g> gets another email. The expiration time stays the same.</string>
+    <string name="invitation_sent_again">Invitation sent again</string>
+    <string name="invitation_revoke">Revoke</string>
+    <string name="invitation_revoke_title">Revoke this invitation?</string>
+    <string name="invitation_revoke_text">The link in the email to <xliff:g id="address">%s</xliff:g> stops working.</string>
+    <string name="invitation_revoke_link_title">Revoke this link?</string>
+    <string name="invitation_revoke_link_text">Nobody can join with the link from <xliff:g id="date">%s</xliff:g> anymore.</string>
+    <string name="unseen_invitation">Couldn\'t change the invitation: <xliff:g id="reason">%s</xliff:g></string>
     <string name="who_can_start_topics">Who can start topics</string>
     <string name="who_can_start_topics_fixed">Everyone, as new subscribers can\'t see older messages</string>
     <string name="who_can_resolve">Who can resolve topics</string>

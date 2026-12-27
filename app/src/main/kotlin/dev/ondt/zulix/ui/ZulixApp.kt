@@ -94,6 +94,10 @@ import dev.ondt.zulix.ui.home.LocalStartup
 import dev.ondt.zulix.ui.home.StartupInfo
 import dev.ondt.zulix.ui.image.ImageViewerScreen
 import dev.ondt.zulix.ui.image.ViewerTheme
+import dev.ondt.zulix.ui.invite.InvitationsScreen
+import dev.ondt.zulix.ui.invite.InviteChannelsScreen
+import dev.ondt.zulix.ui.invite.InviteGroupsScreen
+import dev.ondt.zulix.ui.invite.InviteScreen
 import dev.ondt.zulix.ui.login.ForeignShortcutScreen
 import dev.ondt.zulix.ui.login.LoginOptions
 import dev.ondt.zulix.ui.login.LoginScreen
@@ -897,6 +901,13 @@ private fun LoggedInApp(
                             entry<Screen.NewChannelPermissions> { NewChannelPermissionsScreen(::back, ::navigate) }
                             entry<Screen.NewChannelWhoCan> { NewChannelWhoCanScreen(it.permission, ::back, ::navigate) }
                             entry<Screen.NewChannelWhoElseCan> { NewChannelWhoElseCanScreen(it.permission, ::back) }
+                            entry<Screen.Invite> { screen ->
+                                // They may be sent just as you go back yourself.
+                                InviteScreen(screen.way, onClose = { if (backStack.lastOrNull() == screen) back() }, ::navigate)
+                            }
+                            entry<Screen.InviteChannels> { InviteChannelsScreen(it.way, ::back) }
+                            entry<Screen.InviteGroups> { InviteGroupsScreen(it.way, ::back) }
+                            entry<Screen.Invitations> { InvitationsScreen(::back) }
                             entry<Screen.Settings>(metadata = Kept.metadata) { SettingsScreen(::back, ::navigate) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back, ::navigate) }
                             entry<Screen.EditProfile> { EditProfileScreen(::back) }
