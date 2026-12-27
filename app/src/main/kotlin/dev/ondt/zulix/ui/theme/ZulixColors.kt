@@ -103,6 +103,9 @@ class ZulixColors internal constructor(
     val tabCounter = palette.unreadMark
     val tabCounterDigits = if (isDark) palette.page else palette.row
 
+    /** Across the bottom of a page, whose list ends above it. */
+    val bottomBanner = palette.raisedOnRow
+
     // Fields and what opens from them. A field in use is always the brighter one.
 
     /** A field on the page, and a bar on messages. */
