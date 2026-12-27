@@ -89,6 +89,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withTimeoutOrNull
+import java.text.Collator
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -142,8 +143,10 @@ class PickerChoices(val channels: List<Choice<Channel>>, val people: List<Choice
 
 /** Folding thousands of names and sorting them takes a while, so screens get these from [HomeStates.picker]. */
 fun RealmState.pickerChoices(): PickerChoices {
+    // By the rules of the phone's language, as in the web app: letters with accents aren't all after Z.
+    val collator = Collator.getInstance()
     fun <T> choices(values: Collection<T>, name: (T) -> String, sortKey: (T) -> String) =
-        values.map { Choice(it, name(it).folded()) to sortKey(it) }.sortedBy { it.second }.map { it.first }
+        values.map { Choice(it, name(it).folded()) to collator.getCollationKey(sortKey(it)) }.sortedBy { it.second }.map { it.first }
     return PickerChoices(
         channels = choices(channels.values.filter { !it.isArchived }, { it.name }, { it.name.lowercase() }),
         people = choices(
