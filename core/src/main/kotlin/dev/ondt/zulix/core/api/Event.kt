@@ -343,6 +343,10 @@ sealed interface Event {
     @Serializable
     data class DeviceUpdated(@SerialName("device_id") val id: Int, @Transient val changes: JsonObject = JsonObject(emptyMap())) : Event
 
+    /** The server was started again, maybe as another version. It doesn't say what it was before. */
+    @Serializable
+    data class Restarted(@SerialName("zulip_feature_level") val featureLevel: Int) : Event
+
     /** Anything this version doesn't handle, including heartbeats. */
     data class Ignored(val type: String, val error: IllegalArgumentException? = null) : Event
 
@@ -400,6 +404,7 @@ sealed interface Event {
                 "typing_edit_message" to "start", "typing_edit_message" to "stop" -> TypingInEdit.serializer()
                 "presence" to null -> PresenceChanged.serializer()
                 "submessage" to null -> Submessage.serializer()
+                "restart" to null -> Restarted.serializer()
                 "device" to "add" -> DeviceAdded.serializer()
                 "device" to "remove" -> DeviceRemoved.serializer()
                 "device" to "update" -> DeviceUpdated.serializer()

@@ -159,7 +159,7 @@ data class AccountRules(
     private val realmFixesAvatars: Boolean = false,
     private val serverFixesAvatars: Boolean = false,
     val areEmailsFixed: Boolean = false,
-    /** Whether people can log in with a password; as of register. */
+    /** Whether people can log in with a password. */
     val hasPasswords: Boolean = false,
     val minPasswordLength: Int = 0,
     val maxPasswordLength: Int = Int.MAX_VALUE,
@@ -170,7 +170,7 @@ data class AccountRules(
     val hasDigests: Boolean = false,
     /** Whether emails may say what was written. */
     val allowsEmailContent: Boolean = true,
-    /** How much all files of the organization may take, in MiB. Null for no limit; as of register. */
+    /** How much all files of the organization may take, in MiB. Null for no limit. */
     val uploadQuota: Int? = null,
     /** Owners may read everything, whatever people chose. */
     val canOwnersReadAll: Boolean = false,
@@ -185,6 +185,7 @@ data class AccountRules(
         "push_notifications_enabled" -> copy(hasPushes = value)
         "digest_emails_enabled" -> copy(hasDigests = value)
         "message_content_allowed_in_email_notifications" -> copy(allowsEmailContent = value)
+        "owner_full_content_access" -> copy(canOwnersReadAll = value)
         else -> this
     }
 }

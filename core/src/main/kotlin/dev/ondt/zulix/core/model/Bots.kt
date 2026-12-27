@@ -30,6 +30,8 @@ data class BotRules(
 ) {
     /** The end of the address of any bot that people create. */
     val emailEnd get() = "-bot@$domain"
+
+    internal fun without(userId: Int) = copy(canCreate = canCreate.without(userId), canCreateIncoming = canCreateIncoming.without(userId))
 }
 
 /** How an outgoing webhook gets messages: in Zulip's own format, or as Slack sends them. The numbers are the server's (Service). */

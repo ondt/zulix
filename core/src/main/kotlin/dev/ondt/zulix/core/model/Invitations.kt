@@ -15,7 +15,13 @@ data class InviteRules(
     val welcomeMessage: String = "",
     /** Whose people guests can see. If that isn't everyone, a guest sees only those in their channels. */
     val canSeeEveryone: GroupSetting = GroupSetting.NOBODY,
-)
+) {
+    internal fun without(userId: Int) = copy(
+        canInviteByEmail = canInviteByEmail.without(userId),
+        canCreateLinks = canCreateLinks.without(userId),
+        canSeeEveryone = canSeeEveryone.without(userId),
+    )
+}
 
 /** Someone to invite: a real [address], with the [name] it was written with or an empty one. */
 @Serializable

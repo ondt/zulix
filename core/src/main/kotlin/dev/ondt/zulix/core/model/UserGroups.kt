@@ -32,7 +32,15 @@ data class GroupRules(
     val canRemoveMembers: GroupSetting = GroupSetting.NOBODY,
     val canJoin: GroupSetting = GroupSetting.NOBODY,
     val canLeave: GroupSetting = GroupSetting.NOBODY,
-)
+) {
+    internal fun without(userId: Int) = GroupRules(
+        canManage = canManage.without(userId),
+        canAddMembers = canAddMembers.without(userId),
+        canRemoveMembers = canRemoveMembers.without(userId),
+        canJoin = canJoin.without(userId),
+        canLeave = canLeave.without(userId),
+    )
+}
 
 /**
  * Whether [userId] is in the group [groupId]: a direct member of it, or of any of its subgroups

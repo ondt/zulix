@@ -16,6 +16,9 @@ import kotlin.time.Duration
  */
 @Serializable
 data class GroupSetting(val groupIds: Set<Int> = emptySet(), val userIds: Set<Int> = emptySet()) {
+    /** Without someone whose account was deactivated, as the server lists only active people. */
+    internal fun without(userId: Int) = if (userId in userIds) copy(userIds = userIds - userId) else this
+
     /** As the server takes it. */
     fun toJson(): JsonElement = groupIds.singleOrNull()?.takeIf { userIds.isEmpty() }?.let(::JsonPrimitive) ?: buildJsonObject {
         put("direct_subgroups", JsonArray(groupIds.map(::JsonPrimitive)))
@@ -114,6 +117,19 @@ data class MessageRules(
     /** In Unicode code points, as of register. */
     val maxReminderNoteLength: Int = 0,
 ) {
+    internal fun without(userId: Int) = copy(
+        canDeleteOwn = canDeleteOwn.without(userId),
+        canDeleteAny = canDeleteAny.without(userId),
+        canMoveBetweenTopics = canMoveBetweenTopics.without(userId),
+        canMoveBetweenChannels = canMoveBetweenChannels.without(userId),
+        canAddSubscribers = canAddSubscribers.without(userId),
+        canManageAllGroups = canManageAllGroups.without(userId),
+        canMentionMany = canMentionMany.without(userId),
+        canResolveTopics = canResolveTopics.without(userId),
+        directMessagePermission = directMessagePermission?.without(userId),
+        directMessageInitiators = directMessageInitiators?.without(userId),
+    )
+
     companion object {
         const val NO_CHANNEL = -1
     }
@@ -133,4 +149,18 @@ data class ChannelRules(
     val canAddSubscribers: GroupSetting = GroupSetting.NOBODY,
     val canResolveTopics: GroupSetting = GroupSetting.NOBODY,
     val canRemoveSubscribers: GroupSetting = GroupSetting.NOBODY,
-)
+) {
+    internal fun without(userId: Int) = ChannelRules(
+        canAdminister = canAdminister.without(userId),
+        canMoveWithin = canMoveWithin.without(userId),
+        canMoveOut = canMoveOut.without(userId),
+        canDeleteOwn = canDeleteOwn.without(userId),
+        canDeleteAny = canDeleteAny.without(userId),
+        canCreateTopic = canCreateTopic.without(userId),
+        canSend = canSend.without(userId),
+        canSubscribe = canSubscribe.without(userId),
+        canAddSubscribers = canAddSubscribers.without(userId),
+        canResolveTopics = canResolveTopics.without(userId),
+        canRemoveSubscribers = canRemoveSubscribers.without(userId),
+    )
+}

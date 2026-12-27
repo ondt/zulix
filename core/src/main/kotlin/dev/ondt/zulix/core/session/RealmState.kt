@@ -159,8 +159,8 @@ data class RealmState(
     /** Where your picture is from: "U" for one of your own, "G" for Gravatar, and others the server makes up. */
     val avatarSource: String = "",
     /**
-     * What the server knows of each of your phones for its pushes, by ID. Null until this run's first answer: it isn't saved, as
-     * it only counts while it's current.
+     * What the server knows of each of your phones for its pushes, by ID. Null until this run's first answer, as it only counts
+     * while it's current.
      */
     val devices: Map<Int, PushDeviceStatus>? = null,
 ) {
@@ -378,7 +378,11 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         )
     }
 
-    is Event.UpdateMessage -> copy(unreads = reduceUnreads(event))
+    is Event.UpdateMessage -> if (leaves(event)) {
+        copy(unreads = unreads.remove(event.messageIds), starred = starred.removeAll(event.messageIds))
+    } else {
+        copy(unreads = reduceUnreads(event))
+    }
 
     is Event.UpdateFlags -> when {
         event.flag == MessageFlag.STARRED ->
@@ -447,11 +451,16 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         unreads = event.channelIds.fold(unreads) { unreads, id -> unreads.withoutChannel(id) },
     )
 
-    is Event.ChannelChanged -> channels[event.channelId]?.let {
-        copy(channels = channels.put(it.id, it.with(event)))
-    } ?: otherChannels[event.channelId]?.let {
-        copy(otherChannels = otherChannels.put(it.id, it.with(event)))
-    } ?: this
+    is Event.ChannelChanged -> (
+        channels[event.channelId]?.let {
+            copy(channels = channels.put(it.id, it.with(event)))
+        } ?: otherChannels[event.channelId]?.let {
+            copy(otherChannels = otherChannels.put(it.id, it.with(event)))
+        } ?: this
+        ).let { state ->
+        // The server keeps what you chose for the topics of an archived channel to itself.
+        if (event.property == "is_archived" && event.value.boolean == true) state.withoutVisibilityIn(event.channelId) else state
+    }
 
     is Event.SubscribersChanged -> {
         val change = if (event.isAdded) event.userIds.size else -event.userIds.size
@@ -509,15 +518,30 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
             )
         } ?: this
         ).let { state ->
-        // As the web app does (user_group_edit.ts remove_deactivated_user_from_all_groups).
         if (event.person.isActive != false) {
             state
         } else {
-            state.withUserGroups(userGroups.mapGroups { it.withMembers(it.members - event.person.id) })
+            state.without(event.person.id)
         }
     }
 
-    is Event.ProfileFields -> copy(profileFields = event.fields.map { it.toProfileField(accountUrls) })
+    is Event.ProfileFields -> {
+        val ids = event.fields.mapTo(HashSet()) { it.id }
+        copy(
+            profileFields = event.fields.map { it.toProfileField(accountUrls) },
+            // What people said in a field goes with it.
+            users = users.values.fold(users) { users, user ->
+                if (ids.containsAll(user.profile.keys)) {
+                    users
+                } else {
+                    users.put(
+                        user.id,
+                        user.copy(profile = user.profile.filterKeys { it in ids }),
+                    )
+                }
+            },
+        )
+    }
 
     is Event.UserStatus -> {
         val status = (userStatus[event.userId] ?: UserStatus())
@@ -552,7 +576,14 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         withUserGroups(
             userGroups.put(
                 it.id,
-                it.withMembers(if (event.isAdded) it.members + event.userIds else it.members - event.userIds.toSet()),
+                it.withMembers(
+                    if (event.isAdded) {
+                        // A deactivated user's role can change too, but register lists only active ones.
+                        it.members + event.userIds.filter { id -> users[id]?.isActive != false }
+                    } else {
+                        it.members - event.userIds.toSet()
+                    },
+                ),
             ),
         )
     } ?: this
@@ -622,7 +653,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
 
     is Event.Reaction, is Event.Submessage, is Event.Typing, is Event.TypingInEdit, is Event.PresenceChanged, Event.UploadsChanged,
     Event.InvitationsChanged,
-    is Event.Ignored,
+    is Event.Restarted, is Event.Ignored,
     -> this
 }
 
@@ -646,10 +677,49 @@ private fun GroupRules.with(data: JsonObject): GroupRules {
     )
 }
 
+/**
+ * After [userId]'s account was deactivated: it's in no group any more, and in no permission by itself, as the server
+ * lists only active people (events.py apply_event).
+ */
+private fun RealmState.without(userId: Int): RealmState = copy(
+    userStatus = userStatus.remove(userId),
+    messageRules = messageRules.without(userId),
+    botRules = botRules.without(userId),
+    newChannelRules = newChannelRules.without(userId),
+    inviteRules = inviteRules.without(userId),
+    channels = channels.withoutInRules(userId),
+    otherChannels = otherChannels.withoutInRules(userId),
+).withUserGroups(
+    userGroups.mapGroups {
+        val group = it.copy(
+            members = it.members - userId,
+            canMention = it.canMention.without(userId),
+            rules = it.rules.without(userId),
+        )
+        if (group == it) it else group
+    },
+)
+
+private fun RealmState.withoutVisibilityIn(channelId: Int): RealmState {
+    val topics = topicVisibility.keys.filter { it.channelId == channelId }
+    return if (topics.isEmpty()) this else copy(topicVisibility = topics.fold(topicVisibility) { all, topic -> all.remove(topic) })
+}
+
+private fun PersistentMap<Int, Channel>.withoutInRules(userId: Int) = entries.fold(this) { channels, (id, channel) ->
+    val rules = channel.rules.without(userId)
+    if (rules == channel.rules) channels else channels.put(id, channel.copy(rules = rules))
+}
+
 private fun UserGroup.withMembers(members: Set<Int>) = if (members == this.members) this else copy(members = members)
 
 private inline fun PersistentMap<Int, UserGroup>.mapGroups(change: (UserGroup) -> UserGroup) =
     entries.fold(this) { groups, (id, group) -> change(group).let { if (it === group) groups else groups.put(id, it) } }
+
+/**
+ * Whether [event] moves messages to a channel you aren't in. The server then forgets what it had for you about them, which is
+ * that they were unread or starred (message_edit.py do_update_message, users_losing_usermessages).
+ */
+internal fun RealmState.leaves(event: Event.UpdateMessage): Boolean = event.newChannelId != null && event.newChannelId !in channels
 
 private fun RealmState.reduceUnreads(event: Event.UpdateMessage): Unreads {
     val moved = event.movedTo()?.let { unreads.move(event.messageIds, it) } ?: unreads
@@ -669,12 +739,29 @@ private fun RealmState.reduceUnreads(event: Event.UpdateMessage): Unreads {
 /**
  * Whether an unread message with these flags counts among your unread mentions, as in the web
  * app (unread.ts) and register's list: a mention of you by name always; one of everyone in a
- * channel or topic only where it isn't muted.
+ * channel or topic only where it isn't muted, which a channel you aren't in isn't by itself.
  */
 internal fun RealmState.isUnreadMention(flags: Collection<String>, conversation: Conversation): Boolean = when {
     "mentioned" in flags -> true
+
     flags.none { it in MessageFlag.MENTIONS } -> false
+
+    conversation is Conversation.Topic && visibility(conversation) == TopicVisibility.INHERIT ->
+        channels[conversation.channelId]?.isMuted != true
+
     else -> conversation is Conversation.Direct || !isMuted(conversation)
+}
+
+/**
+ * With the unread mentions as [flags], the names of some messages' flags by ID, and what's muted now say. The others stay, and so
+ * do those in archived channels, where register doesn't tell which topics you muted.
+ */
+internal fun RealmState.withMentions(flags: Map<Long, Collection<String>>): RealmState {
+    val (mentions, others) = flags.keys
+        .filter { id -> unreads.conversationOf(id)?.let { it !is Conversation.Topic || channel(it.channelId)?.isArchived != true } == true }
+        .partition { isUnreadMention(flags.getValue(it), unreads.conversationOf(it)!!) }
+    val changed = unreads.mentions.addAll(mentions).removeAll(others)
+    return if (changed == unreads.mentions) this else copy(unreads = unreads.copy(mentions = changed))
 }
 
 /** The messages' new home, or null if this edit didn't move anything. */
@@ -773,6 +860,24 @@ private fun Channel.with(property: String, value: JsonElement): Channel = when (
 /** Organization settings Zulix keeps, by their names in register (without "realm_") and in events. */
 private fun RealmState.withRealmSetting(name: String, value: JsonElement): RealmState = when (name) {
     "name" -> copy(realmName = value.string.orEmpty())
+
+    "icon_url" -> copy(realmIconUrl = value.string)
+
+    // Register says it as a setting of its own, which has no event.
+    "topics_policy" -> copy(
+        mandatoryTopics = value.string == TopicsPolicy.DISABLE_EMPTY.apiValue,
+        messageRules = messageRules.with(name, value),
+    )
+
+    "presence_disabled" -> copy(isPresenceOff = value.boolean ?: isPresenceOff)
+
+    "authentication_methods" -> copy(
+        accountRules = accountRules.copy(
+            hasPasswords = listOf("Email", "LDAP").any { ((value as? JsonObject)?.get(it) as? JsonObject)?.get("enabled").boolean == true },
+        ),
+    )
+
+    "upload_quota_mib" -> copy(accountRules = accountRules.copy(uploadQuota = value.int))
 
     "enable_guest_user_indicator" -> value.boolean?.let { copy(guestIndicator = it) } ?: this
 

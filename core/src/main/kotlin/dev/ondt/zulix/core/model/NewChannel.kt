@@ -26,6 +26,14 @@ data class NewChannelRules(
     val maxDescriptionLength: Int = 1024,
 ) {
     val allowsWebPublic get() = hasWebPublic && allowsSpectators
+
+    internal fun without(userId: Int) = copy(
+        canCreatePublic = canCreatePublic.without(userId),
+        canCreatePrivate = canCreatePrivate.without(userId),
+        canCreateWebPublic = canCreateWebPublic.without(userId),
+        canSetTopicsPolicy = canSetTopicsPolicy.without(userId),
+        canSetDeletePolicy = canSetDeletePolicy.without(userId),
+    )
 }
 
 /** Who can see a channel. */
