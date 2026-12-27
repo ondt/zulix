@@ -213,8 +213,7 @@ fun MessageRow(
     val expand by rememberUpdatedState(onExpand)
     val doubleTap by rememberUpdatedState(onDoubleTap)
     val background = messageBackground(item)
-    val line = if (item.hasLineAbove) Modifier.background(ZulixTheme.colors.topicBar).padding(top = 2.dp) else Modifier
-    Box(modifier.fillMaxWidth().then(line)) {
+    Box(modifier.fillMaxWidth()) {
         MessageRowContent(
             shown, sender, background,
             onLongPress = remember { { longPress() } },

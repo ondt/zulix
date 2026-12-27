@@ -52,8 +52,6 @@ sealed interface FeedItem {
         val reminders: List<Reminder> = emptyList(),
         /** You muted who sent it, so it's hidden until you reveal it: see [isHidden]. */
         val isFromMuted: Boolean = false,
-        /** A line parts it from the message above, which isn't the one it followed in the conversation. */
-        val hasLineAbove: Boolean = false,
     ) : FeedItem {
         override val key get() = message.id
     }
@@ -114,7 +112,6 @@ fun feedItems(
             isSaving = message.id in saving,
             reminders = realm.remindersFor(message.id),
             isFromMuted = message.senderId in realm.mutedUserIds,
-            hasLineAbove = separate && !isNewDay && !isNewRecipient,
         )
         if (isOneChannel && !message.isMoved) {
             if (wasAway != null && wasAway != message.isHistorical && previous != null) {
