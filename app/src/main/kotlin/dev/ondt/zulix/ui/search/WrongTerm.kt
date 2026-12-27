@@ -41,7 +41,7 @@ internal fun WrongTerm(term: TypedTerm, realm: RealmState, modifier: Modifier = 
 ) {
     val meant = remember(term, realm) { term.meant(realm) }
     AppIcon(R.drawable.ic_symbol_error, tint = MaterialTheme.colorScheme.error)
-    Text(term.problem(meant, realm), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    Text(term.problem(realm), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
 }
 
 /** How many close names to offer. */
@@ -81,9 +81,7 @@ internal fun TypedTerm.meant(realm: RealmState): List<SearchTerm> = when (operat
 }
 
 @Composable
-private fun TypedTerm.problem(meant: List<SearchTerm>, realm: RealmState): String = when {
-    operand.isBlank() && meant.isNotEmpty() -> stringResource(R.string.search_bad_unfinished_pick, text)
-
+private fun TypedTerm.problem(realm: RealmState): String = when {
     operand.isBlank() -> stringResource(R.string.search_bad_unfinished, text)
 
     else -> when (operator) {

@@ -167,7 +167,7 @@ private fun SharesBar(report: StorageReport?) {
 private fun PartRow(usage: PartUsage, total: Long, color: Color, onClick: () -> Unit) = GroupRow(
     onClick = onClick,
     lead = { Box(Modifier.size(16.dp).background(color, MaterialTheme.shapes.extraSmall)) },
-    below = { Text(partSummary(usage)) },
+    below = partSummary(usage)?.let { { Text(it) } },
     end = {
         Column(horizontalAlignment = Alignment.End) {
             Value(size(usage.bytes), MaterialTheme.typography.bodyLarge)
@@ -210,7 +210,7 @@ fun StorageDetailsContent(
         return@SettingsPage
     }
     Group {
-        GroupRow(below = { Text(partSummary(usage)) }) {
+        GroupRow(below = partSummary(usage)?.let { { Text(it) } }) {
             Text(
                 stringResource(R.string.storage_size_and_share, size(usage.bytes), share(usage.bytes, report.total)),
                 style = MaterialTheme.typography.titleLarge,
@@ -319,26 +319,20 @@ private fun partName(part: StoragePart) = stringResource(
     },
 )
 
-/** What a part is, and what it can grow to if that's limited. */
+/** What's in a part, if its name doesn't say it, and what it can grow to if that's limited. Null if there's nothing to say. */
 @Composable
-private fun partSummary(usage: PartUsage): String {
-    val summary = stringResource(
-        when (usage.part) {
-            StoragePart.MESSAGES -> R.string.storage_messages_summary
-            StoragePart.PICTURES -> R.string.storage_pictures_summary
-            StoragePart.EMOJI -> R.string.storage_emoji_summary
-            StoragePart.VIDEO_FRAMES -> R.string.storage_video_frames_summary
-            StoragePart.ACCOUNT -> R.string.storage_account_summary
-            StoragePart.DRAFTS -> R.string.storage_drafts_summary
-            StoragePart.SETTINGS -> R.string.storage_settings_summary
-            StoragePart.CRASH_REPORTS -> R.string.storage_crash_reports_summary
-            StoragePart.DEBUG_LOGS -> R.string.storage_debug_logs_summary
-            StoragePart.BACKGROUND -> R.string.storage_background_summary
-            StoragePart.APP -> R.string.storage_app_summary
-            StoragePart.COMPILED -> R.string.storage_compiled_summary
-            StoragePart.OTHER -> R.string.storage_other_summary
-        },
-    )
+private fun partSummary(usage: PartUsage): String? {
+    val summary = when (usage.part) {
+        StoragePart.EMOJI -> R.string.storage_emoji_summary
+        StoragePart.VIDEO_FRAMES -> R.string.storage_video_frames_summary
+        StoragePart.ACCOUNT -> R.string.storage_account_summary
+        StoragePart.DEBUG_LOGS -> R.string.storage_debug_logs_summary
+        StoragePart.BACKGROUND -> R.string.storage_background_summary
+        StoragePart.COMPILED -> R.string.storage_compiled_summary
+        StoragePart.OTHER -> R.string.storage_other_summary
+        StoragePart.MESSAGES, StoragePart.PICTURES, StoragePart.DRAFTS -> null
+        StoragePart.SETTINGS, StoragePart.CRASH_REPORTS, StoragePart.APP -> null
+    }?.let { stringResource(it) }
     val limit = when (usage.part) {
         StoragePart.MESSAGES ->
             stringResource(R.string.storage_messages_limit, number(HISTORY.cap.toLong()), number(HISTORY.days.toLong()))
@@ -349,7 +343,7 @@ private fun partSummary(usage: PartUsage): String {
 
         else -> usage.limit?.let { stringResource(R.string.storage_limit, size(it)) }
     }
-    return listOfNotNull(summary, limit).joinToString(" ")
+    return listOfNotNull(summary, limit).joinToString(" ").ifEmpty { null }
 }
 
 /** The session keeps to the defaults. */

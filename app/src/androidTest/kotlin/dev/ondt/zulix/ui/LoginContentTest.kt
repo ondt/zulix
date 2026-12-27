@@ -47,7 +47,7 @@ class LoginContentTest {
     @Test fun canAskForAPrivateWindow() {
         show(canBrowsePrivately = true)
         compose.onNodeWithText("Log in with Google").performClick()
-        compose.onNodeWithText("Choose the account myself").performClick()
+        compose.onNodeWithText("Use a private browser window").performClick()
         compose.waitForIdle()
         Device.screenshot("login_methods")
         compose.onNodeWithText("Log in with Google").performClick()
@@ -56,7 +56,7 @@ class LoginContentTest {
 
     @Test fun hidesThePrivateOptionWhenTheBrowserLacksIt() {
         show(canBrowsePrivately = false)
-        compose.onNodeWithText("Choose the account myself").assertDoesNotExist()
+        compose.onNodeWithText("Use a private browser window").assertDoesNotExist()
     }
 
     @Test fun acceptsAnApiKeyEvenWithoutPasswordLogin() {

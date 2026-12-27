@@ -5,30 +5,29 @@
     <string name="never">Never</string>
 
     <!-- Notifications -->
-    <string name="account_notifications_summary">What notifies you, emails, following topics</string>
-    <string name="notify_heading">What notifies you</string>
+    <string name="account_notifications_summary">Notification triggers, emails, following topics</string>
+    <string name="notify_heading">Notification triggers</string>
     <string name="notify_direct">Direct messages, mentions and alert words</string>
     <string name="notify_followed">Followed topics</string>
     <string name="notify_channels">Channels</string>
-    <string name="notify_exceptions">Channels with their own settings</string>
+    <string name="notify_exceptions">Channels with custom settings</string>
     <string name="notify_exceptions_none">None</string>
     <plurals name="notify_exceptions_count">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> channel</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> channels</item>
     </plurals>
-    <string name="notify_exceptions_note">These notify you in another way than the rest of your channels.</string>
     <string name="notify_exceptions_add">Customize a channel</string>
-    <string name="notify_exception_reset">Same as other channels</string>
+    <string name="notify_exception_reset">Reset to default notifications</string>
     <string name="notify_exception_reset_title">Reset to default notifications?</string>
-    <string name="notify_exception_reset_text">#<xliff:g id="channel">%s</xliff:g> will notify you like your other channels.</string>
-    <string name="notify_exception_reset_muted">#<xliff:g id="channel">%s</xliff:g> will be unmuted and notify you like your other channels.</string>
+    <string name="notify_exception_reset_text">#<xliff:g id="channel">%s</xliff:g> will use the same settings as your other channels.</string>
+    <string name="notify_exception_reset_muted">#<xliff:g id="channel">%s</xliff:g> will be unmuted and use the same settings as your other channels.</string>
     <!-- Switches -->
     <string name="notify_push">Send mobile notifications</string>
     <string name="notify_email">Send an email</string>
     <string name="notify_desktop">Notify on desktop</string>
     <string name="notify_sound">Play a sound on desktop</string>
-    <string name="notify_wildcards">Count @all as a mention</string>
-    <string name="notify_wildcards_summary">So that @all, @everyone and the like notify you as if you were mentioned by name</string>
+    <string name="notify_wildcards">Treat @all as a mention</string>
+    <string name="notify_wildcards_summary">Also @everyone, @channel and @topic</string>
     <string name="notify_no_pushes">Mobile notifications aren\'t enabled on this server.</string>
     <!-- The same in a list of what is on -->
     <string name="notify_way_push">mobile</string>
@@ -37,7 +36,7 @@
     <string name="notify_way_sound">desktop sound</string>
     <string name="notify_way_none">Nothing</string>
     <string name="notify_silence_title">Disable notifications?</string>
-    <string name="notify_silence_text">Nothing would notify you of direct messages, mentions and alert words anymore. You may miss messages that need you soon.</string>
+    <string name="notify_silence_text">This disables all notifications for direct messages, mentions and alert words.</string>
     <string name="notify_silence_confirm">Disable</string>
     <string name="notify_phone_heading">Mobile</string>
     <string name="notify_topics_heading">Topics</string>
@@ -74,16 +73,16 @@
     <!-- Lists -->
     <string name="configured_topics">Followed and muted topics</string>
     <string name="configured_topics_filter">Filter topics</string>
-    <string name="configured_topics_none">You don\'t follow any topic, and you haven\'t muted or unmuted one.</string>
+    <string name="configured_topics_none">No followed, muted or unmuted topics</string>
     <string name="configured_topics_no_match">No topics match your filter.</string>
     <string name="topics_unmuted">Unmuted</string>
     <string name="muted_people">Muted people</string>
     <string name="muted_people_filter">Filter people</string>
-    <string name="muted_people_none">You haven\'t muted anyone.</string>
+    <string name="muted_people_none">No muted people</string>
     <string name="muted_people_no_match">No muted people match your filter.</string>
     <string name="muted_people_unmute">Unmute</string>
     <string name="alert_words">Alert words</string>
-    <string name="alert_words_note">These notify you as if you were mentioned, wherever someone writes them. They can be phrases too, and capital letters don\'t matter.</string>
+    <string name="alert_words_note">Words or phrases that notify you like a mention. Not case-sensitive.</string>
     <string name="alert_words_new">Word or phrase</string>
     <string name="alert_words_add">Add</string>
     <string name="alert_words_known">You already have this alert word.</string>
@@ -104,24 +103,23 @@
     <string name="profile_joined">Joined</string>
     <string name="profile_picture">Profile picture</string>
     <string name="profile_picture_gravatar">From Gravatar, by your email address</string>
-    <string name="profile_picture_made">Made for you. Choose one of your own.</string>
-    <string name="profile_picture_yours">Your own</string>
+    <string name="profile_picture_made">Generated</string>
+    <string name="profile_picture_yours">Uploaded</string>
     <string name="profile_picture_fixed">Picture changes are disabled in this organization.</string>
     <string name="profile_picture_choose">Choose</string>
     <string name="profile_picture_remove">Remove</string>
     <string name="profile_picture_remove_title">Remove your profile picture?</string>
-    <string name="profile_picture_remove_text">Others will see one that\'s made for you instead.</string>
-    <string name="profile_picture_crop">Crop the picture</string>
-    <string name="profile_picture_crop_hint">Move it with a finger, zoom with two</string>
-    <string name="profile_picture_unreadable">Zulix couldn\'t open this picture.</string>
+    <string name="profile_picture_remove_text">A generated one replaces it.</string>
+    <string name="profile_picture_crop">Crop image</string>
+    <string name="profile_picture_unreadable">Couldn\'t open the image.</string>
     <string name="profile_about">About you</string>
-    <string name="profile_field_empty">Not filled in</string>
-    <string name="profile_field_required">Not filled in, but your organization asks for it</string>
+    <string name="profile_field_empty">Not set</string>
+    <string name="profile_field_required">Not set, required by your organization</string>
     <string name="profile_field_fixed">Only administrators can change this.</string>
     <string name="profile_field_nothing">Nothing</string>
     <string name="profile_date_change">Change</string>
     <string name="profile_field_clear">Clear</string>
-    <string name="profile_field_link">Start with https:// or http://</string>
+    <string name="profile_field_link">Must start with https:// or http://</string>
     <string name="profile_time_zone">Time zone</string>
     <string name="profile_time_zone_none">Not set</string>
     <string name="profile_time_zone_filter">Filter time zones</string>
@@ -135,7 +133,7 @@
     <!-- Preferences -->
     <string name="preferences">Preferences</string>
     <string name="preferences_summary">Time format, emoji, counts and more</string>
-    <string name="preferences_look">Look</string>
+    <string name="preferences_look">Appearance</string>
     <string name="color_scheme">Theme on the web and desktop</string>
     <string name="color_scheme_automatic">Automatic (follows system settings)</string>
     <string name="color_scheme_light">Light</string>
@@ -146,8 +144,8 @@
     <string name="animated_images">Play animated images</string>
     <string name="animated_images_hover">On hover (on a phone, when opened)</string>
     <string name="animated_images_never">Only when opened</string>
-    <string name="reaction_names">Names of who reacted</string>
-    <string name="reaction_names_summary">Instead of a number, while there are only a few</string>
+    <string name="reaction_names">Names of people who reacted</string>
+    <string name="reaction_names_summary">When only a few people reacted</string>
     <string name="shows_typing">Show when others are typing</string>
     <string name="emoji">Emoji</string>
     <string name="converts_emoticons">Convert emoticons</string>
@@ -204,7 +202,7 @@
     <string name="account_email">Email address</string>
     <string name="login_email_fixed">Email address changes are disabled in this organization.</string>
     <string name="login_email_new">New email address</string>
-    <string name="login_email_note">You\'ll get an email at the new address, with a link that confirms the change.</string>
+    <string name="login_email_note">A confirmation link will be sent to the new address.</string>
     <string name="login_email_send">Send link</string>
     <string name="login_email_sent">Open the link sent to <xliff:g id="address">%s</xliff:g> to confirm it.</string>
     <string name="account_password">Password</string>
@@ -220,7 +218,7 @@
         <item quantity="other">At most <xliff:g id="count">%d</xliff:g> characters</item>
     </plurals>
     <string name="login_password_forgot">Forgot it?</string>
-    <string name="login_password_changed">Your password is changed.</string>
+    <string name="login_password_changed">Password changed</string>
     <string name="login_key">API key</string>
     <string name="login_key_note">For tools that use Zulip in your name. Anyone who has it can read and send messages as you.</string>
     <string name="login_key_show">Show your API key</string>
@@ -228,14 +226,14 @@
     <string name="login_key_show_action">Show</string>
     <string name="login_key_copy">Copy key</string>
     <string name="login_key_copy_file">Copy as zuliprc</string>
-    <string name="login_key_renew">Make a new API key</string>
-    <string name="login_key_renew_title">Make a new API key?</string>
-    <string name="login_key_renew_action">Make new</string>
-    <string name="login_key_renew_text">Your other phones are logged out, and tools with the old key stop working. This phone stays logged in, but Zulix starts over.</string>
+    <string name="login_key_renew">Generate new API key</string>
+    <string name="login_key_renew_title">Generate new API key?</string>
+    <string name="login_key_renew_action">Generate</string>
+    <string name="login_key_renew_text">Your other phones will be logged out, and tools with the old key will stop working. This phone stays logged in and reloads.</string>
     <string name="login_deactivate">Deactivate your account</string>
     <string name="login_deactivate_title">Deactivate your account?</string>
     <string name="login_deactivate_action">Deactivate</string>
-    <string name="login_deactivate_text">You\'ll be logged out everywhere at once, and any bots you maintain are turned off. Only an administrator of <xliff:g id="organization">%s</xliff:g> can bring the account back.</string>
+    <string name="login_deactivate_text">You\'ll be logged out on all devices, and your bots will be deactivated. Only an administrator of <xliff:g id="organization">%s</xliff:g> can reactivate the account.</string>
     <string name="login_deactivate_sure">I want to deactivate my account</string>
     <string name="unseen_login">Couldn\'t change your login: <xliff:g id="reason">%s</xliff:g></string>
 
@@ -250,7 +248,7 @@
     <string name="uploads_sort_name">Name</string>
     <string name="uploads_sort_size">Largest first</string>
     <string name="uploads_size_and_date"><xliff:g id="size">%1$s</xliff:g>, <xliff:g id="date">%2$s</xliff:g></string>
-    <string name="uploads_unused"><xliff:g id="size">%1$s</xliff:g>, <xliff:g id="date">%2$s</xliff:g>, in no message</string>
+    <string name="uploads_unused"><xliff:g id="size">%1$s</xliff:g>, <xliff:g id="date">%2$s</xliff:g>, unused</string>
     <string name="uploads_quota">All files of the organization take <xliff:g id="used">%1$s</xliff:g> of <xliff:g id="quota">%2$s</xliff:g>.</string>
     <string name="uploads_open">Open</string>
     <string name="uploads_message">Go to message</string>
@@ -265,8 +263,8 @@
         <item quantity="other"><xliff:g id="count">%d</xliff:g> messages you can\'t see</item>
     </plurals>
     <string name="uploads_delete_title">Delete this file?</string>
-    <string name="uploads_delete_text">“<xliff:g id="name">%s</xliff:g>” disappears from the messages it\'s in. You can\'t undo this.</string>
-    <string name="uploads_delete_text_unused">“<xliff:g id="name">%s</xliff:g>” is in no message. You can\'t undo this.</string>
+    <string name="uploads_delete_text">“<xliff:g id="name">%s</xliff:g>” will also be removed from messages that use it. This can\'t be undone.</string>
+    <string name="uploads_delete_text_unused">“<xliff:g id="name">%s</xliff:g>” isn\'t used in any message. This can\'t be undone.</string>
     <string name="unseen_upload_delete">Couldn\'t delete a file: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_upload_message">Couldn\'t open the message: <xliff:g id="reason">%s</xliff:g></string>
 </resources>

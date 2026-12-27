@@ -20,7 +20,7 @@
         <item quantity="other"><xliff:g id="count">%1$d</xliff:g> votes</item>
     </plurals>
     <string name="poll_vote">Vote</string>
-    <string name="poll_unvote">Take back your vote</string>
+    <string name="poll_unvote">Remove vote</string>
 
     <string name="todo_task_list">Task list</string>
     <string name="todo_edit_title">Edit task list title</string>

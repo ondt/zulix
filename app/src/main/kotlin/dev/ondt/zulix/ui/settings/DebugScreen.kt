@@ -55,21 +55,16 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** A page that the debug page opens. */
-private class DebugPage(
-    @param:DrawableRes val icon: Int,
-    @param:StringRes val title: Int,
-    @param:StringRes val summary: Int,
-    val screen: Screen,
-)
+private class DebugPage(@param:DrawableRes val icon: Int, @param:StringRes val title: Int, val screen: Screen)
 
 /** All of them, in order. */
 private val Pages = listOf(
-    DebugPage(R.drawable.ic_symbol_database, R.string.storage, R.string.storage_summary, Screen.Storage),
-    DebugPage(R.drawable.ic_symbol_memory, R.string.memory, R.string.memory_summary, Screen.Memory),
-    DebugPage(R.drawable.ic_symbol_public, R.string.connection_log, R.string.connection_log_summary, Screen.ConnectionLog),
-    DebugPage(R.drawable.ic_symbol_notifications, R.string.push_log, R.string.push_log_summary, Screen.PushLog),
-    DebugPage(R.drawable.ic_symbol_timer, R.string.start_times, R.string.start_times_summary, Screen.StartTimes),
-    DebugPage(R.drawable.ic_symbol_error, R.string.crash_reports, R.string.crash_reports_summary, Screen.CrashReports),
+    DebugPage(R.drawable.ic_symbol_database, R.string.storage, Screen.Storage),
+    DebugPage(R.drawable.ic_symbol_memory, R.string.memory, Screen.Memory),
+    DebugPage(R.drawable.ic_symbol_public, R.string.connection_log, Screen.ConnectionLog),
+    DebugPage(R.drawable.ic_symbol_notifications, R.string.push_log, Screen.PushLog),
+    DebugPage(R.drawable.ic_symbol_timer, R.string.start_times, Screen.StartTimes),
+    DebugPage(R.drawable.ic_symbol_error, R.string.crash_reports, Screen.CrashReports),
 )
 
 @HiltViewModel
@@ -160,7 +155,6 @@ fun DebugContent(
                     GroupRow(
                         stringResource(page.title),
                         icon = page.icon,
-                        summary = stringResource(page.summary),
                         onClick = { onNavigate(page.screen) },
                     )
                 }

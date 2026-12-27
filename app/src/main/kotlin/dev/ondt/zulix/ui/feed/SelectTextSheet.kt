@@ -132,7 +132,7 @@ fun SelectTextSheet(
         var timesShown by remember { mutableIntStateOf(0) }
         LaunchedEffect(isShown) { if (isShown) timesShown++ }
         val arrive = rememberSheetArrival()
-        SheetTitle(AnnotatedString(title), below = { Text(stringResource(R.string.select_text_hint)) })
+        SheetTitle(AnnotatedString(title))
         val context = LocalContext.current
         val quoteLabel = stringResource(R.string.action_quote_short)
         val forward = stringResource(R.string.action_forward_short)

@@ -27,9 +27,9 @@
     <string name="secret_hide">Hide</string>
     <string name="login_submit">Log in</string>
     <string name="login_other_server">Use a different server</string>
-    <string name="login_revoked">Your server ended this login. Please log in again.</string>
-    <string name="login_account_deactivated">Your account was deactivated. Only an administrator of the organization can reactivate it.</string>
-    <string name="login_organization_deactivated">This organization was deactivated, so nobody can log in to it.</string>
+    <string name="login_revoked">The server logged you out. Log in again.</string>
+    <string name="login_account_deactivated">Your account was deactivated. Only an administrator can reactivate it.</string>
+    <string name="login_organization_deactivated">This organization was deactivated.</string>
     <!-- A shortcut on the home screen was tapped, but its account isn't logged in -->
     <string name="shortcut_logged_out">You\'re logged out of <xliff:g id="organization">%s</xliff:g></string>
     <string name="organizations">Organizations</string>
@@ -52,8 +52,8 @@
     <string name="organization_news">New mention or direct message in another organization</string>
     <string name="login_no_browser">There\'s no web browser to log in with.</string>
     <string name="login_or">or</string>
-    <string name="login_private">Choose the account myself</string>
-    <string name="login_private_help">Opens a private browser window. Turn this on if the browser picks the wrong account.</string>
+    <string name="login_private">Use a private browser window</string>
+    <string name="login_private_help">If the browser picks the wrong account</string>
     <string name="login_with_api_key">Log in with an API key</string>
     <string name="login_api_key">API key</string>
     <string name="login_api_key_help">In Zulip on the web, open Settings, then Account &amp; privacy, then Manage your API key.</string>
@@ -93,15 +93,15 @@
     <!-- How much of it has come so far, of how much there is, such as "1.2 MB" of "3.4 MB". -->
     <string name="task_account_downloading_of">Downloading your account, <xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
     <string name="task_account_reading">Reading your account</string>
-    <string name="task_catching_up">Catching up on what changed while you were away</string>
+    <string name="task_catching_up">Syncing changes</string>
     <plurals name="task_catching_up_count">
-        <item quantity="one">Catching up on <xliff:g id="count">%s</xliff:g> change</item>
-        <item quantity="other">Catching up on <xliff:g id="count">%s</xliff:g> changes</item>
+        <item quantity="one">Syncing <xliff:g id="count">%s</xliff:g> change</item>
+        <item quantity="other">Syncing <xliff:g id="count">%s</xliff:g> changes</item>
     </plurals>
     <!-- How many of the changes are applied so far, out of all of them, which picks the plural form. -->
     <plurals name="task_catching_up_progress">
-        <item quantity="one">Catching up on <xliff:g id="done">%1$s</xliff:g>/<xliff:g id="count">%2$s</xliff:g> change</item>
-        <item quantity="other">Catching up on <xliff:g id="done">%1$s</xliff:g>/<xliff:g id="count">%2$s</xliff:g> changes</item>
+        <item quantity="one">Syncing <xliff:g id="done">%1$s</xliff:g>/<xliff:g id="count">%2$s</xliff:g> change</item>
+        <item quantity="other">Syncing <xliff:g id="done">%1$s</xliff:g>/<xliff:g id="count">%2$s</xliff:g> changes</item>
     </plurals>
     <string name="task_loading_recent">Downloading recent messages</string>
     <string name="task_loading_new">Downloading new messages</string>
@@ -159,7 +159,7 @@
         <item quantity="one">Filter, <xliff:g id="count">%d</xliff:g> on</item>
         <item quantity="other">Filter, <xliff:g id="count">%d</xliff:g> on</item>
     </plurals>
-    <string name="filter_leave">Stop filtering</string>
+    <string name="filter_leave">Close filter</string>
     <!-- What was typed, as a filter that's on -->
     <string name="filter_typed">“<xliff:g id="text">%s</xliff:g>”</string>
     <!-- Only spoken: what a tap on a filter that's on does -->
@@ -167,8 +167,8 @@
     <string name="filters_nothing">No conversations with these filters</string>
     <string name="filters_nothing_named">No conversation with these filters has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <!-- Over the conversations that match what's typed, but not the filters or the choices in View -->
-    <string name="left_out_by_filters">Left out by your filters · <xliff:g id="count">%d</xliff:g></string>
-    <string name="left_out_by_view">Left out by your view · <xliff:g id="count">%d</xliff:g></string>
+    <string name="left_out_by_filters">Hidden by filters · <xliff:g id="count">%d</xliff:g></string>
+    <string name="left_out_by_view">Hidden by view options · <xliff:g id="count">%d</xliff:g></string>
     <string name="muted_topics">Muted topics</string>
     <!-- At the end of the list -->
     <string name="hides_muted">Muted topics aren’t shown.</string>
@@ -219,7 +219,7 @@
     <!-- At the end of the list -->
     <string name="recent_hides_direct">Direct messages aren’t shown.</string>
     <string name="recent_hides_both">Direct messages and muted topics aren’t shown.</string>
-    <string name="recent_saved_only">Covers the messages saved on this phone</string>
+    <string name="recent_saved_only">Only messages saved on this phone</string>
     <string name="recent_dm">DM</string>
     <!-- Only spoken, after the time of the last message. The names are joined with commas. -->
     <string name="recent_written_by">Written by <xliff:g id="names">%s</xliff:g></string>
@@ -248,7 +248,7 @@
     <string name="copy_link_to_conversation">Copy link to conversation</string>
     <string name="topic_resolve">Mark as resolved</string>
     <string name="topic_unresolve">Mark as unresolved</string>
-    <string name="topic_resolve_explained">This adds a <xliff:g id="check">%s</xliff:g> before the topic\'s name, to let everyone know that the conversation is done.</string>
+    <string name="topic_resolve_explained">Adds a <xliff:g id="check">%s</xliff:g> to the topic\'s name for everyone.</string>
     <string name="check_spoken">check mark</string>
     <string name="topic_linked_conversations">Linked conversations</string>
     <string name="topic_links_to">Links to</string>
@@ -258,10 +258,10 @@
     <string name="topic_open_link">Open <xliff:g id="link">%s</xliff:g></string>
     <string name="unstar_all">Unstar all messages</string>
     <string name="unstar_all_title">Unstar all messages?</string>
-    <string name="unstar_all_text">This takes the star off all your starred messages. It can\'t be undone.</string>
+    <string name="unstar_all_text">This can\'t be undone.</string>
     <string name="topic_unstar_all">Unstar all messages in topic</string>
     <string name="topic_unstar_title">Unstar messages in topic?</string>
-    <string name="topic_unstar_text">This takes the star off all messages in this topic. It can\'t be undone.</string>
+    <string name="topic_unstar_text">This can\'t be undone.</string>
     <string name="topic_move">Move topic</string>
     <string name="topic_rename">Rename topic</string>
     <string name="channels_filter">Filter channels</string>
@@ -310,15 +310,14 @@
     <string name="new_channel_name_archived">An archived channel with this name already exists.</string>
     <string name="new_channel_name_taken_hidden">A channel with this name already exists, but you can\'t see it.</string>
     <!-- A link right after one of the lines above: opens a sheet about the channel with that name. -->
-    <string name="new_channel_name_show">Show it</string>
+    <string name="new_channel_name_show">View channel</string>
     <string name="new_channel_description">Description</string>
-    <string name="new_channel_kind">Who can see it</string>
+    <string name="new_channel_kind">Who can access this channel</string>
     <string name="new_channel_public_text">Everyone except guests can view and join</string>
     <string name="new_channel_private_text">Requires permission to view and join</string>
     <string name="new_channel_web_public_text">Anyone on the internet can view</string>
-    <string name="new_channel_history">Show older messages</string>
-    <string name="new_channel_history_text">New subscribers see what was sent before they joined</string>
-    <!-- Instead of the line above, while the switch is on and can't be changed -->
+    <string name="new_channel_history">Subscribers can view messages sent before they joined</string>
+    <!-- Below it, while the switch is on and can't be changed -->
     <string name="new_channel_history_fixed">Can only be turned off while everyone, including guests, can start topics</string>
     <string name="new_channel_subscribers">Subscribers</string>
     <string name="new_channel_only_you">Only you</string>
@@ -327,7 +326,7 @@
     <string name="new_channel_no_subscribers">A new channel needs at least one subscriber.</string>
     <string name="new_channel_folder">Folder</string>
     <string name="new_channel_no_folder">None</string>
-    <string name="new_channel_announce">Announce it</string>
+    <string name="new_channel_announce">Announce new channel</string>
     <!-- Where a new channel is announced. The name comes with the channel's icon. -->
     <string name="new_channel_announce_text">In <xliff:g id="channel">%s</xliff:g></string>
     <string name="new_channel_permissions">Topics and permissions</string>
@@ -361,11 +360,11 @@
     <string name="new_channel_administration">Administration</string>
     <!-- Whether messages may go to the general chat, and the choices for that -->
     <string name="new_channel_no_topic">Messages without a topic</string>
-    <string name="new_channel_no_topic_usual">Allowed, the organization\'s default</string>
-    <string name="new_channel_no_topic_usual_not">Not allowed, the organization\'s default</string>
+    <string name="new_channel_no_topic_usual">Organization default (allowed)</string>
+    <string name="new_channel_no_topic_usual_not">Organization default (not allowed)</string>
     <string name="new_channel_no_topic_allowed">Allowed</string>
     <string name="new_channel_no_topic_not">Not allowed</string>
-    <string name="new_channel_no_topic_only">Only those, in <xliff:g id="topic">%s</xliff:g></string>
+    <string name="new_channel_no_topic_only">Only “<xliff:g id="topic">%s</xliff:g>” topic allowed</string>
 
     <!-- Inviting people to the organization. -->
     <string name="invite_users">Invite users</string>
@@ -379,7 +378,7 @@
     <string name="invite_create_link">Create link</string>
     <string name="invite_emails">Email addresses</string>
     <string name="invite_no_addresses">Enter at least one email address.</string>
-    <string name="invite_no_address">“<xliff:g id="text">%s</xliff:g>” isn\'t an email address.</string>
+    <string name="invite_no_address">“<xliff:g id="text">%s</xliff:g>” isn\'t a valid email address.</string>
     <!-- An address, and why the server refused it. -->
     <string name="invite_refused"><xliff:g id="address">%1$s</xliff:g>: <xliff:g id="reason">%2$s</xliff:g></string>
     <string name="invite_none_sent">No invitations were sent.</string>
@@ -388,7 +387,7 @@
         <item quantity="other">The other invitations were sent.</item>
     </plurals>
     <string name="invite_daily_limit">You can still invite with a link.</string>
-    <string name="invite_license_limit">The organization needs more licenses, or has to deactivate inactive users.</string>
+    <string name="invite_license_limit">To invite users, increase the number of licenses or deactivate inactive users.</string>
     <string name="invite_deactivated">Organization administrators can reactivate deactivated users.</string>
     <plurals name="invite_sent">
         <item quantity="one">Invitation sent</item>
@@ -410,7 +409,7 @@
         <item quantity="other"><xliff:g id="count">%d</xliff:g> channels</item>
     </plurals>
     <string name="invite_use_defaults">Default channels for this organization</string>
-    <string name="invite_chosen"><xliff:g id="count">%d</xliff:g> chosen</string>
+    <string name="invite_chosen"><xliff:g id="count">%d</xliff:g> selected</string>
     <string name="invite_none">None</string>
     <string name="invite_groups">User groups</string>
     <plurals name="invite_group_count">
@@ -472,8 +471,8 @@
     <!-- The invitations that weren't used yet. -->
     <string name="invitations">Invitations sent</string>
     <plurals name="invitations_open">
-        <item quantity="one">1 open</item>
-        <item quantity="other"><xliff:g id="count">%d</xliff:g> open</item>
+        <item quantity="one">1 pending</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> pending</item>
     </plurals>
     <string name="invitations_filter">Filter invitations</string>
     <string name="invitations_failed">Couldn\'t load the invitations</string>
@@ -483,42 +482,42 @@
     <string name="invitations_emails">Emails</string>
     <string name="invitations_links">Links</string>
     <!-- Names an invite link by the day it was created. -->
-    <string name="invitation_link">Link from <xliff:g id="date">%s</xliff:g></string>
+    <string name="invitation_link">Invite link from <xliff:g id="date">%s</xliff:g></string>
     <string name="invitation_by">Invited by <xliff:g id="name">%s</xliff:g></string>
     <string name="invitation_role">Invited as: <xliff:g id="role">%s</xliff:g></string>
     <string name="invitation_sent">Sent on <xliff:g id="date">%1$s</xliff:g> by <xliff:g id="name">%2$s</xliff:g></string>
     <string name="invitation_created">Created on <xliff:g id="date">%1$s</xliff:g> by <xliff:g id="name">%2$s</xliff:g></string>
     <string name="invitation_expires">Expires on <xliff:g id="date">%s</xliff:g></string>
     <string name="invitation_owners_only">Only owners can manage invitations for owners</string>
-    <string name="invitation_send_again">Send again</string>
-    <string name="invitation_send_again_title">Send the invitation again?</string>
-    <string name="invitation_send_again_text"><xliff:g id="address">%s</xliff:g> gets another email. The expiration time stays the same.</string>
-    <string name="invitation_sent_again">Invitation sent again</string>
+    <string name="invitation_send_again">Resend</string>
+    <string name="invitation_send_again_title">Resend invitation?</string>
+    <string name="invitation_send_again_text">Another email will be sent to <xliff:g id="address">%s</xliff:g>. The expiration time stays the same.</string>
+    <string name="invitation_sent_again">Invitation resent</string>
     <string name="invitation_revoke">Revoke</string>
     <string name="invitation_revoke_title">Revoke this invitation?</string>
-    <string name="invitation_revoke_text">The link in the email to <xliff:g id="address">%s</xliff:g> stops working.</string>
-    <string name="invitation_revoke_link_title">Revoke this link?</string>
-    <string name="invitation_revoke_link_text">Nobody can join with the link from <xliff:g id="date">%s</xliff:g> anymore.</string>
+    <string name="invitation_revoke_text">The link in the email to <xliff:g id="address">%s</xliff:g> will stop working.</string>
+    <string name="invitation_revoke_link_title">Revoke this invite link?</string>
+    <string name="invitation_revoke_link_text">The invite link from <xliff:g id="date">%s</xliff:g> will stop working.</string>
     <string name="unseen_invitation">Couldn\'t change the invitation: <xliff:g id="reason">%s</xliff:g></string>
-    <string name="who_can_start_topics">Who can start topics</string>
-    <string name="who_can_start_topics_fixed">Everyone, as new subscribers can\'t see older messages</string>
+    <string name="who_can_start_topics">Who can start new topics</string>
+    <string name="who_can_start_topics_fixed">Everyone, because new subscribers can\'t view older messages</string>
     <string name="who_can_resolve">Who can resolve topics</string>
-    <string name="who_can_move_within">Who can move messages inside it</string>
-    <string name="who_can_move_out">Who can move messages out of it</string>
+    <string name="who_can_move_within">Who can move messages inside</string>
+    <string name="who_can_move_out">Who can move messages out</string>
     <string name="who_can_delete_any">Who can delete any message</string>
-    <string name="who_can_delete_own">Who can delete their own messages</string>
+    <string name="who_can_delete_own">Who can delete own messages</string>
     <string name="who_can_subscribe">Who can subscribe</string>
-    <string name="who_can_add_subscribers">Who can add others</string>
-    <string name="who_can_remove_subscribers">Who can remove others</string>
-    <string name="who_can_administer">Who can administer the channel</string>
+    <string name="who_can_add_subscribers">Who can subscribe others</string>
+    <string name="who_can_remove_subscribers">Who can unsubscribe others</string>
+    <string name="who_can_administer">Who can administer</string>
     <string name="who_can_administer_note">Organization administrators can administer certain aspects of all channels.</string>
     <!-- Below the choice of a role: who has the permission whatever is chosen -->
-    <string name="who_can_note_both">Whoever administers the channel or has the organization\'s permission for this can do it too.</string>
-    <string name="who_can_note_organization">Whoever has the organization\'s permission for this can do it too.</string>
-    <string name="who_can_note_administrators">Whoever administers the channel can do it too.</string>
-    <string name="who_can_note_subscribe">Whoever is chosen in \"Who can add others\" can subscribe too.</string>
+    <string name="who_can_note_both">Channel administrators and people with the organization-wide permission can also do this.</string>
+    <string name="who_can_note_organization">People with the organization-wide permission can also do this.</string>
+    <string name="who_can_note_administrators">Channel administrators can also do this.</string>
+    <string name="who_can_note_subscribe">People chosen in \"Who can subscribe others\" can also subscribe themselves.</string>
     <!-- Who may do something: a role, and below it other groups and people -->
-    <string name="who_can_also">And also</string>
+    <string name="who_can_also">Additional groups and people</string>
     <string name="who_can_add">Add a group or person</string>
     <string name="who_can_filter">Filter groups and people</string>
     <string name="channels_empty">You aren\'t subscribed to any channels</string>
@@ -585,7 +584,6 @@
     <string name="person_local_time"><xliff:g id="time">%s</xliff:g> local time</string>
     <string name="person_active_and_time"><xliff:g id="active">%1$s</xliff:g>, <xliff:g id="local_time">%2$s</xliff:g></string>
     <string name="person_full_profile">Full profile</string>
-    <string name="person_full_profile_text">With channels and groups</string>
     <string name="status_set">Set status</string>
     <string name="status_edit">Edit status</string>
     <string name="status_clear">Clear status</string>
@@ -635,8 +633,7 @@
     <string name="profile_subscribe">Subscribe to a channel</string>
     <string name="profile_unsubscribe_named">Unsubscribe from <xliff:g id="channel">%s</xliff:g></string>
     <string name="profile_unsubscribe_title">Unsubscribe <xliff:g id="name">%1$s</xliff:g> from <xliff:g id="channel">%2$s</xliff:g>?</string>
-    <string name="profile_unsubscribe_text">They won\'t get its messages anymore.</string>
-    <string name="profile_unsubscribe_private_text">They won\'t get its messages anymore. The channel is private, so they may not be able to rejoin.</string>
+    <string name="profile_unsubscribe_private_text">The channel is private, so they may not be able to rejoin.</string>
     <string name="profile_filter_groups">Filter groups</string>
     <string name="profile_no_groups">Not a member of any groups</string>
     <string name="profile_no_groups_you">You aren\'t a member of any groups</string>
@@ -646,7 +643,7 @@
     <string name="profile_remove">Remove</string>
     <string name="profile_remove_named">Remove from <xliff:g id="group">%s</xliff:g></string>
     <string name="profile_remove_title">Remove <xliff:g id="name">%1$s</xliff:g> from <xliff:g id="group">%2$s</xliff:g>?</string>
-    <string name="profile_remove_text">They lose what only this group may do or see.</string>
+    <string name="profile_remove_text">They lose the group\'s permissions.</string>
     <string name="person_mute">Mute this user</string>
     <string name="person_mute_bot">Mute this bot</string>
     <string name="person_unmute">Unmute this user</string>
@@ -684,7 +681,7 @@
     <string name="search_clear">Clear</string>
     <!-- For TalkBack: the cross in an operator, with what it means in words. -->
     <string name="search_pill_remove">Remove <xliff:g id="filter">%s</xliff:g></string>
-    <string name="search_leave">Stop searching</string>
+    <string name="search_leave">Close search</string>
     <!-- On the chip that limits a search to a direct conversation -->
     <string name="search_recent">Recent searches</string>
     <string name="search_recent_here">Recent searches here</string>
@@ -703,7 +700,7 @@
     <string name="search_channel">Channel</string>
     <string name="search_channel_or_topic">Channel or topic</string>
     <string name="search_has">Has</string>
-    <string name="search_has_summary">Has a link, picture or file</string>
+    <string name="search_has_summary">Has a link, image or file</string>
     <string name="search_date">Date</string>
     <string name="search_more">More</string>
     <string name="search_more_summary">Unread, starred, mentions, resolved</string>
@@ -727,7 +724,7 @@
     <string name="filter_help_sender_me">Messages you sent</string>
     <string name="filter_help_has_link">Messages with links</string>
     <string name="filter_help_has_attachment">Messages with uploaded files</string>
-    <string name="filter_help_has_image">Messages with pictures</string>
+    <string name="filter_help_has_image">Messages with images</string>
     <string name="filter_help_has_reaction">Messages with emoji reactions</string>
     <string name="filter_help_is_alerted">Messages with your alert words</string>
     <string name="filter_help_is_mentioned">Messages that mention you</string>
@@ -740,7 +737,7 @@
     <string name="filter_help_is_muted">Muted messages</string>
     <string name="filter_help_near">Messages around the one with this ID</string>
     <string name="filter_help_id">Only the message with this ID</string>
-    <string name="filter_help_not_topic">Messages outside this topic. A minus turns any filter around.</string>
+    <string name="filter_help_not_topic">Messages outside this topic. A minus before a filter negates it.</string>
     <string name="search_open_result">Open in its conversation</string>
     <string name="search_picker_recent">Recent</string>
     <string name="search_picker_everyone">Everyone</string>
@@ -757,7 +754,7 @@
     <string name="search_filter_topics">Filter topics</string>
     <string name="search_topics_in">Topics in <xliff:g id="channel">%s</xliff:g></string>
     <string name="search_has_link">A link</string>
-    <string name="search_has_image">A picture</string>
+    <string name="search_has_image">An image</string>
     <string name="search_has_file">A file</string>
     <string name="search_has_reaction">A reaction</string>
     <string name="search_is_unread">Unread</string>
@@ -784,17 +781,16 @@
     <string name="search_nothing_followed">You aren\u2019t following any topics</string>
     <string name="search_nothing_muted">You have no messages in muted topics and channels</string>
     <string name="search_nothing_resolved">No topics in your history are marked as resolved</string>
-    <string name="search_offline">You\u2019re offline</string>
-    <string name="search_offline_summary">The search goes on when you\u2019re connected again.</string>
+    <string name="search_offline">Offline</string>
+    <string name="search_offline_summary">The search resumes once you\u2019re back online.</string>
     <string name="search_unreachable">The server can\u2019t be reached</string>
-    <string name="search_bad_unfinished">Something is missing after <xliff:g id="operator">%s</xliff:g></string>
-    <string name="search_bad_unfinished_pick">Something is missing after <xliff:g id="operator">%s</xliff:g>. Pick one of these.</string>
-    <string name="search_bad_channel">There is no channel called <xliff:g id="channel">%s</xliff:g>, so nothing was searched.</string>
-    <string name="search_bad_person">No one is called <xliff:g id="name">%s</xliff:g>, so nothing was searched.</string>
-    <string name="search_bad_people">Several people are called <xliff:g id="name">%s</xliff:g>. Pick one of them.</string>
-    <string name="search_bad_date"><xliff:g id="date">%s</xliff:g> is not a date. Write it as year-month-day, such as 2026-01-31.</string>
-    <string name="search_bad_message"><xliff:g id="message">%s</xliff:g> is not the number of a message.</string>
-    <string name="search_bad_value">There is no <xliff:g id="term">%s</xliff:g>. Pick one of these.</string>
+    <string name="search_bad_unfinished"><xliff:g id="operator">%s</xliff:g> needs a value</string>
+    <string name="search_bad_channel">There is no channel called <xliff:g id="channel">%s</xliff:g>.</string>
+    <string name="search_bad_person">No one is called <xliff:g id="name">%s</xliff:g>.</string>
+    <string name="search_bad_people">Several people are called <xliff:g id="name">%s</xliff:g>.</string>
+    <string name="search_bad_date"><xliff:g id="date">%s</xliff:g> is not a valid date. Use the format 2026-01-31.</string>
+    <string name="search_bad_message"><xliff:g id="message">%s</xliff:g> is not a message ID.</string>
+    <string name="search_bad_value"><xliff:g id="term">%s</xliff:g> is not a valid filter.</string>
     <string name="search_choose_person">Choose a person</string>
     <string name="search_choose_channel">Choose a channel</string>
     <string name="search_choose_date">Choose a date</string>
@@ -821,8 +817,8 @@
     <string name="search_term_not_mentions">Doesn\u2019t mention <xliff:g id="person">%s</xliff:g></string>
     <string name="search_term_link">Has a link</string>
     <string name="search_term_not_link">Has no link</string>
-    <string name="search_term_image">Has a picture</string>
-    <string name="search_term_not_image">Has no picture</string>
+    <string name="search_term_image">Has an image</string>
+    <string name="search_term_not_image">Has no image</string>
     <string name="search_term_file">Has a file</string>
     <string name="search_term_not_file">Has no file</string>
     <string name="search_term_reaction">Has a reaction</string>
@@ -883,7 +879,7 @@
     <string name="channel_unsubscribe">Unsubscribe</string>
     <string name="channel_unsubscribe_title">Unsubscribe from <xliff:g id="channel">%s</xliff:g>?</string>
     <string name="channel_unsubscribe_text">Once you leave this channel, you will not be able to rejoin.</string>
-    <string name="channel_unsubscribe_rejoin_text">You won\'t get its messages anymore. You can subscribe again in Browse channels.</string>
+    <string name="channel_unsubscribe_rejoin_text">You can subscribe again in Browse channels.</string>
     <string name="channel_unsubscribe_last_text">You are its last subscriber. Your organization will lose access to its messages, and nobody will be able to subscribe to it in the future.</string>
     <string name="channel_change_color">Change color</string>
     <!-- Read aloud, one for each color to choose from, in their order -->
@@ -938,7 +934,7 @@
     <string name="topics_no_match_yet">No topics match so far</string>
     <string name="topics_loading">Loading more topics…</string>
     <string name="topics_missing">Some topics may be missing.</string>
-    <string name="topics_missing_offline">Some topics may be missing until you\'re connected again.</string>
+    <string name="topics_missing_offline">Some topics may be missing while offline.</string>
     <string name="topics_reset_view">Show all topics</string>
     <string name="topics_new">New</string>
     <string name="topics_last_week">Last 7 days</string>
@@ -974,8 +970,8 @@
     <string name="oldest_combined_public">View all messages in public channels</string>
     <string name="oldest_combined_public_guest">View all messages in your public channels</string>
     <string name="loading_newer">Loading newer messages…</string>
-    <string name="older_failed">Older messages can\'t be loaded now.</string>
-    <string name="newer_failed">Newer messages can\'t be loaded now.</string>
+    <string name="older_failed">Couldn\'t load older messages.</string>
+    <string name="newer_failed">Couldn\'t load newer messages.</string>
 
     <!-- Messages -->
     <!-- The web app's titles of these feeds (filter.ts get_title) -->
@@ -1005,11 +1001,11 @@
     <!-- Between two messages, where it happened -->
     <string name="feed_subscribed">You subscribed to this channel</string>
     <string name="feed_unsubscribed">You unsubscribed from this channel</string>
-    <string name="feed_not_subscribed">You aren\'t subscribed, so new messages and changes don\'t show here by themselves.</string>
+    <string name="feed_not_subscribed">You aren\'t subscribed, so new messages and changes don\'t show automatically.</string>
     <!-- Where the sentence above is too long -->
     <string name="feed_not_subscribed_short">You aren\'t subscribed</string>
     <!-- The channel's name with its symbol comes in the middle -->
-    <string name="feed_not_subscribed_about">New messages and changes in <xliff:g id="channel">%s</xliff:g> don\'t show here by themselves. “Load updates” gets new messages, and changes to the latest ones. If you subscribe, both show by themselves from then on.</string>
+    <string name="feed_not_subscribed_about">New messages and changes in <xliff:g id="channel">%s</xliff:g> don\'t show automatically. “Load updates” fetches new messages and changes to the latest ones.</string>
     <string name="feed_load_updates">Load updates</string>
     <!-- After an archived channel's name, as in "garden (archived) > planting plan" -->
     <string name="archived_mark">(archived)</string>
@@ -1046,7 +1042,7 @@
     <string name="audio_pause">Pause</string>
     <string name="audio_download">Download</string>
     <string name="video_failed">Couldn\'t play the video.</string>
-    <string name="rotate_video">Turn the screen</string>
+    <string name="rotate_video">Rotate screen</string>
     <string name="open_in_other_app">Open in another app</string>
     <string name="audio_failed">Couldn\'t play the audio.</string>
     <string name="open_in_browser">Open in browser</string>
@@ -1069,8 +1065,8 @@
     <string name="next_unread_channel_none">No more unread channels</string>
     <string name="previous_conversation">Previous conversation</string>
     <string name="jump_to_newest">Jump to the newest message</string>
-    <string name="pull_let_go">Let go for the next unread</string>
-    <string name="hold_to_newest">Hold to go to the newest</string>
+    <string name="pull_let_go">Release for next unread</string>
+    <string name="hold_to_newest">Touch &amp; hold to jump to the newest message</string>
     <plurals name="unread_below">
         <item quantity="one">%d unread message below, go to it</item>
         <item quantity="other">%d unread messages below, go to the next one</item>
@@ -1090,10 +1086,10 @@
     <!-- Below the newest message of a feed with unread ones -->
     <string name="stays_unread">Messages stay unread here</string>
     <!-- What a tap on such a note does, for TalkBack -->
-    <string name="note_explain">Explain this</string>
-    <string name="stays_unread_never">Your settings say that messages are never marked as read automatically. They stay unread until you mark them yourself.</string>
-    <string name="stays_unread_no_conversation">Zulix marks messages as read only while you read a single conversation. This view can have several.</string>
-    <string name="stays_unread_paused">You just marked messages as unread, so they stay unread for now. When you leave this view and come back, reading marks them as read again.</string>
+    <string name="note_explain">Show details</string>
+    <string name="stays_unread_never">Automatically marking messages as read is turned off in Settings.</string>
+    <string name="stays_unread_no_conversation">Messages are marked as read only in conversation views.</string>
+    <string name="stays_unread_paused">You marked messages as unread, so nothing is marked as read until you reopen this view.</string>
     <string name="stays_unread_change">Change when to mark as read</string>
     <string name="stays_unread_turn_off">Turn off this note</string>
     <string name="stays_unread_off">Note turned off. You can turn it on again in Settings.</string>
@@ -1189,7 +1185,7 @@
         <item quantity="other"><xliff:g id="count">%d</xliff:g> reminders</item>
     </plurals>
     <string name="reminders_empty">No reminders</string>
-    <string name="reminders_empty_hint">To be reminded of a message, hold it and choose \u201cRemind me about this\u201d.</string>
+    <string name="reminders_empty_hint">Touch &amp; hold a message and choose \u201cRemind me about this\u201d.</string>
     <string name="reminder_open_message">Go to the message</string>
     <string name="reminder_message_gone">This message was deleted, or you can\u2019t see it anymore.</string>
     <string name="action_hide_previews">Hide link previews</string>
@@ -1250,7 +1246,7 @@
         <item quantity="one"><xliff:g id="count">%d</xliff:g> emoji found</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> emoji found</item>
     </plurals>
-    <string name="emoji_show_name">Show its name</string>
+    <string name="emoji_show_name">Show name</string>
     <string name="emoji_frequent">Frequently used</string>
     <string name="emoji_smileys">Smileys &amp; Emotion</string>
     <string name="emoji_people">People &amp; Body</string>
@@ -1275,7 +1271,6 @@
     <string name="source_copy">Copy and close</string>
     <string name="close">Close</string>
 
-    <string name="select_text_hint">Touch and hold a word to start.</string>
     <string name="select_text_share">Share</string>
 
     <!-- Compose -->
@@ -1307,8 +1302,8 @@
     <!-- Files in a message being written -->
     <string name="file_view">View</string>
     <!-- Of a picture, for those who can't see it. -->
-    <string name="file_description">Description</string>
-    <string name="file_description_label">What the picture shows</string>
+    <string name="file_description">Alt text</string>
+    <string name="file_description_label">Describe the image</string>
     <string name="file_rename">Rename</string>
     <string name="file_name_label">Name</string>
     <string name="file_write_above">Write above</string>
@@ -1317,7 +1312,7 @@
     <string name="file_remove">Remove</string>
     <string name="file_cancel">Cancel upload</string>
     <string name="file_unnamed">File</string>
-    <string name="file_picture_of"><xliff:g id="name">%1$s</xliff:g>, picture, <xliff:g id="place">%2$d</xliff:g> of <xliff:g id="count">%3$d</xliff:g></string>
+    <string name="file_picture_of"><xliff:g id="name">%1$s</xliff:g>, image, <xliff:g id="place">%2$d</xliff:g> of <xliff:g id="count">%3$d</xliff:g></string>
     <string name="file_file_of"><xliff:g id="name">%1$s</xliff:g>, file, <xliff:g id="place">%2$d</xliff:g> of <xliff:g id="count">%3$d</xliff:g></string>
     <string name="file_waiting">Waiting to upload</string>
     <string name="file_uploading">Uploading, <xliff:g id="percent">%d</xliff:g>%%</string>
@@ -1328,8 +1323,8 @@
         <item quantity="other"><xliff:g id="count">%1$d</xliff:g> files were not uploaded. <xliff:g id="reason">%2$s</xliff:g></item>
     </plurals>
     <string name="file_no_connection">No connection.</string>
-    <string name="file_unreadable">It can\'t be read any more.</string>
-    <string name="file_phone_full">There\'s no space left on this phone.</string>
+    <string name="file_unreadable">The file can\'t be read anymore.</string>
+    <string name="file_phone_full">Not enough storage space.</string>
     <string name="file_too_big_reason">It is <xliff:g id="size">%1$s</xliff:g>. Files can have up to <xliff:g id="limit">%2$d</xliff:g> MB here.</string>
     <string name="file_limit">Files can have up to <xliff:g id="limit">%d</xliff:g> MB here.</string>
     <string name="file_too_big_unknown"><xliff:g id="name">%1$s</xliff:g> is too big. Files can have up to <xliff:g id="limit">%2$d</xliff:g> MB here.</string>
@@ -1339,9 +1334,8 @@
         <item quantity="other"><xliff:g id="count">%1$d</xliff:g> files are too big. Files can have up to <xliff:g id="limit">%2$d</xliff:g> MB here.</item>
     </plurals>
     <string name="file_uploads_off">Files can\'t be uploaded in this organization.</string>
-    <string name="file_no_app">No app can do that.</string>
-    <string name="files_uploading">Files are uploading. You can send when they are done.</string>
-    <string name="files_uploading_save">Files are uploading. You can save when they are done.</string>
+    <string name="file_no_app">No apps can perform this action.</string>
+    <string name="files_uploading">Files are still uploading.</string>
     <string name="files_uploading_short">Files are uploading</string>
     <string name="files_failed_short">Some files were not uploaded</string>
     <string name="file_removed"><xliff:g id="name">%s</xliff:g> removed</string>
@@ -1357,8 +1351,8 @@
     <string name="paste_long">Turn the pasted text into a file?</string>
     <string name="paste_convert">Convert</string>
     <plurals name="paste_huge">
-        <item quantity="one">You pasted <xliff:g id="count">%,d</xliff:g> character. Paste it as text, or as a file?</item>
-        <item quantity="other">You pasted <xliff:g id="count">%,d</xliff:g> characters. Paste them as text, or as a file?</item>
+        <item quantity="one">Paste <xliff:g id="count">%,d</xliff:g> character as text or as a file?</item>
+        <item quantity="other">Paste <xliff:g id="count">%,d</xliff:g> characters as text or as a file?</item>
     </plurals>
     <string name="paste_as_text">Paste</string>
     <string name="paste_as_file">File</string>
@@ -1370,7 +1364,7 @@
     <!-- For TalkBack, which can't read emoji that are pictures: which ones the text of the message has. -->
     <string name="emoji_in_text">With the emoji <xliff:g id="names">%s</xliff:g></string>
     <string name="compose_expand">Expand</string>
-    <string name="compose_collapse">Make smaller</string>
+    <string name="compose_collapse">Collapse</string>
     <string name="compose_backspace">Backspace</string>
 
     <!-- The tray of tools under the text box -->
@@ -1475,17 +1469,17 @@
     <string name="help_all">Notifies all recipients</string>
 
     <string name="settings_message_box">Message box</string>
-    <string name="settings_questions">Questions you turned off</string>
+    <string name="settings_questions">Confirmation dialogs</string>
     <plurals name="settings_questions_off">
-        <item quantity="one"><xliff:g id="count">%d</xliff:g> question isn\'t asked anymore.</item>
-        <item quantity="other"><xliff:g id="count">%d</xliff:g> questions aren\'t asked anymore.</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> turned off</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> turned off</item>
     </plurals>
-    <string name="settings_questions_none">None. Zulix asks them all.</string>
+    <string name="settings_questions_none">All turned on</string>
     <string name="settings_questions_ask">Ask again</string>
     <string name="settings_enter_sends_summary">Enter on the keyboard sends the message instead of starting a new line.</string>
-    <string name="settings_tool_order">Order of the tools</string>
-    <string name="settings_tool_order_summary">You moved some of them.</string>
-    <string name="settings_tool_order_usual">They\'re in their usual order.</string>
+    <string name="settings_tool_order">Tool order</string>
+    <string name="settings_tool_order_summary">Custom</string>
+    <string name="settings_tool_order_usual">Default</string>
     <string name="settings_tool_order_reset">Reset</string>
 
     <!-- Drafts, mostly in the web app's words -->
@@ -1497,7 +1491,7 @@
         <item quantity="one"><xliff:g id="count">%d</xliff:g> draft</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts</item>
     </plurals>
-    <string name="drafts_note">Drafts are kept on this phone only.</string>
+    <string name="drafts_note">Drafts are saved only on this phone.</string>
     <string name="drafts_empty">No drafts</string>
     <string name="drafts_here">In this conversation</string>
     <string name="drafts_other">Other drafts</string>
@@ -1526,14 +1520,14 @@
     </plurals>
     <string name="scheduled_view">View</string>
     <string name="scheduled_empty">No scheduled messages</string>
-    <string name="scheduled_empty_hint">To send a message later, write it, then press + and choose Schedule under More.</string>
+    <string name="scheduled_empty_hint">Write a message, then choose + &gt; More &gt; Schedule.</string>
     <string name="scheduled_open">Edit or reschedule</string>
     <string name="scheduled_delete_title">Delete this message?</string>
-    <string name="scheduled_delete_text">It won\'t be sent, and its text will be gone.</string>
+    <string name="scheduled_delete_text">This can\'t be undone.</string>
     <string name="scheduled_uncertain"><xliff:g id="reason">%s</xliff:g> The message is in your drafts.</string>
     <string name="scheduled_no_channel">You can\'t open this channel anymore.</string>
     <string name="schedule_title">Schedule message</string>
-    <string name="schedule_last">The last time you chose</string>
+    <string name="schedule_last">Last used</string>
     <string name="schedule_too_soon">The earliest is <xliff:g id="minutes">%d</xliff:g> minutes from now.</string>
     <string name="schedule_failed">Failed: <xliff:g id="reason">%s</xliff:g></string>
     <string name="schedule_done">Scheduled for <xliff:g id="time">%s</xliff:g></string>
@@ -1555,13 +1549,12 @@
     <string name="snippet_edit_named">Edit <xliff:g id="name">%s</xliff:g></string>
     <string name="snippet_delete_named">Delete <xliff:g id="name">%s</xliff:g></string>
     <string name="snippet_new">Create a new snippet</string>
-    <string name="snippet_new_hint">With the text from the box filled in</string>
     <string name="snippet_new_title">New snippet</string>
     <string name="snippet_edit_title">Edit snippet</string>
     <string name="snippet_name">Name</string>
     <string name="snippet_content">Content</string>
     <string name="snippet_delete_title">Delete snippet?</string>
-    <string name="snippet_delete_text">\u201c<xliff:g id="name">%s</xliff:g>\u201d will be gone everywhere you\'re logged in. This can\'t be undone.</string>
+    <string name="snippet_delete_text">\u201c<xliff:g id="name">%s</xliff:g>\u201d will be deleted from your Zulip account. This can\'t be undone.</string>
 
     <!-- GIFs from Tenor, KLIPY or GIPHY -->
     <string name="gif_search">Search <xliff:g id="service">%s</xliff:g></string>
@@ -1575,14 +1568,14 @@
     <string name="call_join_voice">Join voice call.</string>
     <string name="call_making">Getting a link from <xliff:g id="service">%s</xliff:g>…</string>
     <string name="call_failed">Couldn\'t get a link to a call: <xliff:g id="reason">%s</xliff:g></string>
-    <string name="call_no_account">Your <xliff:g id="service">%s</xliff:g> account isn\'t connected to Zulip yet. That works only in the web app: add a call to a message there once, then try again here.</string>
+    <string name="call_no_account">Your <xliff:g id="service">%s</xliff:g> account isn\'t connected to Zulip. To connect it, add a call to a message in the web app.</string>
     <string name="call_open_web">Open the web app</string>
     <string name="call_unknown_zoom_user"><xliff:g id="email">%s</xliff:g> isn\'t linked to this organization\'s Zoom account.</string>
 
     <!-- Editing a message in the compose box -->
     <string name="edit_banner">Editing message</string>
     <!-- In the box while a message is edited, once a text for a new message was opened there, such as what another app shared. -->
-    <string name="behind_edit">Your new message is saved. It shows here after this edit.</string>
+    <string name="behind_edit">Your draft is saved and reappears after this edit.</string>
     <string name="edit_message_field">Edit message</string>
     <string name="edit_loading">Loading the message…</string>
     <string name="edit_empty_hint">Save to delete the content</string>
@@ -1670,7 +1663,7 @@
     <string name="learn_more">Learn more</string>
     <string name="not_subscribed">You aren\'t subscribed to this channel. You won\'t get notifications of replies.</string>
     <string name="subscribe">Subscribe</string>
-    <string name="topic_is_resolved">This topic is resolved. You can still send.</string>
+    <string name="topic_is_resolved">This topic is resolved.</string>
     <string name="notice_unresolve">Unresolve</string>
     <string name="topic_moved">The topic was moved to <xliff:g id="place">%s</xliff:g>. Your message will go there.</string>
     <plurals name="guests_here">
@@ -1697,7 +1690,7 @@
     <string name="everyone_topic_text"><xliff:g id="mention">%1$s</xliff:g> notifies everyone who wrote or reacted in <xliff:g id="topic">%2$s</xliff:g>.</string>
 
     <!-- After sending a message that doesn't show -->
-    <string name="sent_opened">You are in the conversation you wrote to</string>
+    <string name="sent_opened">Conversation opened</string>
     <string name="sent_back">Back</string>
     <string name="sent_below">Your message is below</string>
     <string name="sent_scroll">Scroll down</string>
@@ -1729,7 +1722,7 @@
     <!-- Another app shares something with Zulix -->
     <string name="share_log_in">Log in to send this</string>
     <string name="share_open_link">Open this link in Zulix</string>
-    <string name="share_nothing">There\'s nothing here that Zulix can send.</string>
+    <string name="share_nothing">Zulix can\'t send this.</string>
     <plurals name="share_left_out">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> file is left out.</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> files are left out.</item>
@@ -1744,7 +1737,7 @@
     <string name="new_conversation_topic">Topic</string>
     <string name="new_conversation_start">Start</string>
     <string name="new_topic_existing">Existing topics</string>
-    <string name="new_topic_none_yet">No topic like this yet</string>
+    <string name="new_topic_none_yet">No matching topics</string>
     <string name="new_topic_no_topics">This channel has no topics.</string>
     <string name="no_matches">No matches</string>
     <string name="remove_person">Remove <xliff:g id="name">%s</xliff:g></string>
@@ -1753,7 +1746,7 @@
     <string name="customize_tabs">Customize tabs</string>
     <string name="customize_tabs_bar">Tabs</string>
     <string name="customize_tabs_more">Only under More</string>
-    <string name="customize_tabs_help">Choose up to <xliff:g id="count">%d</xliff:g>. More is always the last tab and holds the rest.</string>
+    <string name="customize_tabs_help">Up to <xliff:g id="count">%d</xliff:g> tabs. More is always last and has the rest.</string>
     <string name="add_tab">Add <xliff:g id="view">%s</xliff:g></string>
     <string name="remove_tab">Remove <xliff:g id="view">%s</xliff:g></string>
     <string name="move_up">Move up</string>
@@ -1761,7 +1754,7 @@
     <string name="not_yet">Not available yet</string>
     <string name="reset">Reset</string>
     <string name="message_menu">Message menu</string>
-    <string name="message_menu_summary">What shows first when you hold a message</string>
+    <string name="message_menu_summary">Quick reactions and quick actions</string>
     <string name="quick_reactions">Quick reactions</string>
     <string name="quick_reactions_default">Zulip\'s default set</string>
     <string name="quick_reactions_yours">Your most used</string>
@@ -1770,23 +1763,22 @@
     <string name="quick_reactions_custom_help">Tap one to replace it.</string>
     <string name="quick_reactions_replace">replace it</string>
     <string name="quick_actions">Quick actions</string>
-    <string name="quick_actions_help">Up to <xliff:g id="count">%d</xliff:g> show as buttons at the top of the menu. One that doesn\'t apply to a message leaves its room to the others.</string>
+    <string name="quick_actions_help">Up to <xliff:g id="count">%d</xliff:g> buttons at the top of the menu. Actions that don\'t apply to a message are skipped.</string>
     <string name="quick_actions_rest">Only in the list below them</string>
     <string name="move_action">Move <xliff:g id="action">%s</xliff:g></string>
 
     <string name="settings_account">Zulip account</string>
     <string name="settings_account_summary">For all your Zulip apps</string>
-    <string name="settings_account_note">Saved in your Zulip account, so these also change desktop and your other Zulip apps.</string>
+    <string name="settings_account_note">Synced with desktop and your other Zulip apps.</string>
     <string name="settings_account_summary_in">In <xliff:g id="organization">%s</xliff:g>, for all your Zulip apps</string>
     <string name="settings_all_organizations">All organizations</string>
     <string name="settings_app">This app</string>
     <string name="settings_app_summary">Only on this phone</string>
-    <string name="settings_app_note">Kept only on this phone, so these change Zulix here and nothing else.</string>
+    <string name="settings_app_note">Saved on this phone, not in your Zulip account.</string>
     <string name="settings_about">About Zulix</string>
     <string name="settings_about_summary">Source code and licenses</string>
     <string name="settings_source_code">Source code</string>
     <string name="licenses">Open source licenses</string>
-    <string name="licenses_summary">Credits and full license texts</string>
     <string name="licenses_texts">Full license texts</string>
     <string name="credits_independent">This is an independent app, not made by the Zulip project.</string>
     <string name="credits_icons">Icons</string>
@@ -1816,21 +1808,20 @@
         <item>Played with AndroidX Media3 from the Android Open Source Project, under the Apache License 2.0.</item>
     </string-array>
     <string name="crash_reports">Crash reports</string>
-    <string name="crash_reports_summary">What went wrong when Zulix crashed, saved on this phone to copy or share</string>
-    <string name="crash_reports_note">When Zulix crashes or stops responding, it saves what went wrong here, on this phone only. Nothing is sent anywhere: copy or share a report yourself to get help. The last 5 are kept.</string>
+    <string name="crash_reports_note">The last 5 crashes, saved only on this phone. Nothing is sent automatically.</string>
     <string name="crash_reports_none">No crashes saved.</string>
     <string name="crash_reports_delete_all">Delete all</string>
     <string name="crash_reports_delete_all_title">Delete all crash reports?</string>
     <string name="crash_reports_delete">Delete</string>
     <string name="crash_report_delete_title">Delete this crash report?</string>
     <string name="crash_report">Crash report</string>
-    <string name="crash_report_note">This is exactly what Copy and Share give. It has no messages, passwords or login key, but its recent log lines can name channels and topics, so look it over first.</string>
+    <string name="crash_report_note">Contains no messages, passwords or API key. The log can include channel and topic names, so check it before sharing.</string>
     <string name="crash_report_gone">This report is no longer saved.</string>
     <string name="crash_copy">Copy</string>
     <string name="crash_share">Share</string>
     <string name="crash_prompt_title">Zulix crashed last time</string>
     <string name="crash_prompt_title_several">Zulix crashed <xliff:g id="count">%d</xliff:g> times</string>
-    <string name="crash_prompt_text">What went wrong is saved on this phone, and nothing was sent anywhere. Show the details to copy or share them. Zulix won\'t show this again once you close it.</string>
+    <string name="crash_prompt_text">A crash report was saved on this phone. Nothing was sent. This message won\'t be shown again.</string>
     <string name="crash_show_details">Show details</string>
     <string name="crash_kind_java">Crash</string>
     <string name="crash_kind_native">Native crash</string>
@@ -1844,30 +1835,30 @@
     <string name="settings_push_blocked">Android is blocking this app\'s notifications.</string>
     <string name="settings_open_android">Open Android settings</string>
     <string name="settings_send_test">Send a test notification</string>
-    <string name="settings_test_sent">Test sent. It should arrive in a moment.</string>
+    <string name="settings_test_sent">Test notification sent</string>
     <!-- The web app's names for this group and this setting. -->
-    <string name="going_on">Reading on</string>
-    <string name="going_on_summary">The button that goes through unread messages, and the way to the next conversation</string>
-    <string name="going_on_step">A tap on the button</string>
+    <string name="going_on">Unread navigation</string>
+    <string name="going_on_summary">Jump button, arrow and swipe</string>
+    <string name="going_on_step">Tapping the jump button</string>
     <string name="going_on_step_one">One message at a time</string>
-    <string name="going_on_step_one_summary">The next one comes to the upper half, and only that one becomes read</string>
+    <string name="going_on_step_one_summary">Scrolls it to the upper half and marks only it as read</string>
     <string name="going_on_step_top">Next message to the top</string>
-    <string name="going_on_step_top_summary">All that fit on the screen below it count as seen too</string>
+    <string name="going_on_step_top_summary">Marks all fully visible messages as read</string>
     <string name="going_on_step_fit">Next message into view</string>
-    <string name="going_on_step_fit_summary">Moves only as far as needed to show all of it</string>
-    <string name="going_on_opens_long">Open long messages</string>
-    <string name="going_on_opens_long_summary">When you get to them with the button</string>
-    <string name="going_on_hold_note">Hold the button to go to the newest message.</string>
+    <string name="going_on_step_fit_summary">Scrolls only as far as needed</string>
+    <string name="going_on_opens_long">Expand long messages</string>
+    <string name="going_on_opens_long_summary">When the jump button reaches them</string>
+    <string name="going_on_hold_note">Touch &amp; hold the jump button to go to the newest message.</string>
     <string name="going_on_end">Next unread conversation</string>
-    <string name="going_on_arrow">Arrow while reading on</string>
-    <string name="going_on_arrow_summary">When you use the button above the message box</string>
+    <string name="going_on_arrow">Arrow button</string>
+    <string name="going_on_arrow_summary">Replaces the jump button at the end of a conversation</string>
     <string name="going_on_pull">Pull further</string>
-    <string name="going_on_pull_summary">At the end, pull up and let go</string>
+    <string name="going_on_pull_summary">Pull up at the end of a conversation</string>
     <string name="going_on_off">Off</string>
-    <string name="going_on_pause">Pause before the next conversation</string>
-    <string name="going_on_pause_summary">So that fast tapping doesn\'t skip one</string>
+    <string name="going_on_pause">Delay before the next conversation</string>
+    <string name="going_on_pause_summary">Prevents skipping one when tapping fast</string>
     <string name="settings_swipe_bar">Swipe the top bar</string>
-    <string name="settings_swipe_bar_summary">In a conversation, to the left for the next unread one, to the right for the one before</string>
+    <string name="settings_swipe_bar_summary">Left for the next unread conversation, right for the previous one</string>
     <string name="settings_navigation">Navigation</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_pushes_while_online">Send mobile notifications even if you\'re online</string>
@@ -1879,19 +1870,19 @@
     <string name="settings_mark_read_desktop">Same as desktop</string>
     <string name="settings_mark_read_desktop_now">Follows your Zulip account, now: <xliff:g id="choice">%s</xliff:g></string>
     <string name="settings_mark_read_desktop_unknown">Follows your Zulip account</string>
-    <string name="settings_read_whole">Only when all of it was on screen</string>
-    <string name="settings_read_whole_summary">Turned off, seeing the first or last lines is enough</string>
+    <string name="settings_read_whole">Only after the whole message was visible</string>
+    <string name="settings_read_whole_summary">When off, the first or last lines are enough</string>
     <string name="settings_unread_note">Note when messages stay unread</string>
-    <string name="settings_mark_read_note">A conversation view is one topic or one direct message conversation. Channel feeds, the Combined feed, Mentions, Reactions and Starred messages are not.</string>
-    <string name="settings_look">Look</string>
+    <string name="settings_mark_read_note">Conversation views are single topics and direct message conversations, not feeds such as Combined feed or Mentions.</string>
+    <string name="settings_look">Appearance</string>
     <string name="settings_reset">Reset all settings</string>
-    <string name="settings_reset_summary">As in a new Zulix. You stay logged in.</string>
+    <string name="settings_reset_summary">You stay logged in.</string>
     <string name="settings_reset_title">Reset all settings?</string>
-    <string name="settings_reset_goes">Everything in This app goes back to how a new Zulix starts, with the tabs, the message menu and the message box. So do the filters, sorting and collapsed parts of your lists.</string>
-    <string name="settings_reset_goes_all">Everything in This app goes back to how a new Zulix starts, with the tabs, the message menu and the message box. So do the filters, sorting and collapsed parts of your lists, in all organizations.</string>
-    <string name="settings_reset_icon">The app icon changes back too, and may leave your home screen. If it does, add it again from the list of apps.</string>
-    <string name="settings_reset_stays">You stay logged in. Drafts, saved messages, recent searches and shortcuts stay, and your Zulip account\'s settings don\'t change.</string>
-    <string name="settings_reset_stays_debug">You stay logged in. Drafts, saved messages, recent searches, shortcuts and debug options stay, and your Zulip account\'s settings don\'t change.</string>
+    <string name="settings_reset_goes">Resets everything in This app, including tabs, the message menu and the message box, and the filters, sorting and collapsed sections of your lists.</string>
+    <string name="settings_reset_goes_all">Resets everything in This app, including tabs, the message menu and the message box, and the filters, sorting and collapsed sections of your lists in all organizations.</string>
+    <string name="settings_reset_icon">The app icon is reset too, which may remove Zulix from your home screen. You can add it again from the app list.</string>
+    <string name="settings_reset_stays">Your login, drafts, saved messages, recent searches, shortcuts and Zulip account settings are kept.</string>
+    <string name="settings_reset_stays_debug">Your login, drafts, saved messages, recent searches, shortcuts, debug options and Zulip account settings are kept.</string>
     <string name="settings_reset_done">All settings are reset</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">System default</string>
@@ -1905,17 +1896,15 @@
     <string name="settings_app_icon_octopus_peach">Octopus, peach</string>
     <string name="settings_app_icon_octopus_dark">Octopus, dark</string>
     <string name="settings_app_icon_octopus_violet">Octopus, violet</string>
-    <string name="settings_app_icon_note">The new icon may take a moment to appear. It may also leave your home screen. If it does, add it again from the list of apps.</string>
+    <string name="settings_app_icon_note">Changing the icon may remove Zulix from your home screen. You can add it again from the app list.</string>
     <string name="settings_short_names">Short names in shortcuts</string>
-    <string name="settings_short_names_summary">Alice N. instead of Alice Novak, in home screen shortcuts of group conversations</string>
+    <string name="settings_short_names_summary">“Alice N.” instead of “Alice Novak”, for group conversations</string>
     <string name="settings_inbox_indent">Indent topics in the Inbox</string>
-    <string name="settings_inbox_indent_summary">They start under the channel\'s name, not under its icon</string>
     <string name="settings_source_sans">Source Sans in messages</string>
     <string name="settings_source_sans_summary">The font of Zulip\'s web app</string>
     <string name="settings_bouncy_animations">Bouncy animations</string>
-    <string name="settings_bouncy_animations_summary">Buttons, switches and menus spring a little as they move</string>
     <string name="settings_differences">Differences from the web app</string>
-    <string name="settings_differences_note">Turn one off to get the web app\'s behavior.</string>
+    <string name="settings_differences_note">When off, Zulix behaves like the web app.</string>
     <string name="settings_topics_follow_channel">Mute icon on topics of muted channels</string>
     <string name="settings_topics_follow_channel_summary">The web app shows it only on topics you muted yourself</string>
     <string name="settings_feed_look">Feed colors</string>
@@ -1932,7 +1921,7 @@
     <string name="settings_counter_look_everywhere_summary">Everywhere, with the \@ and the time</string>
     <string name="settings_switch_motion">Switching topics and feed</string>
     <string name="settings_switch_motion_slide">Full slide</string>
-    <string name="settings_switch_motion_slide_summary">As fast as Android\'s animation scale says</string>
+    <string name="settings_switch_motion_slide_summary">Follows Android\'s animation scale</string>
     <string name="settings_switch_motion_half">Full slide, 2x speed at most</string>
     <string name="settings_switch_motion_half_summary">Never faster than at Android\'s scale of 0.5x</string>
     <string name="settings_switch_motion_full">Full slide, normal speed at most</string>
@@ -1947,7 +1936,7 @@
     <string name="settings_resolved_check">Check mark of resolved topics</string>
     <string name="settings_resolved_check_end">At the end of the row</string>
     <string name="settings_resolved_check_before">Before the name</string>
-    <string name="settings_search_start">Start of search</string>
+    <string name="settings_search_start">Search start page</string>
     <string name="settings_search_start_rows">Rows</string>
     <string name="settings_search_start_rows_summary">Recent searches, with the filters in a list below them</string>
     <string name="settings_search_start_chips">Chips</string>
@@ -1957,19 +1946,17 @@
     <string name="settings_search_results_feed_summary">Whole messages, the newest at the bottom</string>
     <string name="settings_search_results_cards">By conversation</string>
     <string name="settings_search_results_cards_summary">A card for each conversation with its newest matches</string>
-    <string name="settings_profile_look">Profiles of people</string>
+    <string name="settings_profile_look">User profiles</string>
     <string name="settings_profile_look_page">On a page</string>
-    <string name="settings_profile_look_page_summary">A short card first, which leads to the full profile</string>
+    <string name="settings_profile_look_page_summary">A short card that links to the full profile</string>
     <string name="settings_profile_look_card">On the card</string>
-    <string name="settings_profile_look_card_summary">Everything at once, with no page after it</string>
+    <string name="settings_profile_look_card_summary">The card has the full profile</string>
     <string name="settings_start_tab">When Zulix opens</string>
     <string name="settings_start_tab_desktop">Same as desktop</string>
     <string name="settings_after_switch">When you switch organizations</string>
     <string name="settings_after_switch_start">Same as when Zulix opens</string>
     <string name="settings_after_switch_tab">Stay on the same tab</string>
-    <string name="settings_after_switch_last">Where I left off</string>
-    <string name="settings_after_switch_last_summary">The screen you left there.</string>
-    <string name="settings_customize_tabs_summary">The tabs at the bottom of the home screen</string>
+    <string name="settings_after_switch_last">Last open screen</string>
     <string name="settings_channel_tap">Tapping a channel in the Channels tab</string>
     <string name="settings_inbox_tap">Tapping a channel in the Inbox</string>
     <string name="channel_tap_topics">Topic list</string>
@@ -1978,14 +1965,14 @@
     <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>
     <string name="settings_log_out">Log out</string>
     <string name="settings_log_out_title">Log out?</string>
-    <string name="settings_log_out_confirm">You\'ll be logged out of <xliff:g id="server">%s</xliff:g>, and this phone will stop getting notifications.</string>
+    <string name="settings_log_out_confirm">This phone will stop getting notifications from <xliff:g id="server">%s</xliff:g>.</string>
     <plurals name="settings_log_out_drafts">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> draft on this phone will be deleted.</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> drafts on this phone will be deleted.</item>
     </plurals>
     <string name="settings_version">Version <xliff:g id="version">%s</xliff:g></string>
     <string name="debug">Debug</string>
-    <string name="debug_summary">Tools for looking into the app itself</string>
+    <string name="debug_summary">Logs, memory and network simulation</string>
     <!-- These three as in Android's own settings. -->
     <plurals name="debug_countdown">
         <item quantity="one">You are now <xliff:g id="count">%d</xliff:g> step away from being a developer.</item>
@@ -1997,36 +1984,35 @@
     <string name="debug_options">Options</string>
     <string name="debug_options_reset">Reset debug options</string>
     <string name="debug_test_notification">Test notifications in the message menu</string>
-    <string name="debug_test_notification_summary">Long-press a message to show its notification on this phone. Nothing is sent to the server.</string>
+    <string name="debug_test_notification_summary">Shown only on this phone, nothing is sent to the server</string>
     <string name="debug_message_details">Message details in the message menu</string>
-    <string name="debug_message_details_summary">Long-press a message for its ID, flags, times and HTML, to report one that looks wrong.</string>
+    <string name="debug_message_details_summary">ID, flags, times and HTML</string>
     <string name="debug_loading_steps">Loading steps</string>
-    <string name="debug_loading_steps_summary">Say under the loading circle what Zulix is waiting for.</string>
+    <string name="debug_loading_steps_summary">Shown under the loading indicator</string>
     <string name="debug_image_errors">Error details in the image viewer</string>
-    <string name="debug_image_errors_summary">Show the technical reason and the address when a picture can\'t be loaded.</string>
+    <string name="debug_image_errors_summary">The error and URL when an image can\'t be loaded</string>
     <string name="debug_reset">Reset saved data</string>
-    <string name="debug_reset_summary">Delete the saved messages and account state, and download them again. You stay logged in.</string>
+    <string name="debug_reset_summary">Deletes saved messages and account state, then downloads them again</string>
     <string name="debug_reset_title">Reset saved data?</string>
-    <string name="debug_reset_goes">This deletes the messages saved on this phone and the saved channels, people and unread counts, and downloads them again. Text of an edit you haven\'t saved is lost.</string>
-    <string name="debug_reset_stays">Your login, drafts, settings and notifications stay. So do changes the server hasn\'t heard of yet, such as messages you\'ve read or collapsed. A message that\'s still being sent stays as a draft.</string>
-    <string name="debug_reset_offline">Without a connection, Zulix shows nothing until it\'s back.</string>
+    <string name="debug_reset_goes">Deletes the messages, channels, people and unread counts saved on this phone, then downloads them again. Unsaved edits are lost.</string>
+    <string name="debug_reset_stays">Your login, drafts, settings, notifications and unsynced changes are kept. Messages still being sent become drafts.</string>
+    <string name="debug_reset_offline">If you\'re offline, Zulix has nothing to show until it reconnects.</string>
     <string name="debug_reset_confirm">Reset</string>
     <string name="memory">Memory</string>
-    <string name="memory_summary">How much memory Zulix uses now, and how much of it is pictures</string>
     <string name="memory_total">In use now</string>
-    <string name="memory_total_note">As Android counts it. Memory shared with other apps counts in part.</string>
+    <string name="memory_total_note">Proportional set size (PSS): memory shared with other apps counts in part.</string>
     <string name="memory_java">Java heap</string>
-    <string name="memory_java_note">The app\'s own objects, such as messages and lists. At most <xliff:g id="size">%s</xliff:g>.</string>
+    <string name="memory_java_note">App objects, such as messages. Limit: <xliff:g id="size">%s</xliff:g>.</string>
     <string name="memory_native">Native heap</string>
-    <string name="memory_native_note">What Android and the libraries take for the app, such as decoded pictures and the database.</string>
+    <string name="memory_native_note">Allocations by Android and libraries, such as decoded images and the database.</string>
     <string name="memory_graphics">Graphics</string>
-    <string name="memory_graphics_note">What\'s drawn on the screen, and pictures kept ready for drawing. Some phones don\'t tell apps, and then it\'s 0.</string>
+    <string name="memory_graphics_note">Surfaces and textures. Some phones always report 0.</string>
     <string name="memory_code">Code</string>
-    <string name="memory_code_note">The parts of the app and its libraries that are loaded.</string>
+    <string name="memory_code_note">Loaded code of the app and its libraries.</string>
     <string name="memory_rest">Rest</string>
-    <string name="memory_rest_note">Threads, Android\'s own part, and what fits nowhere else.</string>
-    <string name="memory_pictures">Pictures</string>
-    <string name="memory_pictures_note">Pictures, avatars and emoji kept decoded so that they show at once. They\'re part of the native heap and graphics above. At most <xliff:g id="size">%s</xliff:g>.</string>
+    <string name="memory_rest_note">Stacks, system memory and everything else.</string>
+    <string name="memory_pictures">Image cache</string>
+    <string name="memory_pictures_note">Decoded images, avatars and emoji. Part of the native heap and graphics above. Limit: <xliff:g id="size">%s</xliff:g>.</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="yes">Yes</string>
@@ -2035,93 +2021,91 @@
     <string name="duration_minutes"><xliff:g id="minutes">%1$d</xliff:g> min <xliff:g id="seconds">%2$d</xliff:g> s</string>
     <string name="duration_hours"><xliff:g id="hours">%1$d</xliff:g> h <xliff:g id="minutes">%2$d</xliff:g> min</string>
     <string name="log_clear">Clear</string>
-    <string name="log_empty">Nothing recorded yet.</string>
+    <string name="log_empty">Nothing recorded</string>
     <string name="log_not_recorded">Debugging was off until now, so nothing was recorded</string>
     <string name="log_after">after <xliff:g id="time">%s</xliff:g></string>
     <string name="log_took">took <xliff:g id="time">%s</xliff:g></string>
     <string name="trouble_no_network">no network</string>
-    <string name="trouble_timeout">no answer in time</string>
-    <string name="trouble_not_found">the server\'s address wasn\'t found</string>
-    <string name="trouble_unreachable">the server can\'t be reached</string>
-    <string name="trouble_not_secure">no secure connection</string>
-    <string name="trouble_broken">the connection broke</string>
-    <string name="trouble_busy">the server asked to wait</string>
-    <string name="trouble_server_error">the server had an error</string>
-    <string name="trouble_refused">the server refused</string>
-    <string name="trouble_unreadable">the answer made no sense</string>
-    <string name="trouble_other">something else went wrong</string>
+    <string name="trouble_timeout">timeout</string>
+    <string name="trouble_not_found">DNS lookup failed</string>
+    <string name="trouble_unreachable">server unreachable</string>
+    <string name="trouble_not_secure">TLS error</string>
+    <string name="trouble_broken">connection error</string>
+    <string name="trouble_busy">rate limited</string>
+    <string name="trouble_server_error">server error</string>
+    <string name="trouble_refused">request rejected</string>
+    <string name="trouble_unreadable">invalid response</string>
+    <string name="trouble_other">unknown error</string>
     <string name="connection_log">Connection log</string>
-    <string name="connection_log_summary">When Zulix connected, lost the connection and caught up</string>
-    <string name="connection_log_note">Newest first. Kept on this phone only, and deleted when you log out. It has no messages, names or server address.</string>
-    <string name="connection_opened_saved">Opened with what was saved</string>
-    <string name="connection_opened_without_saved">Opened with nothing saved</string>
-    <string name="connection_registered">Got the account\'s current state</string>
+    <string name="connection_log_note">Newest first. Saved only on this phone and deleted when you log out. Contains no messages, names or server address.</string>
+    <string name="connection_opened_saved">Opened from saved data</string>
+    <string name="connection_opened_without_saved">Opened without saved data</string>
+    <string name="connection_registered">Fetched the current account state</string>
     <string name="connection_connected">Connected</string>
-    <string name="connection_resumed">Connected again, nothing missed</string>
+    <string name="connection_resumed">Reconnected, event queue resumed</string>
     <string name="connection_failed">Couldn\'t connect: <xliff:g id="reason">%s</xliff:g></string>
     <string name="connection_lost">Connection lost: <xliff:g id="reason">%s</xliff:g></string>
     <string name="connection_request_open">the request was open for <xliff:g id="time">%s</xliff:g></string>
-    <string name="connection_queue_expired">The server stopped keeping changes for this phone, so Zulix starts over</string>
-    <string name="connection_earlier_queue_expired">The server no longer had the changes since last time</string>
+    <string name="connection_queue_expired">Event queue expired, fetching everything again</string>
+    <string name="connection_earlier_queue_expired">The previous event queue had expired</string>
     <plurals name="connection_changes">
-        <item quantity="one">Caught up with <xliff:g id="count">%d</xliff:g> change since last time</item>
-        <item quantity="other">Caught up with <xliff:g id="count">%d</xliff:g> changes since last time</item>
+        <item quantity="one">Synced <xliff:g id="count">%d</xliff:g> change since last time</item>
+        <item quantity="other">Synced <xliff:g id="count">%d</xliff:g> changes since last time</item>
     </plurals>
     <plurals name="connection_messages">
-        <item quantity="one">Caught up with <xliff:g id="count">%d</xliff:g> new message</item>
-        <item quantity="other">Caught up with <xliff:g id="count">%d</xliff:g> new messages</item>
+        <item quantity="one">Synced <xliff:g id="count">%d</xliff:g> new message</item>
+        <item quantity="other">Synced <xliff:g id="count">%d</xliff:g> new messages</item>
     </plurals>
     <plurals name="connection_changes_at_once">
-        <item quantity="one"><xliff:g id="count">%d</xliff:g> change was waiting</item>
-        <item quantity="other"><xliff:g id="count">%d</xliff:g> changes were waiting</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> queued change</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> queued changes</item>
     </plurals>
     <plurals name="connection_failures">
-        <item quantity="one"><xliff:g id="count">%d</xliff:g> failed try</item>
-        <item quantity="other"><xliff:g id="count">%d</xliff:g> failed tries</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> failed attempt</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> failed attempts</item>
     </plurals>
-    <string name="connection_closed">Disconnected, as Zulix wasn\'t on screen</string>
-    <string name="connection_on_screen">Zulix came on screen</string>
-    <string name="connection_off_screen">Zulix left the screen</string>
+    <string name="connection_closed">Disconnected in the background</string>
+    <string name="connection_on_screen">Zulix moved to the foreground</string>
+    <string name="connection_off_screen">Zulix moved to the background</string>
     <string name="connection_wifi">On Wi-Fi</string>
     <string name="connection_mobile">On mobile data</string>
     <string name="connection_other_network">On another kind of network</string>
     <string name="connection_no_network">No network</string>
-    <string name="connection_blocked">Android blocks the network for Zulix, as it does in the background</string>
+    <string name="connection_blocked">Android blocks network access in the background</string>
     <string name="connection_simulating">Network simulation: <xliff:g id="choice">%s</xliff:g></string>
-    <string name="push_log">Notifications</string>
-    <string name="push_log_summary">Whether they can reach this phone, a test, and why the last ones were shown or not</string>
-    <string name="push_log_note">What came from Google, newest first. Kept on this phone only, and deleted when you log out. It has the IDs of messages and channels, but no text, names or topics.</string>
+    <string name="push_log">Push notifications</string>
+    <string name="push_log_note">Newest first. Saved only on this phone and deleted when you log out. Contains message and channel IDs, but no text, names or topics.</string>
     <string name="push_registered">Registered with the server</string>
     <!-- "Settings", as a link -->
     <string name="push_registered_failed">The last try failed. <xliff:g id="page">%s</xliff:g> says why at the top.</string>
     <string name="push_confirmed">Last confirmed <xliff:g id="time">%s</xliff:g></string>
-    <string name="push_token">Push address from Google</string>
-    <string name="push_token_note">What Google finds this phone by, as the server last confirmed it.</string>
+    <string name="push_token">Push token</string>
+    <string name="push_token_note">As last confirmed by the server</string>
     <string name="push_play_services">Google Play services</string>
     <string name="push_play_services_working">Working</string>
     <string name="push_play_services_missing">Not installed</string>
     <string name="push_play_services_not_working">Turned off or too old</string>
     <string name="push_last">Last push arrived</string>
     <string name="push_last_none">None recorded</string>
-    <string name="push_allowed">Allowed by Android</string>
-    <string name="push_channel_pops_up">Pops up</string>
+    <string name="push_allowed">Notifications allowed</string>
+    <string name="push_channel_pops_up">Pop on screen</string>
     <string name="push_channel_sound">With sound</string>
     <string name="push_channel_silent">Silent</string>
     <string name="push_do_not_disturb">Do Not Disturb</string>
-    <string name="push_battery">Battery use</string>
+    <string name="push_battery">App battery usage</string>
     <string name="push_battery_restricted">Restricted</string>
     <string name="push_battery_unrestricted">Unrestricted</string>
     <string name="push_battery_optimized">Optimized</string>
     <string name="push_battery_note">Doesn\'t delay notifications.</string>
-    <string name="push_battery_restricted_note">Android may hold notifications back until you open Zulix.</string>
+    <string name="push_battery_restricted_note">Notifications may be delayed until you open Zulix.</string>
     <string name="push_battery_saver">Battery Saver</string>
     <string name="push_data_saver">Data Saver for Zulix</string>
     <string name="push_shown">Notification shown</string>
-    <string name="push_shown_quietly">Added without a sound to a notification that was already there</string>
+    <string name="push_shown_quietly">Added silently to an existing notification</string>
     <string name="push_hidden_open">Not shown: the conversation was open</string>
     <string name="push_hidden_blocked">Not shown: Android blocks Zulix\'s notifications</string>
     <string name="push_hidden_channel_off">Not shown: this kind is turned off in Android\'s settings</string>
-    <string name="push_duplicate">Not shown again: it came twice</string>
+    <string name="push_duplicate">Not shown: duplicate</string>
     <plurals name="push_removed">
         <item quantity="one">Removed <xliff:g id="count">%d</xliff:g> message read elsewhere</item>
         <item quantity="other">Removed <xliff:g id="count">%d</xliff:g> messages read elsewhere</item>
@@ -2131,14 +2115,14 @@
     <string name="push_not_registered">Ignored: this phone isn\'t registered</string>
     <string name="push_old_format">Ignored: in the old format, without encryption</string>
     <string name="push_unreadable">Not shown: it couldn\'t be decrypted</string>
-    <string name="push_failed">Not shown: something went wrong</string>
+    <string name="push_failed">Not shown: unknown error</string>
     <string name="push_unknown_kind">Ignored: a kind Zulix doesn\'t know</string>
-    <string name="push_dropped">Google gave up on some pushes, because there were too many or the phone was away too long</string>
-    <string name="push_new_token">Google gave this phone a new push address</string>
+    <string name="push_dropped">Google dropped some pushes: too many, or the phone was offline too long</string>
+    <string name="push_new_token">New push token from Google</string>
     <string name="push_registration_done">Registration with the server confirmed</string>
-    <string name="push_registration_no_token">Registering failed: Google gave no push address</string>
-    <string name="push_registration_refused">Registering failed: Zulip\'s push service didn\'t accept it</string>
-    <string name="push_registration_failed">Registering failed: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="push_registration_no_token">Registration failed: no push token from Google</string>
+    <string name="push_registration_refused">Registration failed: rejected by Zulip\'s push service</string>
+    <string name="push_registration_failed">Registration failed: <xliff:g id="reason">%s</xliff:g></string>
     <string name="push_kind_message">a message</string>
     <string name="push_kind_remove">messages read elsewhere</string>
     <string name="push_kind_test">a test</string>
@@ -2146,19 +2130,18 @@
     <string name="push_channel_id">channel <xliff:g id="id">%s</xliff:g></string>
     <string name="push_message_at">sent <xliff:g id="time">%s</xliff:g></string>
     <string name="push_google_at">at Google <xliff:g id="time">%s</xliff:g></string>
-    <string name="push_on_the_way"><xliff:g id="time">%s</xliff:g> on the way</string>
-    <string name="push_lowered">Google lowered its priority, which can delay it</string>
+    <string name="push_on_the_way">delivered in <xliff:g id="time">%s</xliff:g></string>
+    <string name="push_lowered">priority lowered by Google, may be delayed</string>
     <string name="start_times">Start times</string>
-    <string name="start_times_summary">How long the last starts took, and on what</string>
-    <string name="start_times_note">The last 20 starts, newest first. A cold start is one where Android had to start Zulix. In a warm one it was still running in the background. Going back to Zulix while its screen is still there isn\'t counted.</string>
-    <string name="start_times_empty">No starts recorded yet. Close Zulix and open it again.</string>
-    <string name="start_median">Usual time to the first content</string>
+    <string name="start_times_note">The last 20 cold and warm starts, newest first. Hot starts aren\'t recorded.</string>
+    <string name="start_times_empty">No starts recorded</string>
+    <string name="start_median">Median time to first content</string>
     <plurals name="start_count">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> start</item>
         <item quantity="other">median of <xliff:g id="count">%d</xliff:g> starts</item>
     </plurals>
     <string name="start_cold">Cold start</string>
-    <string name="start_cold_without_saved">Cold start with nothing saved</string>
+    <string name="start_cold_without_saved">Cold start without saved data</string>
     <string name="start_warm">Warm start</string>
     <string name="start_title"><xliff:g id="kind">%1$s</xliff:g>, <xliff:g id="time">%2$s</xliff:g></string>
     <string name="start_first_frame">first frame after <xliff:g id="time">%s</xliff:g></string>
@@ -2168,79 +2151,72 @@
     <string name="start_part_reading">Reading saved data</string>
     <string name="start_part_drawing">Drawing</string>
     <string name="start_part_waiting">Waiting for the server</string>
-    <string name="start_simulated">with a network simulation, so not in the usual times</string>
+    <string name="start_simulated">network simulation, not in the median</string>
     <string name="animation_speed">Animation speed</string>
     <string name="animation_speed_value"><xliff:g id="speed">%s</xliff:g>×</string>
-    <string name="animation_speed_note">1× is normal. At 0.5×, animations take twice as long. Only in Zulix, and not for scrolling, the keyboard and other things Android animates itself.</string>
+    <string name="animation_speed_note">Below 1× is slower. Only in Zulix. Doesn\'t affect scrolling, the keyboard, or other system animations.</string>
     <string name="network_simulation">Network simulation</string>
-    <string name="simulation_note">Try how Zulix copes with a bad network. Notifications still come as usual. Starting Zulix from scratch sets it back to normal.</string>
+    <string name="simulation_note">Doesn\'t affect push notifications. A cold start resets it.</string>
     <string name="simulation_normal">Normal</string>
     <string name="simulation_offline">Offline</string>
-    <string name="simulation_unreachable">Server not reachable</string>
+    <string name="simulation_unreachable">Server unreachable</string>
     <string name="simulation_slow_1500">Slow server, 1.5 seconds</string>
     <string name="simulation_slow_5000">Slow server, 5 seconds</string>
     <string name="simulation_slow_10000">Slow server, 10 seconds</string>
     <string name="simulation_end">End simulation</string>
-    <string name="simulation_next_start">Also for the next start</string>
-    <string name="simulation_next_start_summary">Only once. The start after that is normal again.</string>
+    <string name="simulation_next_start">Keep for the next cold start</string>
+    <string name="simulation_next_start_summary">Only once</string>
     <string name="storage_debug_logs">Debug logs</string>
-    <string name="storage_debug_logs_summary">When Zulix connected, got notifications and started, for the debug page.</string>
+    <string name="storage_debug_logs_summary">Connection log, push notifications and start times.</string>
     <string name="storage">Storage</string>
-    <string name="storage_summary">What Zulix keeps on this phone, and how much space it takes up</string>
     <string name="storage_counting">Counting…</string>
     <string name="storage_total">Total on this phone</string>
     <string name="storage_size_and_share"><xliff:g id="size">%1$s</xliff:g>, <xliff:g id="share">%2$s</xliff:g> of the total</string>
     <string name="storage_messages">Messages</string>
-    <string name="storage_messages_summary">Saved messages, so that conversations open at once.</string>
     <string name="storage_messages_limit">Up to <xliff:g id="count">%1$s</xliff:g> messages, mostly from the last <xliff:g id="days">%2$s</xliff:g> days.</string>
-    <string name="storage_pictures">Pictures and avatars</string>
-    <string name="storage_pictures_summary">Images from messages and profile pictures you\'ve seen.</string>
+    <string name="storage_pictures">Images and avatars</string>
     <string name="storage_emoji">Emoji</string>
-    <string name="storage_emoji_summary">Emoji pictures from the server, such as custom emoji.</string>
+    <string name="storage_emoji_summary">Emoji images from the server, including custom emoji.</string>
     <string name="storage_video_frames">Video previews</string>
-    <string name="storage_video_frames_summary">The first frames of videos in messages. Videos themselves aren\'t kept.</string>
+    <string name="storage_video_frames_summary">First frames only, no videos.</string>
     <string name="storage_video_frames_limit">Up to <xliff:g id="count">%s</xliff:g> of them.</string>
     <string name="storage_account">Saved account state</string>
-    <string name="storage_account_summary">Your login, and the channels, people and settings to start from.</string>
+    <string name="storage_account_summary">Login, channels, people and settings.</string>
     <string name="storage_drafts">Drafts</string>
-    <string name="storage_drafts_summary">Messages you haven\'t sent yet.</string>
     <string name="storage_settings">Settings</string>
-    <string name="storage_settings_summary">What you set in Zulix on this phone.</string>
-    <string name="storage_crash_reports_summary">What went wrong when Zulix crashed.</string>
     <string name="storage_crash_reports_limit">Up to <xliff:g id="count">%s</xliff:g> reports.</string>
     <string name="storage_background">Push and background work</string>
-    <string name="storage_background_summary">What Google\'s libraries keep for notifications and waiting work.</string>
-    <string name="storage_app">The app itself</string>
-    <string name="storage_app_summary">The installed app, with its fonts and emoji.</string>
+    <string name="storage_background_summary">Data of Google\'s libraries for notifications and background tasks.</string>
+    <string name="storage_app">App</string>
     <string name="storage_compiled">Compiled code</string>
-    <string name="storage_compiled_summary">Made by Android from the app, so that it runs faster.</string>
+    <string name="storage_compiled_summary">Created by Android from the app\'s code.</string>
     <string name="storage_other">Other</string>
-    <string name="storage_other_summary">The folders themselves, and anything Zulix doesn\'t recognize.</string>
-    <string name="storage_limit">Caches here grow to about <xliff:g id="size">%s</xliff:g>.</string>
-    <string name="storage_android">As Android counts it</string>
+    <string name="storage_other_summary">Directories and unrecognized files.</string>
+    <string name="storage_limit">Cache limit: about <xliff:g id="size">%s</xliff:g>.</string>
+    <string name="storage_android">Reported by Android</string>
     <string name="storage_android_app">App</string>
     <string name="storage_android_data">User data</string>
     <string name="storage_android_cache">Cache</string>
     <string name="storage_android_total">Total</string>
     <string name="storage_android_counted">Counted here: <xliff:g id="size">%s</xliff:g></string>
-    <string name="storage_android_note">These are the numbers of App info in Android\'s settings. Both count the space that files take up on disk, which comes in whole blocks, so it\'s a little more than what\'s in them. Android also counts a few files of its own that apps can\'t see, and files can change between the two counts.</string>
-    <string name="storage_android_unknown">Android didn\'t say how much it counts.</string>
-    <string name="storage_part_gone">Nothing is stored here now.</string>
+    <string name="storage_android_note">The same numbers as in App info in Android\'s settings, counted in disk blocks. They can differ slightly, as Android also counts files that apps can\'t see.</string>
+    <string name="storage_android_unknown">Android reported no numbers.</string>
+    <string name="storage_part_gone">Nothing stored</string>
     <string name="storage_database">Messages saved</string>
     <string name="storage_database_complete">All messages since</string>
     <string name="storage_database_oldest">Oldest message</string>
-    <string name="storage_database_free">Unused space in the file</string>
+    <string name="storage_database_free">Free space in the file</string>
     <string name="storage_tables">Tables and indexes</string>
-    <string name="storage_tables_unknown">This version of Android can\'t tell how large each one is.</string>
+    <string name="storage_tables_unknown">This Android version doesn\'t report their sizes.</string>
     <string name="storage_index">Index</string>
     <plurals name="storage_rows">
         <item quantity="one"><xliff:g id="count">%s</xliff:g> row</item>
         <item quantity="other"><xliff:g id="count">%s</xliff:g> rows</item>
     </plurals>
-    <string name="storage_apk">In the installed app</string>
+    <string name="storage_apk">APK contents</string>
     <string name="storage_apk_code">Program code</string>
     <string name="storage_apk_libraries">Native libraries</string>
-    <string name="storage_apk_emoji">Emoji pictures</string>
+    <string name="storage_apk_emoji">Emoji images</string>
     <string name="storage_apk_rest">Fonts, icons, texts and the rest</string>
     <string name="storage_files">Files</string>
     <string name="storage_largest_files">Largest files</string>
@@ -2252,7 +2228,7 @@
     <!-- Notifications -->
     <string name="notification_group_messages">Messages</string>
     <string name="notification_channel_direct">Direct messages</string>
-    <string name="notification_channel_direct_description">Messages to you alone or to a group you\'re in</string>
+    <string name="notification_channel_direct_description">One-to-one and group conversations</string>
     <string name="notification_channel_mentions">Mentions</string>
     <string name="notification_channel_mentions_description">Messages that mention you or one of your groups</string>
     <string name="notification_channel_wildcard">Mentions of everyone</string>
@@ -2260,7 +2236,7 @@
     <string name="notification_channel_channels">Channels and followed topics</string>
     <string name="notification_channel_channels_description">New messages in topics you follow and in channels you get notifications for</string>
     <string name="notification_channel_test">Test notifications</string>
-    <string name="notification_channel_test_description">The ones you ask for in the message menu, for debugging</string>
+    <string name="notification_channel_test_description">From the message menu, for debugging</string>
     <string name="test_notification_blocked">Android is blocking Zulix\'s notifications</string>
     <string name="test_notification_off">Test notifications are turned off in Android\'s settings</string>
     <string name="test_notification_no_pop_up">Android\'s settings keep test notifications from popping up</string>
@@ -2362,13 +2338,13 @@
     <string name="group_leave">Leave group</string>
     <string name="group_leave_named">Leave <xliff:g id="group">%s</xliff:g></string>
     <string name="group_leave_title">Leave <xliff:g id="group">%s</xliff:g>?</string>
-    <string name="group_leave_rejoin_text">Mentions of the group won\'t notify you anymore. You can join again.</string>
-    <string name="group_leave_text">Mentions of the group won\'t notify you anymore. You won\'t be able to rejoin by yourself.</string>
+    <string name="group_leave_rejoin_text">You can rejoin later.</string>
+    <string name="group_leave_text">You won\'t be able to rejoin by yourself.</string>
     <!-- The menus of files, code and formulas in a message, and what TalkBack calls all of them -->
     <string name="held_options">Options for <xliff:g id="what">%s</xliff:g></string>
     <string name="file_save">Save</string>
     <string name="file_share">Share</string>
-    <string name="file_copy_picture">Copy picture</string>
+    <string name="file_copy_picture">Copy image</string>
     <string name="file_saved">Saved to <xliff:g id="folder">%s</xliff:g></string>
     <string name="file_load_failed">Couldn\'t load the file</string>
     <string name="file_received"><xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>

@@ -288,7 +288,7 @@ class PushRegistrar @Inject constructor(
 
     suspend fun sendTest(key: AccountKey) {
         val account = checkNotNull(accounts.loggedIn(key))
-        val push = account.push ?: throw IOException("This phone isn't registered for notifications yet.")
+        val push = account.push ?: throw IOException("This phone isn't registered for push notifications.")
         ZulipApi(httpClient, account.credentials).sendTestNotification(push.deviceId)
     }
 

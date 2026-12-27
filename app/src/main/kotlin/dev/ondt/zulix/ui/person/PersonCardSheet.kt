@@ -172,7 +172,6 @@ fun PersonCardSheet(
                     GroupRow(
                         stringResource(R.string.person_full_profile),
                         icon = R.drawable.ic_symbol_info,
-                        summary = stringResource(R.string.person_full_profile_text),
                         onClick = {
                             notReal?.invoke() ?: goTo { onNavigate(Screen.Profile(user.id, here() ?: card.conversation)) }
                         },

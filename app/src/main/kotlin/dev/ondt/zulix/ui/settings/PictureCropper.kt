@@ -48,7 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -207,12 +206,6 @@ internal fun PictureCropper(uri: Uri, action: String, onDone: () -> Unit, saving
                         LoadingIndicator()
                     }
                 }
-                Text(
-                    stringResource(R.string.profile_picture_crop_hint),
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
                 val error = when {
                     isUnreadable -> stringResource(R.string.profile_picture_unreadable)
                     else -> saving?.error?.let { errorMessage(it) }

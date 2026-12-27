@@ -88,7 +88,6 @@ fun ChannelNotificationsContent(
                 item(key = "connecting") { GroupNote(stringResource(R.string.settings_connecting)) }
                 return@SteadyColumn
             }
-            item(key = "note") { GroupNote(stringResource(R.string.notify_exceptions_note)) }
             // Above the channels, so that it stays in its place as they come and go.
             item(key = "add") {
                 Group {

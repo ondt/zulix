@@ -265,14 +265,8 @@ private fun HistorySwitch(form: NewChannelForm, realm: RealmState, isEnabled: Bo
         stringResource(R.string.new_channel_history),
         !form.isHistoryProtected(realm),
         { form.hasSharedHistory = it },
-        below = {
-            if (canChange) {
-                Text(stringResource(R.string.new_channel_history_text))
-            } else {
-                // To be read, unlike the rest of a row that's off.
-                Text(stringResource(R.string.new_channel_history_fixed), color = rowDetailsColor)
-            }
-        },
+        // To be read, unlike the rest of a row that's off.
+        below = if (canChange) null else ({ Text(stringResource(R.string.new_channel_history_fixed), color = rowDetailsColor) }),
         isEnabled = isEnabled && canChange,
         icon = R.drawable.ic_symbol_history,
     )

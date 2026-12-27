@@ -319,7 +319,6 @@ fun AppSettingsContent(
             stringResource(R.string.settings_inbox_indent),
             isInboxIndented,
             onSetInboxIndented,
-            summary = stringResource(R.string.settings_inbox_indent_summary),
         )
         GroupSwitch(
             stringResource(R.string.settings_source_sans),
@@ -331,7 +330,6 @@ fun AppSettingsContent(
             stringResource(R.string.settings_bouncy_animations),
             hasBouncyAnimations,
             onSetBouncyAnimations,
-            summary = stringResource(R.string.settings_bouncy_animations_summary),
         )
         FeedLookRow(feedLook, onChooseFeedLook)
         CounterLookRow(counterLook, onChooseCounterLook)
@@ -363,7 +361,6 @@ fun AppSettingsContent(
         GroupRow(
             stringResource(R.string.customize_tabs),
             icon = R.drawable.ic_symbol_edit,
-            summary = stringResource(R.string.settings_customize_tabs_summary),
             onClick = { onNavigate(Screen.CustomizeTabs) },
         )
         GroupRow(
@@ -542,7 +539,6 @@ private fun AfterSwitchRow(selected: AfterSwitch, onSelect: (AfterSwitch) -> Uni
         )
     },
     onSelect,
-    summary = { if (it == AfterSwitch.LAST) stringResource(R.string.settings_after_switch_last_summary) else null },
 )
 
 /** Where links to web pages open. */
@@ -843,7 +839,6 @@ fun AboutContent(onBack: () -> Unit, onVersionClick: () -> Unit, onOpenLink: (St
             GroupRow(
                 stringResource(R.string.licenses),
                 icon = R.drawable.ic_symbol_info,
-                summary = stringResource(R.string.licenses_summary),
                 onClick = onOpenLicenses,
             )
         }

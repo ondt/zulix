@@ -409,9 +409,8 @@ private fun LeaveChannelDialog(channel: Channel, user: User, realm: RealmState, 
         stringResource(R.string.channel_unsubscribe),
         confirm,
         onDismiss,
-    ) {
-        Text(stringResource(if (channel.isPrivate) R.string.profile_unsubscribe_private_text else R.string.profile_unsubscribe_text))
-    }
+        text = if (channel.isPrivate) ({ Text(stringResource(R.string.profile_unsubscribe_private_text)) }) else null,
+    )
 }
 
 /** Which groups in [group] make someone a member of it, for who isn't in it by themselves. */

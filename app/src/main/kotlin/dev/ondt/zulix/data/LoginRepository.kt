@@ -60,16 +60,16 @@ class LoginRepository @Inject constructor(
 
     /** Handles `zulip://login?…`, where the server sends the browser at the end. */
     suspend fun finishBrowserLogin(redirect: Uri): Account {
-        val pending = accounts.pendingLogin() ?: throw LoginException("That login was already used. Please try again.")
+        val pending = accounts.pendingLogin() ?: throw LoginException("This login was already used. Try again.")
         val realm = redirect.getQueryParameter("realm").orEmpty()
         val encryptedKey = redirect.getQueryParameter("otp_encrypted_api_key").orEmpty()
         val email = redirect.getQueryParameter("email")
         val userId = redirect.getQueryParameter("user_id")?.toIntOrNull()
         if (!isSameOrigin(realm, pending.realmUrl) || email == null || userId == null) {
-            throw LoginException("The server's answer doesn't match this login. Please try again.")
+            throw LoginException("The server's response doesn't match this login. Try again.")
         }
         val apiKey = decryptApiKey(encryptedKey, pending.oneTimePad)
-            ?: throw LoginException("The server sent back an unreadable key. Please try again.")
+            ?: throw LoginException("The API key from the server couldn't be decrypted. Try again.")
         return logIn(Account(pending.realmUrl, email, apiKey, userId, pending.realmName))
     }
 
@@ -83,7 +83,7 @@ class LoginRepository @Inject constructor(
         fun normalizeUrl(typed: String): String {
             val url = typed.trim().trimEnd('/').let { if ("://" in it) it else "https://$it" }
             if (!url.startsWith("https://")) throw LoginException("The server address must use https.")
-            if (url.toUri().host.isNullOrEmpty()) throw LoginException("That doesn't look like a server address.")
+            if (url.toUri().host.isNullOrEmpty()) throw LoginException("Invalid server address.")
             return url
         }
 

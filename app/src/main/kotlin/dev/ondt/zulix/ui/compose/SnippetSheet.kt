@@ -136,7 +136,6 @@ internal fun SnippetSheet(
             onEdit = { picker.form = SnippetForm(parts.newRequest(R.string.unseen_snippet), it, it.content, parts.forms) },
             onDelete = { picker.deleted = SnippetPicker.Deletion(it, parts.newRequest(R.string.unseen_delete_snippet)) },
             onNew = { picker.form = SnippetForm(parts.newRequest(R.string.unseen_snippet), null, written(), parts.forms) },
-            hasText = written().isNotBlank(),
         )
         picker.form?.let { form -> SnippetFormStep(form, picker, realm.maxMessageLength, parts.api) }
     }
@@ -199,7 +198,6 @@ private fun SnippetList(
     onEdit: (Snippet) -> Unit,
     onDelete: (Snippet) -> Unit,
     onNew: () -> Unit,
-    hasText: Boolean,
 ) = Column {
     SheetTitle(stringResource(R.string.snippets_title))
     val filter = picker.filter.text.trim().toString()
@@ -252,7 +250,6 @@ private fun SnippetList(
             onClick = onNew,
             color = primary,
             lead = { AppIcon(R.drawable.ic_symbol_add, tint = primary) },
-            below = if (hasText) ({ Text(stringResource(R.string.snippet_new_hint)) }) else null,
         ) { Text(stringResource(R.string.snippet_new)) }
     }
 }

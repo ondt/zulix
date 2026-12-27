@@ -72,12 +72,11 @@ sealed interface BoxNotice {
     class HugePaste(val pasted: String, val html: String?) : BoxNotice
 }
 
-/** What [message]'s files and pasted text ask for. [limit] is in MiB, and [purpose] is what the box's button does. */
+/** What [message]'s files and pasted text ask for. [limit] is in MiB. */
 @Composable
 internal fun boxNotices(
     message: MessageText,
     limit: Int,
-    purpose: Purpose,
     onAdd: (FileSource) -> Unit,
     onRetry: (List<AttachedFile>) -> Unit,
     onPaste: (BoxNotice.HugePaste) -> Unit,
@@ -100,7 +99,7 @@ internal fun boxNotices(
                 notice,
                 Notice.Kind.NEWS,
                 R.drawable.ic_symbol_attach_file,
-                AnnotatedString(stringResource(if (purpose == Purpose.SAVE) R.string.files_uploading_save else R.string.files_uploading)),
+                AnnotatedString(stringResource(R.string.files_uploading)),
                 onClose = close,
             )
         }
