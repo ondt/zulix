@@ -1883,6 +1883,8 @@
     <string name="settings_inbox_indent">Indent topics in the Inbox</string>
     <string name="settings_source_sans">Source Sans in messages</string>
     <string name="settings_source_sans_summary">The font of Zulip\'s web app</string>
+    <string name="settings_topic_links">Links in topic names</string>
+    <string name="settings_topic_links_summary">In feeds and the top bar. A topic\'s menu always lists them.</string>
     <string name="settings_bouncy_animations">Bouncy animations</string>
     <string name="settings_differences">Differences from the web app</string>
     <string name="settings_differences_note">When off, Zulix behaves like the web app.</string>

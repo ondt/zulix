@@ -43,6 +43,7 @@ import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
+import dev.ondt.zulix.ui.components.NameLinksViewModel
 import dev.ondt.zulix.ui.components.NoSidePadding
 import dev.ondt.zulix.ui.components.PlainChoice
 import dev.ondt.zulix.ui.components.QuestionsViewModel
@@ -142,10 +143,12 @@ fun AppSettingsScreen(
     openings: OpeningViewModel = hiltViewModel(),
     unreadNote: UnreadNoteViewModel = hiltViewModel(),
     linkBrowsers: LinkBrowserViewModel = hiltViewModel(),
+    nameLinks: NameLinksViewModel = hiltViewModel(),
     reset: SettingsResetViewModel = hiltViewModel(),
 ) {
     val questionsOff by questions.off.collectAsStateWithLifecycle()
     val linkBrowser by linkBrowsers.chosen.collectAsStateWithLifecycle()
+    val hasNameLinks by nameLinks.isOn.collectAsStateWithLifecycle()
     val opening by openings.choices.collectAsStateWithLifecycle()
     val hasUnreadNote by unreadNote.isOn.collectAsStateWithLifecycle()
     val hasBouncyAnimations by bouncyAnimations.isOn.collectAsStateWithLifecycle()
@@ -222,6 +225,8 @@ fun AppSettingsScreen(
         at = at,
         linkBrowser = linkBrowser,
         onChooseLinkBrowser = linkBrowsers::choose,
+        hasNameLinks = hasNameLinks,
+        onSetNameLinks = nameLinks::set,
         dataTransfer = { DataTransferRows() },
     )
 }
@@ -285,6 +290,8 @@ fun AppSettingsContent(
     at: AppSetting? = null,
     linkBrowser: LinkBrowser = LinkBrowser.TAB,
     onChooseLinkBrowser: (LinkBrowser) -> Unit = {},
+    hasNameLinks: Boolean = false,
+    onSetNameLinks: (Boolean) -> Unit = {},
     dataTransfer: @Composable () -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack, at = at) {
     GroupNote(stringResource(R.string.settings_app_note))
@@ -327,6 +334,12 @@ fun AppSettingsContent(
             stringResource(R.string.settings_bouncy_animations),
             hasBouncyAnimations,
             onSetBouncyAnimations,
+        )
+        GroupSwitch(
+            stringResource(R.string.settings_topic_links),
+            hasNameLinks,
+            onSetNameLinks,
+            summary = stringResource(R.string.settings_topic_links_summary),
         )
         FeedLookRow(feedLook, onChooseFeedLook)
         CounterLookRow(counterLook, onChooseCounterLook)

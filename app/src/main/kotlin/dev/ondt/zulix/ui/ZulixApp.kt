@@ -64,8 +64,10 @@ import dev.ondt.zulix.ui.bots.BotsScreen
 import dev.ondt.zulix.ui.bots.IntegrationUrlScreen
 import dev.ondt.zulix.ui.channel.ChannelScreen
 import dev.ondt.zulix.ui.components.KeyboardTurn
+import dev.ondt.zulix.ui.components.LocalHasNameLinks
 import dev.ondt.zulix.ui.components.LocalKeyboardTurn
 import dev.ondt.zulix.ui.components.LocalReconnects
+import dev.ondt.zulix.ui.components.NameLinksViewModel
 import dev.ondt.zulix.ui.components.rememberReconnects
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
@@ -474,6 +476,7 @@ private fun LoggedInApp(
     val differences by hiltViewModel<DifferencesViewModel>().chosen.collectAsStateWithLifecycle()
     val feedLook by hiltViewModel<FeedLookViewModel>().chosen.collectAsStateWithLifecycle()
     val counterLook by hiltViewModel<CounterLookViewModel>().chosen.collectAsStateWithLifecycle()
+    val hasNameLinks by hiltViewModel<NameLinksViewModel>().isOn.collectAsStateWithLifecycle()
     val realm by state.session.state.collectWithoutUnreadsAndColors()
 
     /** Only for the sheets, which show channels too. */
@@ -712,6 +715,7 @@ private fun LoggedInApp(
             LocalConversationTrail provides trail,
             LocalStartup provides startup,
             LocalDebugOptions provides debugOptions,
+            LocalHasNameLinks provides hasNameLinks,
         ) {
             Surface(Modifier.fillMaxSize()) {
                 val places = rememberPlaces<Any>()

@@ -70,6 +70,7 @@ enum class ChoiceFile(
     UNREAD_NOTE("unread_note"),
     GOING_ON("going_on"),
     LINKS("links"),
+    TOPIC_LINKS("topic_links"),
     RECENT("recent_view"),
     INBOX("inbox_view"),
     TAB_FILTERS("tab_filters"),
