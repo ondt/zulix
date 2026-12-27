@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +54,7 @@ import dev.ondt.zulix.ui.WithWidth
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ButtonPadding
 import dev.ondt.zulix.ui.components.HalfOpenSheet
+import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
@@ -195,11 +194,12 @@ private fun ChannelActions(
     if (offer.isYours) {
         MuteAndPin(channel.isMuted, channel.isPinned, { viewModel.setMuted(id, it) }, { viewModel.setPinned(id, it) }, beside)
     } else if (offer.canSubscribe) {
-        Button({ leave { viewModel.subscribe(channel) } }, ButtonDefaults.shapes(), beside) {
-            AppIcon(R.drawable.ic_symbol_add_circle, size = ButtonDefaults.IconSize)
-            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            Text(stringResource(R.string.channels_subscribe))
-        }
+        MainButton(
+            stringResource(R.string.channels_subscribe),
+            { leave { viewModel.subscribe(channel) } },
+            beside,
+            icon = R.drawable.ic_symbol_add_circle,
+        )
     }
     Column(Modifier.padding(vertical = 8.dp)) {
         offer.deeds.forEach { PlainRow(stringResource(it.label), { act(it) }, icon = it.icon) }

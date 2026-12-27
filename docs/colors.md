@@ -27,8 +27,8 @@ The values are in OKLCH steps, so change one only together with its neighbors.
 | outline | edges that matter, and neutral marks: offline, bots, boxes to tick |
 | mutedText, mutedIcon | what's muted, without any hue |
 | strongText, text, quietText | names and titles; the first level; the second level, also for icons |
-| violet | the accent as text, a mark or a small fill: text buttons, switches, progress, the cursor |
-| violetFill | the main action, and the one chosen among others |
+| violet | the accent as text, a mark or a small fill: filled buttons, text buttons, switches, progress, the cursor |
+| violetFill | the floating button, the one chosen among others, and pills in fields |
 | violetSoft | what's on, and the pill of a person's name |
 | onViolet, onVioletFill | on violet; on violetFill and violetSoft |
 | violetTint | a message that mentions you |
@@ -68,17 +68,20 @@ A few of Material's components need another role than their own: the tab bar is 
 1. Take a surface by its place: the page, a row on it, a sheet over it, something raised on those. A field in use is brighter
    than at rest.
 2. On light, raised and row are both white. What lies on a white row is raisedMore.
-3. One violetFill in each part of the screen: the main action, or the one that's chosen. Other things that are on are
+3. Every filled button is violet with onViolet, Material's own colors for it, and there's one for the main action of each part of
+   the screen. violetFill has less than the 3:1 that a button needs beside other things. The floating button keeps violetFill, as it
+   stands alone.
+4. One violetFill in each part of the screen: the floating button, or the one that's chosen. Other things that are on are
    violetSoft, except buttons in a field that are on, where violetSoft could hardly be seen: they are violetFill too.
-4. On violetFill everything is onVioletFill, also errors, progress and edges. Say what's wrong with an icon there, as red is
+5. On violetFill everything is onVioletFill, also errors, progress and edges. Say what's wrong with an icon there, as red is
    hard to read on it.
-5. Violet is for what can be pressed or is on. What's new is unreadMark.
-6. Red, amber, green, teal and blue only with their meaning, and always with a word, an icon or a shape that says the same. For
+6. Violet is for what can be pressed or is on. What's new is unreadMark.
+7. Red, amber, green, teal and blue only with their meaning, and always with a word, an icon or a shape that says the same. For
    decoration take a neutral.
-7. mutedText and mutedIcon are only for what someone has muted. Text that's merely less important is quietText.
-8. The steps between a page, rows, sheets and cards are small on purpose, about 1.1:1 to 1.2:1. They're everywhere, and strong
+8. mutedText and mutedIcon are only for what someone has muted. Text that's merely less important is quietText.
+9. The steps between a page, rows, sheets and cards are small on purpose, about 1.1:1 to 1.2:1. They're everywhere, and strong
    ones would be loud.
-9. A new meaning may get a new color. A new shade of one that's there may not.
+10. A new meaning may get a new color. A new shade of one that's there may not.
 
 Text has at least 4.5:1 on every surface it can be on, and marks and icons 3:1. These have less, on purpose, and only on
 light: channel icons and the star, which turn brown when they're darker, and the bars of the storage page. Each of them has

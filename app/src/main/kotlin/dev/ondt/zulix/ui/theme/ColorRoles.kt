@@ -8,9 +8,9 @@ import androidx.compose.ui.graphics.Color
 // Material's roles, filled from the palette.
 //
 // What's chosen, switched on or marked has one of two violet fills. secondaryContainer is for the page, a sheet, and rows and
-// messages on them. primaryContainer is for the main action, for the one row chosen among others, and on everything nearer to
-// the first in brightness: fields, the message box and its panel, menus and dialogs. Material's defaults there have to be
-// changed to it. Its menus use tertiaryContainer, so that's the same.
+// messages on them. primaryContainer is for the floating button, for the one row chosen among others, and on everything nearer
+// to the first in brightness: fields, the message box and its panel, menus and dialogs. Material's defaults there have to be
+// changed to it. Its menus use tertiaryContainer, so that's the same. Filled buttons have Material's own primary.
 //
 // Its scrim is black already, and gets the [Veil]'s strength where it's drawn.
 

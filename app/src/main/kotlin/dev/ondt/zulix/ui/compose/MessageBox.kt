@@ -1007,7 +1007,7 @@ private fun rememberHasSelection(text: TextFieldState): Boolean {
 private fun PictureButton(@DrawableRes icon: Int, label: Int, onClick: () -> Unit) =
     AppIconButton(icon, stringResource(label), onClick, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
-/** In the violet of [dev.ondt.zulix.ui.components.MainButton]. */
+/** Filled as [dev.ondt.zulix.ui.components.MainButton] is. */
 @Composable
 internal fun SendButton(
     onClick: () -> Unit,
@@ -1027,10 +1027,7 @@ internal fun SendButton(
             if (waitsFor == null) Modifier else Modifier.semantics { stateDescription = waitsFor },
         ),
         enabled = isEnabled,
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ).let {
+        colors = IconButtonDefaults.filledIconButtonColors().let {
             if (waitsFor == null) it else it.copy(containerColor = it.disabledContainerColor, contentColor = it.disabledContentColor)
         },
     ) {

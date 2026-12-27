@@ -1,13 +1,19 @@
 package dev.ondt.zulix.ui.components
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProgressIndicatorDefaults
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,18 +28,37 @@ import dev.ondt.zulix.ui.home.loadingSemantics
 // Material's buttons in their newest variant, with corners that tighten while they're pressed.
 
 /**
- * The main button of a screen or sheet. Material fills it with primary, which is a text color here, light on the
- * dark theme, so it has the floating button's violet instead.
- * While [isBusy] with what it asked the server, it shows that and can't be pressed again.
+ * The main button of a screen or sheet, in Material's primary. The violet of the floating button (primaryContainer) has less than
+ * the 3:1 against a sheet or a field that Material asks of a filled button.
+ * While [isBusy] with what it asked the server, it shows that and can't be pressed again. One that [isLarge] is Material's medium size.
  */
 @Composable
-fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, isBusy: Boolean = false) = Button(
-    onClick,
-    ButtonDefaults.shapes(),
-    modifier,
-    enabled && !isBusy,
-    ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer),
-) { BusyLabel(text, isBusy, LocalContentColor.current) }
+fun MainButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isBusy: Boolean = false,
+    @DrawableRes icon: Int? = null,
+    isLarge: Boolean = false,
+) {
+    val height = if (isLarge) ButtonDefaults.MediumContainerHeight else ButtonDefaults.MinHeight
+    Button(
+        onClick,
+        if (isLarge) ButtonDefaults.shapesFor(height) else ButtonDefaults.shapes(),
+        modifier.heightIn(min = height),
+        enabled && !isBusy,
+        contentPadding = if (isLarge) ButtonDefaults.contentPaddingFor(height, icon != null) else ButtonDefaults.ContentPadding,
+    ) {
+        if (icon != null) {
+            AppIcon(icon, size = if (isLarge) ButtonDefaults.iconSizeFor(height) else ButtonDefaults.IconSize)
+            Spacer(Modifier.width(if (isLarge) ButtonDefaults.iconSpacingFor(height) else ButtonDefaults.IconSpacing))
+        }
+        ProvideTextStyle(if (isLarge) ButtonDefaults.textStyleFor(height) else LocalTextStyle.current) {
+            BusyLabel(text, isBusy, LocalContentColor.current)
+        }
+    }
+}
 
 /** A text button. [color] is the error color for what deletes something. */
 @Composable

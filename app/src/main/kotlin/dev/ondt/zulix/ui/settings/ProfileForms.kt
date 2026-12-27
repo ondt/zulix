@@ -43,6 +43,7 @@ import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupPick
+import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.NoSidePadding
 import dev.ondt.zulix.ui.components.PersonName
@@ -50,7 +51,6 @@ import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.PickOneSheet
 import dev.ondt.zulix.ui.components.PlainChoice
 import dev.ondt.zulix.ui.components.PlainRow
-import dev.ondt.zulix.ui.components.RequestButton
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.SheetButtons
 import dev.ondt.zulix.ui.components.SheetMargin
@@ -304,10 +304,10 @@ private fun PeopleSheet(field: ProfileField, now: List<Int>, realm: RealmState, 
             }
             saving.error?.let { RequestError(errorMessage(it), Modifier.padding(horizontal = SheetMargin, vertical = 8.dp)) }
             SheetButtons {
-                RequestButton(
+                MainButton(
                     stringResource(R.string.save),
-                    saving.isRunning,
                     { if (chosen == now) onDismiss() else viewModel.setPeople(field, chosen) },
+                    isBusy = saving.isRunning,
                 )
             }
         }
