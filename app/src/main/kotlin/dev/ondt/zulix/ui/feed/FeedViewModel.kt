@@ -75,7 +75,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -214,7 +213,7 @@ class FeedViewModel @AssistedInject constructor(
     /** For Android: see [MessageNotifications.locusId]. */
     val locus: LocusIdCompat? get() = conversation?.let { MessageNotifications.locusId(account.key, it) }
     val status: StateFlow<ConnectionStatus> = session.status
-    val presence: Flow<Presence?> = session.presence
+    val presence: StateFlow<Presence?> = session.presence
 
     private val shown = FirstShown().apply { if (!isAhead) come() }
 

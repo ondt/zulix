@@ -139,8 +139,8 @@ import dev.ondt.zulix.ui.search.SearchTab
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -226,7 +226,7 @@ fun HomeContent(
     state: HomeUiState?,
     layout: HomeLayout<HomeView>,
     status: ConnectionStatus,
-    presence: Flow<Presence?>,
+    presence: StateFlow<Presence?>,
     lists: ChannelListState,
     onNavigate: (Screen) -> Unit,
     backEnabled: Boolean = true,
@@ -425,7 +425,7 @@ fun HomeListContent(
     view: HomeView,
     state: HomeUiState?,
     status: ConnectionStatus,
-    presence: Flow<Presence?>,
+    presence: StateFlow<Presence?>,
     lists: ChannelListState,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
@@ -476,7 +476,7 @@ private fun NewMessageButton(onNavigate: (Screen) -> Unit) {
 private fun HomeList(
     view: HomeView,
     state: HomeUiState?,
-    presence: Flow<Presence?>,
+    presence: StateFlow<Presence?>,
     lists: ChannelListState,
     listPadding: PaddingValues,
     snackbar: SnackbarHostState,

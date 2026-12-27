@@ -46,7 +46,7 @@ import dev.ondt.zulix.ui.feed.GroupPeopleSheet
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.LocalOwnSheets
 import dev.ondt.zulix.ui.toScreen
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -185,7 +185,7 @@ internal class ConversationSheetViewModel @Inject constructor(
     private val login = shown.get()
     private val session = login.session
 
-    val presence: Flow<Presence?> = session.presence
+    val presence: StateFlow<Presence?> = session.presence
 
     fun markRead(conversation: Conversation) = session.markConversationRead(conversation)
 

@@ -121,6 +121,7 @@ import dev.ondt.zulix.ui.ConversationTrail
 import dev.ondt.zulix.ui.LocalConversationTrail
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.MessagePlace
+import dev.ondt.zulix.ui.NoPresence
 import dev.ondt.zulix.ui.Place
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelPage
@@ -209,9 +210,8 @@ import dev.ondt.zulix.ui.toMessage
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.widget.copyText
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
@@ -627,7 +627,7 @@ private fun AboutSheet(viewModel: FeedViewModel, realm: RealmState, onNavigate: 
 
 class FeedActions(
     /** Who is around, asked for only while the title shows it. */
-    val presence: Flow<Presence?> = emptyFlow(),
+    val presence: StateFlow<Presence?> = NoPresence,
     val loadOlder: () -> Unit = {},
     val loadNewer: () -> Unit = {},
     val retry: () -> Unit = {},
@@ -995,7 +995,7 @@ internal fun ConversationTitle(
     conversation: Conversation,
     realm: RealmState,
     /** For someone's picture. */
-    presence: Flow<Presence?> = emptyFlow(),
+    presence: StateFlow<Presence?> = NoPresence,
     modifier: Modifier = Modifier,
 ) = when (conversation) {
     is Conversation.Direct -> DirectBarTitle(conversation, realm, presence, modifier)

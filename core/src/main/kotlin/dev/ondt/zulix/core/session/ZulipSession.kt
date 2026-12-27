@@ -264,8 +264,13 @@ class ZulipSession(
     /** The messages someone is typing an edit of right now. */
     val beingEdited: StateFlow<Set<Long>> = _beingEdited.asStateFlow()
 
-    /** Who is around. Collecting this is what asks the server, so stop when nobody can see it. */
-    val presence: Flow<Presence?> = PresenceWatcher(this, now).presence
+    private val presenceExchange = PresenceExchange(this, now)
+
+    /**
+     * Who is around, as of the server's last word. Collect it only while someone can see it: that makes
+     * it follow the clock, and in invisible mode it's what asks the server.
+     */
+    val presence: StateFlow<Presence?> = presenceExchange.presence
 
     private val _lastActive = MutableStateFlow<Map<Int, Instant>>(emptyMap())
 
@@ -296,15 +301,13 @@ class ZulipSession(
     /** Finds out which channels someone is subscribed to, unless that's known. Ask again once connected again, as events may be missing. */
     suspend fun findChannelsOf(userId: Int) = peoplesChannels.find(userId)
 
-    private val presenceReporter = PresenceReporter(this, now)
-
     /**
      * Tells the server you're active while [isOnScreen] says so, like the other Zulip apps.
      * [hadUserInput] is set by the app at each touch or key, and cleared here once reported.
      * Runs until cancelled.
      */
     suspend fun reportPresence(isOnScreen: Flow<Boolean>, hadUserInput: AtomicBoolean): Nothing =
-        presenceReporter.run(isOnScreen, hadUserInput)
+        presenceExchange.report(isOnScreen, hadUserInput)
 
     /** The windows open on the messages. Only on [confined]. */
     internal val windows = LinkedHashSet<FeedWindow>()
@@ -317,6 +320,7 @@ class ZulipSession(
 
     init {
         scope.launch(confined) { store.changes.collect(::onChange) }
+        scope.launch(confined) { presenceExchange.run() }
     }
 
     /** After the store committed [change]: what windows hold is read again where it changed. */
@@ -1416,6 +1420,8 @@ class ZulipSession(
             is Event.Typing -> applyTyping(event, after)
 
             is Event.TypingInEdit -> applyTypingInEdit(event, after)
+
+            is Event.PresenceChanged -> presenceExchange.hear(event)
 
             Event.UploadsChanged -> _uploadsChanged.tryEmit(Unit)
 

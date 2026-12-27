@@ -78,6 +78,21 @@ sealed interface Event {
         @SerialName("user_id") val userId: Int,
     ) : Event
 
+    /**
+     * Someone came online, or changed whether they share their presence. Servers send it at once, but only
+     * in smaller organizations (100 people by default). The newer format of the client capability
+     * "simplified_presence_events" leaves out [serverTimestamp], which tells an event that comes late
+     * from a new one.
+     */
+    @Serializable
+    data class PresenceChanged(
+        @SerialName("user_id") val userId: Int,
+        @SerialName("server_timestamp") val serverTimestamp: Double,
+        val presence: Map<String, ApiPresence.Latest> = emptyMap(),
+    ) : Event {
+        val latest get() = presence.values.maxByOrNull { it.timestamp }
+    }
+
     /** Always the whole list. */
     @Serializable
     data class CustomEmojiChanged(@SerialName("realm_emoji") val emoji: Map<String, ApiCustomEmoji>) : Event
@@ -373,6 +388,7 @@ sealed interface Event {
                 "saved_snippets" to "remove" -> SnippetRemoved.serializer()
                 "typing" to "start", "typing" to "stop" -> Typing.serializer()
                 "typing_edit_message" to "start", "typing_edit_message" to "stop" -> TypingInEdit.serializer()
+                "presence" to null -> PresenceChanged.serializer()
                 "submessage" to null -> Submessage.serializer()
                 "device" to "add" -> DeviceAdded.serializer()
                 "device" to "remove" -> DeviceRemoved.serializer()

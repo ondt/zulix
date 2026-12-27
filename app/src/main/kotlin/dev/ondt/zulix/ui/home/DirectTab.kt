@@ -77,7 +77,6 @@ import dev.ondt.zulix.ui.rememberNow
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.use24HourTime
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
@@ -135,7 +134,7 @@ internal fun DirectTopBar(onBack: (() -> Unit)?, onNavigate: (Screen) -> Unit, v
 @Composable
 internal fun DirectTab(
     state: HomeUiState,
-    presence: Flow<Presence?>,
+    presence: StateFlow<Presence?>,
     listPadding: PaddingValues,
     onNavigate: (Screen) -> Unit,
     viewModel: DirectViewModel = hiltViewModel(),

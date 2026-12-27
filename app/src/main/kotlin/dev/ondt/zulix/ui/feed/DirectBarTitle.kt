@@ -19,6 +19,7 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.NoPresence
 import dev.ondt.zulix.ui.collectWhileShown
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.markSize
@@ -27,8 +28,7 @@ import dev.ondt.zulix.ui.home.GroupSize
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.person.shownPresence
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The title of a top bar about one or more people: their picture with who is around, or a group's icon, and the names on up to
@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.emptyFlow
 internal fun DirectBarTitle(
     conversation: Conversation.Direct,
     realm: RealmState,
-    presence: Flow<Presence?>,
+    presence: StateFlow<Presence?>,
     modifier: Modifier = Modifier,
     text: String = conversationTitle(conversation, realm),
 ) = Row(Modifier.padding(vertical = MARGIN).then(modifier), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -46,7 +46,7 @@ internal fun DirectBarTitle(
     val person = others.singleOrNull()?.let(realm.users::get)
     // Asked for only while someone's picture shows it, and read only by the dot.
     val hasDot = others.size <= 1 && person?.isBot != true
-    val current = remember(presence, hasDot) { if (hasDot) presence else emptyFlow() }.collectWhileShown()
+    val current = remember(presence, hasDot) { if (hasDot) presence else NoPresence }.collectWhileShown()
     val presenceOf: (User) -> PresenceStatus? = remember(current) { { user -> user.shownPresence { current.value?.of(user) } } }
     DirectAvatar(conversation, realm, PICTURE, presenceOf, MaterialTheme.colorScheme.surface)
     Row(verticalAlignment = Alignment.CenterVertically) {

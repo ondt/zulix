@@ -838,13 +838,17 @@ class ZulipApi(
     suspend fun lastSeen(userId: Int): LastSeenResult = call(HttpMethod.Get, "users/$userId/presence")
 
     /**
-     * Tells the server you're active now. [newUserInput] says you touched or typed
-     * something since the last report, which only feeds the server's activity statistics.
+     * Tells the server you're active now, and reads who was around since the answer with [lastUpdateId],
+     * or in the last day with -1. [newUserInput] says you touched or typed something since the last
+     * report, which only feeds the server's activity statistics.
      */
-    suspend fun reportPresence(newUserInput: Boolean) {
-        call<JsonObject>(HttpMethod.Post, "users/me/presence") {
-            form("status" to "active", "ping_only" to "true", "new_user_input" to newUserInput.toString())
-        }
+    suspend fun reportPresence(newUserInput: Boolean, lastUpdateId: Long): PresenceUpdate = call(HttpMethod.Post, "users/me/presence") {
+        form(
+            "status" to "active",
+            "new_user_input" to newUserInput.toString(),
+            "last_update_id" to lastUpdateId.toString(),
+            "history_limit_days" to "1",
+        )
     }
 
     /** Asks for an answer and nothing else, as the web app's /ping (zcommand.ts). */
@@ -1094,7 +1098,7 @@ class ZulipApi(
             "subscription", "stream", "channel_folder", "realm_user", "user_topic", "muted_users",
             "user_settings", "typing", "typing_edit_message", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields",
-            "scheduled_messages", "saved_snippets", "onboarding_steps", "attachment", "device",
+            "scheduled_messages", "saved_snippets", "onboarding_steps", "attachment", "device", "presence",
         )
         private val FETCH_TYPES = listOf(
             "message", "update_message_flags", "subscription", "channel_folders",

@@ -737,6 +737,19 @@ data class PresenceResult(
     @SerialName("server_timestamp") val serverTimestamp: Double,
 )
 
+/** What changed about when people were last around. */
+@Serializable
+data class PresenceUpdate(
+    /** By user ID. */
+    val presences: Map<Int, Times>,
+    @SerialName("server_timestamp") val serverTimestamp: Double,
+    /** To ask with the next time. */
+    @SerialName("presence_last_update_id") val lastUpdateId: Long,
+) {
+    @Serializable
+    data class Times(@SerialName("active_timestamp") val activeAt: Long, @SerialName("idle_timestamp") val connectedAt: Long)
+}
+
 @Serializable
 data class ApiPresence(@SerialName("aggregated") val latest: Latest) {
     /** When the person was last active, or last connected if they're idle. */

@@ -22,7 +22,6 @@ import dev.ondt.zulix.data.ShownLogin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -79,7 +78,7 @@ class RecentViewModel @Inject constructor(shown: ShownLogin, private val setting
     var isViewOpen by mutableStateOf(false)
 
     /** Asks the server for as long as it's collected, so only while direct messages are shown. */
-    val presence: Flow<Presence?> = session.presence
+    val presence: StateFlow<Presence?> = session.presence
 
     /** Goes up whenever the list is opened anew. */
     private val visit = MutableStateFlow(0)

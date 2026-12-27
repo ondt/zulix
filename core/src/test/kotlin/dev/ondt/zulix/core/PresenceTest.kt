@@ -182,7 +182,7 @@ class PresenceTest {
         wait(10.minutes)
         assertEquals(0, reports.size)
         show(true)
-        assertEquals(listOf(mapOf("status" to "active", "ping_only" to "true", "new_user_input" to "false")), reports)
+        assertEquals(listOf(mapOf("status" to "active", "new_user_input" to "false", "last_update_id" to "-1", "history_limit_days" to "1")), reports)
         wait(59.seconds)
         assertEquals(1, reports.size)
         wait(2.seconds)

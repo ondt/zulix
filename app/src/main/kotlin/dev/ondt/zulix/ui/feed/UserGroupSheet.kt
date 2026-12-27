@@ -36,7 +36,7 @@ import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.person.groupsBetween
 import dev.ondt.zulix.ui.person.rememberHold
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import java.text.Collator
 
 /**
@@ -49,7 +49,7 @@ internal fun UserGroupSheet(
     groupId: Int,
     conversation: Conversation?,
     realm: RealmState,
-    presence: Flow<Presence?>,
+    presence: StateFlow<Presence?>,
     onDismiss: () -> Unit,
     viewModel: MembershipViewModel = hiltViewModel(),
 ) {
@@ -60,7 +60,7 @@ internal fun UserGroupSheet(
         return
     }
     val directory = LocalContentEnvironment.current.directory
-    val current = presence.collectAsStateWithLifecycle(null)
+    val current = presence.collectAsStateWithLifecycle()
     val presenceOf: (User) -> PresenceStatus? = remember(current) { { current.value?.of(it) } }
     val subgroups = remember(group, realm.userGroups, directory) {
         group.directSubgroupIds.mapNotNull(realm.userGroups::get).sortedWith(compareBy(Collator.getInstance(), directory::groupName))

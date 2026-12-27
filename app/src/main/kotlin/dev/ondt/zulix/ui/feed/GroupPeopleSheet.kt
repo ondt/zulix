@@ -15,15 +15,15 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /** Everyone in a group conversation, you included. A tap on someone goes on to their card. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GroupPeopleSheet(group: Conversation.Direct, realm: RealmState, presence: Flow<Presence?>, onDismiss: () -> Unit) {
+internal fun GroupPeopleSheet(group: Conversation.Direct, realm: RealmState, presence: StateFlow<Presence?>, onDismiss: () -> Unit) {
     val people = remember(group, realm.selfUserId) { group.otherUserIds + realm.selfUserId }
     val title = pluralStringResource(R.plurals.direct_people, people.size, people.size)
-    val current = presence.collectAsStateWithLifecycle(null)
+    val current = presence.collectAsStateWithLifecycle()
     val presenceOf: (User) -> PresenceStatus? = remember(current) { { current.value?.of(it) } }
     // Opens in full, as the list's height is limited.
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = title) {

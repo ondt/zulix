@@ -354,6 +354,8 @@ class FakeServer(
                 "1f49a":["green_heart"],"2764":["heart","love"]}}""",
             )
 
+            "POST users/me/presence" -> json("""{"presences":{},"server_timestamp":${serverSeconds()}.5,"presence_last_update_id":7}""")
+
             "GET realm/presence" -> json("""{"presences":{$presences},"server_timestamp":${serverSeconds()}.5}""")
 
             "POST messages" -> {
@@ -372,7 +374,7 @@ class FakeServer(
                 """{"processed_count":1,"updated_count":1,"first_processed_id":1,"last_processed_id":3,"found_oldest":true,"found_newest":true}""",
             )
 
-            "POST messages/flags", "PATCH settings", "POST users/me/presence", "POST user_topics", "POST messages/10/reactions", "DELETE messages/10/reactions",
+            "POST messages/flags", "PATCH settings", "POST user_topics", "POST messages/10/reactions", "DELETE messages/10/reactions",
             "POST submessage",
             -> json("{}")
 

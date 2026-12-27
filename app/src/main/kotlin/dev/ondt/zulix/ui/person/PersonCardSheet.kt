@@ -35,6 +35,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.NoPresence
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppBottomSheet
@@ -56,7 +57,6 @@ import dev.ondt.zulix.ui.feed.MessageAction
 import dev.ondt.zulix.ui.feed.Tile
 import dev.ondt.zulix.ui.feed.Tiles
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import kotlinx.coroutines.flow.emptyFlow
 
 private val PictureSize = 72.dp
 
@@ -96,7 +96,7 @@ fun PersonCardSheet(
     // Nothing but the messages of someone the server doesn't tell you about.
     val person = card.madeUp?.user ?: realm.users[card.userId]
     val user = person?.takeUnless { it.isInaccessible }
-    val everyone by remember(card) { if (card.madeUp == null) card.session.presence else emptyFlow() }.collectAsStateWithLifecycle(null)
+    val everyone by remember(card) { if (card.madeUp == null) card.session.presence else NoPresence }.collectAsStateWithLifecycle()
     fun presenceOf(user: User) = if (card.madeUp == null) everyone?.of(user) else PresenceStatus.OFFLINE
     val copy = rememberCopy()
     val copyLink = rememberCopy(R.string.link_copied)

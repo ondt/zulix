@@ -491,7 +491,7 @@ private fun PersonRow(
     takesEnter: Boolean,
     onClick: () -> Unit,
 ) {
-    val presence = form.presence.collectAsStateWithLifecycle(null)
+    val presence = form.presence.collectAsStateWithLifecycle()
     GroupRow(
         onClick = onClick,
         hold = rememberHold(user.sheet()),

@@ -338,7 +338,7 @@ private fun SuggestionRow(
     when (suggestion) {
         is Suggestion.Person -> {
             val user = suggestion.user
-            val presence = data.presence.collectAsStateWithLifecycle(null)
+            val presence = data.presence.collectAsStateWithLifecycle()
             Item(
                 onClick,
                 takesEnter,
