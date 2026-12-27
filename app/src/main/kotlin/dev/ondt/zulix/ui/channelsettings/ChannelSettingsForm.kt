@@ -22,6 +22,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.accessKinds
 import dev.ondt.zulix.core.session.canAdminister
 import dev.ondt.zulix.core.session.canChoose
+import dev.ondt.zulix.core.session.canRead
 import dev.ondt.zulix.core.session.canSetTopicsPolicy
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.ui.channelform.ChannelForm
@@ -158,7 +159,9 @@ class ChannelSettingsForm internal constructor(private val channelId: Int, saved
             name = text.takeIf { nameField.isChanged && it != channel.name },
             description = description.text.trim().toString().takeIf { descriptionField.isChanged && it != channel.description },
             kind = kind.takeIf { hasNewKind },
-            hasSharedHistory = sharesHistory.takeIf { hasNewKind || it != channel.historyPublicToSubscribers },
+            hasSharedHistory = sharesHistory.takeIf {
+                hasNewKind || (it != channel.historyPublicToSubscribers && realm.canRead(channel))
+            },
             folder = folder?.takeIf { it.id != channel.folderId && (it.id == null || realm.folders[it.id]?.isArchived == false) }
                 ?.let { ChannelChange.Folder(it.id) },
             topicsPolicy = topicsPolicy?.takeIf { it != channel.topicsPolicy && canChooseTopicsPolicy(realm) },

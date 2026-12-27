@@ -76,8 +76,12 @@ internal fun ChannelEmailSheet(channel: Channel, realm: RealmState, viewModel: C
             }
             // As high as the address, which takes two or three lines.
             ServerContentView(address, Modifier.fillMaxWidth().heightIn(min = 72.dp), isCompact = true) {
-                SelectionContainer(Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp)) {
-                    Text(withParts(it, parts), style = MaterialTheme.typography.bodyLarge)
+                val text = Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp)
+                if (it.isEmpty()) {
+                    // The server has no address for them.
+                    Text(stringResource(R.string.channel_email_off), text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    SelectionContainer(text) { Text(withParts(it, parts), style = MaterialTheme.typography.bodyLarge) }
                 }
             }
         }
@@ -85,7 +89,7 @@ internal fun ChannelEmailSheet(channel: Channel, realm: RealmState, viewModel: C
             MainButton(
                 stringResource(R.string.channel_email_copy),
                 { address.value?.let { copy(withParts(it, parts)) } },
-                enabled = address.value != null,
+                enabled = !address.value.isNullOrEmpty(),
             )
         }
     }

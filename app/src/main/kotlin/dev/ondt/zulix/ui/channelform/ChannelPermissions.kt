@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.channelform
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,9 @@ import dev.ondt.zulix.ui.whocan.WhoElseCanPage
 
 // The pages with who may do what in a channel: the new one, or the one with the ID they get.
 
+/** You can't see it anymore, or it was deleted. */
+private fun isGone(channelId: Int?, realm: RealmState) = channelId != null && realm.channel(channelId) == null
+
 /** What's rarely changed. */
 @Composable
 fun ChannelPermissionsScreen(
@@ -37,6 +41,7 @@ fun ChannelPermissionsScreen(
     viewModel: ChannelFormViewModel = channelFormViewModel(channelId),
 ) {
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
+    if (isGone(channelId, realm)) return LaunchedEffect(Unit) { onBack() }
     val form = viewModel.form
     val offered = form.offered(realm)
     ListPage(stringResource(R.string.new_channel_permissions), onBack) {
@@ -154,6 +159,7 @@ fun ChannelWhoCanScreen(
     viewModel: ChannelFormViewModel = channelFormViewModel(channelId),
 ) {
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
+    if (isGone(channelId, realm)) return LaunchedEffect(Unit) { onBack() }
     val change = { setting: GroupSetting -> viewModel.form.choose(permission, setting, realm) }
     WhoCanPage(
         stringResource(permission.title),
@@ -205,6 +211,7 @@ fun ChannelWhoElseCanScreen(
     viewModel: ChannelFormViewModel = channelFormViewModel(channelId),
 ) {
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
+    if (isGone(channelId, realm)) return LaunchedEffect(Unit) { onBack() }
     val choices by viewModel.choices.collectAsStateWithLifecycle()
     WhoElseCanPage(
         viewModel.form.setting(permission, realm),

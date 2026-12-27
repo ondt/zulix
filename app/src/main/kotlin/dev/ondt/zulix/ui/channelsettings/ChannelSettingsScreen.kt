@@ -142,8 +142,9 @@ private fun EditableSettings(
     ) {
         NameFields(form, realm, problem, nameFocus, isEnabled = !isBusy, onNavigate)
         Column {
-            if (form.kinds(realm).size > 1) KindChoice(form, realm, isEnabled = !isBusy) else Group { AccessRow(channel) }
-            if (form.kind(realm) == ChannelKind.PRIVATE) HistorySwitch(form, realm, isEnabled = !isBusy)
+            val canOpen = realm.canRead(channel)
+            if (form.kinds(realm).size > 1) KindChoice(form, realm, isEnabled = !isBusy) else Group { AccessRow(channel, !canOpen) }
+            if (canOpen && form.kind(realm) == ChannelKind.PRIVATE) HistorySwitch(form, realm, isEnabled = !isBusy)
             if (form.shutsYouOut(channel, realm)) {
                 GroupNote(
                     stringResource(R.string.channel_lose_access),
@@ -198,9 +199,9 @@ private fun ChannelSettingsForm.shutsYouOut(channel: Channel, realm: RealmState)
     return !realm.canRead(channel.copy(isPrivate = true, isWebPublic = false, rules = rules))
 }
 
-/** Who can see it, where that can't be changed. */
+/** Who can see it, where that can't be changed, and unless a switch has that, whether the history too. */
 @Composable
-private fun AccessRow(channel: Channel) {
+private fun AccessRow(channel: Channel, hasHistory: Boolean = true) {
     val access = stringResource(
         when (channel.accessKind) {
             ChannelKind.PUBLIC -> R.string.channel_access_public
@@ -209,9 +210,9 @@ private fun AccessRow(channel: Channel) {
         },
     )
     val history = when {
-        !channel.isPrivate -> null
-        channel.historyPublicToSubscribers -> stringResource(R.string.channel_history_shared)
-        else -> stringResource(R.string.channel_history_protected)
+        !channel.isPrivate || !hasHistory -> null
+        channel.historyPublicToSubscribers -> stringResource(R.string.new_channel_history)
+        else -> stringResource(R.string.channel_access_history_protected)
     }
     GroupRow(stringResource(R.string.new_channel_kind), summary = listOfNotNull(access, history).joinToString("\n"))
 }

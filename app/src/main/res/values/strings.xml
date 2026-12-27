@@ -903,6 +903,7 @@
     <string name="channel_access_public">Public, everyone except guests can view and join</string>
     <string name="channel_access_private">Private, requires permission to view and join</string>
     <string name="channel_access_web_public">Web-public, anyone on the internet can view</string>
+    <string name="channel_access_history_protected">Subscribers can\'t view messages sent before they joined</string>
     <!-- Below the choice of who can access it. The link is the word "Subscribe" in it. -->
     <string name="channel_lose_access">You will lose access to content in this channel if you make it private. Subscribe to keep access.</string>
     <string name="channel_open_title">Change who can access this channel?</string>
@@ -934,6 +935,7 @@
     <string name="channel_email_footers">Email footers, such as signatures</string>
     <string name="channel_email_quotes">Quoted original email in replies</string>
     <string name="channel_email_html">HTML version of the email (not recommended)</string>
+    <string name="channel_email_off">Incoming email isn\'t enabled on this server.</string>
     <string name="channel_email_copy">Copy email address</string>
     <string name="channel_change_color">Change color</string>
     <!-- Read aloud, one for each color to choose from, in their order -->
