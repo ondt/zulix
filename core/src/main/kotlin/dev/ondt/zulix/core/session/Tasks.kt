@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Something the session is busy with that a screen may be waiting for, such as the first
@@ -14,6 +17,9 @@ import kotlinx.coroutines.flow.update
 sealed interface Task {
     /** Tasks with the same key are one task: a newer one takes the older one's place. */
     val key: Any get() = this::class
+
+    /** What [Tasks.since] counts from: another one is another step, even of the same task. */
+    val step: Any get() = key
 
     /**
      * Reading what the last run saved, the first thing at each start. This opens the saved
@@ -30,8 +36,10 @@ sealed interface Task {
      * [total] where that's known.
      */
     data class LoadingAccount(val phase: Phase? = null, val received: Long = 0, val total: Long? = null) : Task {
+        override val step: Any get() = phase ?: key
+
         enum class Phase {
-            /** The request is sent, and the server is making the answer. */
+            /** The request is under way, connecting included, and the server is making the answer. */
             Waiting,
 
             /** The answer is arriving. */
@@ -68,19 +76,35 @@ class Tasks {
     private val _running = MutableStateFlow<List<Task>>(emptyList())
     val running: StateFlow<List<Task>> = _running.asStateFlow()
 
+    private val began = ConcurrentHashMap<Any, TimeMark>()
+
+    /** When the step that [task] is at began, or null for a feed. */
+    fun since(task: Task): TimeMark? = began[task.step]
+
+    private fun note(task: Task) {
+        if (task is Task.LoadingFeed) return // each is a key of its own, which would stay here
+        if (_running.value.none { it.step == task.step }) began[task.step] = TimeSource.Monotonic.markNow()
+    }
+
     /** Starts [task], or updates the running task with its key, which keeps its place. */
-    internal fun show(task: Task) = _running.update { list ->
-        val index = list.indexOfFirst { it.key == task.key }
-        if (index < 0) list + task else list.toMutableList().also { it[index] = task }
+    internal fun show(task: Task) {
+        note(task)
+        _running.update { list ->
+            val index = list.indexOfFirst { it.key == task.key }
+            if (index < 0) list + task else list.toMutableList().also { it[index] = task }
+        }
     }
 
     /**
      * Puts [task] in the place of the running task with its key, if there is one and [replaces]
      * it, which is asked atomically: a task that has ended stays ended.
      */
-    internal fun update(task: Task, replaces: (Task) -> Boolean = { true }) = _running.update { list ->
-        val index = list.indexOfFirst { it.key == task.key }
-        if (index < 0 || !replaces(list[index])) list else list.toMutableList().also { it[index] = task }
+    internal fun update(task: Task, replaces: (Task) -> Boolean = { true }) {
+        note(task)
+        _running.update { list ->
+            val index = list.indexOfFirst { it.key == task.key }
+            if (index < 0 || !replaces(list[index])) list else list.toMutableList().also { it[index] = task }
+        }
     }
 
     /** Ends the task with [task]'s key, if it's running. */

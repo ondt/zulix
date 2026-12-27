@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -56,7 +55,6 @@ import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.LocalSavedTopicLinks
 import dev.ondt.zulix.ui.components.SheetTitle
-import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSavedTopicLinks
 import dev.ondt.zulix.ui.components.rememberStepBack
@@ -69,6 +67,8 @@ import dev.ondt.zulix.ui.content.FileTransfers
 import dev.ondt.zulix.ui.content.HoldMenuSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.rememberContentDirectory
+import dev.ondt.zulix.ui.home.LoadingText
+import dev.ondt.zulix.ui.home.loadingErrors
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.organizations.rememberLoginStores
 import dev.ondt.zulix.ui.person.LocalOwnSheets
@@ -273,14 +273,17 @@ private fun Loading(login: SessionState.LoggedIn?) = Column(
     Alignment.CenterHorizontally,
 ) {
     CenteredLoadingIndicator(Modifier.loadingSemantics())
-    if (login == null) return@Column
-    val error by login.session.connectionError.collectAsStateWithLifecycle()
-    Text(
-        error?.let { errorMessage(it) } ?: stringResource(R.string.connecting, login.account.serverAddress),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
-        textAlign = TextAlign.Center,
-    )
+    if (login == null) {
+        // Without a text yet, it keeps the room for one, so that the indicator doesn't move.
+        LoadingText(emptyList(), { null }, hasAnswered = false, serverAddress = "", hasState = false, error = null)
+        return@Column
+    }
+    val session = login.session
+    val error by remember(session) { session.loadingErrors() }.collectAsStateWithLifecycle(null)
+    val running by session.running.collectAsStateWithLifecycle()
+    val hasAnswered by session.hasAnswered.collectAsStateWithLifecycle()
+    val state by session.state.collectAsStateWithLifecycle()
+    LoadingText(running, session::since, hasAnswered, login.account.serverAddress, hasState = state != null, error)
 }
 
 /** Where it goes, which opens the others to choose from. */

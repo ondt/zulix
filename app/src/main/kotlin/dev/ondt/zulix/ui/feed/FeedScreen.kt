@@ -196,7 +196,7 @@ import dev.ondt.zulix.ui.home.ConversationSheet
 import dev.ondt.zulix.ui.home.HeldConversation
 import dev.ondt.zulix.ui.home.MarkAllReadDialog
 import dev.ondt.zulix.ui.home.StartContentShown
-import dev.ondt.zulix.ui.home.StartupTasks
+import dev.ondt.zulix.ui.home.StartupSteps
 import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.rememberHeld
@@ -842,7 +842,7 @@ private fun FeedScaffold(
                     // A tab may be the first screen after a start, which tells what it waits for.
                     state == null || feed == null || (!feed.isLoaded && error == null) ->
                         LoadingSpinner(Modifier.fillMaxSize().padding(32.dp), isSlow = status == ConnectionStatus.CONNECTING) {
-                            if (onBack == null) StartupTasks()
+                            if (onBack == null) StartupSteps()
                         }
 
                     !feed.isLoaded && error != null && found != null -> FoundFailed(error, status, actions.retry)

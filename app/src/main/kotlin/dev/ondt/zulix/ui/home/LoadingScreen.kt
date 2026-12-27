@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.home
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -15,9 +14,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -32,21 +29,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ZulixActivity
+import dev.ondt.zulix.core.session.Task
 import dev.ondt.zulix.data.debug.StartTimes
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.CenteredLoadingIndicator
 import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.TextAction
-import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
 
 /** Ends the loading screen over what's in it. */
 private val LocalLoadingEnd = staticCompositionLocalOf<() -> Unit> { {} }
@@ -113,66 +110,75 @@ internal fun WithLoadingScreen(
         FadeVisibility(isLoading) {
             val error by viewModel.loadingError.collectAsStateWithLifecycle()
             val offersSettings by viewModel.offersSettings.collectAsStateWithLifecycle()
-            LoadingScreen(serverAddress, error, offersSettings, onOpenSettings = { onNavigate(Screen.Settings) })
+            val running by viewModel.running.collectAsStateWithLifecycle()
+            val hasAnswered by viewModel.hasAnswered.collectAsStateWithLifecycle()
+            LoadingScreen(
+                running,
+                viewModel::since,
+                hasAnswered,
+                serverAddress,
+                hasState,
+                error,
+                offersSettings,
+                onOpenSettings = { onNavigate(Screen.Settings) },
+            )
         }
     }
 }
 
 /**
- * Only the loading indicator, in the center of the screen, and under it what it waits for or the [error]. If it takes
+ * Only the loading indicator, in the center of the screen, and under it [LoadingText]. If it takes
  * long or fails, also a way to Settings at the bottom, to log out or to end a simulated network. With another
  * organization logged in, it's the way to that instead, whose Settings have the network too.
  *
- * The indicator and the line under it stay where they are as these change. Where the text is too tall for the room above
+ * The indicator and the lines under it stay where they are as these change. Where the text is too tall for the room above
  * the button, it scrolls.
  */
 @Composable
-private fun LoadingScreen(serverAddress: String, error: Throwable?, offersSettings: Boolean, onOpenSettings: () -> Unit) =
-    Surface(Modifier.fillMaxSize()) {
+private fun LoadingScreen(
+    running: List<Task>,
+    since: (Task) -> TimeMark?,
+    hasAnswered: Boolean,
+    serverAddress: String,
+    hasState: Boolean,
+    error: LoadingError?,
+    offersSettings: Boolean,
+    onOpenSettings: () -> Unit,
+) = Surface(Modifier.fillMaxSize()) {
+    Column(
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // As much room above the indicator as below, so that it never moves, whatever comes under it.
+        Spacer(Modifier.weight(1f))
+        // TalkBack says "Loading" for it, and reads what's under it only if that's an error.
+        CenteredLoadingIndicator(Modifier.loadingSemantics())
         Column(
-            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 32.dp),
+            Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // As much room above the indicator as below, so that it never moves, whatever comes under it.
-            Spacer(Modifier.weight(1f))
-            // TalkBack says "Loading" for it and the lines, which it doesn't read; the error it does.
-            CenteredLoadingIndicator(Modifier.loadingSemantics())
             Column(
-                Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    // Looks like a line of the steps, whose place it takes. Above them, as their number changes with every try.
-                    if (error != null) {
-                        Text(
-                            errorMessage(error),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    StartupTasks(fallback = if (error == null) stringResource(R.string.connecting, serverAddress) else null)
-                }
-                FadeVisibility(offersSettings) {
-                    val organizations = LocalOrganizations.current
-                    val other = organizations?.list?.previous
-                    if (other == null) {
-                        TextAction(stringResource(R.string.settings), onOpenSettings, Modifier.padding(bottom = 16.dp))
-                    } else {
-                        TextAction(
-                            stringResource(R.string.organization_back_to, organizations.list.nameOf(other)),
-                            { organizations.open(other.key) },
-                            Modifier.padding(bottom = 16.dp),
-                        )
-                    }
+                LoadingText(running, since, hasAnswered, serverAddress, hasState, error)
+            }
+            FadeVisibility(offersSettings) {
+                val organizations = LocalOrganizations.current
+                val other = organizations?.list?.previous
+                if (other == null) {
+                    TextAction(stringResource(R.string.settings), onOpenSettings, Modifier.padding(bottom = 16.dp))
+                } else {
+                    TextAction(
+                        stringResource(R.string.organization_back_to, organizations.list.nameOf(other)),
+                        { organizations.open(other.key) },
+                        Modifier.padding(bottom = 16.dp),
+                    )
                 }
             }
         }
     }
+}
 
 /** How long the app waits for the first tab's messages while nothing is fetching them. */
 private val PATIENCE = 1.seconds

@@ -104,6 +104,7 @@ import dev.ondt.zulix.ui.home.LastChannelsViewModel
 import dev.ondt.zulix.ui.home.LocalStartup
 import dev.ondt.zulix.ui.home.PeopleScreen
 import dev.ondt.zulix.ui.home.StartupInfo
+import dev.ondt.zulix.ui.home.loadingErrors
 import dev.ondt.zulix.ui.home.openedChannel
 import dev.ondt.zulix.ui.invite.InvitationsScreen
 import dev.ondt.zulix.ui.invite.InviteChannelsScreen
@@ -710,7 +711,11 @@ private fun LoggedInApp(
     ZulixTheme(scheme, feedLook, counterLook, messageFont, isBouncy, differences) {
         // The app does it for whichever account is open, as another one's screens may still be fading out.
         if (bubble != null) SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
-        val startup = remember(state) { StartupInfo(state.session.running, state.account.serverAddress) }
+        val startup =
+            remember(state) {
+                val session = state.session
+                StartupInfo(session.running, session::since, session.hasAnswered, session.loadingErrors(), state.account.serverAddress)
+            }
         CompositionLocalProvider(
             LocalContentEnvironment provides environment,
             LocalReconnects provides rememberReconnects(state.session.status),

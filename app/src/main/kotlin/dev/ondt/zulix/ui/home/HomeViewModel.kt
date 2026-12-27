@@ -21,6 +21,7 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.Task
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.Question
@@ -39,7 +40,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -103,15 +103,22 @@ class HomeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), login.drafts.drafts.value.listed.size)
     val status: StateFlow<ConnectionStatus> = session.status
 
-    /**
-     * Why connecting failed, for the loading screen. It stays for [ERROR_LINGER] once the server has answered: most
-     * often the app shows right after, and another line would only flash.
-     */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val loadingError: StateFlow<Throwable?> = session.connectionError.transformLatest {
-        if (it == null) delay(ERROR_LINGER)
-        emit(it)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, session.connectionError.value)
+    /** What the session is busy with, for the loading screen. */
+    val running: StateFlow<List<Task>> = session.running
+
+    /** When the step that a [running] task is at began. */
+    fun since(task: Task) = session.since(task)
+
+    /** Whether the server has answered anything yet, for the loading screen. */
+    val hasAnswered: StateFlow<Boolean> = session.hasAnswered
+
+    /** Why connecting failed, for the loading screen. */
+    val loadingError: StateFlow<LoadingError?> = session.loadingErrors()
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            session.connectionError.value?.let { LoadingError.of(it, session.online.value, session.retryAt) },
+        )
 
     /** Whether nothing was saved and the server hasn't answered yet. With a state, [uiState] may still take a moment. */
     val hasNothingToShow: Boolean get() = session.state.value == null
@@ -202,6 +209,5 @@ class HomeViewModel @Inject constructor(
 
     private companion object {
         val SETTINGS_AFTER = 5.seconds
-        val ERROR_LINGER = 1.seconds
     }
 }

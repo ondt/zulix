@@ -230,6 +230,9 @@ class ZulipSession(
      */
     val running: StateFlow<List<Task>> get() = tasks.running
 
+    /** When the step that a [running] task is at began. */
+    fun since(task: Task): TimeMark? = tasks.since(task)
+
     /** The saved messages, for the lists of conversations and the emoji you use. */
     val store = MessageStore(
         messageDb, scope, confined, storeDispatcher, dispatcher, now, historyLimits, onHistoryError,
@@ -290,9 +293,33 @@ class ZulipSession(
     private val _status = MutableStateFlow(ConnectionStatus.CONNECTING)
     val status: StateFlow<ConnectionStatus> = _status.asStateFlow()
 
-    /** Why the connection is down, or null while it's fine. */
+    /** Why the connection is down, or null while it's fine, and while the first try of a [run] or after [reconnectNow] is under way. */
     private val _connectionError = MutableStateFlow<Throwable?>(null)
     val connectionError: StateFlow<Throwable?> = _connectionError.asStateFlow()
+
+    /** If the server asked for a pause with [connectionError], when it ends or ended: the error stays while the try after it is under way. */
+    @Volatile var retryAt: TimeMark? = null
+        private set
+
+    /** Whether the server has answered anything, also an error, in this [run] and since the last failure to reach it. */
+    private val _hasAnswered = MutableStateFlow(false)
+    val hasAnswered: StateFlow<Boolean> = _hasAnswered.asStateFlow()
+
+    /** For the requests that a screen may be waiting for. */
+    internal fun onAnswer() {
+        _hasAnswered.value = true
+    }
+
+    private fun forgetError() {
+        retryAt = null
+        _connectionError.value = null
+    }
+
+    /** What [error] says about [hasAnswered]: nothing where it's one of the phone's own, such as the store's. */
+    private fun noteAnswer(error: Exception) {
+        if (error is ZulipException) onAnswer()
+        if (error is IOException && error !is StoreException) _hasAnswered.value = false
+    }
 
     private val _typing = MutableStateFlow<Map<Conversation, Set<Int>>>(emptyMap())
     val typing: StateFlow<Map<Conversation, Set<Int>>> = _typing.asStateFlow()
@@ -461,6 +488,9 @@ class ZulipSession(
     /** Whether [takeUp] was done. */
     private var isLoaded = false
 
+    /** Whether the saved messages were opened in this process. */
+    private var hasOpenedStore = false
+
     /** Whether the server dropped the queue in use, so its events since were missed. */
     private var lostQueue = false
 
@@ -499,8 +529,10 @@ class ZulipSession(
     /** When [run] last ended, or when the trouble it had then began, by [now]. */
     private var leftAt: Long? = null
 
+    private val _online = MutableStateFlow(true)
+
     /** Whether the phone has a network the app may use, as far as [run] last heard. */
-    private val online = MutableStateFlow(true)
+    val online: StateFlow<Boolean> = _online.asStateFlow()
 
     /** Whether a request is likely to reach the server now. */
     internal val isReachable: Boolean
@@ -537,7 +569,7 @@ class ZulipSession(
             launch {
                 connectivity.isOnline.distinctUntilChanged().collect {
                     debugLog("Connection: the phone is ${if (it) "online" else "offline"}")
-                    online.value = it
+                    _online.value = it
                 }
             }
             var failures = 0
@@ -585,6 +617,8 @@ class ZulipSession(
 
             // Nothing an earlier run said is shown until this one has trouble of its own.
             forgetTrouble()
+            forgetError()
+            _hasAnswered.value = false
 
             // After a time away, the first answer usually comes within a second. Only if it doesn't,
             // it's worth telling that what shows is old.
@@ -620,6 +654,8 @@ class ZulipSession(
                     failures = 0
                     noteAbsence(troubleSince)
                     forgetTrouble()
+                    // A pause that the server asked for goes on, and so does the try after it.
+                    if (retryAt == null) _connectionError.value = null
                     returns.value++
                 }
             }
@@ -660,12 +696,14 @@ class ZulipSession(
                             finishRefresh()
                             continue
                         }
+                        onAnswer()
                         take(current, events)
                         if (queue == null) {
                             // Something about these events was doubtful. The server answered, so there's no trouble.
                             isBehind = true
                             awaitsCatchUp = false
                             forgetTrouble()
+                            forgetError()
                             continue
                         }
                         if (!isRegistered) onResumed()
@@ -684,7 +722,7 @@ class ZulipSession(
                         awaitsCatchUp = wasShown && missedEvents && !store.isCaughtUp
                         isBehind = awaitsCatchUp
                         forgetTrouble()
-                        _connectionError.value = null
+                        forgetError()
                         waiting.connected(isReconnected = resuming)
                         resuming = false
                         failures = 0
@@ -695,6 +733,7 @@ class ZulipSession(
                         throw e
                     } catch (e: Exception) {
                         failed.value++
+                        noteAnswer(e)
                         waiting.disconnected()
                         if (e is ZulipException && e.httpStatus == 401) throw e
                         resuming = true
@@ -712,6 +751,7 @@ class ZulipSession(
                             isBehind = true
                             awaitsCatchUp = false
                             forgetTrouble()
+                            forgetError()
                             continue
                         }
                         failures++
@@ -758,8 +798,9 @@ class ZulipSession(
                                 }
                             }
                         }
-                        _connectionError.value = e
                         val retryAfter = (e as? ZulipException)?.retryAfter
+                        retryAt = retryAfter?.let { TimeSource.Monotonic.markNow() + it }
+                        _connectionError.value = e
                         val wait = retryAfter ?: retryDelay(failures)
                         debugLog(
                             "Connection: $step failed after ${now() - startedAt} ms, failure $failures, " +
@@ -813,14 +854,22 @@ class ZulipSession(
      * drained after this for the saved messages, as this snapshot says nothing of them.
      */
     private suspend fun register(): Queue {
-        val saved = if (isLoaded) null else tasks.during(Task.OpeningSaved) { store.queues() }
+        val saved = when {
+            isLoaded -> null
+
+            // Open since an earlier try.
+            hasOpenedStore -> store.queues()
+
+            else -> tasks.during(Task.OpeningSaved) { store.queues() }.also { hasOpenedStore = true }
+        }
         if (featureLevel == null) {
             featureLevel = saved?.featureLevel ?: tasks.during(Task.Connecting) {
                 try {
-                    api.featureLevel()
+                    api.featureLevel().also { onAnswer() }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    noteAnswer(e)
                     null // then this queue lasts the server's default
                 }
             }
@@ -832,6 +881,7 @@ class ZulipSession(
         val snapshot = try {
             api.register(queueTimeout()) { progress ->
                 times.on(progress)
+                onAnswer()
                 tasks.update(
                     when (progress) {
                         is Progress.Receiving ->
@@ -980,8 +1030,11 @@ class ZulipSession(
             return@map Drained(old, null, exists = false)
         }
         try {
-            Drained(old, api.events(old.id, old.lastEventId, dontBlock = true, Duration.ZERO, answerWithin = 60.seconds), exists = true)
+            val events = api.events(old.id, old.lastEventId, dontBlock = true, Duration.ZERO, answerWithin = 60.seconds)
+            onAnswer()
+            Drained(old, events, exists = true)
         } catch (e: ZulipException) {
+            onAnswer()
             val isGone = e.httpStatus in 400..499 && e.httpStatus != 401 && e.httpStatus != 429 && e.retryAfter == null
             if (!isGone) throw e
             // Dropped, or it can't give every event since the last one applied.
@@ -1433,11 +1486,18 @@ class ZulipSession(
             if (bytes == null) return
             val (realm, point) = withContext(dispatcher) { SavedRealm.decode(bytes) } ?: return
             // Without its messages, or beside those of another server version, it isn't worth much.
-            val queues = store.queues()
-            if (realm.featureLevel != queues?.featureLevel) return
-            val heard = queues.live?.takeIf { it.id == point.queueId && point.build == build }?.let { journalAfter(point) }
+            val (queues, heard) = tasks.during(Task.OpeningSaved) {
+                val queues = store.queues()
+                hasOpenedStore = true
+                if (realm.featureLevel != queues?.featureLevel) return
+                queues to queues.live?.takeIf { it.id == point.queueId && point.build == build }?.let { journalAfter(point) }
+            }
             val events = heard?.map { it.event }
-            val current = if (events == null) withStored(realm) else withContext(dispatcher) { events.fold(realm, RealmState::reduce) }
+            val current = if (events == null) {
+                tasks.during(Task.OpeningSaved) { withStored(realm) }
+            } else {
+                withContext(dispatcher) { events.fold(realm, RealmState::reduce) }
+            }
             if (_state.value != null || isClosed) return
             isFromSaved = true
             store.resumeHere()

@@ -87,7 +87,7 @@ enum class Trouble {
                 else -> REFUSED
             }
 
-            !isOnline -> NO_NETWORK
+            !isOnline && error is IOException -> NO_NETWORK
 
             error is HttpRequestTimeoutException || error is ConnectTimeoutException || error is SocketTimeoutException -> TIMEOUT
 

@@ -692,6 +692,7 @@ class MessageWindow internal constructor(
             try {
                 val realm = session.state.filterNotNull().first()
                 val fetched = session.store.fetchNarrow(session.api, narrow, at, before, after, includeAnchor, realm)
+                session.onAnswer()
                 val result = fetched.result
                 val returned = result.messages.map { it.id }
                 val span = fetched.proven

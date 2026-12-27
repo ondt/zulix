@@ -76,45 +76,53 @@
     <string name="settings">Settings</string>
     <string name="new_message">New message</string>
     <string name="new_direct_message">New direct message</string>
-    <string name="connecting">Connecting to <xliff:g id="server">%s</xliff:g></string>
     <string name="reconnecting">Reconnecting…</string>
     <string name="waiting_for_network">Offline</string>
     <!-- While what an earlier start saved shows, until the server says what changed. -->
     <string name="updating">Checking for new messages…</string>
     <!-- What TalkBack says for a loading spinner and the lines under it, which it doesn't read. -->
     <string name="loading">Loading</string>
-    <!-- What the first screen after a start is waiting for, a line each, under the spinner. -->
-    <string name="task_opening_saved">Opening saved messages</string>
-    <string name="task_loading_account">Loading your account</string>
-    <!-- The steps of loading your account: the server makes it, then it's downloaded, then read. -->
-    <string name="task_account_waiting">Waiting for <xliff:g id="server">%s</xliff:g> to prepare your account</string>
-    <!-- How much of it has come so far, such as "1.2 MB". -->
-    <string name="task_account_downloading">Downloading your account, <xliff:g id="size">%s</xliff:g></string>
-    <!-- How much of it has come so far, of how much there is, such as "1.2 MB" of "3.4 MB". -->
-    <string name="task_account_downloading_of">Downloading your account, <xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
-    <string name="task_account_reading">Reading your account</string>
-    <string name="task_catching_up">Syncing changes</string>
-    <plurals name="task_catching_up_count">
-        <item quantity="one">Syncing <xliff:g id="count">%s</xliff:g> change</item>
-        <item quantity="other">Syncing <xliff:g id="count">%s</xliff:g> changes</item>
-    </plurals>
-    <!-- How many of the changes are applied so far, out of all of them, which picks the plural form. -->
-    <plurals name="task_catching_up_progress">
-        <item quantity="one">Syncing <xliff:g id="done">%1$s</xliff:g>/<xliff:g id="count">%2$s</xliff:g> change</item>
-        <item quantity="other">Syncing <xliff:g id="done">%1$s</xliff:g>/<xliff:g id="count">%2$s</xliff:g> changes</item>
-    </plurals>
-    <string name="task_loading_recent">Downloading recent messages</string>
-    <string name="task_loading_new">Downloading new messages</string>
-    <plurals name="task_saving_messages">
+    <!-- The first line under the loading indicator: what happens. The line below "Connecting" has the server's address. -->
+    <string name="loading_opening_database">Opening database</string>
+    <string name="loading_connecting">Connecting</string>
+    <string name="loading_account">Loading account data</string>
+    <string name="loading_messages">Loading messages</string>
+    <!-- The same line when a try failed. Zulix tries again by itself. -->
+    <string name="loading_unreachable">Server unreachable</string>
+    <string name="loading_broken">Connection error</string>
+    <string name="loading_not_secure">TLS error</string>
+    <string name="loading_rate_limited">Rate limited</string>
+    <string name="loading_server_error">Server error</string>
+    <string name="loading_rejected">Request rejected</string>
+    <string name="loading_invalid">Invalid response</string>
+    <string name="loading_database_error">Database error</string>
+    <string name="loading_other_error">Unexpected error</string>
+    <!-- The second line, with a time such as "28 s". -->
+    <string name="loading_retrying_in">Retrying in <xliff:g id="time">%s</xliff:g></string>
+    <string name="loading_retrying">Retrying</string>
+    <!-- Technical details for debugging, each on a line of its own below those. -->
+    <string name="step_waiting">Waiting for response</string>
+    <!-- Sizes such as "3.1 MB". -->
+    <string name="step_downloaded"><xliff:g id="size">%s</xliff:g> downloaded</string>
+    <string name="step_downloaded_of"><xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g> downloaded</string>
+    <string name="step_decoding">Decoding response</string>
+    <string name="step_syncing">Syncing changes</string>
+    <!-- How many of the changes are applied, on the line below. -->
+    <string name="step_count_of"><xliff:g id="done">%1$s</xliff:g> of <xliff:g id="count">%2$s</xliff:g></string>
+    <string name="step_downloading_recent">Downloading recent messages</string>
+    <string name="step_downloading_new">Downloading new messages</string>
+    <!-- The messages of the view that's open, such as "Combined feed" or "Mentions". -->
+    <string name="step_downloading_view">Downloading <xliff:g id="view">%s</xliff:g></string>
+    <string name="step_downloading_messages">Downloading messages</string>
+    <plurals name="step_saving_messages">
         <item quantity="one">Saving <xliff:g id="count">%s</xliff:g> message</item>
         <item quantity="other">Saving <xliff:g id="count">%s</xliff:g> messages</item>
     </plurals>
-    <string name="task_loading_feed">Loading messages</string>
-    <!-- The last line when there are more steps than lines. -->
-    <plurals name="task_more">
-        <item quantity="one">and <xliff:g id="count">%s</xliff:g> more</item>
-        <item quantity="other">and <xliff:g id="count">%s</xliff:g> more</item>
-    </plurals>
+    <string name="step_timeout">Timeout</string>
+    <string name="step_no_tcp">TCP connection failed</string>
+    <string name="step_handshake">Handshake failed</string>
+    <string name="step_certificate">Invalid certificate</string>
+    <string name="step_http">HTTP <xliff:g id="status">%d</xliff:g></string>
     <!-- The Inbox. What it says when it's empty is close to the web app's words (inbox_no_unreads.hbs). -->
     <plurals name="inbox_summary">
         <item quantity="one"><xliff:g id="unread">%1$d</xliff:g> unread in <xliff:g id="conversations">%2$d</xliff:g> conversation</item>

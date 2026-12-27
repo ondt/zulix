@@ -32,7 +32,7 @@ enum class DebugOption(val id: String, @param:StringRes val title: Int, @param:S
     TEST_NOTIFICATION("test_notification", R.string.debug_test_notification, R.string.debug_test_notification_summary),
     MESSAGE_DETAILS("message_details", R.string.debug_message_details, R.string.debug_message_details_summary),
 
-    /** What a loading screen waits for, in [dev.ondt.zulix.ui.home.StartupTasks]. */
+    /** The details of a loading screen's text, in [dev.ondt.zulix.ui.home.LoadingText]. */
     LOADING_STEPS("loading_steps", R.string.debug_loading_steps, R.string.debug_loading_steps_summary),
 
     /** Why the media viewer couldn't load a picture, under the plain words. */
