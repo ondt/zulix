@@ -43,16 +43,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.Lifecycle
@@ -93,8 +93,9 @@ import kotlin.math.roundToInt
 
 /**
  * A video in the viewer. Its first frame, or a site's picture of it, has a play button until it plays: a video file plays here
- * ([playback]), a site's opens in its app or the browser ([onPlay]). A video that plays has the whole page, with the bars over it. A double tap
- * then switches between the whole video and the video filling the screen.
+ * ([playback]), a site's opens in its app or the browser ([onPlay]). A video too high for the room between the bars has the whole page while it plays, with the bars over it. Any
+ * other stays where it is, also as the bars go. A double tap
+ * switches between the whole video and the video filling the screen.
  */
 @Composable
 internal fun VideoPage(
@@ -118,12 +119,24 @@ internal fun VideoPage(
     val isPlayer = playback.key == pageKey
     val hasVideo = isPlayer && playback.hasPicture
     val motion = MaterialTheme.motionScheme
-    val whole = animateFloatAsState(if (hasVideo) 1f else 0f, motion.defaultSpatialSpec(), label = "whole page")
-    val share = { frame.bars.value.coerceIn(0f, 1f) * (1f - whole.value) }
     var pictureAspect by remember(media) { mutableStateOf(fallbackAspect) }
     val videoSize = playback.videoSize.takeIf { isPlayer && it.width > 0 && it.height > 0 }
     val aspect = videoSize?.let { it.width.toFloat() / it.height } ?: pictureAspect
     LaunchedEffect(aspect) { aspect?.let(onAspect) }
+    val density = LocalDensity.current
+    // Whether the bars don't cover any of it even when it's as large as the page allows.
+    val isClear = aspect != null && with(density) {
+        val page = place.page.toSize()
+        val insets = frame.insets
+        val top = insets.getTop(this) + frame.topBar.toPx()
+        val bottom = insets.getBottom(this) + frame.bottomBar.toPx()
+        val sides = insets.getLeft(this, LayoutDirection.Ltr) + insets.getRight(this, LayoutDirection.Ltr)
+        val whole = fit(Size(aspect, 1f), page).size
+        whole.height <= page.height - top - bottom && whole.width <= page.width - sides
+    }
+    val takesPage = hasVideo && (playback.fills || !isClear)
+    val whole = animateFloatAsState(if (takesPage) 1f else 0f, motion.defaultSpatialSpec(), label = "whole page")
+    val share = { (if (isClear) 1f else frame.bars.value.coerceIn(0f, 1f)) * (1f - whole.value) }
     SideEffect { place.picture = fit(aspect?.let { Size(it, 1f) } ?: Size.Unspecified, place.room.toSize()).size }
     // Clipped, as a video that fills the page is larger.
     Box(Modifier.fillMaxSize().clipToBounds()) {
@@ -190,7 +203,7 @@ private fun Poster(media: ViewerMedia, onAspect: (Float) -> Unit, onPicture: (Me
         remember(media, context) { ImageRequest.Builder(context).data(media.smallPicture()).crossfade(false).build() },
         contentDescription = null,
         Modifier.fillMaxSize(),
-        contentScale = ContentScale.Fit,
+        contentScale = WholePixelFit,
         onSuccess = { state ->
             val image = state.result.image
             if (image.width > 0 && image.height > 0) onAspect(image.width.toFloat() / image.height)
@@ -237,7 +250,7 @@ internal fun PlaybackControls(playback: VideoPlayback, modifier: Modifier = Modi
         val duration = playback.duration
         val dragging = playback.seeksTo
         val shown = dragging?.let { (it * duration).toInt() } ?: position
-        Text(playerTime(shown), color = OnPicture.text, fontSize = 12.sp)
+        Text(playerTime(shown), color = OnPicture.text, style = MaterialTheme.typography.bodySmall)
         Slider(
             value = dragging ?: if (duration > 0) (shown.toFloat() / duration).coerceIn(0f, 1f) else 0f,
             onValueChange = { playback.seeksTo = it },
@@ -256,7 +269,7 @@ internal fun PlaybackControls(playback: VideoPlayback, modifier: Modifier = Modi
             ),
             modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
         )
-        Text(if (duration > 0) playerLength(duration) else "-:--", color = OnPicture.text, fontSize = 12.sp)
+        Text(if (duration > 0) playerLength(duration) else "-:--", color = OnPicture.text, style = MaterialTheme.typography.bodySmall)
         SpeedButton(playback.speed, playback::playAt, playback.choosesSpeed) { playback.choosesSpeed = it }
         ViewerButton(
             R.drawable.ic_symbol_screen_rotation,

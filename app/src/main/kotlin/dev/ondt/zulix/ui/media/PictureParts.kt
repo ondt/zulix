@@ -12,10 +12,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.ScaleFactor
 import androidx.exifinterface.media.ExifInterface
 import coil3.ImageLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -152,4 +155,19 @@ internal class PicturePart(
     private companion object {
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     }
+}
+
+/**
+ * [ContentScale.Fit], but a picture that's as good as wide or as high as its room fills it exactly, such as a screenshot on the
+ * phone it was taken on. Coil cuts the size to whole pixels, so 1079.9999 of 1080 would leave a line at the edge.
+ */
+internal object WholePixelFit : ContentScale {
+    override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
+        val scale = ContentScale.Fit.computeScaleFactor(srcSize, dstSize).scaleX
+
+        fun factor(source: Float, room: Float) = if (abs(source * scale - room) < 1f) (room + ROUNDING) / source else scale
+        return ScaleFactor(factor(srcSize.width, dstSize.width), factor(srcSize.height, dstSize.height))
+    }
+
+    private const val ROUNDING = 0.01f
 }

@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -172,7 +171,7 @@ internal fun ImagePage(
                 AsyncImage(
                     model = thumbnailRequest,
                     contentDescription = null,
-                    contentScale = ContentScale.Fit,
+                    contentScale = WholePixelFit,
                     onState = { thumbnailState = it },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -181,7 +180,7 @@ internal fun ImagePage(
                 AsyncImage(
                     model = request,
                     contentDescription = null,
-                    contentScale = ContentScale.Fit,
+                    contentScale = WholePixelFit,
                     onState = {
                         state = it
                         if (it is AsyncImagePainter.State.Success) it.result.memoryCacheKey?.let(onPicture)

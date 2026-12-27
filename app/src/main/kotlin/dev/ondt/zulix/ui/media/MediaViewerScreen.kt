@@ -65,7 +65,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -75,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.center
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toOffset
@@ -731,6 +731,10 @@ fun MediaViewerScreen(
                         }
                     },
                     onPicture = { key, picture -> smallPictures[key] = picture },
+                    playing = playback.key.takeIf { !playback.failed },
+                    shift = with(LocalDensity.current) {
+                        (insets.getRight(this, LayoutDirection.Ltr) - insets.getLeft(this, LayoutDirection.Ltr)) / 2f
+                    },
                 )
             }
         }
@@ -744,7 +748,7 @@ fun MediaViewerScreen(
 @Composable
 private fun ScrubbedPicture(media: ViewerMedia, kept: MemoryCache.Key?, isStill: Boolean, frame: ViewerFrame) {
     Box(Modifier.fillMaxSize().room(frame, null, { frame.bars.value }), Alignment.Center) {
-        SmallImage(media, !isStill, ContentScale.Fit, kept)
+        SmallImage(media, !isStill, WholePixelFit, kept)
         if (media.kind.isVideo) PlayMark()
     }
 }

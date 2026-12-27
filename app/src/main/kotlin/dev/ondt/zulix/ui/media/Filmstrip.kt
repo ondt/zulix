@@ -35,6 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -178,8 +183,8 @@ internal class Scrubbing(private val scope: CoroutineScope) {
 }
 
 /**
- * A row of small pictures of all the [media], at the bottom of the viewer: the one shown is in the middle, larger and with more room
- * around it. As in the galleries of phones, dragging it goes through the media under the finger, a fling runs on, and a tap goes to
+ * A row of small pictures of all the [media], at the bottom of the viewer: the one shown is in the middle, larger, outlined and with more room
+ * around it, and the others are darker. As in the galleries of phones, dragging it goes through the media under the finger, a fling runs on, and a tap goes to
  * an item. While pages are swiped, it moves along ([position], in items).
  */
 @Composable
@@ -192,6 +197,10 @@ internal fun Filmstrip(
     onTap: (Int) -> Unit,
     /** A small picture's key in Coil's memory cache, once it's loaded. */
     onPicture: (key: String, picture: MemoryCache.Key) -> Unit,
+    /** The video that plays, by its key, which has no play icon then. */
+    playing: String?,
+    /** How far the middle of the screen is from the strip's own, in pixels, as the system's bars differ at the sides. */
+    shift: Float,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -204,7 +213,7 @@ internal fun Filmstrip(
     // From the middle of the strip to that of the item [distance] items on.
     fun centerOf(distance: Float) = distance * pitch + distance.coerceIn(-1f, 1f) * aside
 
-    val aroundIt = ceil(width / 2 / pitch).toInt()
+    val aroundIt = ceil((width / 2f + abs(shift)) / pitch).toInt()
     val latestWindow by remember(keys, aroundIt, position) {
         derivedStateOf {
             val middle = position().roundToInt()
@@ -231,7 +240,11 @@ internal fun Filmstrip(
         content = {
             for (index in window) {
                 val item = media[index]
-                key(keys[index]) { SmallPicture(item, keys[index], scrubbing.isMoving, onPicture) }
+                key(keys[index]) {
+                    // How near the middle it is, from 0 to 1.
+                    val near = { (1f - abs(index - position())).coerceAtLeast(0f) }
+                    SmallPicture(item, keys[index], scrubbing.isMoving, hasIcon = keys[index] != playing, near, onPicture)
+                }
             }
         },
         modifier
@@ -251,10 +264,10 @@ internal fun Filmstrip(
                     true
                 }
             }
-            .pointerInput(pitch, aside, keys, position) {
+            .pointerInput(pitch, aside, shift, keys, position) {
                 detectTapGestures { at ->
                     val now = latestPosition()
-                    val distance = at.x - size.width / 2f
+                    val distance = at.x - size.width / 2f - shift
                     latestWindow.minByOrNull { abs(centerOf(it - now) - distance) }?.let(latestTap)
                 }
             }
@@ -275,7 +288,7 @@ internal fun Filmstrip(
             val top = (constraints.maxHeight - side) / 2
             placeables.forEachIndexed { index, placeable ->
                 val distance = first + index - now
-                val x = constraints.maxWidth / 2f + centerOf(distance) - side / 2f
+                val x = constraints.maxWidth / 2f + shift + centerOf(distance) - side / 2f
                 placeable.placeWithLayer(0, top) {
                     translationX = x
                     scaleX = lerp(small, 1f, (1f - abs(distance)).coerceAtLeast(0f))
@@ -287,13 +300,41 @@ internal fun Filmstrip(
 }
 
 @Composable
-private fun SmallPicture(media: ViewerMedia, key: String, isWaiting: Boolean, onPicture: (String, MemoryCache.Key) -> Unit) {
+private fun SmallPicture(
+    media: ViewerMedia,
+    key: String,
+    isWaiting: Boolean,
+    hasIcon: Boolean,
+    near: () -> Float,
+    onPicture: (String, MemoryCache.Key) -> Unit,
+) {
     Box(
-        Modifier.fillMaxSize().clip(RoundedCornerShape(Corner)).background(OnPicture.track),
+        Modifier
+            .fillMaxSize()
+            // The one shown has an outline, and the others are darker. In drawing, as it changes with every step of a drag.
+            .drawWithContent {
+                drawContent()
+                val shown = near()
+                val corner = Corner.toPx()
+                if (shown < 1f) drawRoundRect(OnPicture.behind, cornerRadius = CornerRadius(corner), alpha = DIMMED * (1f - shown))
+                if (shown > 0f) {
+                    val out = (OutlineGap + Outline / 2).toPx()
+                    drawRoundRect(
+                        OnPicture.text,
+                        topLeft = Offset(-out, -out),
+                        size = Size(size.width + 2 * out, size.height + 2 * out),
+                        cornerRadius = CornerRadius(corner + out),
+                        style = Stroke(Outline.toPx()),
+                        alpha = shown,
+                    )
+                }
+            }
+            .clip(RoundedCornerShape(Corner))
+            .background(OnPicture.track),
         contentAlignment = Alignment.Center,
     ) {
         SmallImage(media, isWaiting, ContentScale.Crop, onLoad = { onPicture(key, it) })
-        if (media.kind.isVideo) {
+        if (media.kind.isVideo && hasIcon) {
             Box(Modifier.size(Badge).clip(RoundedCornerShape(percent = 50)).background(OnPicture.bar), Alignment.Center) {
                 AppIcon(R.drawable.ic_symbol_play_arrow_filled, size = BadgeIcon, tint = OnPicture.text)
             }
@@ -356,6 +397,11 @@ private val Large = 56.dp
 private val Gap = 4.dp
 private val CurrentGap = 12.dp
 private val Corner = 8.dp
+private val Outline = 2.dp
+private val OutlineGap = 2.dp
+
+/** How dark those not shown are. */
+private const val DIMMED = 0.45f
 private val Badge = 24.dp
 private val BadgeIcon = 16.dp
 
