@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -112,6 +113,7 @@ internal fun PagePicture(
     val drag = frame.drag
     val onTap by rememberUpdatedState(frame.onTap)
     val latestDoubleTap by rememberUpdatedState(onDoubleTap)
+    SideEffect { place.onDoubleTap = onDoubleTap }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -262,8 +264,8 @@ internal fun Modifier.fadingWith(morph: EntryMorph?, layer: GraphicsLayer) = if 
 
 /**
  * The picture's room on its page: its place, inside the back gesture's layer, for the spot to be
- * found in, its top left corner on the page and its size, for the gestures, the page's size, and the
- * fitted picture's size in it.
+ * found in, its top left corner on the page and its size, for the gestures, the page's size, the
+ * fitted picture's size in it, and what a double tap does there.
  */
 internal class Place {
     var coordinates: LayoutCoordinates? = null
@@ -271,6 +273,7 @@ internal class Place {
     var room by mutableStateOf(IntSize.Zero)
     var page by mutableStateOf(IntSize.Zero)
     var picture = Size.Zero
+    var onDoubleTap: (Offset) -> Unit = {}
 }
 
 private class Morphed(val spot: SpotPlace, val aspect: Float, val progress: Float)

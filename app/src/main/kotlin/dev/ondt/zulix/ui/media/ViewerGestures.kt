@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.only
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -39,6 +40,8 @@ internal class PageZoom(val isZoomed: () -> Boolean, val onZoom: (centroid: Offs
 
 /** What [detectViewerGestures] needs of the viewer, as it is when it's asked. */
 internal class ViewerGestures(
+    /** The first finger came down, or the last one went up. */
+    val onTouch: (isDown: Boolean) -> Unit,
     /** Whether the pager is moving, as it is while it settles on a page. */
     val isPaging: () -> Boolean,
     /** Who takes a drag of one finger that started at [from] and has gone [pan] so far; never [GestureOwner.UNDECIDED]. */
@@ -51,6 +54,7 @@ internal class ViewerGestures(
 /**
  * The viewer's drags and pinches. Each gesture has one owner, decided once, and only the owner
  * moves anything:
+ * - Any touch first stops the filmstrip ([ViewerGestures.onTouch]), so what follows is for the item shown then.
  * - A touch while the pager still moves is the pager's: it catches the page.
  * - Two fingers, whenever the second lands, are the zoom's to the end, even when one lifts first.
  *   A drag to close under way springs back, and a swipe between pages under way settles back on
@@ -64,6 +68,7 @@ internal class ViewerGestures(
  */
 internal suspend fun PointerInputScope.detectViewerGestures(gestures: () -> ViewerGestures) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    gestures().onTouch(true)
     val slop = viewConfiguration.touchSlop
     var owner = if (gestures().isPaging()) GestureOwner.PAGER else GestureOwner.UNDECIDED
     var drag: DragToClose? = null
@@ -122,7 +127,26 @@ internal suspend fun PointerInputScope.detectViewerGestures(gestures: () -> View
         } while (event.changes.any { it.pressed })
         ended = true
     } finally {
+        gestures().onTouch(false)
         // Also when the gesture is cut short, so the picture never stays half dragged.
         drag?.onEnd(if (ended) velocity.calculateVelocity().let { Offset(it.x, it.y) } else Offset.Zero, !ended)
     }
 }
+
+/**
+ * Taps that stopped the filmstrip ([hasStopped]). Until then another page was under the finger, which goes with the first tap, so
+ * neither page would see both taps of a double tap. They see none of these.
+ */
+internal suspend fun PointerInputScope.detectStoppingTaps(hasStopped: () -> Boolean, onTap: () -> Unit, onDoubleTap: (Offset) -> Unit) =
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (!hasStopped()) return@awaitEachGesture
+        val first = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+        first.consume()
+        val again = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        }
+        val second = again?.let { waitForUpOrCancellation(PointerEventPass.Initial) }
+        second?.consume()
+        if (second != null) onDoubleTap(second.position) else onTap()
+    }

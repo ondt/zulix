@@ -1,17 +1,17 @@
 package dev.ondt.zulix.ui.media
 
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.AnimationState
-import androidx.compose.animation.core.FloatExponentialDecaySpec
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.core.generateDecayAnimationSpec
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.snapFlingBehavior
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +25,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,12 +78,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.round
 import kotlin.math.roundToInt
-import kotlin.math.sign
+import kotlin.math.sqrt
 
 /**
  * The filmstrip while it's moved by itself, by a finger, a fling or a tap, rather than along with the pages. The viewer then shows
  * the small picture of the item in the middle, and the pager only goes there at the end ([onArrive]).
+ *
+ * Only one of the two is ever moved. A touch on the picture ends the strip's movement at once ([touch]), so that the pager has the
+ * item shown before the finger has moved, and the strip ends the pager's when it's dragged or tapped.
  *
  * Positions are in items. Its own is counted from the item the viewer opened with, which stays right while older ones are put before it.
  */
@@ -90,11 +96,13 @@ import kotlin.math.sign
 internal class Scrubbing(private val scope: CoroutineScope) {
     private var own by mutableStateOf<Float?>(null)
 
+    /** How far it still is from where the pager is, once that has been stopped between two items. */
+    private var lean by mutableFloatStateOf(0f)
+
     /** The place of the item the viewer opened with among all [count] of them. */
     var origin by mutableIntStateOf(0)
     var count by mutableIntStateOf(1)
 
-    /** Until the pager is there too. */
     val isRunning by derivedStateOf { own != null }
 
     /** Whether a finger, or the fling after it, moves it. */
@@ -105,64 +113,109 @@ internal class Scrubbing(private val scope: CoroutineScope) {
     var isMoving by mutableStateOf(false)
         private set
 
-    /** Brings the pager to the item, and returns once its page can be seen. */
-    var onArrive: suspend (index: Int) -> Unit = {}
+    /** Has the pager at the item in its next layout, and ends whatever moves it. */
+    var onArrive: (index: Int) -> Unit = {}
     private var job: Job? = null
+    private var isPictureTouched = false
 
-    /** Where it is with [origin] as the caller has it, or null while it follows the pager. */
-    fun position(origin: Int): Float? = own?.plus(origin)
+    /** Where it is with [origin] as the caller has it, and the pager at [paged]. */
+    fun position(origin: Int, paged: () -> Float): Float = own?.plus(origin) ?: (paged() + lean)
 
     private fun range() = -origin.toFloat()..(count - 1 - origin).toFloat().coerceAtLeast(-origin.toFloat())
 
-    fun start(from: Float) {
+    /** A finger is on the picture, or no longer is. Returns whether that stopped the strip. */
+    fun touch(isDown: Boolean): Boolean {
+        isPictureTouched = isDown
+        return isDown && stop()
+    }
+
+    /** Ends its movement with the item in its middle, and leaves the rest to the pager. */
+    fun stop(): Boolean {
+        val at = own ?: return false
+        arrive()
+        val rest = at - at.roundToInt()
+        lean = rest
+        job = scope.launch {
+            withContext(FullDuration) { animate(rest, 0f, animationSpec = LeanSpec) { value, _ -> lean = value } }
+        }
+        return true
+    }
+
+    private fun arrive() {
         job?.cancel()
-        if (own == null) own = (from - origin).coerceIn(range())
-        isByHand = true
+        isMoving = false
+        isByHand = false
+        own?.let { onArrive(it.roundToInt() + origin) }
+        own = null
+    }
+
+    /** Takes over from the pager, which is at [from]. */
+    private fun take(from: Float) {
+        job?.cancel()
+        if (own == null) {
+            onArrive(from.roundToInt())
+            own = (from - origin).coerceIn(range())
+            lean = 0f
+        }
         isMoving = true
+    }
+
+    fun start(from: Float) {
+        if (isPictureTouched) return
+        take(from)
+        isByHand = true
     }
 
     fun moveBy(items: Float) {
         own = own?.plus(items)?.coerceIn(range())
     }
 
-    /** Let go at [velocity] items a second: it runs on and stops with an item in the middle. */
-    fun release(velocity: Float) = run {
-        val from = own ?: return@run
-        val carried = from + (FlingDecay.getTargetValue(0f, velocity))
-        val target = carried.coerceIn(range()).roundToInt().toFloat()
-        val way = target - from
-        if (abs(way) >= 1f && sign(way) == sign(velocity)) {
-            // The speed that ends exactly there, which differs little from the finger's.
-            val exact = way * FLING_FRICTION * DECAY_FRICTION + sign(way) * FLING_END
-            // As with Android's own lists, flings don't follow the animation scale.
-            withContext(FullDuration) {
-                AnimationState(from, exact).animateDecay(FlingDecay.generateDecayAnimationSpec<Float>()) { own = value }
+    /** Let go at [velocity] pixels a second, with items [pitch] pixels apart: it runs on and snaps to an item. */
+    fun release(velocity: Float, pitch: Float) {
+        if (own == null) return
+        val strip = object : ScrollScope {
+            override fun scrollBy(pixels: Float): Float {
+                val before = own ?: return 0f
+                moveBy(pixels / pitch)
+                return ((own ?: before) - before) * pitch
             }
-        } else {
-            animate(from, target, velocity, SnapSpec) { value, _ -> own = value.coerceIn(range()) }
         }
-        own = target
+        val fling = snapFlingBehavior(Snapping(pitch), exponentialDecay(FLING_FRICTION), SnapSpec)
+        job = scope.launch {
+            with(fling) { strip.performFling(velocity) }
+            arrive()
+        }
     }
 
     fun goTo(index: Int, from: Float, spec: AnimationSpec<Float>) {
+        if (isPictureTouched) return
+        take(from)
         isByHand = false
-        run {
-            val start = own ?: (from - origin)
-            val target = (index - origin).toFloat()
-            animate(start, target, animationSpec = spec) { value, _ -> own = value.coerceIn(range()) }
-            own = target
+        job = scope.launch {
+            animate(own ?: return@launch, (index - origin).toFloat(), animationSpec = spec) { value, _ -> own = value.coerceIn(range()) }
+            arrive()
         }
     }
 
-    private fun run(move: suspend () -> Unit) {
-        job?.cancel()
-        job = scope.launch {
-            isMoving = true
-            move()
-            isMoving = false
-            isByHand = false
-            own?.let { onArrive(it.roundToInt() + origin) }
-            own = null
+    /** A fling slows down only to [SNAP_SPEED], and from there goes to the item it's heading for. */
+    private inner class Snapping(private val pitch: Float) : SnapLayoutInfoProvider {
+        override fun calculateApproachOffset(velocity: Float, decayOffset: Float): Float {
+            // With an exponential decay, the way is in proportion to the speed it loses.
+            val lost = (abs(velocity) - SNAP_SPEED * pitch).coerceAtLeast(0f)
+            return if (velocity == 0f) 0f else decayOffset * lost / abs(velocity)
+        }
+
+        override fun calculateSnapOffset(velocity: Float): Float {
+            val at = own ?: return 0f
+            val speed = velocity / pitch
+            // The least the spring needs to stop from that speed without a jolt or going too far.
+            val soonest = at + speed / sqrt(SNAP_STIFFNESS)
+            val target = when {
+                abs(speed) < HELD_SPEED -> round(at)
+                speed > 0f -> ceil(soonest)
+                else -> floor(soonest)
+            }
+            return (target.coerceIn(range()) - at) * pitch
         }
     }
 
@@ -170,15 +223,27 @@ internal class Scrubbing(private val scope: CoroutineScope) {
         override val scaleFactor = 1f
     }
 
+    /**
+     * How the strip runs on and stops. At [SNAP_SPEED], a fling of any strength has only a snap of at most 0.35 s left, while the rest
+     * of the decay would take 1.4 s for four more items. The spring goes on at about that speed, neither slower nor faster.
+     * As with Android's own lists, none of it follows the animation scale.
+     */
     private companion object {
-        /** The friction of Compose's exponential decay, and how much of it the strip has. */
-        const val DECAY_FRICTION = 4.2f
+        /** Of Compose's exponential decay. */
         const val FLING_FRICTION = 0.6f
 
-        /** In items a second, how slow a fling is at its end. */
-        const val FLING_END = 0.3f
-        val FlingDecay = FloatExponentialDecaySpec(FLING_FRICTION, FLING_END)
-        val SnapSpec = spring<Float>(stiffness = 600f)
+        /** In items a second. */
+        const val SNAP_SPEED = 10f
+        const val SNAP_STIFFNESS = 600f
+
+        /** Let go more slowly, it was held, and goes to the nearest item. */
+        const val HELD_SPEED = 1f
+
+        /** In pixels, until within half of one. */
+        val SnapSpec = spring(stiffness = SNAP_STIFFNESS, visibilityThreshold = 0.5f)
+
+        /** The same in items. */
+        val LeanSpec = spring(stiffness = SNAP_STIFFNESS, visibilityThreshold = 0.004f)
     }
 }
 
@@ -276,7 +341,7 @@ internal fun Filmstrip(
                 Orientation.Horizontal,
                 startDragImmediately = scrubbing.isByHand,
                 onDragStarted = { scrubbing.start(latestPosition()) },
-                onDragStopped = { scrubbing.release(-it / pitch) },
+                onDragStopped = { scrubbing.release(-it, pitch) },
             ),
     ) { measurables, constraints ->
         val first = window.first

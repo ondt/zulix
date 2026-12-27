@@ -206,7 +206,7 @@ fun MediaViewerScreen(
     // Where the filmstrip is, in items.
     val position: () -> Float = remember(paged, origin) {
         {
-            (scrubbing.position(origin) ?: (paged() + pager.currentPageOffsetFraction)).coerceIn(0f, indexes.size.coerceAtLeast(1) - 1f)
+            scrubbing.position(origin) { paged() + pager.currentPageOffsetFraction }.coerceIn(0f, indexes.size.coerceAtLeast(1) - 1f)
         }
     }
     val scrubbed by remember(position) { derivedStateOf { if (scrubbing.isRunning) position().roundToInt() else null } }
@@ -220,6 +220,8 @@ fun MediaViewerScreen(
     val pictures = remember { mutableStateMapOf<String, MemoryCache.Key>() }
     // Pages with something to see on them.
     val ready = remember { mutableStateMapOf<String, Unit>() }
+    // The item the filmstrip has stopped at, whose small picture stays over its page until there's something to see on that.
+    var arrived by remember { mutableStateOf<String?>(null) }
     val zoomSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val zooming = remember { arrayOfNulls<Job>(1) }
     val setZoom = { key: String, zoom: Zoom ->
@@ -316,6 +318,7 @@ fun MediaViewerScreen(
     // Going back, the feed is at the one shown, even where it opened elsewhere for more of them.
     // It's told before it shows again, as it scrolls there only as it comes back.
     val back = {
+        scrubbing.stop()
         item?.let { viewModel.follow(it, scroll = moved) }
         onBack()
     }
@@ -325,6 +328,9 @@ fun MediaViewerScreen(
     LaunchedEffect(isClosing) {
         if (!isClosing) return@LaunchedEffect
         playback.pause()
+        scrubbing.stop()
+        // The page is what shrinks.
+        arrived = null
         item?.let { viewModel.follow(it, scroll = false) }
     }
     // Until it's done opening, a drag doesn't close it.
@@ -476,6 +482,11 @@ fun MediaViewerScreen(
 
     val hasStrip = media.size > 1
     val stripHeight = if (hasStrip) FilmstripHeight else 0.dp
+    val onTap = {
+        barsHidden = !barsHidden
+        hidByThemselves = false
+    }
+    val latestTap by rememberUpdatedState(onTap)
     val frameWith = { bottomBar: Dp ->
         ViewerFrame(
             morph = morph,
@@ -485,25 +496,28 @@ fun MediaViewerScreen(
             topBar = barHeight,
             bottomBar = bottomBar,
             drag = drag,
-            onTap = {
-                barsHidden = !barsHidden
-                hidByThemselves = false
-            },
+            onTap = onTap,
         )
     }
     val latestIndexes by rememberUpdatedState(indexes)
     val latestKeys by rememberUpdatedState(keys)
     val olderOffset by rememberUpdatedState(olderPages)
-    scrubbing.onArrive = arrive@{ index ->
-        val key = latestKeys.getOrNull(index) ?: return@arrive
-        if (paged() != index) pager.scrollToPage(olderOffset + index)
-        // The small picture stays over the page until that has something to see.
+    scrubbing.onArrive = { index ->
+        // Before the next layout, so that a swipe that begins now already moves this page.
+        if (pager.isScrollInProgress || paged() != index) pager.requestScrollToPage(olderOffset + index)
+        arrived = latestKeys.getOrNull(index)?.takeIf { it !in ready }
+    }
+    LaunchedEffect(arrived) {
+        val key = arrived ?: return@LaunchedEffect
         withTimeoutOrNull(ARRIVE_MILLIS) { snapshotFlow { key in ready || key !in latestIndexes }.first { it } }
         repeat(2) { withFrameNanos {} }
+        arrived = null
     }
 
     val isOnBarEdge = rememberBarEdges()
+    val hasStopped = remember { booleanArrayOf(false) }
     val gestures = ViewerGestures(
+        onTouch = { isDown -> hasStopped[0] = scrubbing.touch(isDown) },
         isPaging = { pager.isScrollInProgress },
         ownerOf = { from, pan ->
             val zoom = currentKey?.let(zooms::get) ?: Zoom()
@@ -525,7 +539,8 @@ fun MediaViewerScreen(
         },
         zoomer = zoomer@{
             val key = currentKey?.takeIf { item?.kind == MediaKind.IMAGE } ?: return@zoomer null
-            val place = places[key] ?: return@zoomer null
+            // A page the filmstrip was just stopped at is only there in the next frame, and a quick pinch may be over by then.
+            val place = places.getOrPut(key) { Place() }
             PageZoom(
                 isZoomed = { (zooms[key]?.scale ?: Zoom.MIN) > Zoom.MIN },
                 onZoom = { centroid, pan, change ->
@@ -567,8 +582,15 @@ fun MediaViewerScreen(
             // Before the pager's own handling, so it sees only what's left to it.
             Modifier.fillMaxSize()
                 .graphicsLayer { alpha = if (hasScrubbed()) 0f else 1f }
-                .pointerInput(Unit) { detectViewerGestures { latestGestures } },
-            pageSpacing = 16.dp,
+                .pointerInput(Unit) { detectViewerGestures { latestGestures } }
+                .pointerInput(Unit) {
+                    detectStoppingTaps(
+                        { hasStopped[0] },
+                        onTap = { latestTap() },
+                        onDoubleTap = { places[currentKeyNow]?.onDoubleTap?.invoke(it) },
+                    )
+                },
+            pageSpacing = PageSpacing,
             beyondViewportPageCount = 1,
             key = { page ->
                 when (val index = page - olderPages) {
@@ -595,52 +617,62 @@ fun MediaViewerScreen(
             val isCurrent = { pager.currentPage == page }
             val fallbackAspect = opened?.aspect?.takeIf { key == openedKey }
             DisposableEffect(key) { onDispose { ready -= key } }
-            if (shown.kind.isVideo) {
-                VideoPage(
-                    media = shown,
-                    pageKey = key,
-                    place = place,
-                    playback = playback,
-                    isCurrent = isCurrent,
-                    frame = frame,
-                    barsShown = !barsHidden,
-                    startsSoon = playsAtOnce && key == openedKey,
-                    fallbackAspect = fallbackAspect,
-                    onPlay = {
-                        if (shown.kind == MediaKind.VIDEO) {
-                            playback.start(key, absolute(shown.url))
-                        } else {
-                            environment.onOpenVideo(shown.url, false)
-                        }
-                    },
-                    onOpenExternally = { onOpenExternally(shown) },
-                    onAspect = { aspects[key] = it },
-                    onPicture = { pictures[key] = it },
-                    onReady = { ready[key] = Unit },
-                )
-                return@HorizontalPager
+            // Not under the small picture, where the page would still say that it's loading.
+            Box(Modifier.graphicsLayer { alpha = if (arrived == key) 0f else 1f }) {
+                if (shown.kind.isVideo) {
+                    VideoPage(
+                        media = shown,
+                        pageKey = key,
+                        place = place,
+                        playback = playback,
+                        isCurrent = isCurrent,
+                        frame = frame,
+                        barsShown = !barsHidden,
+                        startsSoon = playsAtOnce && key == openedKey,
+                        fallbackAspect = fallbackAspect,
+                        onPlay = {
+                            if (shown.kind == MediaKind.VIDEO) {
+                                playback.start(key, absolute(shown.url))
+                            } else {
+                                environment.onOpenVideo(shown.url, false)
+                            }
+                        },
+                        onOpenExternally = { onOpenExternally(shown) },
+                        onAspect = { aspects[key] = it },
+                        onPicture = { pictures[key] = it },
+                        onReady = { ready[key] = Unit },
+                    )
+                } else {
+                    ImagePage(
+                        place = place,
+                        url = absolute(shown.source ?: shown.url),
+                        thumbnail = shown.thumbnail?.let(absolute),
+                        loadsFull = distance == 0 || distance == direction,
+                        isSettled = key == settledKey,
+                        isWaiting = status != ConnectionStatus.LIVE,
+                        title = shown.title,
+                        placeholder = opened?.cacheKey?.takeIf { key == openedKey },
+                        fallbackAspect = fallbackAspect,
+                        zoom = zooms[key] ?: Zoom(),
+                        onZoom = { setZoom(key, it) },
+                        onAnimateZoom = { animateZoom(key, it) },
+                        isCurrent = isCurrent,
+                        frame = frame,
+                        onAspect = { aspects[key] = it },
+                        onPicture = { pictures[key] = it },
+                        onReady = { ready[key] = Unit },
+                    )
+                }
             }
-            ImagePage(
-                place = place,
-                url = absolute(shown.source ?: shown.url),
-                thumbnail = shown.thumbnail?.let(absolute),
-                loadsFull = distance == 0 || distance == direction,
-                isSettled = key == settledKey,
-                isWaiting = status != ConnectionStatus.LIVE,
-                title = shown.title,
-                placeholder = opened?.cacheKey?.takeIf { key == openedKey },
-                fallbackAspect = fallbackAspect,
-                zoom = zooms[key] ?: Zoom(),
-                onZoom = { setZoom(key, it) },
-                onAnimateZoom = { animateZoom(key, it) },
-                isCurrent = isCurrent,
-                frame = frame,
-                onAspect = { aspects[key] = it },
-                onPicture = { pictures[key] = it },
-                onReady = { ready[key] = Unit },
-            )
         }
-        if (hasScrubbed() && item != null) ScrubbedPicture(item, smallPictures[currentKey], !scrubbing.isMoving, frameWith(stripHeight))
+        val overlaid = if (hasScrubbed()) currentKey else arrived
+        val overlaidIndex = indexes[overlaid]
+        if (overlaidIndex != null) {
+            ScrubbedPicture(media[overlaidIndex], smallPictures[overlaid], !scrubbing.isMoving, frameWith(stripHeight)) {
+                // Along with its page, once that can be swiped or dragged.
+                if (scrubbing.isRunning) 0f else pager.getOffsetDistanceInPages(olderPages + overlaidIndex)
+            }
+        }
         TopAppBar(
             title = {
                 Column {
@@ -730,7 +762,7 @@ fun MediaViewerScreen(
                     position,
                     scrubbing,
                     onTap = { index ->
-                        if (abs(index - paged()) == 1 && !scrubbing.isRunning) {
+                        if (abs(index - paged()) == 1 && !scrubbing.isRunning && !pager.isScrollInProgress) {
                             scope.launch { pager.animateScrollToPage(olderOffset + index) }
                         } else if (index != current) {
                             scrubbing.goTo(index, position(), zoomSpec)
@@ -749,15 +781,25 @@ fun MediaViewerScreen(
 
 /**
  * The small picture of the [media] in the middle of the filmstrip while that's moved, as large as its page will have it. What's in
- * memory ([kept]) shows at once.
+ * memory ([kept]) shows at once. It's [pagesAway] from the middle.
  */
 @Composable
-private fun ScrubbedPicture(media: ViewerMedia, kept: MemoryCache.Key?, isStill: Boolean, frame: ViewerFrame) {
-    Box(Modifier.fillMaxSize().room(frame, null, { frame.bars.value }), Alignment.Center) {
+private fun ScrubbedPicture(media: ViewerMedia, kept: MemoryCache.Key?, isStill: Boolean, frame: ViewerFrame, pagesAway: () -> Float) {
+    val layer = Modifier.graphicsLayer {
+        val shown = Zoom().dragged(frame.drag)
+        scaleX = shown.scale
+        scaleY = shown.scale
+        translationX = shown.offset.x + pagesAway() * (size.width + PageSpacing.toPx())
+        translationY = shown.offset.y
+        alpha = frame.drag.alpha()
+    }
+    Box(Modifier.fillMaxSize().then(layer).room(frame, null, { frame.bars.value }), Alignment.Center) {
         SmallImage(media, !isStill, WholePixelFit, kept)
         if (media.kind.isVideo) PlayMark()
     }
 }
+
+private val PageSpacing = 16.dp
 
 /** What the viewer opened from: the picture in Coil's memory cache, and its width over its height. */
 private class Opened(val cacheKey: MemoryCache.Key?, val aspect: Float)
