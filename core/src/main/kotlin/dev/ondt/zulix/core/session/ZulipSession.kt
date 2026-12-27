@@ -338,6 +338,24 @@ class ZulipSession(
     /** Finds out which channels someone is subscribed to, unless that's known. Ask again once connected again, as events may be missing. */
     suspend fun findChannelsOf(userId: Int) = peoplesChannels.find(userId)
 
+    private val channelsSubscribers = ChannelsSubscribers(api, confined)
+
+    /** Who is subscribed to a channel for which [findSubscribersOf] found out, kept in step with events. Null until it has. */
+    fun subscribersOf(channelId: Int): Flow<Set<Int>?> =
+        combine(channelsSubscribers.known.map { it[channelId] }, state.filterNotNull().map { it.selfUserId to (channelId in it.channels) }) {
+                ids,
+                (you, isIn),
+            ->
+            when {
+                ids == null || (you in ids) == isIn -> ids
+                isIn -> ids + you
+                else -> ids - you
+            }
+        }.distinctUntilChanged()
+
+    /** Finds out who is subscribed to a channel, unless that's known. Ask again once connected again, as events may be missing. */
+    suspend fun findSubscribersOf(channelId: Int) = channelsSubscribers.find(channelId)
+
     /**
      * Tells the server you're active while [isOnScreen] says so, like the other Zulip apps.
      * [hadUserInput] is set by the app at each touch or key, and cleared here once reported.
@@ -866,6 +884,7 @@ class ZulipSession(
             }
         }
         peoplesChannels.onRegister()
+        channelsSubscribers.onRegister()
         val state = watch.over(told)
         watch.end()
         openWatch?.end()
@@ -1855,7 +1874,11 @@ class ZulipSession(
     }
 
     private fun apply(event: Event, before: RealmState, after: RealmState) {
-        if (event is Event.SubscribersChanged) peoplesChannels.hear(event)
+        if (event is Event.SubscribersChanged) {
+            peoplesChannels.hear(event)
+            channelsSubscribers.hear(event)
+        }
+        if (event is Event.ChannelsDeleted) channelsSubscribers.forget(event.channelIds)
         _state.value = after
         val seq = store.onEvent(event, after.selfUserId) { after.channels[it]?.historyPublicToSubscribers } ?: 0
         store.onChannels(event, { before.channels[it]?.isPrivate == true }) { before.channel(it)?.historyPublicToSubscribers }
