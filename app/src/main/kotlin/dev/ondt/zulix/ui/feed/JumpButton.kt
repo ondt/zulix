@@ -289,7 +289,7 @@ private fun DownButton(count: Int, tellsHold: Boolean, onTold: () -> Unit, onDow
             }
             AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = null)
         }
-        hint.Tooltip(stringResource(R.string.hold_to_newest), 40.dp)
+        hint.Tooltip(stringResource(R.string.hold_to_newest), jumpButtonHeight())
     }
 }
 

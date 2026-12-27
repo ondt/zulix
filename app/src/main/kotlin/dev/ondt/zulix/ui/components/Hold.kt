@@ -146,6 +146,9 @@ internal fun rememberHeldName() = remember { HeldName() }
 /** As long as Material's own shows at least. */
 private val SHOWN_FOR = 1500.milliseconds
 
+/** As in Material's tooltips for the web. Compose's let a long one next to the edge touch it. */
+private val ToScreenEdge = 8.dp
+
 /** Above the button, or below one in a top bar: Material's would be over the clock there. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -153,15 +156,18 @@ private fun rememberBelowStatusBar(): PopupPositionProvider {
     val above = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above)
     val below = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below)
     val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current)
-    return remember(above, below, statusBar) {
+    val margin = with(LocalDensity.current) { ToScreenEdge.roundToPx() }
+    return remember(above, below, statusBar, margin) {
         object : PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: IntRect,
                 windowSize: IntSize,
                 layoutDirection: LayoutDirection,
                 popupContentSize: IntSize,
-            ) = above.calculatePosition(anchorBounds, windowSize, layoutDirection, popupContentSize).takeIf { it.y >= statusBar }
-                ?: below.calculatePosition(anchorBounds, windowSize, layoutDirection, popupContentSize)
+            ) = (
+                above.calculatePosition(anchorBounds, windowSize, layoutDirection, popupContentSize).takeIf { it.y >= statusBar }
+                    ?: below.calculatePosition(anchorBounds, windowSize, layoutDirection, popupContentSize)
+                ).let { it.copy(x = it.x.coerceIn(margin, maxOf(margin, windowSize.width - popupContentSize.width - margin))) }
         }
     }
 }
