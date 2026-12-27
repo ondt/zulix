@@ -4,102 +4,221 @@ on:
   push:
   workflow_dispatch:
 
-# Jobs get a read-only token unless they ask for more.
-permissions:
-  contents: read
+# Each job asks for what it needs.
+permissions: {}
 
-# A newer push to the same branch makes the older run pointless.
+# A newer push to the same branch makes the older run pointless. A release is never stopped halfway.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 # Actions are pinned to commit SHAs, since a tag can be moved. To update one, take the SHA of its new release tag.
+#
+# A tag v<versionName> on main becomes a GitHub release: the job build makes the APK and checks the code, sign puts the
+# prod key's signature on that APK, and publish makes the release of it. The key is in the environment "release" and
+# reaches one step of sign. GitHub starts nothing at all for tags when more than three are pushed at once: then run this
+# workflow by hand on the tag.
 jobs:
-  # Whether a v* tag gets a signed release: only with the prod key in the repository secrets. GitHub starts nothing at
-  # all for tags when more than three are pushed at once.
-  key:
+  # Whether a v* tag gets a release. Without the environment none does, and nothing is built, since the push of main
+  # builds the code anyway.
+  tag:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    outputs:
-      present: ${{ steps.key.outputs.present }}
-    steps:
-      - name: Look for the prod key
-        id: key
-        env:
-          ZULIX_KEYSTORE: ${{ secrets.ZULIX_KEYSTORE }}
-        run: |
-          if [ -n "$ZULIX_KEYSTORE" ]; then
-            echo "present=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "::notice::No ZULIX_KEYSTORE secret, so no signed release for $GITHUB_REF_NAME."
-          fi
-
-  # A v* tag without a release builds nothing, since the push of main builds the code anyway. With a release the check
-  # runs here too, so that nothing unchecked is released. !cancelled() lets this run when the key job is skipped.
-  build:
-    needs: key
-    if: ${{ !cancelled() && (!startsWith(github.ref, 'refs/tags/v') || needs.key.outputs.present == 'true') }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-
-      # Caches ~/.gradle; Gradle itself runs inside the Nix shell.
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-
-      - name: Format, lint, test and build
-        run: nix run .#check
-
-      # The sandboxed build, which also proves deps.json is complete.
-      - name: Build release APK
-        run: nix build --print-build-logs
-
-  # On a v* tag: sign the sandbox-built APK with the prod key from the repository secrets ZULIX_KEYSTORE (the
-  # key file as base64, from `base64 -w0 <key file>`) and ZULIX_KEYSTORE_PASSWORD, then attach it to a GitHub Release
-  # for the tag.
-  release:
-    needs: [key, build]
-    if: needs.key.outputs.present == 'true'
-    runs-on: ubuntu-latest
     permissions:
-      contents: write
-    env:
-      ZULIX_KEYSTORE: ${{ secrets.ZULIX_KEYSTORE }}
-      ZULIX_KEYSTORE_PASSWORD: ${{ secrets.ZULIX_KEYSTORE_PASSWORD }}
+      actions: read # for the environment
+      contents: read
+    outputs:
+      release: ${{ steps.tag.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-
-      - name: Check the tag against the version
+      - name: Check the tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(nix eval --raw .#release.version)
+          version=$(sed -n 's/^ *versionName = "\([^"]*\)"$/\1/p' app/build.gradle.kts)
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match versionName $version; tag v$version instead."
             exit 1
           fi
 
-      - name: Sign the release APK
-        run: nix run --print-build-logs .#release-prod
+          # Seen from main, a commit on it is behind or the same.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$(git rev-parse HEAD)?per_page=1" --jq .status)
+          if [ "$status" != behind ] && [ "$status" != identical ]; then
+            echo "::error::Tag $GITHUB_REF_NAME isn't on main."
+            exit 1
+          fi
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          if ! gh api "repos/$GITHUB_REPOSITORY/environments/release" --silent 2>error; then
+            grep -q "HTTP 404" error || { cat error >&2; exit 1; }
+            echo "::notice::This repository has no environment \"release\" with the prod key, so $GITHUB_REF_NAME gets no release."
+            exit 0
+          fi
+          echo "release=true" >>"$GITHUB_OUTPUT"
+
+  # !cancelled() lets this run when the tag job is skipped.
+  build:
+    needs: tag
+    if: ${{ !cancelled() && (!startsWith(github.ref, 'refs/tags/v') || needs.tag.outputs.release == 'true') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      checksums: ${{ steps.release.outputs.checksums }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: zulix-release
-          path: |
-            out/zulix-*.apk
-            out/zulix-*-mapping.txt
+          persist-credentials: false
 
-      - name: Attach the APK to the GitHub Release
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      # The sandboxed build, which also proves deps.json is complete. It comes before the check, whose Gradle runs outside
+      # the sandbox and could change what a release is made of.
+      - name: Build release APK
+        id: release
+        run: |
+          nix build --print-build-logs
+          mkdir release
+          cp result/* release/
+          {
+            echo "checksums<<END"
+            (cd release && sha256sum -- *)
+            echo "END"
+          } >>"$GITHUB_OUTPUT"
+
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built
+          path: release/
+          if-no-files-found: error
+          overwrite: true # by a second attempt
+
+      # Caches ~/.gradle; Gradle itself runs inside the Nix shell. A release takes nothing from earlier runs.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: ${{ startsWith(github.ref, 'refs/tags/v') }}
+
+      - name: Format, lint, test and build
+        run: nix run .#check
+
+  # The environment "release" has the secrets ZULIX_KEYSTORE (the key file as base64, from `base64 -w0 <key file>`) and
+  # ZULIX_KEYSTORE_PASSWORD, and the variable ZULIX_SIGNER (the SHA-256 of the key's certificate, which is public).
+  # Its rules decide who has to approve this job, and until then the job gets none of them.
+  sign:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: release
+      deployment: false
+    permissions:
+      contents: read
+    outputs:
+      checksums: ${{ steps.sign.outputs.checksums }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      - name: Get the signing script
+        run: nix build --print-build-logs --out-link signer .#sign-release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+          path: built
+
+      - name: Compare the APK with what was built
+        working-directory: built
+        env:
+          CHECKSUMS: ${{ needs.build.outputs.checksums }}
+        run: sha256sum --check --strict <<<"$CHECKSUMS"
+
+      # The only step that sees the key.
+      - name: Sign the APK
+        id: sign
+        env:
+          ZULIX_KEYSTORE: ${{ secrets.ZULIX_KEYSTORE }}
+          ZULIX_KEYSTORE_PASSWORD: ${{ secrets.ZULIX_KEYSTORE_PASSWORD }}
+          ZULIX_SIGNER: ${{ vars.ZULIX_SIGNER }}
+        run: |
+          if [ -z "$ZULIX_KEYSTORE" ]; then
+            echo "::notice::The environment \"release\" has no secret ZULIX_KEYSTORE, so $GITHUB_REF_NAME gets no release."
+            exit 0
+          fi
+          if [ -z "$ZULIX_SIGNER" ]; then
+            echo "::error::The environment \"release\" has no variable ZULIX_SIGNER, the SHA-256 of the prod key's certificate."
+            exit 1
+          fi
+          export ZULIX_VERSION=${GITHUB_REF_NAME#v}
+          export ZULIX_APK=built/zulix-$ZULIX_VERSION.apk ZULIX_MAPPING=built/zulix-$ZULIX_VERSION-mapping.txt
+          signer/bin/zulix-sign-release
+          {
+            echo "checksums<<END"
+            (cd out && sha256sum -- *)
+            echo "END"
+          } >>"$GITHUB_OUTPUT"
+
+      - if: steps.sign.outputs.checksums != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: out/
+          if-no-files-found: error
+          overwrite: true # by a second attempt
+
+  # Has no key, and runs nothing from the repository.
+  publish:
+    needs: sign
+    if: needs.sign.outputs.checksums != ''
+    runs-on: ubuntu-latest
+    permissions:
+      attestations: write
+      contents: write # for the release
+      id-token: write # for the attestation's certificate
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: signed
+
+      - name: Compare the APK with what was signed
+        working-directory: signed
+        env:
+          CHECKSUMS: ${{ needs.sign.outputs.checksums }}
+        run: sha256sum --check --strict <<<"$CHECKSUMS"
+
+      # Proves which commit and workflow made the APK: gh attestation verify <APK> -R <repository>. GitHub has it for all
+      # public repositories, and for private ones only on its Enterprise plan.
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: signed/*
+
+      # A draft until all files are in it, as a published release may be immutable. The rest of a stopped run is
+      # replaced, a published release never is.
+      - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" out/zulix-*.apk --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" out/zulix-*.apk --verify-tag --generate-notes
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>error); then
+            if [ "$draft" != true ]; then
+              echo "::error::$GITHUB_REF_NAME is released already, and a release is never replaced."
+              exit 1
+            fi
+            gh release delete "$GITHUB_REF_NAME" --yes
+          elif ! grep -q "release not found" error; then
+            cat error >&2
+            exit 1
           fi
+          gh release create "$GITHUB_REF_NAME" signed/* --draft --verify-tag --generate-notes --title "Zulix ${GITHUB_REF_NAME#v}"
+          id=$(gh release view "$GITHUB_REF_NAME" --json databaseId --jq .databaseId)
+          # "legacy" goes by the version, so that an older one released later doesn't become the latest.
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=legacy --silent

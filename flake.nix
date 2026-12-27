@@ -200,10 +200,11 @@
                 exec ${lib.getExe installAndRun} "$apk"
               '';
 
-          # Re-signs the sandbox-built APK with the prod key, which never enters the store.
-          releaseProd = pkgs.writeShellApplication {
-            name = "zulix-release-prod";
-            meta.description = "Release build signed with your own key: release-prod -- <key file> (or ZULIX_KEYSTORE and ZULIX_KEYSTORE_PASSWORD), into out/zulix-<version>.apk; installs nothing";
+          # Re-signs a sandbox-built APK with the prod key, which never enters the store. It takes the APK from ZULIX_APK
+          # and builds none, so the release workflow signs exactly what another job built and checked.
+          signRelease = pkgs.writeShellApplication {
+            name = "zulix-sign-release";
+            meta.description = "Sign the release APK in ZULIX_APK with the prod key, for the release workflow";
             runtimeInputs = [
               jdk
               pkgs.coreutils
@@ -211,15 +212,21 @@
               pkgs.gnugrep
               pkgs.gnused
             ];
+            text = ''
+              export PATH="${env.BUILD_TOOLS}:$PATH"
+            ''
+            + builtins.readFile ./nix/sign-release.sh;
+          };
+
+          releaseProd = pkgs.writeShellApplication {
+            name = "zulix-release-prod";
+            meta.description = "Release build signed with your own key: release-prod -- <key file> (or ZULIX_KEYSTORE and ZULIX_KEYSTORE_PASSWORD), into out/zulix-<version>.apk; installs nothing";
             runtimeEnv = {
               ZULIX_APK = "${apk}/zulix-${apk.version}.apk";
               ZULIX_MAPPING = "${apk}/zulix-${apk.version}-mapping.txt";
               ZULIX_VERSION = apk.version;
             };
-            text = ''
-              export PATH="${env.BUILD_TOOLS}:$PATH"
-            ''
-            + builtins.readFile ./nix/sign-release.sh;
+            text = ''exec ${lib.getExe signRelease} "$@"'';
           };
 
           # R8's retrace, for crash reports from a release APK. The mapping comes with the APK.
@@ -410,6 +417,7 @@
             release = apk;
             default = apk;
             fdroid = fdroidApk;
+            sign-release = signRelease;
           };
           devShells.default = pkgs.mkShell {
             name = "zulix";

@@ -1,6 +1,7 @@
 # Re-signs the sandbox-built APK, which carries the dev key's signature, with the prod key, outside the
 # Nix store. apksigner replaces the existing signature; the check below proves only the prod key is left.
-# usage() has the interface. The flake sets ZULIX_APK, ZULIX_MAPPING and ZULIX_VERSION.
+# usage() has the interface. `nix run .#release-prod` sets ZULIX_APK, ZULIX_MAPPING and ZULIX_VERSION, the release
+# workflow does it for the package sign-release.
 # Passwords reach keytool and apksigner through the environment, so they never show in the process list.
 set -euo pipefail
 # keytool's output is searched below, and the names of keys in it have to survive.
@@ -23,6 +24,8 @@ Example: nix run .#release-prod -- ~/keys/zulix.p12
 Without questions, for example in CI, set these variables:
   ZULIX_KEYSTORE           the key file as base64, instead of <key file>
   ZULIX_KEYSTORE_PASSWORD  its password (also works with <key file>)
+  ZULIX_SIGNER             the SHA-256 of the key's certificate. With another
+                           key, nothing is written.
 USAGE
 }
 
@@ -139,6 +142,11 @@ if [ -z "$signer" ] || [ "$(wc -l <<<"$signer")" != 1 ]; then
 fi
 if [ "$signer" = "$dev_signer" ]; then
   fail "That is the committed dev key (keystore/dev.keystore). A release needs your prod key."
+fi
+# As keytool prints it, or as apksigner and this script do.
+expected=$(tr -d ': \n' <<<"${ZULIX_SIGNER:-}" | tr '[:upper:]' '[:lower:]')
+if [ -n "$expected" ] && [ "$signer" != "$expected" ]; then
+  fail "The key in $source isn't the one in ZULIX_SIGNER. Its certificate has the SHA-256 $signer."
 fi
 
 root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
