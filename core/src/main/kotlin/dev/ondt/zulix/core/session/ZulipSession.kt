@@ -3054,6 +3054,39 @@ class ZulipSession(
 
     private var emojiNames: Map<String, List<String>>? = null
 
+    /** Downloads them only when [url] is another one than last time. */
+    private suspend fun allEmojiNames(url: String): Map<String, List<String>> {
+        emojiNames?.let { return it }
+        val saved = try {
+            withContext(savingDispatcher) {
+                savedParts?.read(SavedParts.Part.EMOJI)?.let { ZulipJson.decodeFromString<SavedEmoji>(it.decodeToString()) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            debugLog("Saved emoji names: not read: $e")
+            null
+        }
+        val names = saved?.takeIf { it.url == url }?.names ?: api.emojiNames(url).also { names ->
+            try {
+                withContext(savingDispatcher) {
+                    if (!isClosed) {
+                        savedParts?.write(
+                            SavedParts.Part.EMOJI,
+                            ZulipJson.encodeToString(SavedEmoji(url, names)).encodeToByteArray(),
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                debugLog("Saved emoji names: not written: $e")
+            }
+        }
+        emojiNames = names
+        return names
+    }
+
     /** The emoji the picker lists as frequently used, without waiting for the names of the rest. */
     suspend fun frequentlyUsedEmoji(rowLength: Int = WEB_EMOJI_ROW, rows: Int = WEB_FREQUENT_ROWS): List<Emoji> = withContext(confined) {
         val realm = _state.filterNotNull().first()
@@ -3103,7 +3136,7 @@ class ZulipSession(
     /** Everything you can react with, with Frequently used in at most [rows] rows of [rowLength]. */
     suspend fun emojiSections(rowLength: Int = WEB_EMOJI_ROW, rows: Int = WEB_FREQUENT_ROWS): List<EmojiSection> = withContext(confined) {
         val realm = _state.filterNotNull().first()
-        val names = emojiNames ?: api.emojiNames(realm.emojiDataUrl).also { emojiNames = it }
+        val names = allEmojiNames(realm.emojiDataUrl)
         val custom = realm.customEmoji.values.filter { it.isActive }.sortedBy { it.id.toIntOrNull() ?: Int.MAX_VALUE }
             .map { Emoji(Emoji.CUSTOM, it.id, it.name) } + Emoji.zulip
         val picks = _emojiPicks.value

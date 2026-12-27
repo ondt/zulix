@@ -50,6 +50,9 @@ interface SavedParts {
 
         /** What you changed that the server may not know of yet, see [SavedChanges]. */
         CHANGES,
+
+        /** The names of the standard emoji, see [SavedEmoji]. */
+        EMOJI,
     }
 
     /** What was last written, or null if there's nothing. */
@@ -58,6 +61,10 @@ interface SavedParts {
     /** Replaces [part] in one step, so that a killed app leaves the old one or the new one. Null deletes it. */
     fun write(part: Part, bytes: ByteArray?)
 }
+
+/** The server's list of standard emoji: each one's code, and its names. [url] has a checksum of it, so it's the same as long as that is. */
+@Serializable
+internal class SavedEmoji(val url: String, val names: Map<String, List<String>>)
 
 /** Which moment a saved state is of. */
 @Serializable
