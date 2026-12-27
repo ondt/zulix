@@ -25,10 +25,12 @@ import dev.ondt.zulix.core.content.topicLink
 import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.HasKind
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reminder
+import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.suggestedDays
 import dev.ondt.zulix.core.search.toLink
@@ -796,7 +798,7 @@ class FeedViewModel @AssistedInject constructor(
     fun take(news: MessageMove): Boolean = session.moves.take(news)
 
     /** What you changed on the screen in the messages. */
-    val changes = FeedChanges()
+    val changes = FeedChanges(startsWhole = narrow.isForImages)
 
     // What's open over the feed, kept here so it stays as the screen turns.
 
@@ -940,3 +942,7 @@ private const val WRITING = "writing"
 
 /** How many saved messages the suggested days are chosen by: enough to tell the busy days, and quickly read. */
 private const val SAMPLE = 300
+
+/** Whether it's a search for images, which would often be in the part of a long message that's cut off. */
+private val Narrow.isForImages: Boolean
+    get() = this is Narrow.Search && search.terms.any { it is SearchTerm.Has && it.kind == HasKind.IMAGE && !it.isNegated }

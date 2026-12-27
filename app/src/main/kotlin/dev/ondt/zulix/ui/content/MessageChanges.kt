@@ -28,10 +28,10 @@ import dev.ondt.zulix.ui.widget.WidgetDraft
  * the screen turns, the theme or text size changes, or another screen opens over it
  * (LazySaveableStateHolder.performSave). The feed's view model has it, and [saver] saves it for when
  * Android stops the app in the background, but only the messages that differ from how they'd show
- * anyway.
+ * anyway. Long ones show cut short, unless the feed [startsWhole].
  */
 @Stable
-class FeedChanges {
+class FeedChanges(private val startsWhole: Boolean = false) {
     private val messages = HashMap<Long, MessageChanges>()
 
     /**
@@ -42,7 +42,7 @@ class FeedChanges {
 
     /** Whether [message] is unread counts the first time. */
     fun of(message: Message): MessageChanges = messages.getOrPut(message.id) {
-        MessageChanges(MessageLength(isCondensed = true, wasUnread = !message.isRead))
+        MessageChanges(MessageLength(isCondensed = !startsWhole, wasUnread = !message.isRead))
     }
 
     /** Saves this, and fills it again if it's new. If it isn't, what's here is what was saved, or newer. */
@@ -50,7 +50,7 @@ class FeedChanges {
         save = {
             // A message's numbers, and after them what you typed in it, if anything.
             messages.flatMap { (id, changes) ->
-                val numbers = changes.save() ?: return@flatMap emptyList()
+                val numbers = changes.save(startsWhole) ?: return@flatMap emptyList()
                 listOfNotNull(longArrayOf(id) + numbers, changes.widget.save()?.toTypedArray())
             }
         },
@@ -92,11 +92,11 @@ class MessageChanges internal constructor(val length: MessageLength) {
 
     internal fun scroll(key: Long): ScrollState = scrolls.getOrPut(key) { ScrollState(0) }
 
-    /** As few numbers as it takes, or null if there's nothing to save. */
-    internal fun save(): LongArray? {
+    /** As few numbers as it takes, or null if there's nothing to save, in a feed whose messages [startWhole] or not. */
+    internal fun save(startWhole: Boolean): LongArray? {
         val open = spoilers.filterValues { it.value }.keys
         val scrolled = scrolls.filterValues { it.value > 0 }
-        if (length.isCondensed && !(length.wasUnread && length.isTall) && open.isEmpty() && scrolled.isEmpty() &&
+        if (length.isCondensed != startWhole && !(length.wasUnread && length.isTall) && open.isEmpty() && scrolled.isEmpty() &&
             !isRevealed && widget.save() == null
         ) {
             return null
