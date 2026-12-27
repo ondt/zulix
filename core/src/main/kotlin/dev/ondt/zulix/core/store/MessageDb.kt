@@ -68,6 +68,11 @@ data class SavedQueue(
     val timeoutSeconds: Int,
     /** When the app last heard from it, in milliseconds since 1970 by the phone's clock. */
     val polledAt: Long,
+    /**
+     * The journal ([MessageDb.journal]) has every event after this one, up to [lastEventId], that may change the account's
+     * state. Only [MessageStore.saveQueues] sets it.
+     */
+    val journalFrom: Long = lastEventId,
 )
 
 /** Which rows a query of a narrow's messages finds. */
@@ -166,6 +171,16 @@ interface MessageDb {
 
     fun queues(): SavedQueues?
     fun setQueues(queues: SavedQueues?)
+
+    /** The events after the one with the ID [after] that [addToJournal] was given, as JSON, by ID. */
+    fun journal(after: Long): Map<Long, String>
+
+    /** How many events the journal has. */
+    fun journalSize(): Int
+    fun addToJournal(events: Map<Long, String>)
+
+    /** Drops the events up to this one from the journal, or all of them if null. */
+    fun trimJournal(upTo: Long?)
 
     // region Writing messages
 

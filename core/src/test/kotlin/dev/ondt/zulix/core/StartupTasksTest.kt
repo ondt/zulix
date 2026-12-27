@@ -135,7 +135,7 @@ class StartupTasksTest {
         assertEquals(emptyList<Task>(), session.running.value)
     }
 
-    @Test fun aStartWithASavedQueueCatchesUpBesideTheNewMessages() = test {
+    @Test fun aStartWithASavedQueueCatchesUpWithoutAskingForMessages() = test {
         start()
         stop()
         now += 3.hours.inWholeMilliseconds
@@ -151,23 +151,15 @@ class StartupTasksTest {
         // The feature level was saved: no asking for it.
         assertEquals(listOf(Task.OpeningSaved, Task.LoadingAccount(Waiting)), steps.take(2))
         assertTrue(Task.Connecting !in steps)
-        // Both after the account, side by side.
-        assertEquals(
-            setOf(
-                Task.CatchingUp(),
-                Task.LoadingNewMessages(isFirst = false),
-                // From the newest saved message: the fake server's 4 up to it, and the 2 that came after.
-                Task.LoadingNewMessages(isFirst = false, received = 6),
-            ),
-            steps.drop(4).filter { it !is Task.CatchingUp || it.changes == null }.toSet(),
-        )
+        // After the account. The queue has the new messages too, so they aren't asked for.
+        assertEquals(setOf<Task>(Task.CatchingUp()), steps.drop(4).filter { it !is Task.CatchingUp || it.changes == null }.toSet())
         // Then counted up, one at a time, as the store takes each in.
         assertEquals(
             (0..4).map { Task.CatchingUp(changes = 4, applied = it) },
             steps.filterIsInstance<Task.CatchingUp>().drop(1),
         )
         assertEquals(Task.CatchingUp(), steps.filterIsInstance<Task.CatchingUp>().first())
-        assertEquals(2, mostAtOnce())
+        assertEquals(1, mostAtOnce())
         assertEquals(emptyList<Task>(), session.running.value)
     }
 

@@ -133,6 +133,8 @@ internal class WaitingChanges(
     /** In the order you made them. */
     private val waiting = LinkedHashMap<ChangeKey, Change>()
 
+    val isEmpty get() = waiting.isEmpty()
+
     private val _refusals = Channel<Refusal>(8, BufferOverflow.DROP_OLDEST)
 
     /** Refusals nobody waited for, each once. */

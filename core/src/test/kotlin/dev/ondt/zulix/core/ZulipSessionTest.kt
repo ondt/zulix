@@ -259,7 +259,10 @@ class ZulipSessionTest {
         server.push("""{"type":"update_message_flags","op":"add","flag":"read"}""")
         server.push("""{"type":"brand_new_event","x":[]}""")
         server.newMessage(10)
+        // What the odd ones changed isn't known, so the state is downloaded again.
+        server.unread = """{"pms":[],"streams":[{"stream_id":7,"topic":"lunch","unread_message_ids":[10]}],"huddles":[],"mentions":[]}"""
         settle()
+        assertEquals(2, server.queueNumber)
         assertEquals(1, state.unreads.count(lunch))
     }
 

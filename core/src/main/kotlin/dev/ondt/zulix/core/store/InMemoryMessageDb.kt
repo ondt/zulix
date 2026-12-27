@@ -19,6 +19,7 @@ class InMemoryMessageDb : MessageDb {
     private val opened = HashMap<String, Long>()
     private var meta: HistoryMeta? = null
     private var queues: SavedQueues? = null
+    private val journal = TreeMap<Long, String>()
 
     private var depth = 0
     private val touched = HashSet<String>()
@@ -48,6 +49,16 @@ class InMemoryMessageDb : MessageDb {
 
     @Synchronized override fun setQueues(queues: SavedQueues?) {
         this.queues = queues
+    }
+
+    @Synchronized override fun journal(after: Long): Map<Long, String> = journal.tailMap(after, false).toMap()
+
+    @Synchronized override fun journalSize() = journal.size
+
+    @Synchronized override fun addToJournal(events: Map<Long, String>) = journal.putAll(events)
+
+    @Synchronized override fun trimJournal(upTo: Long?) {
+        if (upTo == null) journal.clear() else journal.headMap(upTo, true).clear()
     }
 
     // region Writing messages
@@ -308,5 +319,6 @@ class InMemoryMessageDb : MessageDb {
         topics.clear()
         meta = null
         queues = null
+        journal.clear()
     }
 }

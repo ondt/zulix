@@ -231,6 +231,8 @@ class SessionManager @Inject constructor(
                 connectionLog.add(it)
                 StartTimes.on(it)
             },
+            // Changes with every installation, also of another build of the same version.
+            build = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString(),
         )
         val reactions = ReactionRow(messageMenu, session, account.key)
         coroutineScope {

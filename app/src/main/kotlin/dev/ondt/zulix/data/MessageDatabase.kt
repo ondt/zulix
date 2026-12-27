@@ -142,6 +142,8 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
             db.execSQL("CREATE INDEX message_linking ON message (id) WHERE $IS_LINKING")
             db.execSQL("CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
             db.execSQL("CREATE TABLE queue (id INTEGER PRIMARY KEY CHECK (id = 0), json TEXT NOT NULL)")
+            // What happened since the account's state was last saved, by the event's ID in the queue in use.
+            db.execSQL("CREATE TABLE journal (id INTEGER PRIMARY KEY, json TEXT NOT NULL)")
             // What the lists show of each conversation: its newest message, and who wrote in it, most
             // recent first. Kept in the same transactions as the messages.
             db.execSQL(
@@ -358,6 +360,27 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
         } else {
             db.execSQL("INSERT OR REPLACE INTO queue (id, json) VALUES (0, ?)", arrayOf<Any>(json.encodeToString(queues)))
         }
+    }
+
+    override fun journal(after: Long): Map<Long, String> =
+        db.rawQuery("SELECT id, json FROM journal WHERE id > ? ORDER BY id", arrayOf(after.toString())).use { cursor ->
+            buildMap { while (cursor.moveToNext()) put(cursor.getLong(0), cursor.getString(1)) }
+        }
+
+    override fun journalSize(): Int = db.compileStatement("SELECT count(*) FROM journal").use { it.simpleQueryForLong().toInt() }
+
+    override fun addToJournal(events: Map<Long, String>) = transaction {
+        db.compileStatement("INSERT OR REPLACE INTO journal (id, json) VALUES (?, ?)").use { insert ->
+            for ((id, event) in events) {
+                insert.bindLong(1, id)
+                insert.bindString(2, event)
+                insert.executeInsert()
+            }
+        }
+    }
+
+    override fun trimJournal(upTo: Long?) {
+        if (upTo == null) db.execSQL("DELETE FROM journal") else db.execSQL("DELETE FROM journal WHERE id <= ?", arrayOf<Any>(upTo))
     }
 
     // region Writing messages
@@ -895,14 +918,15 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
          * 4 added whole messages, 5 dropped rows without them, 6 added lists of topics, 7 keeps the
          * collapsed and hide_link_previews flags, 8 keeps what the lists show with the conversation, 9 has an
          * index of the messages with links to others, 10 has previews with commas between the items of lists and cells of tables,
-         * 12 keeps the links in a topic's name with the conversation.
+         * 12 keeps the links in a topic's name with the conversation, 13 has a journal of events.
          */
-        const val VERSION = 12
+        const val VERSION = 13
 
         /** Finding these without an index would read the text of every message. */
         const val IS_LINKING = "channel_id IS NOT NULL AND instr(content, '#narrow/') > 0"
 
-        val TABLES = listOf("message", "meta", "queue", "conversation", "span", "channel_received", "opened", "topic_list", "topic")
+        val TABLES =
+            listOf("message", "meta", "queue", "journal", "conversation", "span", "channel_received", "opened", "topic_list", "topic")
 
         /** Every column but the ID, in the order rows are bound. */
         const val COLUMNS = "id, conversation, channel_id, topic, direct_users, sender_id, sender_name, timestamp, " +

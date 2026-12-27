@@ -696,6 +696,20 @@ class MessageStore(
     }
 
     /**
+     * Call once every event since the saved messages were current is applied, with none missed: then there's nothing for
+     * [catchUp] to ask. Returns false if an earlier gap at the newest messages is still there, which it has to fill. On [confined].
+     */
+    suspend fun resume(): Boolean {
+        if (caughtUp) return true
+        val isGapless = read { meta != null && spanState[NarrowKey.ALL]?.list?.lastOrNull()?.isLive == true }
+        if (!isGapless) return false
+        post { resumeFrom = null }
+        caughtUp = true
+        _caughtUpFlow.value = true
+        return true
+    }
+
+    /**
      * Up to where nothing is missing: the newest saved message, or where the span of all messages
      * ends if a catch-up didn't get to finish. Newer ones may be saved by then, one by one, by
      * events and opened conversations, with a hole below them.
@@ -1701,8 +1715,52 @@ class MessageStore(
      * done. While the store [missesWrites], it keeps no queue, which would go on after what's
      * missing: the next start then counts as a gap.
      */
-    suspend fun saveQueues(queues: SavedQueues?) = read(runsAgain = false) {
-        setQueues(if (missesWrites) queues?.copy(live = null, draining = emptyList()) else queues)
+    suspend fun saveQueues(queues: SavedQueues?) = saveQueues(queues, emptyMap(), queues?.live?.lastEventId)
+
+    /**
+     * The same after an answer of the queue in use, with [news], the events of it that may change the account's state, by ID:
+     * they go to the journal in the same transaction as the queue's last event. [after] is the last event before them. If the
+     * journal doesn't reach that one, for example because an earlier write failed, it starts over after [news].
+     */
+    suspend fun saveQueues(queues: SavedQueues?, news: Map<Long, String>, after: Long?) = read(runsAgain = false) {
+        transaction {
+            val live = queues?.live?.takeUnless { missesWrites }
+            val saved = queues()?.live
+            val goesOn = live != null && saved?.id == live.id && saved.lastEventId == after && journalSize() + news.size <= JOURNAL_LIMIT
+            if (goesOn) addToJournal(news) else trimJournal(null)
+            val journalFrom = if (goesOn) saved!!.journalFrom else live?.lastEventId
+            setQueues(
+                if (missesWrites) {
+                    queues?.copy(live = null, draining = emptyList())
+                } else {
+                    queues?.copy(live = live?.copy(journalFrom = journalFrom!!))
+                },
+            )
+        }
+    }
+
+    /** The events after the one with the ID [after] in the journal of the queue in use, as JSON, or null if it doesn't have all. */
+    suspend fun journal(after: Long): Collection<String>? = read {
+        val live = queues()?.live
+        if (live == null ||
+            after !in live.journalFrom..live.lastEventId
+        ) {
+            null
+        } else {
+            journal(after).filterKeys { it <= live.lastEventId }.values
+        }
+    }
+
+    /** The account's state is saved with the events of [queueId] up to [eventId], so the journal doesn't need them any more. */
+    suspend fun trimJournal(queueId: String, eventId: Long) = read(runsAgain = false) {
+        transaction {
+            val queues = queues()
+            val live = queues?.live
+            if (live != null && live.id == queueId && eventId in live.journalFrom..live.lastEventId) {
+                trimJournal(eventId)
+                setQueues(queues.copy(live = live.copy(journalFrom = eventId)))
+            }
+        }
     }
 
     /** The missed writes were made up for: call it after [restart], [reconcile] and [markGap]. */
@@ -1735,6 +1793,9 @@ class MessageStore(
     }
 
     private companion object {
+        /** With more events than this, the journal starts over: the state's file can't be written, or it would have been trimmed. */
+        const val JOURNAL_LIMIT = 5000
+
         /** The server takes more, but the IDs have to fit in a URL. */
         const val ID_BATCH = 200
 

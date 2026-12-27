@@ -1,5 +1,6 @@
 package dev.ondt.zulix.core.session
 
+import dev.ondt.zulix.core.api.PushDeviceStatus
 import dev.ondt.zulix.core.content.CodePlayground
 import dev.ondt.zulix.core.content.Linkifier
 import dev.ondt.zulix.core.model.AccountRules
@@ -31,6 +32,10 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.elementDescriptors
 import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.util.zip.CRC32
 import kotlin.time.Duration
 
@@ -54,15 +59,31 @@ interface SavedParts {
     fun write(part: Part, bytes: ByteArray?)
 }
 
+/** Which moment a saved state is of. */
+@Serializable
+internal data class SavedPoint(
+    /** The event queue whose events it includes, and the last of them. */
+    val queueId: String,
+    val eventId: Long,
+    /** The build of the app that applied them, as another one may understand events differently. */
+    val build: String,
+    /** When the server last gave the whole state, by the phone's clock, in milliseconds. */
+    val downloadedAt: Long,
+    /** Something came since that no event tells in full, so the whole state is to be downloaded again soon. */
+    val needsRefresh: Boolean = false,
+)
+
 /**
  * A [RealmState] as it's saved. It has what register said and events changed since, so nothing of
- * the login, and nothing that's only true for a moment: who is around or typing isn't in it.
+ * the login, and nothing that's only true for a moment: who is around or typing isn't in it, nor
+ * what you changed that the server hasn't confirmed ([SavedChanges]).
  *
  * It's never migrated. One written by a version with other fields, or damaged, reads as null,
  * and that start asks the server first, as a first login does.
  */
 @Serializable
 internal class SavedRealm(
+    private val point: SavedPoint?,
     private val selfUserId: Int,
     private val realmIconUrl: String?,
     private val featureLevel: Int,
@@ -114,6 +135,7 @@ internal class SavedRealm(
     private val newChannelRules: NewChannelRules,
     private val inviteRules: InviteRules,
     private val avatarSource: String,
+    private val devices: Map<Int, PushDeviceStatus>?,
 ) {
     @Serializable
     class SavedVisibility(val channelId: Int, val topic: String, val visibility: TopicVisibility)
@@ -125,8 +147,7 @@ internal class SavedRealm(
     @Serializable
     class SavedDirect(val users: List<Int>, val newest: Long)
 
-    /** [now] is the phone's clock, in milliseconds: reminders and scheduled messages whose time passed since are left out, unless they failed. */
-    private fun toState(now: Long): RealmState {
+    private fun toState(): RealmState {
         val unread = HashMap<Conversation, PersistentSet<Long>>()
         for (saved in unreads) {
             val conversation = saved.channelId?.let { Conversation.Topic(it, saved.topic) }
@@ -164,9 +185,8 @@ internal class SavedRealm(
             userStatus = userStatus.toPersistentHashMap(),
             codePlaygrounds = codePlaygrounds,
             messageRules = messageRules,
-            reminders = reminders.filter { it.hasFailed || it.at.toEpochMilli() > now }.associateBy { it.id }.toPersistentHashMap(),
-            scheduledMessages = scheduledMessages.filter { it.hasFailed || it.at.toEpochMilli() > now }.associateBy { it.id }
-                .toPersistentHashMap(),
+            reminders = reminders.associateBy { it.id }.toPersistentHashMap(),
+            scheduledMessages = scheduledMessages.associateBy { it.id }.toPersistentHashMap(),
             snippets = snippets.associateBy { it.id }.toPersistentHashMap(),
             profileFields = profileFields,
             accountUrls = accountUrls,
@@ -185,6 +205,7 @@ internal class SavedRealm(
             newChannelRules = newChannelRules,
             inviteRules = inviteRules,
             avatarSource = avatarSource,
+            devices = devices,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
 
@@ -215,26 +236,88 @@ internal class SavedRealm(
         private fun checksum(bytes: ByteArray): String = CRC32().apply { update(bytes) }.value.toString(16)
 
         /** One line that says what follows, with its checksum, then the state. */
-        fun encode(state: RealmState): ByteArray {
-            val body = json.encodeToString(serializer(), of(state)).encodeToByteArray()
+        fun encode(state: RealmState, point: SavedPoint): ByteArray {
+            val body = json.encodeToString(serializer(), of(state, point)).encodeToByteArray()
             return "zulix $FORMAT $shape ${checksum(body)}\n".encodeToByteArray() + body
         }
 
         /** Null if it was written by a version with another format, or is damaged. */
-        fun decode(bytes: ByteArray, now: Long): RealmState? {
+        fun decode(bytes: ByteArray): Pair<RealmState, SavedPoint>? {
             val end = bytes.indexOf('\n'.code.toByte())
             if (end < 0) return null
             val body = bytes.copyOfRange(end + 1, bytes.size)
             if (bytes.decodeToString(0, end) != "zulix $FORMAT $shape ${checksum(body)}") return null
             return try {
-                json.decodeFromString(serializer(), body.decodeToString()).toState(now)
+                val saved = json.decodeFromString(serializer(), body.decodeToString())
+                saved.point?.let { saved.toState() to it }
             } catch (_: IllegalArgumentException) { // SerializationException is one
                 null
             }
         }
 
-        private fun of(state: RealmState) = with(state) {
+        /**
+         * How many things differ between two states of an account at the same point, by the names of the fields they're in,
+         * and nothing of what they say. Only the order of lists the server keeps in one counts, and not what no event tells.
+         */
+        fun differences(one: RealmState, other: RealmState): Map<String, Int> {
+            val before = json.encodeToJsonElement(serializer(), of(one.comparable(), null)).jsonObject
+            val after = json.encodeToJsonElement(serializer(), of(other.comparable(), null)).jsonObject
+            return (before.keys + after.keys).associateWith { name ->
+                val isOrdered = name in ORDERED
+                differences(before[name].inOneOrder(isOrdered), after[name].inOneOrder(isOrdered))
+            }.filterValues { it > 0 }
+        }
+
+        /**
+         * With topics in lower case, as it doesn't matter to the server, and without what you chose for those of channels you
+         * can't see, as nothing tells when one of them is archived. Neither does any event tell when someone turns their presence off,
+         * which nothing here reads from their status.
+         */
+        private fun RealmState.comparable() = copy(
+            userStatus = userStatus.mapValues { it.value.copy(away = false) }.filterValues { !it.isEmpty }.toPersistentHashMap(),
+            topicVisibility = topicVisibility.entries.filter { channel(it.key.channelId) != null }
+                .associate { (topic, visibility) -> Conversation.Topic(topic.channelId, topic.topic.lowercase()) to visibility }
+                .toPersistentHashMap(),
+            unreads = Unreads.of(
+                unreads.byConversation.entries.associateTo(HashMap()) { (conversation, ids) ->
+                    when (conversation) {
+                        is Conversation.Topic -> Conversation.Topic(conversation.channelId, conversation.topic.lowercase())
+                        is Conversation.Direct -> conversation
+                    } to ids
+                },
+                unreads.mentions,
+            ),
+        )
+
+        private val ORDERED = setOf("codePlaygrounds", "profileFields", "linkifiers")
+
+        /** Without the averages of a channel's messages, which change by themselves. */
+        private fun JsonElement?.inOneOrder(isOrdered: Boolean): JsonElement? = when (this) {
+            is JsonArray -> map { it.inOneOrder(isOrdered = false)!! }.let { if (isOrdered) it else it.sortedBy(JsonElement::toString) }
+                .let(::JsonArray)
+
+            is JsonObject -> JsonObject(filterKeys { it != "weeklyTraffic" }.mapValues { it.value.inOneOrder(isOrdered = false)!! })
+
+            else -> this
+        }
+
+        private fun differences(one: JsonElement?, other: JsonElement?): Int = when {
+            one == other -> 0
+
+            one is JsonArray && other is JsonArray -> {
+                val before = one.toSet()
+                val after = other.toSet()
+                maxOf(before.count { it !in after }, after.count { it !in before }, 1)
+            }
+
+            one is JsonObject && other is JsonObject -> (one.keys + other.keys).count { one[it] != other[it] }
+
+            else -> 1
+        }
+
+        private fun of(state: RealmState, point: SavedPoint?) = with(state) {
             SavedRealm(
+                point = point,
                 selfUserId = selfUserId,
                 realmIconUrl = realmIconUrl,
                 featureLevel = featureLevel,
@@ -291,6 +374,7 @@ internal class SavedRealm(
                 newChannelRules = newChannelRules,
                 inviteRules = inviteRules,
                 avatarSource = avatarSource,
+                devices = devices,
             )
         }
     }

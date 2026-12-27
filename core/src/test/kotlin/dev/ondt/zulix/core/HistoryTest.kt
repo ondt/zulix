@@ -368,14 +368,12 @@ class HistoryTest {
     }
 
     @Test fun moreNewMessagesThanACatchUpLeaveAHoleUntilFilled() = test(
-        store = savedWithQueue({ messages(1L..30) }, 1L..30, complete).apply { setSpans(NarrowKey.ALL, Spans.of(Span(0, LIVE))) },
-        prepare = {
-            messages(1L..80)
-            keepsOldQueue()
-        },
+        store = saved({ messages(1L..30) }, 1L..30, complete).apply { setSpans(NarrowKey.ALL, Spans.of(Span(0, LIVE))) },
+        prepare = { messages(1L..80) },
+        unmetered = true,
     ) {
         // Caught up to 40, then the newest: what came in between isn't here yet.
-        assertEquals(listOf(Span(0, 40), Span(71, LIVE)), allSpan!!.list)
+        assertEquals(listOf(Span(0, 26, checked = false), Span(27, 40), Span(71, LIVE)), allSpan!!.list)
         settle()
         assertEquals((1L..80).toList(), saved)
         assertEquals(Spans.of(Span(0, LIVE)), allSpan)
@@ -423,7 +421,7 @@ class HistoryTest {
             repeat(5) { server.push(reaction("add", 20L - it, 8)) }
             server.newMessage(30)
             settle()
-            assertEquals(1, counting.transactions - before)
+            assertEquals(2, counting.transactions - before) // the messages, then the queue with its journal
             assertEquals(1, row(16)!!.reactions.size)
         }
     }
