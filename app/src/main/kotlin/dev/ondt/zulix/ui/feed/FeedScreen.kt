@@ -1115,6 +1115,7 @@ private fun MessageList(
         val card = maxOf(expectedCard, with(density) { cardHeight.intValue.toDp() })
         barPadding() + underNote + card + NoteToButton - FloatingMargin
     }
+    // What the button needs over the newest message. As the messages' room, it stays after a note.
     val latestButtonPadding by rememberUpdatedState { if (noteRows == 0) buttonPadding() else maxOf(buttonPadding(), aboveCard()) }
     val jumpButtonHeight = jumpButtonHeight()
     // Going away as the keyboard comes, or the box over the feed, both of which push the messages up.
@@ -1184,6 +1185,21 @@ private fun MessageList(
         else -> 0
     }
     val list = rememberLazyListState(openingIndex, openingOffset)
+    // Where the button is. Only a card that's there pushes it up, and only as far as that has come into view.
+    val shownCard = remember(note, room.width, density) { mutableIntStateOf(0) }
+    val overCard by animateDpAsState(
+        when {
+            note == null -> 0.dp
+            shownCard.intValue > 0 -> underNote + with(density) { shownCard.intValue.toDp() } + NoteToButton - FloatingMargin
+            else -> underNote + expectedCard + NoteToButton - FloatingMargin
+        },
+        MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "button over the note",
+    )
+    val buttonLift by rememberUpdatedState {
+        val down = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key in NOTES }?.let { with(density) { -it.offset.toDp() } }
+        if (down == null || overCard == 0.dp) buttonPadding() else maxOf(buttonPadding(), barPadding() + overCard - down)
+    }
 
     // For keeping an edge of a message in place as it grows or shrinks.
     val shape = with(LocalDensity.current) { listOf(room.width, height, density, fontScale, ZulixTheme.messageFont) }
@@ -1305,7 +1321,7 @@ private fun MessageList(
     // Without the button over them, whose text would be hard to read.
     val hidden = remember(list, bottomPadding, jumpButtonHeight) {
         {
-            val button = if (list.canScrollBackward) latestButtonPadding() + FloatingMargin + jumpButtonHeight else 0.dp
+            val button = if (list.canScrollBackward) buttonLift() + FloatingMargin + jumpButtonHeight else 0.dp
             maxOf(bottomPadding(), button)
         }
     }
@@ -1405,7 +1421,10 @@ private fun MessageList(
                         room = { endRoom() - barPadding() },
                         highest = noteHeight,
                         isShown = isAtEnd,
-                    ).onSizeChanged { cardHeight.intValue = maxOf(cardHeight.intValue, it.height) }
+                    ).onSizeChanged {
+                        cardHeight.intValue = maxOf(cardHeight.intValue, it.height)
+                        shownCard.intValue = it.height
+                    }
                     val color = if (isConversation) ZulixTheme.colors.noteOnMessages else ZulixTheme.colors.noteOnFeed
                     // In a layer of its own, as text isn't drawn in the row's while that has no height.
                     Box(placed.graphicsLayer()) {
@@ -1552,7 +1571,7 @@ private fun MessageList(
         goingOn,
         actions.jumpToNewest,
         onNavigate,
-        Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset { IntOffset(0, -latestButtonPadding().roundToPx()) }
+        Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset { IntOffset(0, -buttonLift().roundToPx()) }
             // Centered over the button to write with, which a conversation doesn't have.
             .widthIn(min = if (isConversation) 0.dp else FloatingButtonSize).wrapContentWidth(),
     )
@@ -1996,6 +2015,7 @@ private fun Modifier.inRoomBelow(above: Dp, below: Dp, room: () -> Dp, highest: 
 private const val ARCHIVED_NOTE = "archived"
 private const val UNSUBSCRIBED_NOTE = "unsubscribed"
 private const val UNREAD_NOTE = "unread"
+private val NOTES = setOf(ARCHIVED_NOTE, UNSUBSCRIBED_NOTE, UNREAD_NOTE)
 
 /**
  * Keeps the rows on screen where they are when others come below them. The list does so itself,
