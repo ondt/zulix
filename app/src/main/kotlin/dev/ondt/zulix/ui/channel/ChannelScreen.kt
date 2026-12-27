@@ -222,9 +222,10 @@ private fun ChannelBar(
                             R.drawable.ic_symbol_mark_chat_read,
                             onClick = { page.onMarkAllRead() },
                         ),
+                    ).map { it.inGroup(1) } + listOfNotNull(
                         channel?.takeIf { canPin }?.let { addToHomeScreenAction { viewModel.addToHomeScreen(it) } },
                         channel?.let { channelInfoAction { showsInfo = true } },
-                    ),
+                    ).map { it.inGroup(2) },
                 )
             }
         },

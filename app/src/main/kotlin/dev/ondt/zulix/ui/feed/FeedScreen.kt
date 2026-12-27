@@ -1035,6 +1035,7 @@ private fun FeedMenu(narrow: Narrow, channel: Channel?, actions: FeedActions, on
             nextUnreadActions(narrow, isOpen, onNavigate) + listOfNotNull(
                 searchHereAction(narrow) { onNavigate(Screen.Search(narrow)) },
                 MenuAction(stringResource(R.string.mark_all_read), R.drawable.ic_symbol_mark_chat_read, onClick = actions.markAllRead),
+            ).map { it.inGroup(1) } + listOfNotNull(
                 topic?.takeIf { channel?.isGeneralChatOnly != true }?.let {
                     MenuAction(stringResource(R.string.channel_topic_list), R.drawable.ic_symbol_topic) {
                         onNavigate(Screen.ChannelTopics(it.channelId))
@@ -1047,7 +1048,7 @@ private fun FeedMenu(narrow: Narrow, channel: Channel?, actions: FeedActions, on
                 },
                 addToHomeScreen?.let { addToHomeScreenAction(it) },
                 onShowInfo?.let { channelInfoAction(it) },
-            ),
+            ).map { it.inGroup(2) },
         )
     }
 }

@@ -23,10 +23,12 @@ import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,6 +38,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -75,18 +78,21 @@ class MenuAction(
         channel = channel,
         onClick = onClick,
     )
+
+    /** The same one in another group. */
+    fun inGroup(group: Int) = MenuAction(label, icon, isEnabled, isChecked, end, group, isDestructive, channel, onClick)
 }
 
 /**
  * What a button on a screen offers: Material's vertical menu. It closes when an action is chosen. What turns something on or
- * off has a switch and leaves the menu open, to show the change. A menu that doesn't fit on the screen scrolls. An
- * open keyboard stays open. With [isAbove], it's over the button if there's room. One that [staysClear] never covers what it's
- * for: where it would, it's lower and scrolls.
+ * off has a switch and leaves the menu open, to show the change. A menu that doesn't fit on the screen scrolls, and has no gaps
+ * between its groups then, as Material says. An open keyboard stays open. With [isAbove], it's over the button if there's room.
+ * One that [staysClear] never covers what it's for: where it would, it's lower and scrolls.
  */
 @Composable
 fun AppMenu(isOpen: Boolean, onDismiss: () -> Unit, actions: List<MenuAction>, isAbove: Boolean = false, staysClear: Boolean = isAbove) =
-    MenuPopup(isOpen, onDismiss, if (isAbove) MenuAnchorPosition.Above else MenuAnchorPosition.Below, staysClear) {
-        val groups = actions.groupBy { it.group }.values
+    MenuPopup(isOpen, onDismiss, if (isAbove) MenuAnchorPosition.Above else MenuAnchorPosition.Below, staysClear) { scrolls ->
+        val groups = if (scrolls) listOf(actions) else menuGroups(actions)
         groups.forEachIndexed { place, group ->
             if (place > 0) Spacer(Modifier.height(MenuDefaults.GroupSpacing))
             MenuGroup(shapes = MenuDefaults.groupShape(place, groups.size)) {
@@ -94,6 +100,17 @@ fun AppMenu(isOpen: Boolean, onDismiss: () -> Unit, actions: List<MenuAction>, i
             }
         }
     }
+
+/** Two groups of a single action each are one, as a gap would only part what stands alone anyway. */
+private fun menuGroups(actions: List<MenuAction>): List<List<MenuAction>> {
+    val groups = actions.groupBy { it.group }.values.toList()
+    return buildList {
+        groups.forEachIndexed { place, group ->
+            val joins = place > 0 && group.size == 1 && groups[place - 1].size == 1
+            add(if (joins) removeAt(lastIndex) + group else group)
+        }
+    }
+}
 
 @Composable
 private fun ActionItem(action: MenuAction, shape: Shape, onDismiss: () -> Unit) = DropdownMenuItem(
@@ -188,7 +205,8 @@ private fun MenuPopup(
     onDismiss: () -> Unit,
     position: MenuAnchorPosition = MenuAnchorPosition.Below,
     staysClear: Boolean = false,
-    groups: @Composable ColumnScope.() -> Unit,
+    /** Gets whether it scrolls. */
+    groups: @Composable ColumnScope.(scrolls: Boolean) -> Unit,
 ) {
     // On the higher side of what it's for, by the window's height as popups have it: without the system bars. It opens once that's
     // known.
@@ -217,7 +235,11 @@ private fun MenuPopup(
             // Opens at the end that's at the button.
             val scroll = rememberScrollState(if (position == MenuAnchorPosition.Above) Int.MAX_VALUE else 0)
             val height = room?.let { Modifier.heightIn(max = it) } ?: Modifier
-            Column(height.verticalScroll(scroll), content = groups)
+            // Known once it's laid out, in the first frame, before any of it can be seen. It stays so, as without the gaps it may
+            // just fit.
+            var scrolls by remember(LocalWindowInfo.current.containerSize) { mutableStateOf(false) }
+            LaunchedEffect(scroll) { snapshotFlow { scroll.maxValue }.collect { if (it in 1..<Int.MAX_VALUE) scrolls = true } }
+            Column(height.verticalScroll(scroll)) { groups(scrolls) }
         }
     }
 }
