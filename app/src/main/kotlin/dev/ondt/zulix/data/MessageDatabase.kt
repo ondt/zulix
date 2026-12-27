@@ -155,7 +155,8 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
                 sender_id INTEGER NOT NULL,
                 sender_name TEXT NOT NULL,
                 preview TEXT NOT NULL,
-                senders TEXT NOT NULL)""",
+                senders TEXT NOT NULL,
+                topic_links TEXT)""",
             )
             // Ranges where every message of a narrow is here. A null last is "up to now".
             db.execSQL(
@@ -309,7 +310,7 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
 
     /** Parses the message's HTML here, on the store's thread: that takes less than reading it, and few messages need it. */
     private fun ContentValues.putNewest(id: Long) = db.rawQuery(
-        "SELECT timestamp, channel_id, topic, direct_users, sender_id, sender_name, content FROM message WHERE id = ?",
+        "SELECT timestamp, channel_id, topic, direct_users, sender_id, sender_name, content, topic_links FROM message WHERE id = ?",
         arrayOf("$id"),
     ).use { cursor ->
         cursor.moveToFirst()
@@ -321,6 +322,7 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
         put("sender_id", cursor.getInt(4))
         put("sender_name", cursor.getString(5))
         put("preview", MessageCodec.encodePreview(StoredMessage.previewOf(cursor.getString(6))))
+        put("topic_links", cursor.getString(7))
     }
 
     /** Who wrote in a conversation, most recent first, read from an index alone. */
@@ -551,7 +553,8 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
 
     override fun conversations(keys: Collection<String>?): List<ListedConversation> {
         fun query(where: String, args: Array<String>) = db.rawQuery(
-            "SELECT channel_id, topic, direct_users, newest_id, newest_ts, sender_id, sender_name, preview, senders FROM conversation $where",
+            "SELECT channel_id, topic, direct_users, newest_id, newest_ts, sender_id, sender_name, preview, senders, topic_links " +
+                "FROM conversation $where",
             args,
         ).use { cursor ->
             buildList {
@@ -565,6 +568,7 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
                             cursor.getString(6),
                             MessageCodec.decodePreview(cursor.getString(7)),
                             cursor.getString(8).split(',').map(String::toInt),
+                            cursor.getString(9),
                         ),
                     )
                 }
@@ -890,9 +894,10 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
         /**
          * 4 added whole messages, 5 dropped rows without them, 6 added lists of topics, 7 keeps the
          * collapsed and hide_link_previews flags, 8 keeps what the lists show with the conversation, 9 has an
-         * index of the messages with links to others, 10 has previews with commas between the items of lists and cells of tables.
+         * index of the messages with links to others, 10 has previews with commas between the items of lists and cells of tables,
+         * 12 keeps the links in a topic's name with the conversation.
          */
-        const val VERSION = 10
+        const val VERSION = 12
 
         /** Finding these without an index would read the text of every message. */
         const val IS_LINKING = "channel_id IS NOT NULL AND instr(content, '#narrow/') > 0"

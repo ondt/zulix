@@ -2,7 +2,10 @@ package dev.ondt.zulix.ui.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
@@ -10,12 +13,16 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.core.content.LinkedText
 import dev.ondt.zulix.core.content.TopicLink
 import dev.ondt.zulix.core.content.linksIn
+import dev.ondt.zulix.core.content.placedIn
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.ChoiceFile
 import dev.ondt.zulix.data.ChoiceStores
 import dev.ondt.zulix.ui.content.HeldLink
@@ -40,6 +47,29 @@ class NameLinks internal constructor(
 /** Null where names have no links. */
 val LocalNameLinks = compositionLocalOf<NameLinks?> { null }
 
+/** What the server made links of in a topic's name, by the topic's newest saved message. Null without one. */
+val LocalSavedTopicLinks = staticCompositionLocalOf<(Conversation.Topic) -> List<LinkedText>?> { { null } }
+
+/** For [LocalSavedTopicLinks]. Only what shows a topic whose links change is composed again. */
+@Composable
+fun rememberSavedTopicLinks(session: ZulipSession): (Conversation.Topic) -> List<LinkedText>? {
+    val newest = session.store.newest.collectAsStateWithLifecycle()
+    return remember(newest) { { newest.value?.get(it)?.topicLinks } }
+}
+
+/**
+ * The links in the [topic]'s name, the same wherever it's shown: a message on the screen may be older than the newest one and have
+ * others, so it isn't asked. Until a message is saved, they're worked out here.
+ */
+@Composable
+fun rememberTopicLinks(topic: Conversation.Topic, realm: RealmState): List<LinkedText> {
+    val savedLinks = LocalSavedTopicLinks.current
+    val saved by remember(topic, savedLinks) { derivedStateOf { savedLinks(topic) } }
+    return saved ?: remember(topic, realm.linkifiers) {
+        realm.linkifiers.linksIn(topic.topic).map { LinkedText(topic.topic.substring(it.start, it.end), it.url) }
+    }
+}
+
 /** Whether names have links at all, as chosen in the settings. A topic's sheet has a row for each either way. */
 val LocalHasNameLinks = compositionLocalOf { false }
 
@@ -47,8 +77,10 @@ val LocalHasNameLinks = compositionLocalOf { false }
 @Composable
 fun rememberNameLinks(conversation: Conversation, realm: RealmState): NameLinks? {
     if (!LocalHasNameLinks.current) return null
-    val topic = (conversation as? Conversation.Topic)?.topic ?: return null
-    val links = remember(topic, realm.linkifiers) { realm.linkifiers.linksIn(topic) }
+    if (conversation !is Conversation.Topic) return null
+    val topic = conversation.topic
+    val found = rememberTopicLinks(conversation, realm)
+    val links = remember(topic, found) { found.placedIn(topic) }
     if (links.isEmpty()) return null
     val environment = LocalContentEnvironment.current
     val haptics = LocalHapticFeedback.current

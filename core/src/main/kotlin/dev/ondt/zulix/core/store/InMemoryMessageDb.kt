@@ -185,6 +185,7 @@ class InMemoryMessageDb : MessageDb {
                 newest.senderName,
                 StoredMessage.previewOf(newest.content),
                 newestFirst.map { it.senderId }.distinct(),
+                newest.topicLinks,
             )
         }
 

@@ -1,14 +1,37 @@
 package dev.ondt.zulix.core.content
 
+import kotlinx.serialization.Serializable
 import java.util.concurrent.ConcurrentHashMap
 
 /** What the organization's linkifiers, or an address, make a link of in a topic's name: the characters [start] to [end], which go to [url]. */
 data class TopicLink(val start: Int, val end: Int, val url: String)
 
+/** One of a message's topic_links: a [text] in the topic's name and where it leads. */
+@Serializable
+data class LinkedText(val text: String, val url: String)
+
 /**
- * The links in the name of a [topic], in its order. They're worked out as the server does for a message's topic_links
- * (markdown/__init__.py topic_links) and the web app for messages it's still sending (markdown.ts get_topic_links), so they're
- * there for every topic at once, with or without a message of it, and change with its name and with the linkifiers.
+ * Where in the name of a [topic] these are, which the server doesn't say. They're in the name's order. One in the middle of a word
+ * is only taken if there's no other, and one that isn't found is left out.
+ */
+fun List<LinkedText>.placedIn(topic: String): List<TopicLink> {
+    var from = 0
+    return mapNotNull { link ->
+        if (link.text.isEmpty()) return@mapNotNull null
+        val places = generateSequence(topic.indexOf(link.text, from, ignoreCase = true)) {
+            topic.indexOf(link.text, it + 1, ignoreCase = true)
+        }.takeWhile { it >= 0 }
+        val start = places.firstOrNull {
+            topic.getOrNull(it - 1)?.isLetterOrDigit() != true && topic.getOrNull(it + link.text.length)?.isLetterOrDigit() != true
+        } ?: places.firstOrNull() ?: return@mapNotNull null
+        from = start + link.text.length
+        TopicLink(start, from, link.url)
+    }
+}
+
+/**
+ * The links in the name of a [topic] without a saved message, in its order. They're worked out as the server does for a message's
+ * topic_links (markdown/__init__.py topic_links) and the web app for messages it's still sending (markdown.ts get_topic_links).
  *
  * Only addresses without a scheme, such as "example.com" and "me@example.com", stay text, as they do in the web app's: the
  * server knows them by a list of all top-level domains.

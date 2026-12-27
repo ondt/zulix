@@ -71,6 +71,8 @@ data class ListedConversation(
     val preview: List<Inline>,
     /** Everyone who wrote in it, most recent first, as far as the saved messages go. */
     val senders: List<Int>,
+    /** The server's JSON, null when there are none. */
+    val topicLinks: String?,
 ) {
     /**
      * The newest message as a [Message] for the lists. It has no avatar, which the lists take
@@ -90,6 +92,7 @@ data class ListedConversation(
         isMeMessage = false,
         isEdited = false,
         reactions = emptyList(),
+        topicLinks = MessageCodec.decodeTopicLinks(topicLinks),
     )
 }
 

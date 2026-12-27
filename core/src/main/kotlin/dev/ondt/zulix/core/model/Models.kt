@@ -1,5 +1,6 @@
 package dev.ondt.zulix.core.model
 
+import dev.ondt.zulix.core.content.LinkedText
 import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.widget.Submessage
 import dev.ondt.zulix.core.widget.Widgets
@@ -41,6 +42,8 @@ data class Message(
     val submessages: List<Submessage> = emptyList(),
     /** It was moved to another topic or channel. Resolving its topic doesn't count. */
     val isMoved: Boolean = false,
+    /** What the server made links of in its topic's name. Only filled in for the newest message of a topic in the lists. */
+    val topicLinks: List<LinkedText> = emptyList(),
 ) {
     val isRead get() = MessageFlag.READ in flags
     val isStarred get() = MessageFlag.STARRED in flags

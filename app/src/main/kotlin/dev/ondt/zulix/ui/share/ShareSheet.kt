@@ -54,9 +54,11 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.LocalSavedTopicLinks
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberSavedTopicLinks
 import dev.ondt.zulix.ui.components.rememberStepBack
 import dev.ondt.zulix.ui.compose.SEND_TO_HEIGHT
 import dev.ondt.zulix.ui.compose.SendToContent
@@ -226,7 +228,10 @@ private fun rememberHeldParts(
                 onFile = files::start,
             ),
             { held, onDismiss ->
-                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { sheets(held, onDismiss) }
+                CompositionLocalProvider(
+                    LocalViewModelStoreOwner provides owner,
+                    LocalSavedTopicLinks provides rememberSavedTopicLinks(login.session),
+                ) { sheets(held, onDismiss) }
             },
             people,
             files,

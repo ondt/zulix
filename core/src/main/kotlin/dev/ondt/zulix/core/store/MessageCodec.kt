@@ -1,6 +1,7 @@
 package dev.ondt.zulix.core.store
 
 import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.content.LinkedText
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Reaction
@@ -100,6 +101,12 @@ object MessageCodec {
 
     /** Raw JSON as the server sent it, or null for an empty list, which is most messages. */
     fun encodeRaw(array: JsonArray): String? = if (array.isEmpty()) null else array.toString()
+
+    /** Of [StoredMessage.topicLinks]. */
+    fun decodeTopicLinks(text: String?): List<LinkedText> =
+        if (text == null) emptyList() else runCatching { lenient.decodeFromString<List<LinkedText>>(text) }.getOrDefault(emptyList())
+
+    private val lenient = Json { ignoreUnknownKeys = true }
 
     private fun strings(vararg values: String) = JsonArray(values.map(::JsonPrimitive))
 }

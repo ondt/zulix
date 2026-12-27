@@ -30,7 +30,6 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
-import dev.ondt.zulix.core.content.linksIn
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
@@ -55,6 +54,7 @@ import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.components.rememberStepCloser
+import dev.ondt.zulix.ui.components.rememberTopicLinks
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -140,10 +140,9 @@ private fun TopicLinkRows(topic: Conversation.Topic, realm: RealmState) {
     val open = { url: String ->
         if (environment.targetOf(url) == LinkTarget.Other) close { environment.onOpenLink(url) } else environment.onOpenLink(url)
     }
-    for (link in remember(topic, realm.linkifiers) { realm.linkifiers.linksIn(topic.topic) }) {
-        val text = topic.topic.substring(link.start, link.end)
+    for (link in rememberTopicLinks(topic, realm)) {
         PlainRow({ open(link.url) }, { AppIcon(R.drawable.ic_symbol_open_in_new) }) {
-            Text(stringResource(R.string.topic_open_link, text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.topic_open_link, link.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

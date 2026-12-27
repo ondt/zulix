@@ -67,8 +67,10 @@ import dev.ondt.zulix.ui.components.KeyboardTurn
 import dev.ondt.zulix.ui.components.LocalHasNameLinks
 import dev.ondt.zulix.ui.components.LocalKeyboardTurn
 import dev.ondt.zulix.ui.components.LocalReconnects
+import dev.ondt.zulix.ui.components.LocalSavedTopicLinks
 import dev.ondt.zulix.ui.components.NameLinksViewModel
 import dev.ondt.zulix.ui.components.rememberReconnects
+import dev.ondt.zulix.ui.components.rememberSavedTopicLinks
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
 import dev.ondt.zulix.ui.content.ContentEnvironment
 import dev.ondt.zulix.ui.content.FileAction
@@ -716,6 +718,7 @@ private fun LoggedInApp(
             LocalStartup provides startup,
             LocalDebugOptions provides debugOptions,
             LocalHasNameLinks provides hasNameLinks,
+            LocalSavedTopicLinks provides rememberSavedTopicLinks(state.session),
         ) {
             Surface(Modifier.fillMaxSize()) {
                 val places = rememberPlaces<Any>()
