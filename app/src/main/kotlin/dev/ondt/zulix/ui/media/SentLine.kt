@@ -38,16 +38,18 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Who sent the image shown and how long ago, under the viewer's title. The time is always whole: a
+ * Who sent the image or video shown and how long ago, under the viewer's title. The time is always whole: a
  * long name is cut instead. With a large font the time has a line of its own. [sentAt] is in seconds
- * since 1970, null for an image without a message.
+ * since 1970, null for one without a message.
  */
 @Composable
 internal fun SentLine(sender: String, sentAt: Long?) {
     val style = MaterialTheme.typography.bodySmall.copy(color = OnPicture.quietText)
     val name = @Composable { modifier: Modifier -> Text(sender, modifier, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     if (sentAt == null) return name(Modifier)
-    val ago = sentAgo(Instant.ofEpochSecond(sentAt))
+    val (ago, isDate) = sentAgo(Instant.ofEpochSecond(sentAt))
+    // Behind the name it goes on in the same line, so "an hour ago", but a month keeps its capital.
+    val inLine = if (isDate) ago else ago.replaceFirstChar(Char::lowercase)
     // Smaller rather than cut, should even the whole width be too little.
     val time = @Composable { text: String ->
         BasicText(
@@ -58,7 +60,7 @@ internal fun SentLine(sender: String, sentAt: Long?) {
             autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
         )
     }
-    val whole = Modifier.clearAndSetSemantics { contentDescription = "$sender, $ago" }
+    val whole = Modifier.clearAndSetSemantics { contentDescription = "$sender, $inLine" }
     if (isStacked()) {
         Column(whole) {
             name(Modifier)
@@ -67,7 +69,7 @@ internal fun SentLine(sender: String, sentAt: Long?) {
     } else {
         Row(whole) {
             name(Modifier.weight(1f, fill = false))
-            time(", $ago")
+            time(", $inLine")
         }
     }
 }
@@ -93,9 +95,10 @@ private fun isStacked() = LocalDensity.current.fontScale > 1.15f
 /**
  * "5 min ago" within a day, as the web app has it in its recent conversations, then "Yesterday at
  * 14:32", then "Dec 4 at 14:32", with the year if it isn't this one. Stays right while it's shown.
+ * With it, whether it starts with a date rather than with words.
  */
 @Composable
-private fun sentAgo(sentAt: Instant): String {
+private fun sentAgo(sentAt: Instant): Pair<String, Boolean> {
     var now by remember(sentAt) { mutableStateOf(Instant.now()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(sentAt, lifecycle) {
@@ -119,9 +122,10 @@ private fun sentAgo(sentAt: Instant): String {
             if (sentAt.atZone(zone).year == now.atZone(zone).year) "MMM d" else "MMM d, yyyy",
         )
 
-        else -> return relativeTime(ago)
+        else -> return relativeTime(ago) to false
     }
-    return stringResource(R.string.date_at_time, date, format(if (LocalContentEnvironment.current.use24HourTime) "HH:mm" else "h:mm a"))
+    val time = format(if (LocalContentEnvironment.current.use24HourTime) "HH:mm" else "h:mm a")
+    return stringResource(R.string.date_at_time, date, time) to (ago != RelativeTime.Yesterday)
 }
 
 /** In the words of the web app. */
