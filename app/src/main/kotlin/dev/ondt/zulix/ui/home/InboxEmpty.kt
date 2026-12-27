@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.TextAction
 
 /** What's behind the icon of the empty Inbox. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -58,7 +59,17 @@ internal fun InboxEmpty(hidesMuted: Boolean, onView: () -> Unit, onRecent: () ->
             InboxPicture()
             TitleAndRecent(onRecent, Modifier.padding(top = 8.dp))
         }
-        if (hidesMuted) HiddenByView(stringResource(R.string.hides_muted), onView)
+        if (hidesMuted) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    stringResource(R.string.hides_muted),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
+                TextAction(stringResource(R.string.recent_view), onView)
+            }
+        }
     }
 }
 

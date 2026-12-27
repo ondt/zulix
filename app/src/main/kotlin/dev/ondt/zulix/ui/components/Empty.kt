@@ -119,11 +119,19 @@ fun EmptyMessage(
     }
 }
 
-/** In a list that a field or filters above it narrow. [title] is for what filters say better. */
+/**
+ * In a list that a field or filters above it narrow. [title] is for what filters say better, [text] for what else is left out, with
+ * the way there as its [action].
+ */
 @Composable
-fun NoMatches(title: String = stringResource(R.string.no_matches)) {
+fun NoMatches(
+    title: String = stringResource(R.string.no_matches),
+    text: String? = null,
+    action: String? = null,
+    onAction: () -> Unit = {},
+) {
     // What the filters hide is often listed right below.
-    EmptyMessage(R.drawable.ic_symbol_filter_alt, title, bottomPadding = 12.dp)
+    EmptyMessage(R.drawable.ic_symbol_filter_alt, title, text = text, action = action, onAction = onAction, bottomPadding = 12.dp)
 }
 
 /** In place of a list's rows: an [EmptyMessage] in the middle of the room left in an [EmptyAwareColumn], or [isAtTop] as in [EmptyState]. */

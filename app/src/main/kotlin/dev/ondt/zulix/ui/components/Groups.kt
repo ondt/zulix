@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,9 +116,15 @@ fun GroupHeading(
 
 /** Explains the group above it, or the whole page at its top. */
 @Composable
-fun GroupNote(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Text(
+fun GroupNote(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    textAlign: TextAlign? = null,
+) = Text(
     text,
     modifier.fillMaxWidth().padding(start = TextMargin, end = TextMargin, bottom = GroupMargin),
+    textAlign = textAlign,
     style = MaterialTheme.typography.bodyMedium,
     color = color,
 )

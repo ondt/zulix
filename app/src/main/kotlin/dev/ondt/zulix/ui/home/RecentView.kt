@@ -80,7 +80,6 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
-import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.SheetFor
@@ -206,10 +205,18 @@ fun RecentList(
             listState,
             PaddingValues(top = 4.dp, bottom = listPadding.calculateBottomPadding()),
         ) {
+            // While something is typed, what it finds of this is listed below.
+            val hidden = when {
+                ui.query.isNotEmpty() || ui.hiddenByView.isEmpty() -> null
+                LeftOut.MUTED !in ui.hiddenByView -> R.string.recent_hides_direct
+                LeftOut.DIRECT !in ui.hiddenByView -> R.string.hides_muted
+                else -> R.string.recent_hides_both
+            }
+            val onView = { viewModel.isViewOpen = true }
             if (ui.rows.isEmpty()) {
                 emptyItem(isAtTop = ui.hasAny) {
                     if (ui.hasAny) {
-                        NoMatches(nothingText(ui))
+                        NoMatchesInView(nothingText(ui), hidden, onView)
                     } else {
                         EmptyMessage(
                             R.drawable.ic_symbol_schedule,
@@ -230,16 +237,8 @@ fun RecentList(
                     Found(it.row, index, leftOut.size, it.reason)
                 }
             }
-            // While something is typed, what it finds of this is listed above.
-            if (ui.query.isEmpty() && ui.hiddenByView.isNotEmpty()) {
-                itemBelowEmpty(key = "hidden") {
-                    val hidden = when {
-                        LeftOut.MUTED !in ui.hiddenByView -> R.string.recent_hides_direct
-                        LeftOut.DIRECT !in ui.hiddenByView -> R.string.hides_muted
-                        else -> R.string.recent_hides_both
-                    }
-                    HiddenByView(stringResource(hidden), { viewModel.isViewOpen = true }, animatedRow())
-                }
+            if (hidden != null && ui.rows.isNotEmpty()) {
+                item(key = "hidden", contentType = "hidden") { HiddenByView(stringResource(hidden), onView, animatedRow()) }
             }
             if (ui.hasOlder && ui.hasAny) {
                 itemBelowEmpty(key = "saved only") {

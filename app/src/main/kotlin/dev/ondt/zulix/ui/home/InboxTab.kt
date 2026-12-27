@@ -65,7 +65,6 @@ import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.NameWithState
-import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetFor
@@ -78,7 +77,6 @@ import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.holdable
-import dev.ondt.zulix.ui.components.itemBelowEmpty
 import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.onHold
@@ -168,17 +166,21 @@ internal fun InboxTab(
             listState,
             listPadding,
         ) {
-            if (inbox.isEmpty) emptyItem(isAtTop = true) { NoMatches(nothingText(view, found?.query)) }
+            val hidesMuted = found == null && state.inboxHidesMuted
+            val onView = { viewModel.isInboxViewOpen = true }
+            if (inbox.isEmpty) {
+                emptyItem(isAtTop = true) {
+                    NoMatchesInView(nothingText(view, found?.query), R.string.hides_muted.takeIf { hidesMuted }, onView)
+                }
+            }
             // What's found by its name shows wherever it is.
             inboxRows(inbox, rows, if (found == null) lists.folded else emptySet(), canFold = found == null)
             found?.let {
                 leftOut(R.string.left_out_by_filters, it.byFilters, rows)
                 leftOut(R.string.left_out_by_view, it.byView, rows)
             }
-            if (found == null && state.inboxHidesMuted) {
-                itemBelowEmpty(key = "hidden") {
-                    HiddenByView(stringResource(R.string.hides_muted), { viewModel.isInboxViewOpen = true }, animatedRow())
-                }
+            if (hidesMuted && !inbox.isEmpty) {
+                item(key = "hidden", contentType = "hidden") { HiddenByView(stringResource(R.string.hides_muted), onView, animatedRow()) }
             }
         }
     }

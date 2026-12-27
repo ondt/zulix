@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -223,7 +224,13 @@ private fun LazyListScope.files(
     if (shown.isEmpty()) emptyItem(isAtTop = true) { NoMatches() }
     val quota = realm?.accountRules?.uploadQuota?.takeIf { realm.users[realm.selfUserId]?.role != User.ROLE_GUEST }
     if (quota != null) {
-        itemBelowEmpty(key = "quota") { GroupNote(stringResource(R.string.uploads_quota, sizeOf(all.spaceUsed), sizeOf(quota * MIB))) }
+        itemBelowEmpty(key = "quota") {
+            GroupNote(
+                stringResource(R.string.uploads_quota, sizeOf(all.spaceUsed), sizeOf(quota * MIB)),
+                // Under what's centered, it is too.
+                textAlign = TextAlign.Center.takeIf { shown.isEmpty() },
+            )
+        }
     }
 }
 

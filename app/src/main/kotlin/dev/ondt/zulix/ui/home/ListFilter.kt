@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.home
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -73,6 +74,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChipText
 import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.OnOffIconButton
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SteadyMotion
@@ -333,6 +335,15 @@ internal fun HiddenByView(text: String, onView: () -> Unit, modifier: Modifier =
     )
     TextAction(stringResource(R.string.recent_view), onView)
 }
+
+/** In place of the rows, where the filters that are on leave none. What View leaves out as well is [hidden]. */
+@Composable
+internal fun NoMatchesInView(title: String, @StringRes hidden: Int?, onView: () -> Unit) = NoMatches(
+    title,
+    text = hidden?.let { stringResource(it) },
+    action = hidden?.let { stringResource(R.string.recent_view) },
+    onAction = onView,
+)
 
 /** A filter that's on, and how to take it back. */
 internal class SetFilter(@param:DrawableRes val icon: Int, val label: String, val remove: () -> Unit)
