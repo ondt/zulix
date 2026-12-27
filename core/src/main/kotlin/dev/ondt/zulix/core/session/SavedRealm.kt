@@ -6,12 +6,12 @@ import dev.ondt.zulix.core.model.AccountRules
 import dev.ondt.zulix.core.model.BotRules
 import dev.ondt.zulix.core.model.CallSettings
 import dev.ondt.zulix.core.model.Channel
-import dev.ondt.zulix.core.model.ChannelCreators
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
 import dev.ondt.zulix.core.model.GifSettings
 import dev.ondt.zulix.core.model.MessageRules
+import dev.ondt.zulix.core.model.NewChannelRules
 import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.Reminder
 import dev.ondt.zulix.core.model.ScheduledMessage
@@ -110,7 +110,7 @@ internal class SavedRealm(
     private val typingTimes: TypingTimes,
     private val accountRules: AccountRules,
     private val botRules: BotRules,
-    private val channelCreators: ChannelCreators,
+    private val newChannelRules: NewChannelRules,
     private val avatarSource: String,
 ) {
     @Serializable
@@ -180,7 +180,7 @@ internal class SavedRealm(
             typingTimes = typingTimes,
             accountRules = accountRules,
             botRules = botRules,
-            channelCreators = channelCreators,
+            newChannelRules = newChannelRules,
             avatarSource = avatarSource,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
@@ -285,7 +285,7 @@ internal class SavedRealm(
                 typingTimes = typingTimes,
                 accountRules = accountRules,
                 botRules = botRules,
-                channelCreators = channelCreators,
+                newChannelRules = newChannelRules,
                 avatarSource = avatarSource,
             )
         }

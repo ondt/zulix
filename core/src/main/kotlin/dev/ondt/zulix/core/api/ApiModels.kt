@@ -7,7 +7,6 @@ import dev.ondt.zulix.core.model.AccountRules
 import dev.ondt.zulix.core.model.BotRules
 import dev.ondt.zulix.core.model.BotType
 import dev.ondt.zulix.core.model.Channel
-import dev.ondt.zulix.core.model.ChannelCreators
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.ChannelNotification
 import dev.ondt.zulix.core.model.ChannelRules
@@ -21,6 +20,7 @@ import dev.ondt.zulix.core.model.GroupRules
 import dev.ondt.zulix.core.model.GroupSetting
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageRules
+import dev.ondt.zulix.core.model.NewChannelRules
 import dev.ondt.zulix.core.model.ProfileValue
 import dev.ondt.zulix.core.model.Reaction
 import dev.ondt.zulix.core.model.Reminder
@@ -207,13 +207,25 @@ data class InitialSnapshot(
     @SerialName("realm_can_create_web_public_channel_group") val canCreateWebPublicChannels: JsonElement? = null,
     @SerialName("server_web_public_streams_enabled") val hasWebPublicChannels: Boolean = false,
     @SerialName("realm_enable_spectator_access") val allowsSpectators: Boolean = false,
+    @SerialName("realm_can_set_topics_policy_group") val canSetTopicsPolicy: JsonElement? = null,
+    @SerialName("realm_can_set_delete_message_policy_group") val canSetDeletePolicy: JsonElement? = null,
+    @SerialName("realm_new_stream_announcements_stream_id") val announcementsChannelId: Int = -1,
+    @SerialName("realm_waiting_period_threshold") val waitingPeriod: Int = 0,
+    @SerialName("max_stream_name_length") val maxChannelNameLength: Int = 60,
+    @SerialName("max_stream_description_length") val maxChannelDescriptionLength: Int = 1024,
 ) {
-    fun channelCreators() = ChannelCreators(
+    fun newChannelRules() = NewChannelRules(
         GroupSetting.of(canCreatePublicChannels),
         GroupSetting.of(canCreatePrivateChannels),
         GroupSetting.of(canCreateWebPublicChannels),
         hasWebPublicChannels,
         allowsSpectators,
+        GroupSetting.of(canSetTopicsPolicy),
+        GroupSetting.of(canSetDeletePolicy),
+        announcementsChannelId.takeIf { it > 0 },
+        hasWaitingPeriod = waitingPeriod > 0,
+        maxChannelNameLength,
+        maxChannelDescriptionLength,
     )
 
     fun botRules() = BotRules(GroupSetting.of(canCreateBots), GroupSetting.of(canCreateIncomingBots), botDomain)

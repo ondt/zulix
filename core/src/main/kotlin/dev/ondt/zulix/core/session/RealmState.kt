@@ -11,7 +11,6 @@ import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.BotRules
 import dev.ondt.zulix.core.model.CallSettings
 import dev.ondt.zulix.core.model.Channel
-import dev.ondt.zulix.core.model.ChannelCreators
 import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.ChannelNotification
 import dev.ondt.zulix.core.model.ColorScheme
@@ -28,6 +27,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.NewChannelRules
 import dev.ondt.zulix.core.model.ProfileField
 import dev.ondt.zulix.core.model.ProfileValue
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
@@ -153,7 +153,7 @@ data class RealmState(
     /** What you may do with your own account. */
     val accountRules: AccountRules = AccountRules(),
     val botRules: BotRules = BotRules(),
-    val channelCreators: ChannelCreators = ChannelCreators(),
+    val newChannelRules: NewChannelRules = NewChannelRules(),
     /** Where your picture is from: "U" for one of your own, "G" for Gravatar, and others the server makes up. */
     val avatarSource: String = "",
     /**
@@ -347,7 +347,7 @@ data class RealmState(
                 ),
                 accountRules = accountRules(),
                 botRules = botRules(),
-                channelCreators = channelCreators(),
+                newChannelRules = newChannelRules(),
                 avatarSource = avatarSource,
                 devices = devices,
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
@@ -784,15 +784,24 @@ private fun RealmState.withRealmSetting(name: String, value: JsonElement): Realm
 
     "can_create_bots_group" -> copy(botRules = botRules.copy(canCreate = GroupSetting.of(value)))
 
-    "can_create_public_channel_group" -> copy(channelCreators = channelCreators.copy(ofPublic = GroupSetting.of(value)))
+    "can_create_public_channel_group" -> copy(newChannelRules = newChannelRules.copy(canCreatePublic = GroupSetting.of(value)))
 
-    "can_create_private_channel_group" -> copy(channelCreators = channelCreators.copy(ofPrivate = GroupSetting.of(value)))
+    "can_create_private_channel_group" -> copy(newChannelRules = newChannelRules.copy(canCreatePrivate = GroupSetting.of(value)))
 
-    "can_create_web_public_channel_group" -> copy(channelCreators = channelCreators.copy(ofWebPublic = GroupSetting.of(value)))
+    "can_create_web_public_channel_group" -> copy(newChannelRules = newChannelRules.copy(canCreateWebPublic = GroupSetting.of(value)))
 
     "enable_spectator_access" -> copy(
-        channelCreators = channelCreators.copy(allowsSpectators = value.boolean ?: channelCreators.allowsSpectators),
+        newChannelRules = newChannelRules.copy(allowsSpectators = value.boolean ?: newChannelRules.allowsSpectators),
     )
+
+    "can_set_topics_policy_group" -> copy(newChannelRules = newChannelRules.copy(canSetTopicsPolicy = GroupSetting.of(value)))
+
+    "can_set_delete_message_policy_group" -> copy(newChannelRules = newChannelRules.copy(canSetDeletePolicy = GroupSetting.of(value)))
+
+    "new_stream_announcements_stream_id" ->
+        copy(newChannelRules = newChannelRules.copy(announcementsChannelId = value.int?.takeIf { it > 0 }))
+
+    "waiting_period_threshold" -> copy(newChannelRules = newChannelRules.copy(hasWaitingPeriod = (value.int ?: 0) > 0))
 
     "can_create_write_only_bots_group" -> copy(botRules = botRules.copy(canCreateIncoming = GroupSetting.of(value)))
 

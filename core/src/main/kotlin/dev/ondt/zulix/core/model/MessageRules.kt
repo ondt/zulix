@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlin.time.Duration
 
@@ -15,6 +16,12 @@ import kotlin.time.Duration
  */
 @Serializable
 data class GroupSetting(val groupIds: Set<Int> = emptySet(), val userIds: Set<Int> = emptySet()) {
+    /** As the server takes it. */
+    fun toJson(): JsonElement = groupIds.singleOrNull()?.takeIf { userIds.isEmpty() }?.let(::JsonPrimitive) ?: buildJsonObject {
+        put("direct_subgroups", JsonArray(groupIds.map(::JsonPrimitive)))
+        put("direct_members", JsonArray(userIds.map(::JsonPrimitive)))
+    }
+
     companion object {
         val NOBODY = GroupSetting()
 
@@ -110,20 +117,6 @@ data class MessageRules(
     companion object {
         const val NO_CHANNEL = -1
     }
-}
-
-/** Who may create channels. A web-public one also needs [allowsWebPublic]. */
-@Serializable
-data class ChannelCreators(
-    val ofPublic: GroupSetting = GroupSetting.NOBODY,
-    val ofPrivate: GroupSetting = GroupSetting.NOBODY,
-    val ofWebPublic: GroupSetting = GroupSetting.NOBODY,
-    /** The server's own switch. */
-    val hasWebPublic: Boolean = false,
-    /** The organization's. */
-    val allowsSpectators: Boolean = false,
-) {
-    val allowsWebPublic get() = hasWebPublic && allowsSpectators
 }
 
 /** A channel's own permissions, which add to the organization's [MessageRules]. */

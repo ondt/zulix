@@ -3,10 +3,12 @@ package dev.ondt.zulix.core.api
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.BotType
 import dev.ondt.zulix.core.model.CallProvider
+import dev.ondt.zulix.core.model.ChannelKind
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Integration
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.model.NewChannel
 import dev.ondt.zulix.core.model.WebhookFormat
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -98,6 +100,9 @@ open class ZulipException(val code: String, override val message: String, val ht
         const val EXPECTATION_MISMATCH = "EXPECTATION_MISMATCH"
         const val TOPIC_WILDCARD_MENTION_NOT_ALLOWED = "TOPIC_WILDCARD_MENTION_NOT_ALLOWED"
         const val STREAM_WILDCARD_MENTION_NOT_ALLOWED = "STREAM_WILDCARD_MENTION_NOT_ALLOWED"
+
+        /** A new channel's name is taken, maybe by one you don't know of. */
+        const val CHANNEL_ALREADY_EXISTS = "CHANNEL_ALREADY_EXISTS"
 
         /** Zulip isn't connected to your account with the provider of calls, or not any more. */
         const val NO_CALL_ACCOUNT = "INVALID_VIDEO_CALL_PROVIDER_TOKEN"
@@ -486,6 +491,26 @@ class ZulipApi(
         @Serializable
         class Result(val subscribers: List<Int>)
         return call<Result>(HttpMethod.Get, "streams/$channelId/members").subscribers
+    }
+
+    /** Creates a channel and returns its ID. Nobody is told that they were subscribed. */
+    suspend fun createChannel(channel: NewChannel): Int {
+        @Serializable
+        class Result(val id: Int)
+        return call<Result>(HttpMethod.Post, "channels/create") {
+            form(
+                "name" to channel.name,
+                "description" to channel.description,
+                "subscribers" to channel.subscriberIds.joinToString(",", "[", "]"),
+                "announce" to "${channel.isAnnounced}",
+                "invite_only" to "${channel.kind == ChannelKind.PRIVATE}",
+                "is_web_public" to "${channel.kind == ChannelKind.WEB_PUBLIC}",
+                "history_public_to_subscribers" to channel.hasSharedHistory?.toString(),
+                "folder_id" to channel.folderId?.toString(),
+                "topics_policy" to channel.topicsPolicy?.let { JsonPrimitive(it.apiValue).toString() },
+                *channel.permissions.map { (permission, setting) -> permission.apiName to setting.toJson().toString() }.toTypedArray(),
+            )
+        }.id
     }
 
     /** Subscribes you to a channel, which the server only takes by its name. */

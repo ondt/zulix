@@ -3,6 +3,7 @@ package dev.ondt.zulix.core.session
 import dev.ondt.zulix.core.content.hasLinkPreview
 import dev.ondt.zulix.core.model.BotType
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.ChannelKind
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.EditHistoryVisibility
 import dev.ondt.zulix.core.model.GroupSetting
@@ -296,10 +297,31 @@ fun RealmState.canMention(group: UserGroup): Boolean = allows(group.canMention)
 /** Whether you may mention everyone even where that's many people (compose_validate.ts user_can_mention_many_users). */
 val RealmState.canMentionMany: Boolean get() = allows(messageRules.canMentionMany)
 
-/** Whether you may create a channel of any kind (settings_data.ts user_can_create_public_streams and the ones like it). */
-val RealmState.canCreateChannels: Boolean
-    get() = allows(channelCreators.ofPublic, guests = false) || allows(channelCreators.ofPrivate, guests = false) ||
-        (channelCreators.allowsWebPublic && allows(channelCreators.ofWebPublic, guests = false))
+/**
+ * The kinds of channels you may create, first the one a new channel is unless you choose (settings_data.ts
+ * user_can_create_public_streams and the ones like it). For a web-public one, the server asks for the permission to create public
+ * ones too. Creating is a request of its own since Zulip 11.0.
+ */
+val RealmState.creatableChannels: List<ChannelKind>
+    get() = buildList {
+        if (featureLevel < 417) return@buildList
+        val rules = newChannelRules
+        val canCreatePublic = allows(rules.canCreatePublic, guests = false)
+        if (canCreatePublic) add(ChannelKind.PUBLIC)
+        if (allows(rules.canCreatePrivate, guests = false)) add(ChannelKind.PRIVATE)
+        if (canCreatePublic && rules.allowsWebPublic && allows(rules.canCreateWebPublic, guests = false)) add(ChannelKind.WEB_PUBLIC)
+    }
+
+/** Whether you may create a channel of any kind. */
+val RealmState.canCreateChannels: Boolean get() = creatableChannels.isNotEmpty()
+
+/** Whether you may choose the [TopicsPolicy] of a new channel (stream_data.ts user_can_set_topics_policy). */
+val RealmState.canSetTopicsPolicy: Boolean
+    get() = users[selfUserId]?.isAdministrator == true || allows(newChannelRules.canSetTopicsPolicy)
+
+/** Whether you may choose who can delete messages in a new channel (stream_data.ts user_can_set_delete_message_policy). */
+val RealmState.canSetDeletePolicy: Boolean
+    get() = users[selfUserId]?.isAdministrator == true || allows(newChannelRules.canSetDeletePolicy, guests = false)
 
 /** The types of bots you may create (settings_bots.ts). Embedded ones need a setting that only the server knows. */
 val RealmState.creatableBots: List<BotType>
