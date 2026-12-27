@@ -34,13 +34,16 @@ data class Presence(
     private val selfUserId: Int,
     private val isSelfShared: Boolean,
 ) {
-    fun of(user: User): PresenceStatus = when {
+    /** Null for bots, which have no presence. */
+    fun of(user: User): PresenceStatus? = when {
         !user.isActive -> PresenceStatus.DEACTIVATED
+
+        user.isBot -> null
 
         // You always see yourself as active, unless you hide your presence from everyone.
         user.id == selfUserId -> if (isSelfShared) PresenceStatus.ACTIVE else PresenceStatus.OFFLINE
 
-        else -> present[user.id] ?: PresenceStatus.OFFLINE // bots too: they have no presence
+        else -> present[user.id] ?: PresenceStatus.OFFLINE
     }
 }
 

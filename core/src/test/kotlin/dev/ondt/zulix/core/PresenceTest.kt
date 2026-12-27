@@ -90,7 +90,7 @@ class PresenceTest {
         look()
         assertEquals(ACTIVE, status(8))
         assertEquals(ACTIVE, status(5)) // you, whatever the server says
-        assertEquals(OFFLINE, status(9))
+        assertNull(status(9)) // a bot has none
         assertEquals(DEACTIVATED, status(10))
     }
 
