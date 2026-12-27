@@ -1747,7 +1747,7 @@
     <string name="remove_tab">Remove <xliff:g id="view">%s</xliff:g></string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="not_yet">Not available yet</string>
+    <string name="not_yet">Not implemented yet</string>
     <string name="reset">Reset</string>
     <string name="message_menu">Message menu</string>
     <string name="message_menu_summary">Quick reactions and quick actions</string>
