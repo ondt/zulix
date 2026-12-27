@@ -202,7 +202,7 @@ private fun rememberHeldParts(
     val links = remember(login, context, scope) {
         // Those to Zulix don't come here.
         LinkOpener(
-            context, scope, login.session.api, login.account.userId, {}, {}, {}, {},
+            context, scope, login.session.api, login.account.userId, {}, {}, {},
             newTask = true,
             browser = { browsers.chosen.value },
         ) { realmNow }
@@ -213,7 +213,7 @@ private fun rememberHeldParts(
             environment.copy(
                 onOpenLink = { link ->
                     when (links.targetOf(link)) {
-                        LinkTarget.Screen, LinkTarget.Sheet -> open(requestOf(null).copy(link = link))
+                        LinkTarget.Screen, is LinkTarget.Sheet -> open(requestOf(null).copy(link = link))
                         else -> links.open(link)
                     }
                 },

@@ -20,6 +20,7 @@ import dev.ondt.zulix.core.search.parseSearchLink
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.HomeView
+import dev.ondt.zulix.ui.person.HasSheet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -33,7 +34,7 @@ sealed interface LinkTarget {
     data object Screen : LinkTarget
 
     /** A sheet over the open screen. */
-    data object Sheet : LinkTarget
+    data class Sheet(val of: HasSheet) : LinkTarget
 
     /** The browser or another app, or a word on why it can't be opened. */
     data object Other : LinkTarget
@@ -111,8 +112,7 @@ class LinkOpener(
     private val selfUserId: Int,
     private val onNavigate: (Screen) -> Unit,
     private val onOpenPerson: (Int) -> Unit,
-    private val onOpenChannel: (Int) -> Unit,
-    private val onOpenGroup: (Int) -> Unit,
+    private val onOpenSheet: (HasSheet) -> Unit,
     /** Opens other apps in their own task, rather than inside this one (a bubble). */
     private val newTask: Boolean = false,
     /** As chosen when a link is opened. */
@@ -130,13 +130,13 @@ class LinkOpener(
         return if (narrow is Narrow.Search) Screen.Search(search = search) else Screen.Feed(narrow)
     }
 
-    /** Opens the sheet of the channel or group that the web app has at the place, if [link] is to one. */
-    private fun sheet(link: String): (() -> Unit)? {
+    /** The channel or group that the web app has at the place, if [link] is to one. */
+    private fun sheet(link: String): HasSheet? {
         val place = webAppPlace(link, realmUrl) ?: return null
         val id = with(WebAppPlaces) { place.id(1) } ?: return null
         return when (place.first()) {
-            "channels", "streams" -> if (realm()?.channel(id) == null) null else ({ onOpenChannel(id) })
-            "groups" -> if (realm()?.userGroups?.containsKey(id) != true) null else ({ onOpenGroup(id) })
+            "channels", "streams" -> HasSheet.InChannel(id).takeIf { realm()?.channel(id) != null }
+            "groups" -> HasSheet.Group(id).takeIf { realm()?.userGroups?.containsKey(id) == true }
             else -> null
         }
     }
@@ -149,13 +149,14 @@ class LinkOpener(
     /** What [open] does with [link]. */
     fun targetOf(link: String): LinkTarget = when {
         screen(link) != null -> LinkTarget.Screen
-        sheet(link) != null -> LinkTarget.Sheet
-        else -> parseUserLink(link, realmUrl)?.takeIf(::isKnown)?.let(LinkTarget::Person) ?: LinkTarget.Other
+
+        else -> sheet(link)?.let(LinkTarget::Sheet)
+            ?: parseUserLink(link, realmUrl)?.takeIf(::isKnown)?.let(LinkTarget::Person) ?: LinkTarget.Other
     }
 
     fun open(link: String) {
         screen(link)?.let { return onNavigate(it) }
-        sheet(link)?.let { return it() }
+        sheet(link)?.let { return onOpenSheet(it) }
         if (isInvalid(link)) return toast(context.getString(R.string.link_invalid))
         parseUserLink(link, realmUrl)?.let {
             return if (isKnown(it)) onOpenPerson(it) else toast(context.getString(R.string.person_not_found))

@@ -78,7 +78,7 @@ internal fun SheetPeople(steps: SheetSteps, outside: ContentEnvironment, content
                 when (val target = outside.targetOf(link)) {
                     is LinkTarget.Person -> opened = HasSheet.Person(target.userId)
                     LinkTarget.Screen -> steps.leaveTo(changes) { outside.onOpenLink(link) }
-                    LinkTarget.Sheet -> steps.close { outside.onOpenLink(link) }
+                    is LinkTarget.Sheet -> opened = target.of
                     LinkTarget.Other -> outside.onOpenLink(link)
                 }
             },

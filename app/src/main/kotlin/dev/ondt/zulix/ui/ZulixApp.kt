@@ -631,8 +631,7 @@ private fun LoggedInApp(
         LinkOpener(
             context, scope, state.session.api, state.account.userId, ::navigate,
             onOpenPerson = { openPerson(it) },
-            onOpenChannel = { open(HasSheet.InChannel(it)) },
-            onOpenGroup = { open(HasSheet.Group(it)) },
+            onOpenSheet = { open(it) },
             newTask = bubble != null,
             browser = { browsers.chosen.value },
         ) { state.session.state.value }
