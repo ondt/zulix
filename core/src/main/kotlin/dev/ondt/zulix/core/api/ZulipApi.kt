@@ -7,8 +7,12 @@ import dev.ondt.zulix.core.model.ChannelKind
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Integration
+import dev.ondt.zulix.core.model.Invitation
+import dev.ondt.zulix.core.model.InviteTerms
+import dev.ondt.zulix.core.model.Invitee
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.NewChannel
+import dev.ondt.zulix.core.model.RefusedInvitee
 import dev.ondt.zulix.core.model.WebhookFormat
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -59,6 +63,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -142,6 +147,25 @@ class MovePartlyAllowedException(message: String, httpStatus: Int, val firstMova
     ZulipException(CODE, message, httpStatus) {
     companion object {
         const val CODE = "MOVE_MESSAGES_TIME_LIMIT_EXCEEDED"
+    }
+}
+
+/**
+ * Some of the addresses to invite were refused, each with its reason, or all of them for the [message]'s. Whether
+ * the others got their invitations is in [isPartlySent]: a wrong address stops them all, one that has an account doesn't.
+ */
+class InvitationFailedException(
+    message: String,
+    httpStatus: Int,
+    val refused: List<RefusedInvitee>,
+    val isPartlySent: Boolean,
+    /** The organization pays by the number of people, and has no room for more. */
+    val isLicenseLimit: Boolean,
+    /** No more emails today. A link still works. */
+    val isDailyLimit: Boolean,
+) : ZulipException(CODE, message, httpStatus) {
+    companion object {
+        const val CODE = "INVITATION_FAILED"
     }
 }
 
@@ -568,6 +592,50 @@ class ZulipApi(
     /** Deletes a file you uploaded. */
     suspend fun deleteAttachment(id: Int) {
         call<JsonObject>(HttpMethod.Delete, "attachments/$id")
+    }
+
+    /** Invites people by email. Throws an [InvitationFailedException] if that didn't work for some of them. */
+    suspend fun invite(invitees: Collection<Invitee>, terms: InviteTerms, notifiesYou: Boolean) {
+        call<JsonObject>(HttpMethod.Post, "invites") {
+            form("invitee_emails" to invitees.joinToString(","), "notify_referrer_on_join" to "$notifiesYou", *terms.fields())
+        }
+    }
+
+    /** Creates a link that anyone can join with, and returns it. */
+    suspend fun createInviteLink(terms: InviteTerms): String {
+        @Serializable
+        class Result(@SerialName("invite_link") val link: String)
+        return call<Result>(HttpMethod.Post, "invites/multiuse") { form(*terms.fields()) }.link
+    }
+
+    private fun InviteTerms.fields() = arrayOf(
+        "invite_as" to "$role",
+        // Without it, the server would take its default.
+        "invite_expires_in_minutes" to "${expiresIn?.inWholeMinutes}",
+        "include_realm_default_subscriptions" to "$hasDefaultChannels",
+        "stream_ids" to channelIds.takeUnless { hasDefaultChannels }.orEmpty().joinToString(",", "[", "]"),
+        "group_ids" to groupIds.joinToString(",", "[", "]"),
+        "welcome_message_custom_text" to welcomeMessage,
+    )
+
+    /** The open invitations: yours, and for administrators everyone's. */
+    suspend fun invitations(): List<Invitation> {
+        @Serializable
+        class Result(val invites: List<ApiInvitation>)
+        return call<Result>(HttpMethod.Get, "invites").invites.map { it.toInvitation() }
+    }
+
+    /** Sends the email of an invitation again. Its expiry stays as it was. */
+    suspend fun resendInvitation(id: Int) {
+        call<JsonObject>(HttpMethod.Post, "invites/$id/resend")
+    }
+
+    /** Emails and links are counted apart, so the same ID can be one of each. */
+    suspend fun revoke(invitation: Invitation) {
+        call<JsonObject>(
+            HttpMethod.Delete,
+            if (invitation.link != null) "invites/multiuse/${invitation.id}" else "invites/${invitation.id}",
+        )
     }
 
     /** Every version of a message, oldest first. Only the moves where the organization shows no more. */
@@ -1099,6 +1167,7 @@ class ZulipApi(
             "user_settings", "typing", "typing_edit_message", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields",
             "scheduled_messages", "saved_snippets", "onboarding_steps", "attachment", "device", "presence",
+            "invites_changed", "default_streams",
         )
         private val FETCH_TYPES = listOf(
             "message", "update_message_flags", "subscription", "channel_folders",
@@ -1106,6 +1175,7 @@ class ZulipApi(
             "realm_emoji", "starred_messages", "realm_user_groups", "alert_words",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields", "stop_words",
             "scheduled_messages", "saved_snippets", "onboarding_steps", "tenor", "klipy", "giphy", "device",
+            "default_streams",
         )
     }
 }
@@ -1298,6 +1368,22 @@ private suspend fun zulipError(response: HttpResponse): ZulipException {
         if (first != null && allowed != null && total != null) {
             return MovePartlyAllowedException(message, response.status.value, first, allowed.toInt(), total.toInt())
         }
+    }
+    if (error != null && code == InvitationFailedException.CODE) {
+        fun flag(name: String) = field(name)?.booleanOrNull == true
+        val refused = (error["errors"] as? JsonArray).orEmpty().mapNotNull { line ->
+            val parts = (line as? JsonArray)?.map { it as? JsonPrimitive } ?: return@mapNotNull null
+            val address = parts.getOrNull(0)?.contentOrNull ?: return@mapNotNull null
+            RefusedInvitee(address, parts.getOrNull(1)?.contentOrNull.orEmpty(), parts.getOrNull(2)?.booleanOrNull == true)
+        }
+        return InvitationFailedException(
+            message,
+            response.status.value,
+            refused,
+            isPartlySent = flag("sent_invitations"),
+            isLicenseLimit = flag("license_limit_reached"),
+            isDailyLimit = flag("daily_limit_reached"),
+        )
     }
     return ZulipException(
         code = code,

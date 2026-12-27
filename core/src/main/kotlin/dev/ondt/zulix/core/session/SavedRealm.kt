@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
 import dev.ondt.zulix.core.model.GifSettings
+import dev.ondt.zulix.core.model.InviteRules
 import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.NewChannelRules
 import dev.ondt.zulix.core.model.ProfileField
@@ -111,6 +112,7 @@ internal class SavedRealm(
     private val accountRules: AccountRules,
     private val botRules: BotRules,
     private val newChannelRules: NewChannelRules,
+    private val inviteRules: InviteRules,
     private val avatarSource: String,
 ) {
     @Serializable
@@ -181,6 +183,7 @@ internal class SavedRealm(
             accountRules = accountRules,
             botRules = botRules,
             newChannelRules = newChannelRules,
+            inviteRules = inviteRules,
             avatarSource = avatarSource,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
@@ -286,6 +289,7 @@ internal class SavedRealm(
                 accountRules = accountRules,
                 botRules = botRules,
                 newChannelRules = newChannelRules,
+                inviteRules = inviteRules,
                 avatarSource = avatarSource,
             )
         }

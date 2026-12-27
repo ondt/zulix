@@ -233,6 +233,14 @@ sealed interface Event {
     @Serializable
     data object UploadsChanged : Event
 
+    /** An invitation you may see was made, used or revoked. */
+    @Serializable
+    data object InvitationsChanged : Event
+
+    /** The channels new people are subscribed to: always the whole list. */
+    @Serializable
+    data class DefaultChannels(@SerialName("default_streams") val channelIds: Set<Int> = emptySet()) : Event
+
     /** The organization's code playgrounds changed: always the whole list. */
     @Serializable
     data class RealmPlaygrounds(@SerialName("realm_playgrounds") val playgrounds: List<ApiRealmPlayground> = emptyList()) : Event
@@ -375,6 +383,8 @@ sealed interface Event {
                 "user_status" to null -> UserStatus.serializer()
                 "alert_words" to null -> AlertWords.serializer()
                 "attachment" to "add", "attachment" to "update", "attachment" to "remove" -> UploadsChanged.serializer()
+                "invites_changed" to null -> InvitationsChanged.serializer()
+                "default_streams" to null -> DefaultChannels.serializer()
                 "realm_playgrounds" to null -> RealmPlaygrounds.serializer()
                 "onboarding_steps" to null -> OnboardingSteps.serializer()
                 "realm_linkifiers" to null -> RealmLinkifiers.serializer()

@@ -18,6 +18,8 @@ import dev.ondt.zulix.core.model.GifProvider
 import dev.ondt.zulix.core.model.GifSettings
 import dev.ondt.zulix.core.model.GroupRules
 import dev.ondt.zulix.core.model.GroupSetting
+import dev.ondt.zulix.core.model.Invitation
+import dev.ondt.zulix.core.model.InviteRules
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.NewChannelRules
@@ -213,7 +215,21 @@ data class InitialSnapshot(
     @SerialName("realm_waiting_period_threshold") val waitingPeriod: Int = 0,
     @SerialName("max_stream_name_length") val maxChannelNameLength: Int = 60,
     @SerialName("max_stream_description_length") val maxChannelDescriptionLength: Int = 1024,
+    @SerialName("realm_can_invite_users_group") val canInviteByEmail: JsonElement? = null,
+    @SerialName("realm_create_multiuse_invite_group") val canCreateInviteLinks: JsonElement? = null,
+    /** Empty for guests. */
+    @SerialName("realm_default_streams") val defaultChannelIds: Set<Int> = emptySet(),
+    @SerialName("realm_welcome_message_custom_text") val welcomeMessage: String = "",
+    @SerialName("realm_can_access_all_users_group") val canSeeEveryone: JsonElement? = null,
 ) {
+    fun inviteRules() = InviteRules(
+        GroupSetting.of(canInviteByEmail),
+        GroupSetting.of(canCreateInviteLinks),
+        defaultChannelIds,
+        welcomeMessage,
+        GroupSetting.of(canSeeEveryone),
+    )
+
     fun newChannelRules() = NewChannelRules(
         GroupSetting.of(canCreatePublicChannels),
         GroupSetting.of(canCreatePrivateChannels),
@@ -726,6 +742,21 @@ data class ApiAttachments(
     /** How much all files of the organization take, in bytes. */
     @SerialName("upload_space_used") val spaceUsed: Long = 0,
 )
+
+/** An invitation that's still open: to one [email] address, or with a [link] for anyone. */
+@Serializable
+data class ApiInvitation(
+    val id: Int,
+    @SerialName("invited_by_user_id") val invitedBy: Int,
+    val invited: Long,
+    @SerialName("expiry_date") val expiresAt: Long? = null,
+    @SerialName("invited_as") val role: Int,
+    val email: String? = null,
+    @SerialName("link_url") val link: String? = null,
+) {
+    fun toInvitation() =
+        Invitation(id, email, link, role, invitedBy, Instant.ofEpochSecond(invited), expiresAt?.let(Instant::ofEpochSecond))
+}
 
 @Serializable
 data class ApiTopic(val name: String, @SerialName("max_id") val maxId: Long)

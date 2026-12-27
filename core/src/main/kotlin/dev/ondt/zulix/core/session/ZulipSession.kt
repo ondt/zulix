@@ -247,6 +247,11 @@ class ZulipSession(
     /** Whenever the list of the files you uploaded is another one. */
     val uploadsChanged: SharedFlow<Unit> = _uploadsChanged.asSharedFlow()
 
+    private val _invitationsChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Whenever the list of invitations may be another one, also when events about it were missed. */
+    val invitationsChanged: SharedFlow<Unit> = _invitationsChanged.asSharedFlow()
+
     /** Each message you send, once the server has it. */
     val sent: SharedFlow<SentMessage> = _sent.asSharedFlow()
 
@@ -821,6 +826,7 @@ class ZulipSession(
         val state = watch.over(told)
         watch.end()
         _state.value = state
+        _invitationsChanged.tryEmit(Unit)
         val isFirst = !isRegistered
         isRegistered = true
         tasks.end(Task.LoadingAccount())
@@ -1424,6 +1430,8 @@ class ZulipSession(
             is Event.PresenceChanged -> presenceExchange.hear(event)
 
             Event.UploadsChanged -> _uploadsChanged.tryEmit(Unit)
+
+            Event.InvitationsChanged -> _invitationsChanged.tryEmit(Unit)
 
             is Event.NewMessage -> {
                 stopTyping(event.message.conversation(after.selfUserId), event.message.senderId)

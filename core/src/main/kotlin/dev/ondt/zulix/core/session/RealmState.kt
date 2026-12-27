@@ -22,6 +22,7 @@ import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.GifSettings
 import dev.ondt.zulix.core.model.GroupRules
 import dev.ondt.zulix.core.model.GroupSetting
+import dev.ondt.zulix.core.model.InviteRules
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
@@ -154,6 +155,7 @@ data class RealmState(
     val accountRules: AccountRules = AccountRules(),
     val botRules: BotRules = BotRules(),
     val newChannelRules: NewChannelRules = NewChannelRules(),
+    val inviteRules: InviteRules = InviteRules(),
     /** Where your picture is from: "U" for one of your own, "G" for Gravatar, and others the server makes up. */
     val avatarSource: String = "",
     /**
@@ -348,6 +350,7 @@ data class RealmState(
                 accountRules = accountRules(),
                 botRules = botRules(),
                 newChannelRules = newChannelRules(),
+                inviteRules = inviteRules(),
                 avatarSource = avatarSource,
                 devices = devices,
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
@@ -615,7 +618,10 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         changes.entries.fold(this) { state, (name, value) -> state.withRealmSetting(name, value) }
     }
 
+    is Event.DefaultChannels -> copy(inviteRules = inviteRules.copy(defaultChannelIds = event.channelIds))
+
     is Event.Reaction, is Event.Submessage, is Event.Typing, is Event.TypingInEdit, is Event.PresenceChanged, Event.UploadsChanged,
+    Event.InvitationsChanged,
     is Event.Ignored,
     -> this
 }
@@ -804,6 +810,14 @@ private fun RealmState.withRealmSetting(name: String, value: JsonElement): Realm
         copy(newChannelRules = newChannelRules.copy(announcementsChannelId = value.int?.takeIf { it > 0 }))
 
     "waiting_period_threshold" -> copy(newChannelRules = newChannelRules.copy(hasWaitingPeriod = (value.int ?: 0) > 0))
+
+    "can_invite_users_group" -> copy(inviteRules = inviteRules.copy(canInviteByEmail = GroupSetting.of(value)))
+
+    "create_multiuse_invite_group" -> copy(inviteRules = inviteRules.copy(canCreateLinks = GroupSetting.of(value)))
+
+    "welcome_message_custom_text" -> copy(inviteRules = inviteRules.copy(welcomeMessage = value.string.orEmpty()))
+
+    "can_access_all_users_group" -> copy(inviteRules = inviteRules.copy(canSeeEveryone = GroupSetting.of(value)))
 
     "can_create_write_only_bots_group" -> copy(botRules = botRules.copy(canCreateIncoming = GroupSetting.of(value)))
 
