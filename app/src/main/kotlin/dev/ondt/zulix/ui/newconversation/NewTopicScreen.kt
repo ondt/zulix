@@ -188,7 +188,6 @@ class NewTopicViewModel @AssistedInject constructor(
     /** Asks where to go on writing instead. */
     var sendTo by mutableStateOf<SendToForm?>(null)
         private set
-    private var goesTo: Conversation? = null
 
     /** What was in the fields as you wanted to send the message, but couldn't. */
     private var tried by mutableStateOf<Pair<Int?, String>?>(null)
@@ -268,13 +267,11 @@ class NewTopicViewModel @AssistedInject constructor(
             "send to from new topic",
             channelId = chosen.channelId,
             topic = chosen.topic.text.toString(),
-        ) { goesTo = it }
+        ) {}
     }
 
-    /** Where to go once the sheet has closed, or null if nothing was chosen. */
-    fun closeSendTo(): Conversation? {
+    fun closeSendTo() {
         sendTo = null
-        return goesTo.also { goesTo = null }
     }
 
     /** Everything here was used. */
@@ -345,7 +342,7 @@ fun NewTopicScreen(
     realm?.let { now ->
         NewTopicContent(viewModel, now, snackbar, onBack, onNavigate, openConversation)
         viewModel.sendTo?.let { form ->
-            SendToSheet(form, now, onDismiss = { viewModel.closeSendTo()?.let(openConversation) })
+            SendToSheet(form, now, onLeave = openConversation, onDismiss = viewModel::closeSendTo)
         }
     }
 }
