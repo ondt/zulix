@@ -690,8 +690,9 @@ fun EmojiButton(
 ) = Box(modifier, contentAlignment = Alignment.Center) {
     // Beside the emoji rather than around it, so the circle doesn't cut the corners off a square one.
     Box(
-        Modifier.matchParentSize().clip(CircleShape)
-            .background(if (isYours) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+        // Material's buttons become square too when they're on.
+        Modifier.matchParentSize().clip(if (isYours) MaterialTheme.shapes.large else CircleShape)
+            .background(if (isYours) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .emojiClickable(Role.Button, onClick, onShowName = onLongClick)
             .semantics {
                 contentDescription = emoji.name
