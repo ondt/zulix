@@ -10,17 +10,21 @@ import androidx.annotation.StringRes
 import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -43,13 +47,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -76,7 +84,6 @@ import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.SecretField
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.TextAction
-import dev.ondt.zulix.ui.components.TextActionInset
 import dev.ondt.zulix.ui.components.errorMessage
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -241,16 +248,16 @@ fun LoginContent(
         options.onClose?.let { PageTopBar(if (hasTitle) stringResource(R.string.organization_add) else "", it, isForm = true) }
         val insets = if (options.onClose == null) WindowInsets.safeDrawing else WindowInsets.safeDrawing.withoutTop()
         Column(
-            Modifier.fillMaxSize().windowInsetsPadding(insets).verticalScroll(rememberScrollState()).padding(24.dp),
+            // From the top, so that nothing moves when the keyboard opens.
+            Modifier.fillMaxSize().windowInsetsPadding(insets).verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, top = if (options.onClose == null) 40.dp else 8.dp, end = 24.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            // Under a title, the field is where it stays when the keyboard opens.
-            verticalArrangement = if (hasTitle) Arrangement.Top else Arrangement.Center,
         ) {
-            Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
                 if (state.server == null) {
                     ServerStep(state, options.again?.ending, hasTitle, address, onFindServer)
                     OtherWays(options)
-                    options.onImport?.let { TextAction(stringResource(R.string.import_data), it, Modifier.offset(x = -TextActionInset)) }
+                    options.onImport?.let { TextAction(stringResource(R.string.import_data), it) }
                 } else {
                     MethodStep(state, state.server, canBrowsePrivately, onBrowser, onPassword, onApiKey, onChangeServer, options)
                 }
@@ -265,7 +272,7 @@ private fun WindowInsets.withoutTop() = only(WindowInsetsSides.Horizontal + Wind
 @Composable
 private fun OtherWays(options: LoginOptions) {
     if (options.onOthers == null && options.onRemove == null) return
-    Column(Modifier.offset(x = -TextActionInset)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         options.onOthers?.let { TextAction(stringResource(R.string.organization_others), it) }
         options.onRemove?.let {
             val name = options.again?.organization.orEmpty()
@@ -288,8 +295,11 @@ private fun ServerStep(
     fun submit() {
         if (address.text.isNotBlank()) onFindServer(address.text.toString())
     }
-    if (!hasTitle) Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineMedium)
-    if (ending != null && state.error == null) Text(stringResource(ending.explanation))
+    if (!hasTitle) {
+        AppMark()
+        Text(stringResource(R.string.login_title), textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium)
+    }
+    if (ending != null && state.error == null) Text(stringResource(ending.explanation), textAlign = TextAlign.Center)
     FormField(
         address,
         stringResource(R.string.login_server),
@@ -306,8 +316,22 @@ private fun ServerStep(
         Modifier.fillMaxWidth(),
         enabled = address.text.isNotBlank(),
         isBusy = state.isBusy,
+        isLarge = true,
     )
 }
+
+/** The app's icon, whichever one is chosen for the launcher. */
+@Composable
+private fun AppMark() = Box(
+    Modifier.size(PictureSize).clip(MaterialTheme.shapes.large).background(colorResource(R.color.icon_violet)),
+    Alignment.Center,
+) {
+    // A launcher shows the middle 72 dp of the picture's 108.
+    Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, Modifier.requiredSize(PictureSize * 1.5f))
+}
+
+/** Of the app and of the organization, which takes its place. */
+private val PictureSize = 72.dp
 
 @Composable
 private fun MethodStep(
@@ -325,40 +349,62 @@ private fun MethodStep(
     // What the server says of a password is shown at its field.
     val refusal = (state.error as? ZulipException).takeUnless { usedBrowser }?.let { errorMessage(it) }
     BackHandler(usesApiKey || options.again == null) { if (usesApiKey) usesApiKey = false else onChangeServer() }
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        OrganizationPicture(server.realmIcon?.let { resolveRealmUrl(server.realmUrl, it) }, 52.dp)
-        Column {
-            organizationName(server.realmName, server.realmUrl)?.let { Text(it, style = MaterialTheme.typography.headlineSmall) }
-            Text(server.realmUrl.removePrefix("https://"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        OrganizationPicture(server.realmIcon?.let { resolveRealmUrl(server.realmUrl, it) }, PictureSize)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            organizationName(server.realmName, server.realmUrl)?.let {
+                Text(it, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineSmall)
+            }
+            Text(
+                server.realmUrl.removePrefix("https://"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
-    if (options.again != null && state.error == null) Text(stringResource(options.again.ending.explanation))
+    if (options.again != null && state.error == null) {
+        Text(stringResource(options.again.ending.explanation), textAlign = TextAlign.Center)
+    }
     if (state.error != null && refusal == null) RequestError(errorMessage(state.error))
     if (usesApiKey) {
-        Text(stringResource(R.string.login_api_key_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            stringResource(R.string.login_api_key_help),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
         key("api key") {
             CredentialsForm(state, refusal, R.string.login_email, R.string.login_api_key, options.again?.email.orEmpty()) { email, key ->
                 usedBrowser = false
                 onApiKey(email, key)
             }
         }
-        TextAction(stringResource(R.string.login_other_method), { usesApiKey = false }, Modifier.offset(x = -TextActionInset))
+        TextAction(stringResource(R.string.login_other_method), { usesApiKey = false })
         return
     }
     if (server.externalMethods.isNotEmpty()) {
-        BrowserMethods(state, server.externalMethods, canBrowsePrivately) { method, isPrivate ->
-            usedBrowser = true
-            onBrowser(method, isPrivate)
+        Column {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BrowserMethods(state, server.externalMethods, canBrowsePrivately) { method, isPrivate ->
+                    usedBrowser = true
+                    onBrowser(method, isPrivate)
+                }
+            }
+            if (server.emailAuthEnabled) {
+                // The switch has space of its own below it.
+                val above = if (canBrowsePrivately) 4.dp else 20.dp
+                Row(
+                    Modifier.padding(top = above),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HorizontalDivider(Modifier.weight(1f))
+                    Text(stringResource(R.string.login_or), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    HorizontalDivider(Modifier.weight(1f))
+                }
+            }
         }
     }
     if (server.emailAuthEnabled) {
-        if (server.externalMethods.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                HorizontalDivider(Modifier.weight(1f))
-                Text(stringResource(R.string.login_or), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HorizontalDivider(Modifier.weight(1f))
-            }
-        }
         CredentialsForm(
             state,
             refusal,
@@ -370,7 +416,7 @@ private fun MethodStep(
             onPassword(name, password)
         }
     }
-    Column(Modifier.offset(x = -TextActionInset)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (server.emailAuthEnabled) {
             val context = LocalContext.current
             TextAction(stringResource(R.string.login_forgot), { context.openPasswordReset(server.realmUrl) })
@@ -406,6 +452,7 @@ private fun BrowserMethods(
             { onBrowser(method, isPrivate) },
             Modifier.fillMaxWidth(),
             enabled = !state.isBusy,
+            isLarge = true,
         )
     }
     if (canBrowsePrivately) {
@@ -464,5 +511,12 @@ private fun CredentialsForm(
             )
         },
     )
-    MainButton(stringResource(R.string.login_submit), ::submit, Modifier.fillMaxWidth(), enabled = isComplete, isBusy = state.isBusy)
+    MainButton(
+        stringResource(R.string.login_submit),
+        ::submit,
+        Modifier.fillMaxWidth(),
+        enabled = isComplete,
+        isBusy = state.isBusy,
+        isLarge = true,
+    )
 }

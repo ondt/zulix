@@ -13,7 +13,7 @@
     <string name="retry">Try again</string>
 
     <!-- Login -->
-    <string name="login_title">Log in to your Zulip server</string>
+    <string name="login_title">Log in to Zulip</string>
     <string name="login_server">Server address</string>
     <string name="login_server_hint" translatable="false">chat.example.com</string>
     <string name="login_continue">Continue</string>

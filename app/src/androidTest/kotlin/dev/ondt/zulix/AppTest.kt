@@ -940,7 +940,7 @@ class AppTest {
 
     @Test fun startsAtLoginWhenLoggedOut() {
         start(loggedIn = false)
-        waitFor("Log in to your Zulip server")
+        waitFor("Log in to Zulip")
         shoot("login")
         compose.onNode(hasSetTextAction()).performTextInput("http://insecure.example.com")
         tap("Continue")
