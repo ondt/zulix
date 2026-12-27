@@ -56,7 +56,9 @@ import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.home.ListFilter
 import dev.ondt.zulix.ui.home.NothingFiltered
 import dev.ondt.zulix.ui.home.hasWords
+import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.roleName
+import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.use24HourTime
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -257,7 +259,10 @@ private fun InvitationSheet(invitation: Invitation, realm: RealmState, onAsk: (I
 private fun InvitationFacts(invitation: Invitation, realm: RealmState) = Column(Modifier.padding(top = 4.dp)) {
     Text(stringResource(R.string.invitation_role, stringResource(roleName(invitation.role))))
     val sent = if (invitation.link == null) R.string.invitation_sent else R.string.invitation_created
-    Text(stringResource(sent, dateAndTime(invitation.invitedAt, realm), realm.userName(invitation.invitedBy)))
+    Text(
+        stringResource(sent, dateAndTime(invitation.invitedAt, realm), realm.userName(invitation.invitedBy)),
+        Modifier.opensHeld(realm.users[invitation.invitedBy]?.sheet()),
+    )
     Text(
         invitation.expiresAt?.let { stringResource(R.string.invitation_expires, dateAndTime(it, realm)) }
             ?: stringResource(R.string.invite_never),
