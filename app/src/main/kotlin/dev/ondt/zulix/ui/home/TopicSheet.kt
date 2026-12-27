@@ -140,7 +140,10 @@ private fun TopicLinkRows(topic: Conversation.Topic, realm: RealmState) {
     val open = { url: String ->
         if (environment.targetOf(url) == LinkTarget.Other) close { environment.onOpenLink(url) } else environment.onOpenLink(url)
     }
-    for (link in rememberTopicLinks(topic, realm)) {
+    // As it opened, like the row below.
+    val now = rememberTopicLinks(topic, realm)
+    val links = remember(topic.topic) { now }
+    for (link in links) {
         PlainRow({ open(link.url) }, { AppIcon(R.drawable.ic_symbol_open_in_new) }) {
             Text(stringResource(R.string.topic_open_link, link.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
