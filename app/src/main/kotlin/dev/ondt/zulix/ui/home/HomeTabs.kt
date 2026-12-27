@@ -63,6 +63,8 @@ enum class HomeView(
     DIRECT(R.string.section_direct, R.string.tab_direct, R.drawable.ic_symbol_group, R.drawable.ic_symbol_group_selected),
     CHANNELS(R.string.tab_channels, R.string.tab_channels, R.drawable.ic_symbol_tag, R.drawable.ic_symbol_tag_selected),
 
+    PEOPLE(R.string.people, R.string.people, R.drawable.ic_symbol_person, R.drawable.ic_symbol_person_selected),
+
     /** Always the last tab, so that nothing can become unreachable. */
     MORE(R.string.tab_more, R.string.tab_more, R.drawable.ic_symbol_menu, R.drawable.ic_symbol_menu_selected),
     ;

@@ -316,7 +316,7 @@ private fun lastActive(user: User, realm: RealmState, session: ZulipSession, pre
 
 /** timerender.ts last_seen_status_from_date. */
 @Composable
-private fun activeAgo(last: Instant, now: Instant): String {
+internal fun activeAgo(last: Instant, now: Instant): String {
     val minutes = Duration.between(last, now).toMinutes().toInt().coerceAtLeast(0)
     val date = Times.day(last)
     val today = Times.day(now)

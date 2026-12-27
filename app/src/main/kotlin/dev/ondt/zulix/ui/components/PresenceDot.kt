@@ -31,7 +31,7 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlin.math.sqrt
 
 private val DotSize = 11.dp
-private val RingWidth = 2.dp
+internal val PresenceRingWidth = 2.dp
 
 /**
  * Puts a presence dot on the bottom right corner of a picture. [background] is what's behind the picture. As in the web app
@@ -74,7 +74,7 @@ fun PresenceDot(
         },
     )
     // Whole pixels, so the dot's edges are the same on all sides.
-    val (dot, ring) = with(LocalDensity.current) { size.roundToPx() to RingWidth.roundToPx() }
+    val (dot, ring) = with(LocalDensity.current) { size.roundToPx() to PresenceRingWidth.roundToPx() }
     val whole = with(LocalDensity.current) { (dot + ring * 2).toDp() }
     Canvas(modifier.size(whole).semantics { contentDescription = description }) {
         drawCircle(background)

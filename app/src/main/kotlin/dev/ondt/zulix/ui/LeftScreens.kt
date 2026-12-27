@@ -90,6 +90,7 @@ class LeftScreens private constructor(private val left: List<Left>) {
                 is Screen.Feed -> narrow !is Narrow.Search
 
                 Screen.Home, is Screen.HomeList, is Screen.ChannelTopics, is Screen.BrowseChannels, Screen.ArchivedChannels,
+                is Screen.People,
                 is Screen.Drafts, Screen.Scheduled, Screen.Reminders, Screen.Settings, Screen.AccountSettings, Screen.EditProfile,
                 Screen.Preferences, Screen.Privacy, Screen.NotificationSettings, Screen.ChannelNotifications,
                 Screen.ConfiguredTopics, Screen.MutedPeople, Screen.AlertWords, Screen.LoginSettings, Screen.Uploads, Screen.Bots,

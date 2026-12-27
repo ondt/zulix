@@ -994,6 +994,11 @@ internal fun ConversationTitle(
     is Conversation.Topic -> ConversationPath(conversation, realm, modifier, maxLines = barTitleLines, splits = isLargeFont())
 }
 
+/** In the menu of a conversation or channel: its people, then the others. */
+@Composable
+internal fun peopleAction(from: Narrow, onNavigate: (Screen) -> Unit) =
+    MenuAction(stringResource(R.string.people), R.drawable.ic_symbol_person) { onNavigate(Screen.People(from)) }
+
 /** In the menu of a conversation or channel. */
 @Composable
 fun addToHomeScreenAction(onClick: () -> Unit) =
@@ -1049,6 +1054,7 @@ private fun FeedMenu(narrow: Narrow, channel: Channel?, actions: FeedActions, on
                         onNavigate(Screen.Feed(Narrow.InChannel(it.channelId)))
                     }
                 },
+                if (narrow is Narrow.InConversation || narrow is Narrow.InChannel) peopleAction(narrow, onNavigate) else null,
                 addToHomeScreen?.let { addToHomeScreenAction(it) },
                 onShowInfo?.let { channelInfoAction(it) },
             ).map { it.inGroup(2) },

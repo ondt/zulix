@@ -69,6 +69,9 @@ sealed interface Screen : NavKey {
         val feed get() = Feed(Narrow.InChannel(channelId), isFromList = true)
     }
 
+    /** The list of people, with those of the feed [from] first. */
+    @Serializable data class People(val from: Narrow) : Screen
+
     /** The channels you aren't subscribed to. [text] is typed to find some. */
     @Serializable data class BrowseChannels(val text: String = "") : Screen
 

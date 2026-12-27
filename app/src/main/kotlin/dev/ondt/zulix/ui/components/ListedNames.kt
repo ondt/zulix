@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -67,7 +68,9 @@ fun ListedPerson(
     takesEnter: Boolean = false,
     pictureSize: Dp = ListedPicture,
     picture: @Composable () -> Unit = { UserPicture(user, pictureSize) },
+    contentPadding: PaddingValues? = null,
     below: (@Composable () -> Unit)? = null,
+    end: (@Composable () -> Unit)? = null,
     buttons: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val hold = rememberHold(user.sheet())
@@ -77,8 +80,10 @@ fun ListedPerson(
         hold = hold,
         shapes = shapes,
         takesEnter = takesEnter,
+        contentPadding = contentPadding,
         lead = picture,
         below = below,
+        end = end,
         buttons = buttons,
     ) { PersonName(user.id, realm) }
 }

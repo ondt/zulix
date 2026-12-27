@@ -5,10 +5,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.recent.FolderFilter
+import dev.ondt.zulix.core.session.PeopleSection
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountKey
@@ -49,6 +51,20 @@ enum class BrowseSort(val key: String, val label: Int) {
 /** How those channels are shown, [isGrouped] by their folders. */
 data class BrowseView(val sort: BrowseSort = BrowseSort.TRAFFIC, val isGrouped: Boolean = false)
 
+/** How people are listed, by the web app's names for it (settings_config.ts user_list_style_values). */
+enum class PeopleStyle(val key: String, val label: Int) {
+    COMPACT("compact", R.string.people_compact),
+    STATUS("status", R.string.people_status_text),
+    AVATAR("avatar", R.string.people_avatar),
+}
+
+/** What the list of people shows. The sections in [folded] are folded away. */
+data class PeopleView(
+    val style: PeopleStyle = PeopleStyle.AVATAR,
+    val showsOffline: Boolean = true,
+    val folded: Set<PeopleSection> = setOf(PeopleSection.OTHERS),
+)
+
 /** Kept on this phone for each account. */
 @Singleton
 class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
@@ -62,6 +78,9 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
 
     /** Null for a moment at startup. */
     fun browse(account: Account, scope: CoroutineScope): StateFlow<BrowseView?> = state(scope) { browse(it, Keys(account.key)) }
+
+    /** Null for a moment at startup. */
+    fun people(account: Account, scope: CoroutineScope): StateFlow<PeopleView?> = state(scope) { people(it, Keys(account.key)) }
 
     private fun <T> state(scope: CoroutineScope, read: (Preferences) -> T): StateFlow<T?> =
         store.all.map { it?.let(read) }.stateIn(scope, SharingStarted.Eagerly, store.all.value?.let(read))
@@ -89,6 +108,14 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
         saved[keys.browseGrouped] = view.isGrouped
     }
 
+    fun changePeople(account: Account, change: (PeopleView) -> PeopleView) = store.change { saved ->
+        val keys = Keys(account.key)
+        val view = change(people(saved, keys))
+        saved[keys.peopleStyle] = view.style.key
+        saved[keys.peopleOffline] = view.showsOffline
+        saved[keys.peopleFolded] = view.folded.mapTo(HashSet()) { it.name }
+    }
+
     suspend fun delete(account: AccountKey) {
         store.change { saved: MutablePreferences -> Keys(account).all.forEach { saved.remove(it) } }
         store.save()
@@ -111,6 +138,14 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
         saved[keys.browseGrouped] ?: false,
     )
 
+    private fun people(saved: Preferences, keys: Keys) = PeopleView().let { usual ->
+        PeopleView(
+            PeopleStyle.entries.find { it.key == saved[keys.peopleStyle] } ?: usual.style,
+            saved[keys.peopleOffline] ?: usual.showsOffline,
+            saved[keys.peopleFolded]?.let { names -> PeopleSection.entries.filterTo(HashSet()) { it.name in names } } ?: usual.folded,
+        )
+    }
+
     private class Keys(account: AccountKey) {
         val channelsUnread = booleanPreferencesKey("channels_unread ${account.name}")
         val channelsMentions = booleanPreferencesKey("channels_mentions ${account.name}")
@@ -122,6 +157,10 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
         val browseGrouped = booleanPreferencesKey("browse_grouped ${account.name}")
         val browseSort = stringPreferencesKey("browse_sort ${account.name}")
 
+        val peopleStyle = stringPreferencesKey("people_style ${account.name}")
+        val peopleOffline = booleanPreferencesKey("people_offline ${account.name}")
+        val peopleFolded = stringSetPreferencesKey("people_folded ${account.name}")
+
         val all = listOf(
             channelsUnread,
             channelsMentions,
@@ -131,6 +170,9 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
             directKind,
             browseGrouped,
             browseSort,
+            peopleStyle,
+            peopleOffline,
+            peopleFolded,
         )
     }
 }

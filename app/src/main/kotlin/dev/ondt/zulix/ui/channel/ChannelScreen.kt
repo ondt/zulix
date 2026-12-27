@@ -73,6 +73,7 @@ import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.NextUnread
 import dev.ondt.zulix.ui.feed.addToHomeScreenAction
 import dev.ondt.zulix.ui.feed.nextUnreadActions
+import dev.ondt.zulix.ui.feed.peopleAction
 import dev.ondt.zulix.ui.organizations.AboveWayBack
 import dev.ondt.zulix.ui.organizations.LocalWayBack
 import dev.ondt.zulix.ui.search.searchHereAction
@@ -231,6 +232,7 @@ private fun ChannelBar(
                             onClick = { page.onMarkAllRead() },
                         ),
                     ).map { it.inGroup(1) } + listOfNotNull(
+                        peopleAction(here, onNavigate),
                         channel?.takeIf { canPin }?.let { addToHomeScreenAction { viewModel.addToHomeScreen(it) } },
                         channel?.let { channelInfoAction { showsInfo = true } },
                     ).map { it.inGroup(2) },

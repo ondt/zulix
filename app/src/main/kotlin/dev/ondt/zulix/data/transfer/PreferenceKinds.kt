@@ -21,12 +21,12 @@ private val KINDS: Map<String, Kind> = buildMap {
     fun all(kind: Kind, names: String) = names.split(' ').forEach { put(it, kind) }
     all(Kind.SWITCH, "short topics_follow_channel is_on is_source_sans include_dms shows_muted unread followed participated")
     all(Kind.SWITCH, "channels_unread channels_mentions direct_unread direct_mentions browse_grouped enter_sends needs_whole")
-    all(Kind.SWITCH, "opens_long pause swipe knows_hold")
+    all(Kind.SWITCH, "opens_long pause swipe knows_hold people_offline")
     all(Kind.NUMBER, "folder channels_folder")
-    all(Kind.TEXTS, "descending folded off")
     all(Kind.TEXT, "look last_tab last_screens last_channels start_tab after_switch choice account_theme sort start browser home_tabs")
+    all(Kind.TEXTS, "descending folded off people_folded")
     all(Kind.TEXT, "channels inbox motion place filter direct_kind browse_sort quick_reactions tiles custom_reactions")
-    all(Kind.TEXT, "counted_reactions layout end")
+    all(Kind.TEXT, "counted_reactions layout end people_style")
 }
 
 /** Whether this can be the preference [name] in the [file]. One that isn't known here can be anything: it may be newer than this list. */

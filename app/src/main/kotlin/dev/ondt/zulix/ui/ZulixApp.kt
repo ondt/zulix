@@ -99,6 +99,7 @@ import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.HomeView
 import dev.ondt.zulix.ui.home.LastChannelsViewModel
 import dev.ondt.zulix.ui.home.LocalStartup
+import dev.ondt.zulix.ui.home.PeopleScreen
 import dev.ondt.zulix.ui.home.StartupInfo
 import dev.ondt.zulix.ui.home.openedChannel
 import dev.ondt.zulix.ui.invite.InvitationsScreen
@@ -891,6 +892,14 @@ private fun LoggedInApp(
                                 metadata = Kept.metadata,
                                 clazzContentKey = { "BrowseChannels ${numberOf(it)}" },
                             ) { BrowseChannelsScreen(it, ::back, ::navigate) }
+                            // Named by number too: errors may name the key, and it has a topic's name.
+                            entry<Screen.People>(metadata = Kept.metadata, clazzContentKey = { "People ${numberOf(it)}" }) { screen ->
+                                PeopleScreen(screen.from, ::back, onNavigate = {
+                                    // Often the conversation it was opened from.
+                                    val before = backStack.getOrNull(backStack.lastIndex - 1) as? Screen.Feed
+                                    if (it is Screen.Feed && it.narrow == before?.narrow) back() else navigate(it)
+                                })
+                            }
                             entry<Screen.ArchivedChannels>(metadata = Kept.metadata) { ArchivedChannelsScreen(::back, ::navigate) }
                             entry<Screen.CreateChannel> { screen ->
                                 CreateChannelScreen(

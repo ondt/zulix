@@ -481,6 +481,7 @@ private fun HomeList(
         view == HomeView.RECENT -> RecentList(listPadding, snackbar, onNavigate)
         view == HomeView.CHANNELS -> ChannelsTab(state, lists.taps.channels, listPadding, onNavigate)
         view == HomeView.DIRECT -> DirectTab(state, presence, listPadding, onNavigate)
+        view == HomeView.PEOPLE -> PeopleTab(listPadding, onNavigate)
     }
     if (state != null && view != HomeView.RECENT) StartContentShown() // Recent may come a moment later
 }
@@ -491,6 +492,7 @@ private fun HomeTopBar(view: HomeView, state: HomeUiState?, onBack: (() -> Unit)
     HomeView.RECENT -> RecentTopBar(onBack)
     HomeView.CHANNELS -> ChannelsTopBar(state, onBack, onNavigate)
     HomeView.DIRECT -> DirectTopBar(onBack, onNavigate)
+    HomeView.PEOPLE -> PeopleTopBar(onBack)
     else -> Unit
 }
 

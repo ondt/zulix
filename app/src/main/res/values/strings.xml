@@ -652,6 +652,21 @@
     <string name="person_copy_email">Copy email</string>
     <string name="person_copy">Copy</string>
     <string name="person_copy_url">Copy URL</string>
+    <!-- The list of people, the web app's user list. After the headings is how many there are, in brackets. -->
+    <string name="people">People</string>
+    <string name="people_this_conversation">This conversation</string>
+    <string name="people_this_channel">This channel</string>
+    <string name="people_others">Others</string>
+    <string name="people_section"><xliff:g id="name">%1$s</xliff:g> (<xliff:g id="count">%2$d</xliff:g>)</string>
+    <string name="people_no_subscribers">No subscribers</string>
+    <string name="people_no_other_subscribers">No other subscribers</string>
+    <string name="people_style">User list style</string>
+    <string name="people_compact">Compact</string>
+    <string name="people_status_text">Show status text</string>
+    <string name="people_avatar">Show avatar</string>
+    <string name="people_offline">Offline users</string>
+    <string name="people_offline_hidden">Offline users are hidden</string>
+    <string name="people_not_activated">Imported account not activated</string>
     <string name="presence_active">Active</string>
     <string name="presence_idle">Idle</string>
     <string name="presence_offline">Offline</string>
