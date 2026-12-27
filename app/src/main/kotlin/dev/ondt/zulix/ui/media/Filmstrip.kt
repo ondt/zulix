@@ -1,17 +1,17 @@
 package dev.ondt.zulix.ui.media
 
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
-import androidx.compose.foundation.gestures.snapping.snapFlingBehavior
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -116,8 +116,12 @@ internal class Scrubbing(private val scope: CoroutineScope) {
     private var job: Job? = null
     private var isPictureTouched = false
 
-    /** Where it is with [origin] as the caller has it, and the pager at [paged]. */
-    fun position(origin: Int, paged: () -> Float): Float = own?.plus(origin) ?: (paged() + lean)
+    /** How it goes a little past the item it snaps to and back, or null where it stops there. */
+    var bounce: FiniteAnimationSpec<Float>? = null
+
+    /** Where it is among the items [within] with [origin] as the caller has it, and the pager at [paged]. */
+    fun position(origin: Int, within: ClosedFloatingPointRange<Float>, paged: () -> Float): Float =
+        own?.plus(origin)?.coerceIn(within.start - PAST, within.endInclusive + PAST) ?: (paged().coerceIn(within) + lean)
 
     private fun range() = -origin.toFloat()..(count - 1 - origin).toFloat().coerceAtLeast(-origin.toFloat())
 
@@ -134,7 +138,7 @@ internal class Scrubbing(private val scope: CoroutineScope) {
         val rest = at - at.roundToInt()
         lean = rest
         job = scope.launch {
-            withContext(FullDuration) { animate(rest, 0f, animationSpec = LeanSpec) { value, _ -> lean = value } }
+            withContext(FullDuration) { animate(rest, 0f, animationSpec = SnapSpec) { value, _ -> lean = value } }
         }
         return true
     }
@@ -168,20 +172,42 @@ internal class Scrubbing(private val scope: CoroutineScope) {
         own = own?.plus(items)?.coerceIn(range())
     }
 
-    /** Let go at [velocity] pixels a second, with items [pitch] pixels apart: it runs on and snaps to an item. */
-    fun release(velocity: Float, pitch: Float) {
-        if (own == null) return
-        val strip = object : ScrollScope {
-            override fun scrollBy(pixels: Float): Float {
-                val before = own ?: return 0f
-                moveBy(pixels / pitch)
-                return ((own ?: before) - before) * pitch
-            }
-        }
-        val fling = snapFlingBehavior(Snapping(pitch), exponentialDecay(FLING_FRICTION), SnapSpec)
+    /** Let go at [velocity] items a second: it runs on and snaps to an item. */
+    fun release(velocity: Float) {
+        val from = own ?: return
         job = scope.launch {
-            with(fling) { strip.performFling(velocity) }
+            withContext(FullDuration) {
+                var speed = velocity
+                if (abs(speed) > SNAP_SPEED) {
+                    AnimationState(from, speed).animateDecay(exponentialDecay(FLING_FRICTION)) {
+                        own = value.coerceIn(range())
+                        speed = this.velocity
+                        if (abs(speed) <= SNAP_SPEED || own != value) cancelAnimation()
+                    }
+                }
+                snap(speed.coerceIn(-SNAP_SPEED, SNAP_SPEED), hasMoved = own != from)
+            }
             arrive()
+        }
+    }
+
+    /** Goes to the item it's heading for at [speed], which stays the one whichever way the spring swings. */
+    private suspend fun snap(speed: Float, hasMoved: Boolean) {
+        val at = own ?: return
+        // The least a spring needs to stop from that speed without a jolt or, without a bounce, going too far.
+        val soonest = at + speed / sqrt(SNAP_STIFFNESS)
+        val target = when {
+            abs(speed) < HELD_SPEED -> round(at)
+            speed > 0f -> ceil(soonest)
+            else -> floor(soonest)
+        }.coerceIn(range())
+        val bounce = bounce
+        // Already at the end, it only bounces off it if it came from elsewhere.
+        if (at == target && (bounce == null || !hasMoved)) return
+        val past = if (bounce == null) 0f else PAST
+        animate(at, target, speed, bounce ?: SnapSpec) { value, _ ->
+            val range = range()
+            own = value.coerceIn(range.start - past, range.endInclusive + past)
         }
     }
 
@@ -195,35 +221,14 @@ internal class Scrubbing(private val scope: CoroutineScope) {
         }
     }
 
-    /** A fling slows down only to [SNAP_SPEED], and from there goes to the item it's heading for. */
-    private inner class Snapping(private val pitch: Float) : SnapLayoutInfoProvider {
-        override fun calculateApproachOffset(velocity: Float, decayOffset: Float): Float {
-            // With an exponential decay, the way is in proportion to the speed it loses.
-            val lost = (abs(velocity) - SNAP_SPEED * pitch).coerceAtLeast(0f)
-            return if (velocity == 0f) 0f else decayOffset * lost / abs(velocity)
-        }
-
-        override fun calculateSnapOffset(velocity: Float): Float {
-            val at = own ?: return 0f
-            val speed = velocity / pitch
-            // The least the spring needs to stop from that speed without a jolt or going too far.
-            val soonest = at + speed / sqrt(SNAP_STIFFNESS)
-            val target = when {
-                abs(speed) < HELD_SPEED -> round(at)
-                speed > 0f -> ceil(soonest)
-                else -> floor(soonest)
-            }
-            return (target.coerceIn(range()) - at) * pitch
-        }
-    }
-
     private object FullDuration : MotionDurationScale {
         override val scaleFactor = 1f
     }
 
     /**
-     * How the strip runs on and stops. At [SNAP_SPEED], a fling of any strength has only a snap of at most 0.35 s left, while the rest
-     * of the decay would take 1.4 s for four more items. The spring goes on at about that speed, neither slower nor faster.
+     * How the strip runs on and stops. A fling slows down only to [SNAP_SPEED]. From there, one of any strength has only a snap of at
+     * most 0.35 s left, while the rest of the decay would take 1.4 s for four more items. The spring goes on at about that speed,
+     * neither slower nor faster, so a [bounce] is the larger the faster it was let go, up to about a seventh of an item.
      * As with Android's own lists, none of it follows the animation scale.
      */
     private companion object {
@@ -237,11 +242,11 @@ internal class Scrubbing(private val scope: CoroutineScope) {
         /** Let go more slowly, it was held, and goes to the nearest item. */
         const val HELD_SPEED = 1f
 
-        /** In pixels, until within half of one. */
-        val SnapSpec = spring(stiffness = SNAP_STIFFNESS, visibilityThreshold = 0.5f)
+        /** The most it may go past the ends, in items: less than half, where the next one would be the one shown. */
+        const val PAST = 0.4f
 
-        /** The same in items. */
-        val LeanSpec = spring(stiffness = SNAP_STIFFNESS, visibilityThreshold = 0.004f)
+        /** Until within half a pixel. */
+        val SnapSpec = spring(stiffness = SNAP_STIFFNESS, visibilityThreshold = 0.004f)
     }
 }
 
@@ -340,7 +345,7 @@ internal fun Filmstrip(
                 Orientation.Horizontal,
                 startDragImmediately = scrubbing.isByHand,
                 onDragStarted = { scrubbing.start(latestPosition()) },
-                onDragStopped = { scrubbing.release(-it, pitch) },
+                onDragStopped = { scrubbing.release(-it / pitch) },
             ),
     ) { measurables, constraints ->
         val first = window.first

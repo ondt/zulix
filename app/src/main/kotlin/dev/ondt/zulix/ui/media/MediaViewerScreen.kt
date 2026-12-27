@@ -102,6 +102,7 @@ import dev.ondt.zulix.ui.LocalScreenBack
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.ViewerMedia
+import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.hiddenBarsBehavior
 import dev.ondt.zulix.ui.components.rememberBarEdges
 import dev.ondt.zulix.ui.content.FileAction
@@ -199,14 +200,16 @@ fun MediaViewerScreen(
     }
     val pagedIndex by remember(paged) { derivedStateOf(paged) }
     val origin = indexes[openedKey] ?: 0
+    val bounce = LocalAppMotion.current.takeIf { it != SteadyMotion }?.fastSpatialSpec<Float>()
     SideEffect {
+        scrubbing.bounce = bounce
         scrubbing.origin = origin
         scrubbing.count = media.size
     }
     // Where the filmstrip is, in items.
     val position: () -> Float = remember(paged, origin) {
         {
-            scrubbing.position(origin) { paged() + pager.currentPageOffsetFraction }.coerceIn(0f, indexes.size.coerceAtLeast(1) - 1f)
+            scrubbing.position(origin, 0f..indexes.size.coerceAtLeast(1) - 1f) { paged() + pager.currentPageOffsetFraction }
         }
     }
     val scrubbed by remember(position) { derivedStateOf { if (scrubbing.isRunning) position().roundToInt() else null } }
