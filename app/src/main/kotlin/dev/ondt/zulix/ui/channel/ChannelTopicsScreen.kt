@@ -1,11 +1,7 @@
 package dev.ondt.zulix.ui.channel
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -44,7 +40,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -82,11 +77,11 @@ import dev.ondt.zulix.ui.components.FloatingButtonSize
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.LoadingSpinner
+import dev.ondt.zulix.ui.components.MovingPadding
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RefreshFailed
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.SteadyColumn
-import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
@@ -96,7 +91,6 @@ import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
-import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.feed.rememberRealmWithoutChannels
@@ -407,8 +401,6 @@ fun ChannelTopicsScreen(
             it.create(channelId, isAhead = !page.isShown)
         },
 ) {
-    // The same that the channel's sheet has.
-    val actions: ChannelSheetViewModel = hiltViewModel()
     if (page.isShown) SideEffect(viewModel::onShown)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
@@ -458,7 +450,6 @@ fun ChannelTopicsScreen(
         onMenu = { menuFor = it },
         snackbar,
         status,
-        onSubscribe = { state?.realm?.channel(channelId)?.let(actions::subscribe) },
     )
     val ui = state ?: return
     if (isViewOpen) TopicViewSheet(ui.view, viewModel) { isViewOpen = false }
@@ -491,17 +482,16 @@ private fun ChannelTopicsContent(
     onMenu: (ConversationRow) -> Unit,
     snackbar: SnackbarHostState,
     status: ConnectionStatus,
-    onSubscribe: () -> Unit,
 ) {
     val shown = shownChannel(channelId, state?.realm, status)
     val canStart = state?.realm?.let { realm ->
         realm.channels[channelId]?.let { !it.isGeneralChatOnly && realm.canPostIn(it) && realm.canCreateTopics(it) }
     } == true
+    val banner = LocalBannerBelow.current
+    // As of the same state as the button, as the list's room for them changes at once.
     val hasBanner = !shown.isGone && state?.realm?.let { realm ->
         realm.otherChannels[channelId]?.let { !it.isArchived && realm.canRead(it) }
     } == true
-    // How much of it is above the edge that the button and the snackbar keep clear of.
-    val bannerHeight = remember { mutableIntStateOf(0) }
     // Folded away while you scroll down, and back as you scroll up or once you're at the top.
     var isUnfolded by rememberSaveable { mutableStateOf(true) }
     val unfold = remember { { isUnfolded = true } }
@@ -512,7 +502,7 @@ private fun ChannelTopicsContent(
     val buttonWidth = remember { mutableIntStateOf(0) }
     Scaffold(
         Modifier.floatingToolbarVerticalNestedScroll(isUnfolded, unfold, fold),
-        snackbarHost = { SnackbarHost(snackbar, Modifier.offset { IntOffset(0, -bannerHeight.intValue) }) },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // It comes once you've subscribed. The new topic grows out of it (a container transform).
             FloatingButtonVisibility(canStart) {
@@ -535,13 +525,12 @@ private fun ChannelTopicsContent(
         },
     ) { padding ->
         val bars = padding.behindGestureBar()
-        val belowList = bars.calculateBottomPadding()
         val hasList = state?.groups != null
         val error = state?.error?.takeIf { hasList && !shown.isGone }
         // A frame later than the rows, which hold what's on screen in place on their own when they change.
         val failure by produceState(error, error) { value = error }
         val failureHeight = remember { intArrayOf(0) }
-        Column(Modifier.padding(bars.withoutBottom()).fillMaxSize()) {
+        Column(Modifier.padding(bars).fillMaxSize()) {
             // Above the list rather than in it: the list holds its place by key, so a row put above
             // the first one shown would stay out of view.
             Box(
@@ -552,6 +541,8 @@ private fun ChannelTopicsContent(
             ) { failure?.let { RefreshFailed(it, onRetry, isRetrying = state?.isFetching == true) } }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val bottom = padding.bottomBehind(bars)
+                val density = LocalDensity.current
+                val withButton = noticeRoom(hasButton = true)
                 if (shown.isGone) {
                     EmptyState(R.drawable.ic_symbol_error, stringResource(R.string.channel_gone))
                 } else {
@@ -559,10 +550,13 @@ private fun ChannelTopicsContent(
                         page,
                         state,
                         listState,
-                        when {
-                            hasBanner -> maxOf(ListEnd, noticeRoomOnceShown(status))
-                            canStart -> bottom + noticeRoom(hasButton = true)
-                            else -> bottom + maxOf(ListEnd, noticeRoomOnceShown(status))
+                        if (canStart) bottom + withButton else bottom + maxOf(ListEnd, noticeRoomOnceShown(status)),
+                        // As much as is there with the button for a new topic, so that at the list's end, the rows stay where they are
+                        // as the banner comes in its place or goes.
+                        bannerRoom = if (hasBanner && banner != null) {
+                            { withButton - with(density) { banner.aboveBar.toDp() } }
+                        } else {
+                            null
                         },
                         onNavigate,
                         onRetry,
@@ -577,33 +571,14 @@ private fun ChannelTopicsContent(
                 ConnectionNotice(
                     status,
                     Modifier.align(Alignment.BottomCenter)
-                        .padding(start = NoticeMargin, bottom = NoticeMargin + if (hasBanner) 0.dp else bottom)
+                        .padding(start = NoticeMargin, bottom = NoticeMargin + bottom)
                         .leaveAtEnd {
                             val button = buttonWidth.intValue + (BesideButton - FloatingButtonSize).roundToPx()
                             if (canStart) button else NoticeMargin.roundToPx()
                         },
                 )
             }
-            BannerPlace(hasBanner, belowList, padding.calculateBottomPadding(), { bannerHeight.intValue = it }, onSubscribe)
         }
-    }
-}
-
-/**
- * Below the list, whose room the banner takes rather than lie over it, down to the screen's edge. Without one it's as high as [least].
- * [onHeight] gets how much of it is above [bar], the system's.
- */
-@Composable
-private fun BannerPlace(hasBanner: Boolean, least: Dp, bar: Dp, onHeight: (Int) -> Unit, onSubscribe: () -> Unit) {
-    val covered = with(LocalDensity.current) { bar.roundToPx() }
-    Box(Modifier.heightIn(min = least)) {
-        AnimatedVisibility(
-            hasBanner,
-            // It leaves over the screen's edge, also once less than [least] of it is left.
-            Modifier.align(Alignment.BottomStart).onSizeChanged { onHeight((it.height - covered).coerceAtLeast(0)) },
-            enter = expandVertically(SteadyMotion.defaultSpatialSpec(), Alignment.Top),
-            exit = shrinkVertically(SteadyMotion.defaultSpatialSpec(), Alignment.Top),
-        ) { SubscribeBanner(bar, onSubscribe) }
     }
 }
 
@@ -620,6 +595,8 @@ private fun ChannelTopicsList(
     state: ChannelTopicsUiState?,
     listState: LazyListState,
     bottomPadding: Dp,
+    /** More than that below the last row while it's there, less the higher the banner is. */
+    bannerRoom: (() -> Dp)?,
     onNavigate: (Screen) -> Unit,
     onRetry: () -> Unit,
     onResetView: () -> Unit,
@@ -667,7 +644,9 @@ private fun ChannelTopicsList(
             SteadyColumn(
                 Modifier.fillMaxSize(),
                 listState,
-                contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding),
+                contentPadding = remember(bottomPadding, bannerRoom) {
+                    MovingPadding(4.dp) { maxOf(bottomPadding, bannerRoom?.invoke() ?: 0.dp) }
+                },
                 rememberSlices(listState, page.orPlace),
             ) {
                 for ((section, rows) in groups) {

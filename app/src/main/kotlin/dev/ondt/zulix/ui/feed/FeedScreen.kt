@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -92,7 +91,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.core.content.getSystemService
@@ -130,6 +128,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.StillButtons
 import dev.ondt.zulix.ui.channel.ChannelPage
 import dev.ondt.zulix.ui.channel.ChannelSheet
+import dev.ondt.zulix.ui.channel.LocalBannerBelow
 import dev.ondt.zulix.ui.channel.channelInfoAction
 import dev.ondt.zulix.ui.channel.shownChannel
 import dev.ondt.zulix.ui.components.AppIcon
@@ -144,6 +143,7 @@ import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.LocalNameLinks
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.MovingPadding
 import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.NameSnackbar
 import dev.ondt.zulix.ui.components.NameSnackbarHost
@@ -461,6 +461,13 @@ fun FeedScreen(
         ) { Text(stringResource(R.string.mark_unread_text)) }
     }
     if (page != null) SideEffect { page.onMarkAllRead = viewModel::markAllRead }
+    LocalBannerBelow.current?.let { banner ->
+        val isLoading = state?.feed?.isLoadingNewer == true
+        SideEffect {
+            banner.onLoadUpdates = viewModel::loadUpdates
+            banner.isLoadingUpdates = isLoading
+        }
+    }
     val activity = LocalActivity.current as? ZulixActivity
     LifecycleResumeEffect(viewModel, activity) {
         viewModel.setOnScreen(true)
@@ -855,10 +862,6 @@ private fun FeedScaffold(
 
                     state.items.isEmpty() -> {
                         EmptyState(R.drawable.ic_symbol_format_align_left, stringResource(R.string.feed_empty))
-                        // Above that, which fills the screen and would take the taps.
-                        if (narrow is Narrow.InChannel && channel != null && (feed.hasNewest || feed.foundNewest)) {
-                            EmptyUnsubscribedNote(channel, state.realm, feed.isLoadingNewer, actions, canOpenBox, { left(barBehind) })
-                        }
                         TypingNotice(
                             state,
                             Modifier.align(Alignment.BottomStart).offset { IntOffset(0, -(FeedPadding + bottomPadding()).roundToPx()) },
@@ -1094,7 +1097,9 @@ private fun MessageList(
         channel?.isArchived == true -> ARCHIVED_NOTE.takeIf { isAtEnd }
 
         // The web app says nothing where you can't subscribe. Its room is there before it's known that this is the end.
-        isUnsubscribed && found == null && remember(realm, channel) { realm.canRead(channel) } -> UNSUBSCRIBED_NOTE
+        // A channel's own feed has the banner below it instead.
+        isUnsubscribed && found == null && remember(realm, channel) { realm.canRead(channel) } ->
+            UNSUBSCRIBED_NOTE.takeIf { narrow is Narrow.InConversation }
 
         !isAtEnd -> null
 
@@ -1210,6 +1215,10 @@ private fun MessageList(
         else -> 0
     }
     val list = rememberLazyListState(openingIndex, openingOffset)
+    val heldEnd = rememberHeldEnd(list)
+    val roomBelow = remember(endRoom, heldEnd, density) {
+        { (endRoom() + with(density) { heldEnd.room.toDp() }).coerceAtLeast(0.dp) }
+    }
     // Where the button is. Only a card that's there pushes it up, and only as far as that has come into view.
     val shownCard = remember(note, room.width, density) { mutableIntStateOf(0) }
     val overCard by animateDpAsState(
@@ -1312,13 +1321,13 @@ private fun MessageList(
         parts,
         feedChanges,
         viewport,
-        remember(density, normalRoom, arrowRoom, barPadding, jumpButtonHeight, line) {
+        remember(density, normalRoom, arrowRoom, barPadding, jumpButtonHeight, line, heldEnd) {
             object : FeedEdges {
                 override val top get() = covered
                 override val bottom get() = px(barPadding())
                 override val button get() = px(latestButtonPadding() + FloatingMargin + jumpButtonHeight)
                 override val line = line
-                override fun room(hasArrow: Boolean) = px(if (hasArrow) maxOf(normalRoom(), arrowRoom()) else normalRoom())
+                override fun room(hasArrow: Boolean) = px(if (hasArrow) maxOf(normalRoom(), arrowRoom()) else normalRoom()) + heldEnd.room
                 override fun roomWithNote(hasArrow: Boolean) = maxOf(room(hasArrow), px(latestNoteRoom()))
                 private fun px(size: Dp) = with(density) { size.roundToPx() }
             }
@@ -1354,7 +1363,8 @@ private fun MessageList(
     MarkSeen(list, viewport, stuckBar, items, parts, reading, isPaused = !isMarking, page, width, hidden, noticeHeight, actions)
     LoadAtEdges(list, isSubscribed = narrow.channelId?.let { it in state.realm.channels } == true, actions)
     if (isInPlace) {
-        FollowNewest(list, items, feed.hasNewest, viewport, arrivals)
+        SideEffect { heldEnd.onItems(items, isUnsubscribed) }
+        FollowNewest(list, heldEnd, items, feed.hasNewest, viewport, arrivals)
         HoldAtNote(list, items, note, rowsBefore)
         // Only after something that was just done here, as otherwise messages would move by themselves.
         val isAnswer = when (note) {
@@ -1367,7 +1377,7 @@ private fun MessageList(
     if (writing != null) TellNearest(list, stuckBar, items, rowsBefore, writing::onNearest)
     writing?.answered?.let {
         KeepInView(list, it) {
-            val padding = with(density) { Snapshot.withoutReadObservation(endRoom).roundToPx() }
+            val padding = with(density) { Snapshot.withoutReadObservation(roomBelow).roundToPx() }
             room.height - padding - bar - noticeHeight
         }
     }
@@ -1435,7 +1445,7 @@ private fun MessageList(
                     sizes.onLaidOut()
                 }.then(sizes),
             list,
-            remember(topPadding, endRoom) { MovingPadding(FeedPadding + topPadding, endRoom) },
+            remember(topPadding, roomBelow) { MovingPadding(FeedPadding + topPadding, roomBelow) },
             reverseLayout = true,
         ) {
             if (note != null || hasNoteRoom) {
@@ -1443,7 +1453,7 @@ private fun MessageList(
                     val placed = Modifier.besideButton(hasButton).inRoomBelow(
                         aboveNote,
                         underNote,
-                        room = { endRoom() - barPadding() },
+                        room = { roomBelow() - barPadding() },
                         highest = noteHeight,
                         isShown = isAtEnd,
                     ).onSizeChanged {
@@ -1670,14 +1680,6 @@ private class Kept(list: LazyListState, items: List<FeedItem>, before: Int) {
     }
 }
 
-/** Around a feed whose bottom moves, without composing it again each time. */
-private class MovingPadding(private val top: Dp, private val bottom: () -> Dp) : PaddingValues {
-    override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
-    override fun calculateTopPadding() = top
-    override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
-    override fun calculateBottomPadding() = bottom()
-}
-
 /**
  * Has the message with [messageId] move up with the others only as far as it stays in view, as the text box and the
  * keyboard come up below it. The feed has [room] for it, in pixels.
@@ -1847,24 +1849,6 @@ private fun UnsubscribedNote(isLoading: Boolean, actions: FeedActions, color: Co
     } else {
         TextAction(load, actions.loadUpdates, held, enabled = !isLoading)
     }
-}
-
-/** The same note at the same place where there are no messages, for [channel]'s feed. [bottomPadding] is what covers its end. */
-@Composable
-private fun BoxScope.EmptyUnsubscribedNote(
-    channel: Channel,
-    realm: RealmState,
-    isLoading: Boolean,
-    actions: FeedActions,
-    hasButton: Boolean,
-    bottomPadding: () -> Dp,
-) {
-    if (channel.isArchived || channel.id in realm.channels || !remember(realm, channel) { realm.canRead(channel) }) return
-    Box(
-        Modifier.align(Alignment.BottomStart).offset { IntOffset(0, -bottomPadding().roundToPx()) }
-            .besideButton(hasButton)
-            .padding(bottom = NoteMargin),
-    ) { UnsubscribedNote(isLoading, actions, ZulixTheme.colors.noteOnFeed) }
 }
 
 /** The same place where messages stay unread, as the web app's banner over the message box. It's at least [least] high. */
@@ -2081,7 +2065,7 @@ private fun HoldPlace(list: LazyListState, items: List<FeedItem>, before: Int, v
 }
 
 /** The key of the line below the newest message while more load, or if they can't. */
-private const val NEWER_ROW = "newer"
+internal const val NEWER_ROW = "newer"
 
 private val BELOW_NEWEST = setOf<Any>(NEWER_ROW, UNSUBSCRIBED_NOTE, UNREAD_NOTE)
 
@@ -2186,7 +2170,14 @@ private const val MANY_AT_ONCE = 6
  * "Show more" brought you.
  */
 @Composable
-private fun FollowNewest(list: LazyListState, items: List<FeedItem>, hasNewest: Boolean, viewport: FeedViewport, arrivals: Arrivals) {
+private fun FollowNewest(
+    list: LazyListState,
+    heldEnd: HeldEnd,
+    items: List<FeedItem>,
+    hasNewest: Boolean,
+    viewport: FeedViewport,
+    arrivals: Arrivals,
+) {
     val newest = items.firstOrNull()
     var previous by remember { mutableStateOf(newest) }
     // Rows below where you are that it hasn't gone to yet, as the next came before they showed.
@@ -2204,9 +2195,18 @@ private fun FollowNewest(list: LazyListState, items: List<FeedItem>, hasNewest: 
         behind[0] = behindBefore + arrived.coerceAtLeast(0)
         if (newest != null) arrivals.awaitShown(newest.key)
         behind[0] = 0
-        val isNearEnd = list.firstVisibleItemIndex - behindBefore <= 3
+        // The row about subscribing is no message to go to, so it only comes into view from the very end.
+        val isNearEnd = if (newest is FeedItem.Subscription) {
+            list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0
+        } else {
+            list.firstVisibleItemIndex - behindBefore <= 3
+        }
         // The list holds its place by key, so an item that was at the bottom is now just above it.
-        if (hasNewest && (isSent || isNearEnd)) list.animateScrollToItem(0)
+        if (hasNewest && (isSent || isNearEnd)) {
+            // What came takes the room that a banner has left, before it pushes anything up.
+            heldEnd.settleFirst()
+            list.animateScrollToItem(0)
+        }
     }
 }
 

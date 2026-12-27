@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -103,8 +105,13 @@ fun ChannelScreen(
     /** Told which view is open, the topics or the feed. */
     onView: (isTopics: Boolean) -> Unit,
 ) {
+    val bars = rememberBarsAround()
     if (generalChatOnly) {
-        FeedScreen(feed, onBack, onNavigate, onReplace)
+        AboveSubscribeBanner(channelId, bars, isFeed = { true }, Modifier.screenAround(bars)) { banner ->
+            CompositionLocalProvider(LocalBarsAround provides bars) {
+                Box(Modifier.overBars(bars).windowInsetsPadding(banner.insets)) { FeedScreen(feed, onBack, onNavigate, onReplace) }
+            }
+        }
         return
     }
     val pager = rememberPagerState(if (startWithTopics) TOPICS else FEED) { 2 }
@@ -127,43 +134,44 @@ fun ChannelScreen(
         LaunchedEffect(page) { page.watch() }
         page.button.Remember()
     }
-    val bars = rememberBarsAround()
     Scaffold(
         Modifier.screenAround(bars),
         topBar = { ChannelBar(channelId, switching, pages, onBack, onNavigate, Modifier.goneBehindBox(bars)) },
     ) { padding ->
         // The views keep clear of the other edges themselves.
         val top = PaddingValues(top = padding.calculateTopPadding())
-        HorizontalPager(
-            pager,
-            Modifier.fillMaxSize().overBars(bars).drawButtons(switching, pages.map { it.button }),
-            beyondViewportPageCount = if (hasBoth) 1 else 0,
-            // The page to write on is the whole screen, with nothing beside it. And a change in place is over in a moment.
-            userScrollEnabled = !bars.isCovered && !switching.isFading,
-            // There's nothing beside the two.
-            overscrollEffect = null,
-        ) { index ->
-            val page = pages[index]
-            val owner = rememberLifecycleOwner(page.lifecycle)
-            CompositionLocalProvider(
-                LocalLifecycleOwner provides owner,
-                LocalBarsAround provides bars,
-                LocalFirstShown provides page.firstShown,
-                LocalPage provides page,
-            ) {
-                // The pager itself goes up to the top, as it cuts off what's outside it.
-                val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-                val view = with(page.button) { with(switching) { Modifier.changing(index, side) }.view() }
-                Box(view.padding(top).consumeWindowInsets(top).nestedScroll(still)) {
-                    if (index == TOPICS) {
-                        val bar = WindowInsets.navigationBars.asPaddingValues()
-                        AboveWayBack(below = bar::calculateBottomPadding) {
-                            // The note is above the navigation bar already.
-                            val free = if (LocalWayBack.current == null) Modifier else Modifier.consumeWindowInsets(bar)
-                            Box(free) { ChannelTopicsScreen(channelId, onNavigate, page) }
+        AboveSubscribeBanner(channelId, bars, isFeed = { pager.currentPage == FEED }) { banner ->
+            HorizontalPager(
+                pager,
+                Modifier.fillMaxSize().overBars(bars).drawButtons(switching, pages.map { it.button }),
+                beyondViewportPageCount = if (hasBoth) 1 else 0,
+                // The page to write on is the whole screen, with nothing beside it. And a change in place is over in a moment.
+                userScrollEnabled = !bars.isCovered && !switching.isFading,
+                // There's nothing beside the two.
+                overscrollEffect = null,
+            ) { index ->
+                val page = pages[index]
+                val owner = rememberLifecycleOwner(page.lifecycle)
+                CompositionLocalProvider(
+                    LocalLifecycleOwner provides owner,
+                    LocalBarsAround provides bars,
+                    LocalFirstShown provides page.firstShown,
+                    LocalPage provides page,
+                ) {
+                    // The pager itself goes up to the top, as it cuts off what's outside it.
+                    val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+                    val view = with(page.button) { with(switching) { Modifier.changing(index, side) }.view() }
+                    Box(view.padding(top).consumeWindowInsets(top).windowInsetsPadding(banner.insets).nestedScroll(still)) {
+                        if (index == TOPICS) {
+                            val bar = WindowInsets.navigationBars.asPaddingValues()
+                            AboveWayBack(below = { if (banner.isUp) 0.dp else bar.calculateBottomPadding() }) {
+                                // The note is above the navigation bar already.
+                                val free = if (LocalWayBack.current == null) Modifier else Modifier.consumeWindowInsets(bar)
+                                Box(free) { ChannelTopicsScreen(channelId, onNavigate, page) }
+                            }
+                        } else {
+                            FeedScreen(feed, onBack, onNavigate, onReplace, page)
                         }
-                    } else {
-                        FeedScreen(feed, onBack, onNavigate, onReplace, page)
                     }
                 }
             }

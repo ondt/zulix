@@ -57,31 +57,39 @@ internal fun UnreadNoteSheet(reason: UnreadReason, onChangeSetting: () -> Unit, 
     )
 }
 
-/** What it means not to be subscribed to the [channel] whose feed is open. */
+/** What it means not to be subscribed to the [channel] that's open. */
 @Composable
 internal fun UnsubscribedNoteSheet(
     channel: Channel,
     isLoading: Boolean,
     onSubscribe: () -> Unit,
-    onLoadUpdates: () -> Unit,
+    /** Null for its list of topics. */
+    onLoadUpdates: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) = NoteSheet(
     stringResource(R.string.feed_not_subscribed_short),
     {
         TextWithNames(
-            AnnotatedString(stringResource(R.string.feed_not_subscribed_about, NAME)),
+            AnnotatedString(
+                stringResource(
+                    if (onLoadUpdates == null) R.string.topics_not_subscribed_about else R.string.feed_not_subscribed_about,
+                    NAME,
+                ),
+            ),
             listOf(channelInText(channel)),
         )
     },
     onDismiss,
 ) { close, _ ->
     GroupRow(stringResource(R.string.subscribe), icon = R.drawable.ic_symbol_add_circle, onClick = { close(onSubscribe) })
-    GroupRow(
-        stringResource(R.string.feed_load_updates),
-        icon = R.drawable.ic_symbol_refresh,
-        isEnabled = !isLoading,
-        onClick = { close(onLoadUpdates) },
-    )
+    if (onLoadUpdates != null) {
+        GroupRow(
+            stringResource(R.string.feed_load_updates),
+            icon = R.drawable.ic_symbol_refresh,
+            isEnabled = !isLoading,
+            onClick = { close(onLoadUpdates) },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

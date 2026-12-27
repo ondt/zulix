@@ -17,7 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 
 /** Leaves the bottom to the caller, who has to fill it or the navigation buttons will cover something. */
@@ -80,3 +83,11 @@ fun rememberBarEdges(): (at: Offset, screen: IntSize) -> Boolean {
 
 /** The part of the bottom padding that [used] leaves out. */
 fun PaddingValues.bottomBehind(used: PaddingValues) = calculateBottomPadding() - used.calculateBottomPadding()
+
+/** Around a list whose bottom moves, without composing it again each time. */
+internal class MovingPadding(private val top: Dp, private val bottom: () -> Dp) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
+    override fun calculateTopPadding() = top
+    override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
+    override fun calculateBottomPadding() = bottom()
+}

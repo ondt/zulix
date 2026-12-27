@@ -987,8 +987,12 @@
     <string name="feed_not_subscribed">You aren\'t subscribed, so new messages and changes don\'t show automatically.</string>
     <!-- Where the sentence above is too long -->
     <string name="feed_not_subscribed_short">You aren\'t subscribed</string>
+    <!-- Below that, at the bottom of a channel's feed and of its list of topics -->
+    <string name="feed_not_subscribed_effect">No live updates</string>
     <!-- The channel's name with its symbol comes in the middle -->
     <string name="feed_not_subscribed_about">New messages and changes in <xliff:g id="channel">%s</xliff:g> don\'t show automatically. “Load updates” fetches new messages and changes to the latest ones.</string>
+    <!-- The same for the channel's list of topics -->
+    <string name="topics_not_subscribed_about">New messages and changes in <xliff:g id="channel">%s</xliff:g> don\'t show automatically.</string>
     <string name="feed_load_updates">Load updates</string>
     <!-- After an archived channel's name, as in "garden (archived) > planting plan" -->
     <string name="archived_mark">(archived)</string>
