@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation3.runtime.NavKey
+import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.core.model.ChannelPermission
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
@@ -110,13 +111,10 @@ sealed interface Screen : NavKey {
     @Serializable data class NewTopic(val channelId: Int?) : Screen
 
     /**
-     * [images], in message order, starting at [index]. Opened from a [feed], it shows that feed's
-     * images instead and follows it, starting at the one image given.
+     * [media], in message order, starting at [index]. Opened from a [feed], it shows that feed's
+     * images and videos instead and follows it, starting at the one given. A video file it opens with plays at once.
      */
-    @Serializable data class ImageViewer(val images: List<ViewerImage>, val index: Int = 0, val feed: Feed? = null) : Screen
-
-    /** An uploaded or linked video file, played in the app. */
-    @Serializable data class VideoPlayer(val url: String, val title: String) : Screen
+    @Serializable data class MediaViewer(val media: List<ViewerMedia>, val index: Int = 0, val feed: Feed? = null) : Screen
 
     /**
      * Message search, everywhere you can read or only in [scope]: a conversation or a channel. With
@@ -244,21 +242,27 @@ sealed interface Screen : NavKey {
 }
 
 /**
- * An image for the image viewer: its original's [url] as the message has it, who sent it, the
+ * An image or video for the media viewer: its original's [url] as the message has it, who sent it, the
  * key of the picture in the message the viewer grows out of and shrinks into, the message, and
  * the picture to show ([source]) when it isn't the original, as the web app's lightbox shows.
  */
-@Serializable data class ViewerImage(
+@Serializable data class ViewerMedia(
     val url: String,
     val title: String,
     val sender: String? = null,
     val spotKey: String? = null,
     val messageId: Long? = null,
     val source: String? = null,
-    /** The server's small picture of it, as the feed shows it, to show until [source] or [url] is loaded. */
+    /**
+     * The server's small picture of it, as the feed shows it, to show until [source] or [url] is loaded. For a video file, which has
+     * none, the video as the feed reads its first frame.
+     */
     val thumbnail: String? = null,
     /** When the message was sent, in seconds since 1970. */
     val sentAt: Long? = null,
+    val kind: MediaKind = MediaKind.IMAGE,
+    /** For YouTube's larger pictures of a video ([dev.ondt.zulix.core.content.Image.youTubeId]). */
+    val youTubeId: String? = null,
 )
 
 fun Conversation.toScreen(isFromList: Boolean = false) = Screen.Feed(Narrow.InConversation(this), isFromList = isFromList)

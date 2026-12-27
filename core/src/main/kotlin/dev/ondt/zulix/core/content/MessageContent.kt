@@ -142,7 +142,7 @@ data class Image(
      */
     val youTubeId: String? = null,
     /**
-     * The picture the image viewer shows, as the web app's lightbox picks it (lightbox.ts): for an
+     * The picture the media viewer shows, as the web app's lightbox picks it (lightbox.ts): for an
      * upload the original, or the server's WebP copy ([isTranscoded]) of one browsers can't show,
      * such as TIFF or HEIC; for another site's image the copy through the server's image proxy.
      */

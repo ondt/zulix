@@ -1,4 +1,4 @@
-package dev.ondt.zulix.ui.image
+package dev.ondt.zulix.ui.media
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,11 +11,11 @@ import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.ViewerImage
-import dev.ondt.zulix.ui.content.hasViewerImages
+import dev.ondt.zulix.ui.ViewerMedia
+import dev.ondt.zulix.ui.content.hasViewerMedia
 import dev.ondt.zulix.ui.feed.FeedViewModel
 import dev.ondt.zulix.ui.feed.OpenFeeds
-import dev.ondt.zulix.ui.feed.ViewedImage
+import dev.ondt.zulix.ui.feed.ViewedMedia
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.TreeMap
 import kotlin.time.Duration.Companion.seconds
 
-/** Whether there may be more images past one end of the gallery. */
+/** Whether there may be more images and videos past one end of the gallery. */
 enum class GalleryEnd {
     /** Not known yet: they're looked for when you come near. */
     MORE,
@@ -38,34 +38,34 @@ enum class GalleryEnd {
     STOPPED,
 }
 
-/** What the image viewer pages through: the messages with images, oldest first. */
+/** What the media viewer pages through: the messages with images or videos, oldest first. */
 data class Gallery(val messages: List<Message>, val older: GalleryEnd, val newer: GalleryEnd)
 
 /**
- * The image viewer's view of the feed it was opened from ([OpenFeeds]): the images of the
- * feed's loaded messages, which grow as its window does. Near an end, the feed pages there as
- * scrolling would. Where paging finds no more images, the server is asked for the next message
- * with an image (has:image), and the feed is opened again there if paging doesn't reach it at
- * once. So the gallery may hold the images of what several windows showed; it's contiguous all
- * the same, as the server said there's no image in between. Where you swipe to an image whose
- * message the window doesn't show, the feed is opened again there, so that it's at that image
+ * The media viewer's view of the feed it was opened from ([OpenFeeds]): the images and
+ * videos of the feed's loaded messages, which grow as its window does. Near an end, the feed pages there as
+ * scrolling would. Where paging finds no more, the server is asked for the next message
+ * with one (has:image, which counts videos too), and the feed is opened again there if paging doesn't reach it at
+ * once. So the gallery may hold those of what several windows showed; it's contiguous all
+ * the same, as the server said there's none in between. Where you swipe to one whose
+ * message the window doesn't show, the feed is opened again there, so that it's there
  * when you go back.
  */
-@HiltViewModel(assistedFactory = ImageViewerViewModel.Factory::class)
-class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.ImageViewer, shown: ShownLogin, openFeeds: OpenFeeds) :
+@HiltViewModel(assistedFactory = MediaViewerViewModel.Factory::class)
+class MediaViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.MediaViewer, shown: ShownLogin, openFeeds: OpenFeeds) :
     ViewModel() {
     @AssistedFactory
     interface Factory {
-        fun create(screen: Screen.ImageViewer): ImageViewerViewModel
+        fun create(screen: Screen.MediaViewer): MediaViewerViewModel
     }
 
     /** Null when opened from elsewhere, or after the app was ended under the viewer. */
     private val feed: FeedViewModel? = screen.feed?.let { openFeeds[shown.get().account.key, it] }
 
-    /** The messages with images seen in the feed's windows, by ID, without those the feed hides. */
+    /** The messages with images or videos seen in the feed's windows, by ID, without those the feed hides. */
     private val known = TreeMap<Long, Message>()
 
-    /** From here to [newerBound], every message with an image is in [known], or in the window opening there. */
+    /** From here to [newerBound], every message with an image or video is in [known], or in the window opening there. */
     private var olderBound = Long.MAX_VALUE
     private var newerBound = Long.MIN_VALUE
     private var older = GalleryEnd.MORE
@@ -73,7 +73,7 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
 
     private val _gallery = MutableStateFlow<Gallery?>(null)
 
-    /** Null without a feed to follow: the viewer then shows the images it was given. */
+    /** Null without a feed to follow: the viewer then shows what it was given. */
     val gallery: StateFlow<Gallery?> = _gallery.asStateFlow()
 
     /** The connection, for trying again at an end once it's back. */
@@ -107,9 +107,7 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
         }
         known.subMap(first, true, last, true).clear()
         for (message in messages) {
-            if (hasViewerImages(message) &&
-                feed?.hides(message) != true
-            ) {
+            if (hasViewerMedia(message) && feed?.hides(message) != true) {
                 known[message.id] = feed?.withSender(message) ?: message
             }
         }
@@ -130,7 +128,7 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
         publish()
     }
 
-    private fun edgeImage(older: Boolean): Long? = if (known.isEmpty()) {
+    private fun edgeMedia(older: Boolean): Long? = if (known.isEmpty()) {
         null
     } else if (older) {
         known.firstKey()
@@ -139,7 +137,7 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
     }
 
     /**
-     * Brings more images at one end, for as long as it's called (the viewer cancels it when you
+     * Brings more at one end, for as long as it's called (the viewer cancels it when you
      * move away from that end), until there's one more, there are no more, or it can't go on.
      */
     suspend fun extend(older: Boolean) {
@@ -150,9 +148,9 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
             feed.retry()
         }
         setEnd(older, GalleryEnd.MORE)
-        val edge = edgeImage(older)
-        // Pages that brought no image since the last one did.
-        var imageless = 0
+        val edge = edgeMedia(older)
+        // Pages that brought nothing since the last one did.
+        var emptyPages = 0
         var idle = 0
         try {
             while (end(older) == GalleryEnd.MORE && idle < IDLE_LIMIT) {
@@ -166,14 +164,14 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
                 if (messages.isEmpty()) return
                 val windowEdge = if (older) messages.first().id else messages.last().id
                 val reachesBound = if (older) windowEdge <= olderBound else windowEdge >= newerBound
-                if (!reachesBound || imageless == 0) {
+                if (!reachesBound || emptyPages == 0) {
                     take(feed.page(older))
-                    if (edgeImage(older) != edge) return
-                    if (reachesBound) imageless++
+                    if (edgeMedia(older) != edge) return
+                    if (reachesBound) emptyPages++
                 } else {
                     if (feed.status.value != ConnectionStatus.LIVE) return setEnd(older, GalleryEnd.STOPPED)
-                    val next = feed.nextWithImage(windowEdge, older) ?: return setEnd(older, GalleryEnd.DONE)
-                    // The server said there's no image in between.
+                    val next = feed.nextWithMedia(windowEdge, older) ?: return setEnd(older, GalleryEnd.DONE)
+                    // The server said there's none in between.
                     if (older) olderBound = minOf(olderBound, next) else newerBound = maxOf(newerBound, next)
                     // Within about a page, paging gets there; further, the feed opens again there.
                     take(feed.page(older))
@@ -182,8 +180,8 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
                         withTimeoutOrNull(REOPEN_WAIT) { feed.awaitWindow { it.error != null || (it.isLoaded && it.shows(next)) } }
                             ?.let(::take)
                     }
-                    imageless = 0
-                    if (edgeImage(older) != edge) return
+                    emptyPages = 0
+                    if (edgeMedia(older) != edge) return
                 }
                 val after = feed.windowNow
                 if (after.error != null) return setEnd(older, GalleryEnd.STOPPED)
@@ -199,14 +197,14 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
     private var following: Job? = null
 
     /**
-     * The viewer shows [image]: the feed is to show it when you go back, opened again at its
+     * The viewer shows [media]: the feed is to show it when you go back, opened again at its
      * message if its window doesn't have it. Unless [scroll], the list only moves if the feed had
      * to open again.
      */
-    fun follow(image: ViewerImage, scroll: Boolean = true) {
+    fun follow(media: ViewerMedia, scroll: Boolean = true) {
         val feed = feed ?: return
-        val id = image.messageId ?: return
-        val viewed = ViewedImage(id, image.spotKey)
+        val id = media.messageId ?: return
+        val viewed = ViewedMedia(id, media.spotKey)
         if (scroll) feed.focus = viewed
         following?.cancel()
         val now = feed.windowNow
@@ -214,10 +212,10 @@ class ImageViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
         following = viewModelScope.launch { goTo(feed, feed.awaitWindow { it.isLoaded || it.error != null }, viewed) }
     }
 
-    private fun goTo(feed: FeedViewModel, state: FeedState, image: ViewedImage) {
-        if (state.shows(image.messageId)) return
-        feed.focus = image
-        feed.reopenAt(image.messageId)
+    private fun goTo(feed: FeedViewModel, state: FeedState, media: ViewedMedia) {
+        if (state.shows(media.messageId)) return
+        feed.focus = media
+        feed.reopenAt(media.messageId)
     }
 
     private fun FeedState.shows(id: Long) = messages.isNotEmpty() && id in messages.first().id..messages.last().id

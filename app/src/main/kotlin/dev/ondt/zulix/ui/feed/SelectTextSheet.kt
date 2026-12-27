@@ -151,10 +151,9 @@ fun SelectTextSheet(
             environment.copy(
                 codePlaygrounds = CodePlaygrounds.NONE,
                 onOpenLink = {},
-                onOpenImage = {},
-                onOpenInGallery = {},
+                onOpenWithOthers = {},
+                onOpenInViewer = {},
                 onOpenVideo = { _, _ -> },
-                onPlayVideo = {},
             )
         }
         Box(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(min = 96.dp)) {

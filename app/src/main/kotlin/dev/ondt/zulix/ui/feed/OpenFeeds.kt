@@ -6,7 +6,7 @@ import dev.ondt.zulix.ui.Screen
 import javax.inject.Inject
 
 /**
- * The feeds on an activity's back stack, for the image viewer above one of them to follow it: the viewer
+ * The feeds on an activity's back stack, for the media viewer above one of them to follow it: the viewer
  * is a second view of the feed it was opened from, not a list of its own. Two accounts can show at once while one fades in.
  */
 @ActivityRetainedScoped

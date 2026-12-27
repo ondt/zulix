@@ -129,7 +129,7 @@ fun ReminderSheet(reminder: Reminder, place: Conversation?, request: ServerReque
             if (last.hasFailed) Text(stringResource(R.string.reminder_failed), color = MaterialTheme.colorScheme.error)
             CompositionLocalProvider(
                 LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
-                // The pictures' places belong to the row in the feed, for the image viewer.
+                // The pictures' places belong to the row in the feed, for the media viewer.
                 LocalContainerTransform provides remember { ContainerTransform() },
             ) {
                 shown.note?.let { MessageContentView(it) }

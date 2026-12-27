@@ -133,8 +133,8 @@ enum class UnreadReason {
 /** The question before [count] messages from [messageId] on are marked unread. The count is null if it's not known to be many. */
 data class UnreadToAsk(val messageId: Long, val count: String?)
 
-/** An image the image viewer showed: its message, and its [ViewerImage.spotKey][dev.ondt.zulix.ui.ViewerImage.spotKey] there. */
-data class ViewedImage(val messageId: Long, val spotKey: String?)
+/** An image the media viewer showed: its message, and its [ViewerMedia.spotKey][dev.ondt.zulix.ui.ViewerMedia.spotKey] there. */
+data class ViewedMedia(val messageId: Long, val spotKey: String?)
 
 sealed interface FeedEffect {
     /** Opens the keyboard in the compose box, with [mention] added at the cursor. */
@@ -383,7 +383,7 @@ class FeedViewModel @AssistedInject constructor(
         Dispatchers.Default,
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), loadedState())
 
-    /** The open window's state, whichever window that is, for the image viewer to follow. */
+    /** The open window's state, whichever window that is, for the media viewer to follow. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val window: StateFlow<FeedState> = openFeed.flatMapLatest { it.feed.state }
         .stateIn(viewModelScope, SharingStarted.Eagerly, openFeed.value.feed.state.value)
@@ -439,19 +439,19 @@ class FeedViewModel @AssistedInject constructor(
     /**
      * Opens the feed again at [messageId], as a link to it would: a fresh window there, which
      * the store fills where it vouches for the messages and the server elsewhere. Only where you
-     * asked to go elsewhere, or under the image viewer, so nothing shown is replaced while you look.
+     * asked to go elsewhere, or under the media viewer, so nothing shown is replaced while you look.
      */
     fun reopenAt(messageId: Long) = openFeed.update { old ->
         old.scope.cancel()
         open(Anchor.At(messageId), old.opening + 1, isElsewhere = true)
     }
 
-    suspend fun nextWithImage(from: Long, older: Boolean): Long? = session.nextWithImage(narrow, from, older)
+    suspend fun nextWithMedia(from: Long, older: Boolean): Long? = session.nextWithMedia(narrow, from, older)
 
-    /** The image the image viewer showed last, for the list to show when it comes back. */
-    @Volatile var focus: ViewedImage? = null
+    /** The image the media viewer showed last, for the list to show when it comes back. */
+    @Volatile var focus: ViewedMedia? = null
 
-    fun takeFocus(): ViewedImage? = focus.also { focus = null }
+    fun takeFocus(): ViewedMedia? = focus.also { focus = null }
 
     private val _effects = Channel<FeedEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()

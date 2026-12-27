@@ -63,7 +63,7 @@ import kotlin.math.min
 /*
  * Material's container transform, for a screen that opens out of something on the screen below:
  * the New message button grows into the new conversation, a picture in a message grows into the
- * image viewer, and going back shrinks them into it again.
+ * media viewer, and going back shrinks them into it again.
  *
  * The values are those of Material Components for Android's MaterialContainerTransform with the
  * Material 3 theme (see ScreenMotion's container transform region). Compose's shared elements

@@ -211,6 +211,7 @@ class VideoRefusedException(val code: Int) : IOException("HTTP $code")
 @OptIn(UnstableApi::class)
 class VideoFrameFetcher(
     private val data: VideoFrame,
+    private val options: Options,
     private val context: Context,
     private val client: OkHttpClient,
     private val folder: File,
@@ -230,6 +231,7 @@ class VideoFrameFetcher(
             throw UnsupportedVideoException()
         }
         if (isNone) throw NoFrameException()
+        if (!cached && !options.networkCachePolicy.readEnabled) throw IOException("Not kept yet")
         if (!cached) {
             val frame = when (val result = extract()) {
                 is Extracted.Frame -> result.bitmap
@@ -394,7 +396,7 @@ class VideoFrameFetcher(
         private val context = context.applicationContext
         private val legacyMarkersCleared = AtomicBoolean(false)
         override fun create(data: VideoFrame, options: Options, imageLoader: ImageLoader) =
-            VideoFrameFetcher(data, context, client, folder, legacyMarkersCleared)
+            VideoFrameFetcher(data, options, context, client, folder, legacyMarkersCleared)
     }
 
     companion object {

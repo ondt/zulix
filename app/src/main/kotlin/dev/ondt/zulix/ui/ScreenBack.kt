@@ -261,7 +261,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
     }
 
     /**
-     * A drag on the screen on top that may take it back, such as the image viewer's swipe to
+     * A drag on the screen on top that may take it back, such as the media viewer's swipe to
      * close. ScreenStack shows the screen below as for a back gesture, once [beforeBack] has
      * brought it up to date, but nothing here shrinks or veils anything: the screen draws the drag
      * itself. Returns false while going back can't start, and then [endDrag] does nothing.

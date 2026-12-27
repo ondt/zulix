@@ -1,4 +1,4 @@
-package dev.ondt.zulix.ui.image
+package dev.ondt.zulix.ui.media
 
 import androidx.annotation.DrawableRes
 import androidx.compose.material3.IconButton
@@ -10,7 +10,7 @@ import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.OnPicture
 
-// What the image viewer and the video player share. They're black in both themes and have a look of their own.
+// What the media viewer and the video player share. They're black in both themes and have a look of their own.
 
 @Composable
 fun ViewerTheme(content: @Composable () -> Unit) = MaterialTheme(

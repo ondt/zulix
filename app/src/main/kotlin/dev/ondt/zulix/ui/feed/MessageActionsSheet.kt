@@ -599,7 +599,7 @@ private fun PressedCard(
     ) {
         Layout(
             {
-                // The pictures' places belong to the row, for the image viewer.
+                // The pictures' places belong to the row, for the media viewer.
                 CompositionLocalProvider(
                     LocalContainerTransform provides remember { ContainerTransform() },
                 ) {

@@ -188,7 +188,8 @@ import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.LocalPictureToShow
 import dev.ondt.zulix.ui.content.PictureToShow
 import dev.ondt.zulix.ui.content.RowFocus
-import dev.ondt.zulix.ui.content.viewerImages
+import dev.ondt.zulix.ui.content.toViewer
+import dev.ondt.zulix.ui.content.viewerMedia
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.ConversationSheet
@@ -485,10 +486,10 @@ fun FeedScreen(
     var explainedReason by rememberSaveable { mutableStateOf<UnreadReason?>(null) }
     val held = rememberHeld()
     val changes = rememberSaveable(saver = viewModel.changes.saver()) { viewModel.changes }
-    // The image viewer opened from here follows this feed.
+    // The media viewer opened from here follows this feed.
     val environment = LocalContentEnvironment.current
     val feedEnvironment = remember(environment, screen) {
-        environment.copy(onOpenInGallery = { onNavigate(Screen.ImageViewer(listOf(it), feed = screen)) })
+        environment.copy(onOpenInViewer = { onNavigate(Screen.MediaViewer(listOf(it), feed = screen)) })
     }
     CompositionLocalProvider(LocalWidgetHost provides viewModel.widgets, LocalContentEnvironment provides feedEnvironment) {
         FeedContent(
@@ -652,8 +653,8 @@ class FeedActions(
     /** Asks for an emoji to react to a message with. */
     val pickReaction: (Message) -> Unit = {},
     val onShowReactors: (Message, Emoji) -> Unit = { _, _ -> },
-    /** The image the image viewer showed last, once, for the list to show it as it comes back. */
-    val takeFocus: () -> ViewedImage? = { null },
+    /** The image the media viewer showed last, once, for the list to show it as it comes back. */
+    val takeFocus: () -> ViewedMedia? = { null },
     /** The list the messages show in, as it comes. */
     val onList: (LazyListState) -> Unit = {},
     val onOpenReminder: (Reminder) -> Unit = {},
@@ -1236,7 +1237,7 @@ private fun MessageList(
         SteadySizes(list, viewport, { covered }, has = { key -> shownItems.any { it.key == key } }) { writing?.recipientHeight ?: 0 }
     }
 
-    // Back from the image viewer: at the message of the image it showed last, its end a third of
+    // Back from the media viewer: at the message of the image it showed last, its end a third of
     // the way up, or further along where the image wouldn't be in view then.
     // Before the first layout, so the list never shows where it was first.
     val returns = LocalPlace.current?.returns
@@ -1248,7 +1249,7 @@ private fun MessageList(
                 if (index >= 0) list.requestScrollToItem(index + rowsBefore, -(height / 3))
                 place.skip(width)
             } else if (isOpened[0]) {
-                // It was only at rest under the image viewer, and is where it was.
+                // It was only at rest under the media viewer, and is where it was.
             } else if (viewport.bringBack(items, rowsBefore, end)) {
                 place.skip(width)
             } else {
@@ -1405,7 +1406,7 @@ private fun MessageList(
     // An image opens with the others in the feed, to swipe through.
     val environment = LocalContentEnvironment.current
     val feedEnvironment = remember(environment) {
-        environment.copy(onOpenImage = { image -> openWithOthers(image, shownItems, environment) })
+        environment.copy(onOpenWithOthers = { image -> openWithOthers(image, shownItems, environment) })
     }
     CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight, LocalContentEnvironment provides feedEnvironment) {
         LazyColumn(
@@ -1769,15 +1770,15 @@ private fun Screen.Feed.at(list: LazyListState?, hasNewest: Boolean): Screen.Fee
     return copy(messageId = messageId, place = list.placeOf(messageId)?.copy(height = list.layoutInfo.viewportSize.height))
 }
 
-/** Opens [image] in the image viewer, which pages through the feed's other images too. */
+/** Opens [image], which may be a video, in the media viewer, which pages through the feed's others too. */
 private fun openWithOthers(image: Image, items: List<FeedItem>, environment: ContentEnvironment) {
     // The same picture can be in two messages: the one tapped is that very object.
     val message = items.firstNotNullOfOrNull { item ->
-        (item as? FeedItem.Posted)?.message?.takeIf { message -> viewerImages(listOf(message), environment).any { it.first === image } }
+        (item as? FeedItem.Posted)?.message?.takeIf { message -> viewerMedia(listOf(message), environment).any { it.first === image } }
     }
-    val found = message?.let { viewerImages(listOf(it), environment) }.orEmpty()
-    val viewed = found.firstOrNull { it.first === image } ?: return environment.onOpenImage(image)
-    environment.onOpenInGallery(viewed.second)
+    val found = message?.let { viewerMedia(listOf(it), environment) }.orEmpty()
+    val viewed = found.firstOrNull { it.first === image } ?: return environment.onOpenInViewer(image.toViewer(environment))
+    environment.onOpenInViewer(viewed.second)
 }
 
 /** While the server is asked about what's older or newer than the messages shown. */

@@ -92,7 +92,7 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.data.EmojiImages
 import dev.ondt.zulix.ui.LinkTarget
-import dev.ondt.zulix.ui.ViewerImage
+import dev.ondt.zulix.ui.ViewerMedia
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.LocalTapAreas
@@ -136,22 +136,24 @@ data class ContentEnvironment(
     val onOpenGroup: (groupId: Int, conversation: Conversation?) -> Unit = { _, _ -> },
     /** Opens the sheet of what was held in a list, whose keyboard comes back after it if [hadKeyboard]. */
     val onOpenHeld: (held: HasSheet, hadKeyboard: Boolean) -> Unit = { _, _ -> },
-    val onOpenImage: (Image) -> Unit = {},
-    /** Opens the image viewer at an image of a message, with the other images of the feed it's in. */
-    val onOpenInGallery: (ViewerImage) -> Unit = {},
+    /** Opens the media viewer at an image or video of a message, with the others of the feed it's in. */
+    val onOpenInViewer: (ViewerMedia) -> Unit = {},
     /** Opens a video where it can play; isFile is for a video file rather than a page such as YouTube's. */
     val onOpenVideo: (url: String, isFile: Boolean) -> Unit = { url, _ -> onOpenLink(url) },
-    /** Plays a video file from a message in the app, where the web app opens its lightbox. */
-    val onPlayVideo: (Image) -> Unit = { onOpenVideo(it.originalUrl, true) },
+    /** Opens an image or video file of a message with the others around it in the media viewer, or null to open it alone. */
+    val onOpenWithOthers: ((Image) -> Unit)? = null,
     /** The organization's media_preview_size: how tall previews are, in percent of the web app's 10em. */
     val mediaPreviewSize: Int = 100,
     /**
      * Whether moving images move in messages, which they do only with your web_animate_image_previews
-     * on "always". With "on_hover" and "never" they show a still and play in the image viewer: a
+     * on "always". With "on_hover" and "never" they show a still and play in the media viewer: a
      * phone has no hover, though the web app takes "on_hover" as "always" on one.
      */
     val animatesImagePreviews: Boolean = true,
 ) {
+    /** Opens an image or video file of a message in the media viewer. */
+    fun open(image: Image) = onOpenWithOthers?.invoke(image) ?: onOpenInViewer(image.toViewer(this))
+
     /** The server writes links to itself without its address. Those of uploads say whose login they need, too: see [withLoginOf]. */
     fun absolute(url: String): String = withLoginOf(resolveRealmUrl(realmUrl, url), realmUrl, selfUserId)
 
@@ -573,7 +575,7 @@ private fun ListItem(marker: String, markerStyle: TextStyle, markerEnd: Dp, text
  * - Open, the content below a 1px line of the border's color, with 5px of padding, and the last
  *   block's bottom margin, which stays inside it. It opens and closes over 0.4s, ease-in-out.
  *
- * Closed, it stands in for a picture inside that the image viewer goes back to ([PictureToShow]).
+ * Closed, it stands in for a picture inside that the media viewer goes back to ([PictureToShow]).
  */
 @Composable
 private fun SpoilerBlock(block: Block.Spoiler) {
@@ -581,7 +583,7 @@ private fun SpoilerBlock(block: Block.Spoiler) {
     var isOpen by opened
     val inFeed = LocalMessageInFeed.current
     val environment = LocalContentEnvironment.current
-    val toShow = LocalPictureToShow.current?.takeIf { it.isPending && !isOpen && hasViewerImage(block.content, it.spotKey, environment) }
+    val toShow = LocalPictureToShow.current?.takeIf { it.isPending && !isOpen && hasMediaAt(block.content, it.spotKey, environment) }
     val px = webPx()
     val shape = RoundedCornerShape(px * 10)
     Column(

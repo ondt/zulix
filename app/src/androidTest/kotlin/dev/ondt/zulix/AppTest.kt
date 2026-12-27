@@ -541,7 +541,7 @@ class AppTest {
     }
 
     /**
-     * A preview in a message grows into the image viewer and shrinks back into it, by the arrow, a
+     * A preview in a message grows into the media viewer and shrinks back into it, by the arrow, a
      * tap on Android's back or a gesture, ending in the conversation.
      */
     @Test fun anImageGrowsFromItsPreviewAndGoesBack() {

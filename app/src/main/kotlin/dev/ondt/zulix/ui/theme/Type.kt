@@ -77,7 +77,7 @@ object WebFont {
 internal val ZulixTypography = Typography(fontFamily = Roboto)
 
 /**
- * For messages, what's between them and the image viewer: Material's sizes and weights, on lines of Zulix's own
+ * For messages, what's between them and the media viewer: Material's sizes and weights, on lines of Zulix's own
  * without extra room between letters. Where the web app has the same kind of
  * text, the line follows it, relative to its 16px text on a 140% line (WEB_FONT_SIZE_PX_DEFAULT and
  * WEB_LINE_HEIGHT_PERCENT_DEFAULT): bodyLarge has that text's line, and labelMedium a date divider's.

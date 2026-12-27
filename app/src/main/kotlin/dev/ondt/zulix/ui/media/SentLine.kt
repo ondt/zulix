@@ -1,4 +1,4 @@
-package dev.ondt.zulix.ui.image
+package dev.ondt.zulix.ui.media
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,7 +67,7 @@ internal fun SentLine(sender: String, sentAt: Long?) {
     } else {
         Row(whole) {
             name(Modifier.weight(1f, fill = false))
-            time(" · $ago")
+            time(", $ago")
         }
     }
 }

@@ -46,6 +46,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.CodePlaygrounds
 import dev.ondt.zulix.core.model.ColorScheme
@@ -94,8 +95,8 @@ import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.HomeView
 import dev.ondt.zulix.ui.home.LocalStartup
 import dev.ondt.zulix.ui.home.StartupInfo
-import dev.ondt.zulix.ui.image.ImageViewerScreen
-import dev.ondt.zulix.ui.image.ViewerTheme
+import dev.ondt.zulix.ui.media.MediaViewerScreen
+import dev.ondt.zulix.ui.media.ViewerTheme
 import dev.ondt.zulix.ui.invite.InvitationsScreen
 import dev.ondt.zulix.ui.invite.InviteChannelsScreen
 import dev.ondt.zulix.ui.invite.InviteGroupsScreen
@@ -168,7 +169,6 @@ import dev.ondt.zulix.ui.theme.MessageFontViewModel
 import dev.ondt.zulix.ui.theme.SplashTheme
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.chosenScheme
-import dev.ondt.zulix.ui.video.VideoPlayerScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
@@ -204,7 +204,7 @@ class Bubble(val conversation: Conversation, val openInApp: (Screen) -> Unit) {
     fun keeps(screen: NavKey, root: NavKey?) = when (screen) {
         is Screen.Feed -> screen.narrow == (root as? Screen.Feed)?.narrow
 
-        is Screen.ImageViewer, is Screen.VideoPlayer, is Screen.EditHistory, is Screen.MoveMessages, is Screen.Drafts,
+        is Screen.MediaViewer, is Screen.EditHistory, is Screen.MoveMessages, is Screen.Drafts,
         Screen.Scheduled,
         -> true
 
@@ -670,22 +670,7 @@ private fun LoggedInApp(
             onOpenGroup = { groupId, conversation -> open(HasSheet.Group(groupId, conversation)) },
             onOpenHeld = ::open,
             onOpenVideo = links::openVideo,
-            onPlayVideo = { navigate(Screen.VideoPlayer(it.originalUrl, it.title)) },
-            onOpenImage = {
-                navigate(
-                    Screen.ImageViewer(
-                        listOf(
-                            ViewerImage(
-                                it.originalUrl,
-                                it.title,
-                                source = it.viewerSource,
-                                thumbnail = if (it.isLoading) null else it.thumbnailUrl,
-                            ),
-                        ),
-                    ),
-                )
-            },
-            onOpenInGallery = { navigate(Screen.ImageViewer(listOf(it))) },
+            onOpenInViewer = { navigate(Screen.MediaViewer(listOf(it))) },
         )
     }
 
@@ -854,25 +839,15 @@ private fun LoggedInApp(
                                     },
                                 )
                             }
-                            entry<Screen.ImageViewer>(metadata = { ContainerTransform.metadata(it) }) {
+                            entry<Screen.MediaViewer>(metadata = { ContainerTransform.metadata(it) }) {
                                 ViewerTheme {
-                                    ImageViewerScreen(
+                                    MediaViewerScreen(
                                         it,
                                         environment::absolute,
                                         ::back,
-                                        onOpenExternally = { image -> links.open(image.url) },
-                                    )
-                                }
-                            }
-                            entry<Screen.VideoPlayer> {
-                                ViewerTheme {
-                                    VideoPlayerScreen(
-                                        environment.absolute(it.url),
-                                        it.title,
-                                        ::back,
-                                        onOpenExternally = { links.openVideo(it.url, isFile = true) },
-                                        onDownload = { links.open(it.url) },
-                                        onShare = { environment.onFile(environment.file(it.url, it.title), FileAction.SHARE) },
+                                        onOpenExternally = { media ->
+                                            if (media.kind == MediaKind.VIDEO) links.openVideo(media.url, isFile = true) else links.open(media.url)
+                                        },
                                     )
                                 }
                             }

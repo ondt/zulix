@@ -132,8 +132,8 @@ internal fun Modifier.rowFocus(focus: RowFocus?): Modifier =
 val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
 
 /**
- * The picture the image viewer goes back to, in the message being drawn: [spotKey] is its
- * [dev.ondt.zulix.ui.ViewerImage.spotKey]. The message opens as far as needed for it
+ * The picture the media viewer goes back to, in the message being drawn: [spotKey] is its
+ * [dev.ondt.zulix.ui.ViewerMedia.spotKey]. The message opens as far as needed for it
  * ([LongMessage]), and then [onPlaced] gets its place once, for the feed to scroll it into view,
  * all before the first frame is drawn. In a closed spoiler, the spoiler stands in for it: what's
  * hidden on purpose stays hidden.
@@ -318,7 +318,7 @@ private fun Modifier.cutEdge(fold: Fold, background: Color, edge: EdgeFade? = nu
  * its end below the screen, though. Then its start stays in place, or if that isn't on the screen
  * either, the bar ends up at the bottom of the feed, so it never closes out of sight.
  *
- * While it's collapsed, its content isn't there at all. A picture the image viewer comes back to
+ * While it's collapsed, its content isn't there at all. A picture the media viewer comes back to
  * ([LocalPictureToShow]) stays hidden, with the bar in its place, as in a closed spoiler.
  */
 @Composable
@@ -399,7 +399,7 @@ private fun feedHeight(): () -> Int {
  *   start moves down to it. Nothing scrolls afterwards. Drag the feed meanwhile and your scroll
  *   wins: the change finishes at once, still from the same edge, so "Show more" adds the rest
  *   below the start where your drag has put it.
- * - Coming back from the image viewer to a picture in the part cut off ([LocalPictureToShow]), it's
+ * - Coming back from the media viewer to a picture in the part cut off ([LocalPictureToShow]), it's
  *   whole from its first layout on, as if "Show more" had been tapped. The picture counts as cut
  *   off when its middle is.
  */

@@ -171,7 +171,7 @@ private fun Preview(report: MessageReport, realm: RealmState) {
     ) {
         RecipientHeader(message.conversation, Times.day(message.sentAt), realm, showChannel = true, onClick = null)
         Box(Modifier.clearAndSetSemantics { contentDescription = description }) {
-            // The pictures' places belong to the row in the feed, for the image viewer.
+            // The pictures' places belong to the row in the feed, for the media viewer.
             CompositionLocalProvider(LocalContainerTransform provides remember { ContainerTransform() }) {
                 WholeMessage(
                     item,

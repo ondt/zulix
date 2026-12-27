@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -98,7 +99,8 @@ import dev.ondt.zulix.data.VideoFrame
 import dev.ondt.zulix.data.VideoRefusedException
 import dev.ondt.zulix.data.unsupportedVideos
 import dev.ondt.zulix.ui.LocalContainerTransform
-import dev.ondt.zulix.ui.ViewerImage
+import dev.ondt.zulix.ui.MorphSpot
+import dev.ondt.zulix.ui.ViewerMedia
 import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.LocalFirstShown
@@ -253,7 +255,7 @@ internal fun MediaGallery(gallery: Block.Images) {
  * One preview, as .message-media-preview-image and -video: a 3px frame on the thumbnail
  * background, square corners, the picture scaled down to fit and never cropped or enlarged, in a
  * box at least 4em square. Videos (YouTube, other sites, uploaded files) get the web app's play
- * button and open where they can play; images open in the image viewer.
+ * button. All open in the media viewer, but a site's video opens where it can play.
  */
 @Composable
 private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
@@ -291,14 +293,13 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
         if (tries.isFailed && !image.kind.isVideo) stringResource(R.string.picture_failed) else null,
     ).joinToString(". ")
     val playLabel = stringResource(R.string.play_video)
-    // An image grows out of its preview into the image viewer.
+    // It grows out of its preview into the media viewer.
     val spotKey = pictureSpotKey(url)
     val spot = rememberMorphSpot(spotKey)
     val toShow = LocalPictureToShow.current?.takeIf { it.spotKey == spotKey }
     val open = {
         when (image.kind) {
-            MediaKind.IMAGE -> spot.open { environment.onOpenImage(image) }
-            MediaKind.VIDEO -> environment.onPlayVideo(image)
+            MediaKind.IMAGE, MediaKind.VIDEO -> spot.open { environment.open(image) }
             MediaKind.YOUTUBE, MediaKind.EMBED_VIDEO -> environment.onOpenVideo(image.originalUrl, false)
         }
     }
@@ -333,7 +334,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
 
                 image.kind == MediaKind.VIDEO -> missing?.let { MissingPicture(it, Modifier.size(outer)) }
                     ?: key(tries.number) {
-                        VideoFrameImage(url, tries::onSuccess) {
+                        VideoFrameImage(url, spot, rememberLanding(toShow, spotKey), tries::onSuccess) {
                             if (it.throwable is UnsupportedVideoException) unsupported = true
                             missing = missingReason(it, url, environment)
                             if (missing == null) tries.onError(it.throwable)
@@ -342,7 +343,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
 
                 image.youTubeId != null -> LargerPicture(
                     remember(image, url) { previewSources(image, url) },
-                    Modifier.size(natural ?: outer),
+                    Modifier.size(natural ?: outer).morphSpot(spot),
                 )
 
                 else -> {
@@ -392,7 +393,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
 }
 
 /**
- * For the picture the image viewer comes back to ([toShow]), the one the viewer shows, which
+ * For the picture the media viewer comes back to ([toShow]), the one the viewer shows, which
  * shrinks into it. Null for the others, and for a picture the viewer didn't load.
  */
 @Composable
@@ -424,7 +425,7 @@ private val missingPictures = LruCache<String, Boolean>(300)
  * once, without fading in over it.
  */
 @Composable
-private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
+internal fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier, onShown: () -> Unit = {}) {
     val context = LocalPlatformContext.current
     val shown = LocalFirstShown.current
     val tries = rememberPictureTries(sources)
@@ -442,8 +443,14 @@ private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
-                    onSuccess = { tries.onSuccess() },
-                    onError = { tries.onError(it.result.throwable) },
+                    onSuccess = {
+                        tries.onSuccess()
+                        onShown()
+                    },
+                    onError = {
+                        tries.onError(it.result.throwable)
+                        onShown()
+                    },
                 )
             }
         }
@@ -458,6 +465,7 @@ private fun LargerPicture(sources: List<PreviewSource>, modifier: Modifier) {
                 onSuccess = {
                     hasLarger = true
                     tries.onSuccess()
+                    onShown()
                 },
                 onError = { state ->
                     if ((state.result.throwable as? HttpException)?.response?.code == 404) missingPictures.put(source.url, true)
@@ -476,17 +484,30 @@ private fun request(data: Any): ImageRequest {
     return remember(data, context, shown) { ImageRequest.Builder(context).data(data).untilShown(shown).build() }
 }
 
-/** A video's first frame, letterboxed; dark until there is one, like an empty player. */
+/** A video's first frame, letterboxed; dark until there is one, like an empty player. The viewer grows out of the frame itself. */
 @Composable
-private fun VideoFrameImage(url: String, onSuccess: () -> Unit, onError: (ErrorResult) -> Unit) {
+private fun VideoFrameImage(url: String, spot: MorphSpot, landing: Landing?, onSuccess: () -> Unit, onError: (ErrorResult) -> Unit) {
+    val context = LocalPlatformContext.current
+    val shown = LocalFirstShown.current
+    var size by remember(url) { mutableStateOf(loadedSizes.get(url)) }
     var hasFrame by remember(url) { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().then(if (hasFrame) Modifier else Modifier.background(OnPicture.bar))) {
+    Box(
+        Modifier.fillMaxSize().then(if (hasFrame) Modifier else Modifier.background(OnPicture.bar)),
+        contentAlignment = Alignment.Center,
+    ) {
         AsyncImage(
-            request(VideoFrame(url)),
+            remember(url, context, shown, landing) {
+                ImageRequest.Builder(context).data(VideoFrame(url)).untilShown(shown).landing(landing).build()
+            },
             contentDescription = null,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize(),
+            modifier = (size?.let { Modifier.aspectRatio(it.width.toFloat() / it.height) } ?: Modifier.fillMaxSize()).morphSpot(spot),
             onSuccess = {
+                val image = it.result.image
+                if (size == null && image.width > 0 && image.height > 0) {
+                    size = IntSize(image.width, image.height).also { frame -> loadedSizes.put(url, frame) }
+                }
+                spot.cacheKey = it.result.memoryCacheKey
                 hasFrame = true
                 onSuccess()
             },
@@ -505,13 +526,13 @@ private fun PlayButton(em: Dp) = AppIcon(R.drawable.ic_media_play_button, size =
 /** The play button's full size, in em. */
 private const val PLAY_BUTTON = 32 * WEB_PX
 
-/** What the image viewer grows out of: a picture, by its thumbnail's address. */
+/** What the media viewer grows out of: a picture, by its thumbnail's address, or a video's own. */
 private fun pictureSpotKey(thumbnailUrl: String) = "picture $thumbnailUrl"
 
 /** As above, for [image] in a gallery or in the text. */
 private fun pictureSpotKey(image: Image, environment: ContentEnvironment) = pictureSpotKey(pictureUrl(image, environment))
 
-/** Whether messages show this moving image as a still with a play button, and only the image viewer plays it. */
+/** Whether messages show this moving image as a still with a play button, and only the media viewer plays it. */
 private fun Image.isStill(environment: ContentEnvironment) = isAnimated && !environment.animatesImagePreviews
 
 /**
@@ -523,23 +544,24 @@ private fun pictureUrl(image: Image, environment: ContentEnvironment): String = 
 )
 
 /**
- * The images of [messages] in their order, for the image viewer to page through, as the web app's
- * lightbox lists every image in the view (lightbox.ts render_lightbox_media_list). Videos aren't
- * among them: they play in their own player. Each with the [Image] it was made from.
+ * The images and videos of [messages] in their order, for the media viewer to page through, as the web app's lightbox lists those in
+ * the view (lightbox.ts render_lightbox_media_list): files and the previews of video sites, but no audio, and none of the
+ * [unsupported] videos, by address. Each with the [Image] it was made from.
  */
-internal fun viewerImages(messages: List<Message>, environment: ContentEnvironment): List<Pair<Image, ViewerImage>> {
-    val found = ArrayList<Pair<Image, ViewerImage>>()
+internal fun viewerMedia(
+    messages: List<Message>,
+    environment: ContentEnvironment,
+    unsupported: Set<String> = unsupportedVideos,
+): List<Pair<Image, ViewerMedia>> {
+    val found = ArrayList<Pair<Image, ViewerMedia>>()
     for (message in messages) {
-        message.content.blocks.forEachViewerImage { image ->
+        message.content.blocks.forEachViewerMedia { image ->
             val picture = pictureUrl(image, environment)
-            found += image to ViewerImage(
-                image.originalUrl,
-                image.title,
-                message.senderName,
-                pictureSpotKey(picture),
-                message.id,
-                image.viewerSource,
-                thumbnail = picture.takeUnless { image.isLoading },
+            if (image.kind == MediaKind.VIDEO && picture in unsupported) return@forEachViewerMedia true
+            found += image to image.toViewer(environment).copy(
+                sender = message.senderName,
+                spotKey = pictureSpotKey(picture),
+                messageId = message.id,
                 sentAt = message.sentAt.epochSecond,
             )
             true
@@ -548,8 +570,18 @@ internal fun viewerImages(messages: List<Message>, environment: ContentEnvironme
     return found
 }
 
+/** For the media viewer to show this alone, without the message it's in. */
+internal fun Image.toViewer(environment: ContentEnvironment) = ViewerMedia(
+    originalUrl,
+    title,
+    source = viewerSource,
+    thumbnail = pictureUrl(this, environment).takeUnless { isLoading },
+    kind = kind,
+    youTubeId = youTubeId,
+)
+
 /**
- * The picture the image viewer shows for this image, when it isn't the original. As the web app
+ * The picture the media viewer shows for this image, when it isn't the original. As the web app
  * does, an HEIC original where the phone can show one (Android 9 on) rather than the server's
  * WebP copy.
  */
@@ -559,20 +591,20 @@ internal val Image.viewerSource: String?
         return viewerUrl.takeIf { it != originalUrl && !ownsHeic }
     }
 
-/** Whether [viewerImages] finds an image in [message]. */
-internal fun hasViewerImages(message: Message): Boolean {
+/** Whether [message] has images or videos for the viewer. */
+internal fun hasViewerMedia(message: Message): Boolean {
     var found = false
-    message.content.blocks.forEachViewerImage {
+    message.content.blocks.forEachViewerMedia {
         found = true
         false
     }
     return found
 }
 
-/** Whether the image with [spotKey] is in [blocks]. */
-internal fun hasViewerImage(blocks: List<Block>, spotKey: String, environment: ContentEnvironment): Boolean {
+/** Whether the image or video with [spotKey] is in [blocks]. */
+internal fun hasMediaAt(blocks: List<Block>, spotKey: String, environment: ContentEnvironment): Boolean {
     var found = false
-    blocks.forEachViewerImage { image ->
+    blocks.forEachViewerMedia { image ->
         found = pictureSpotKey(image, environment) == spotKey
         !found
     }
@@ -580,13 +612,13 @@ internal fun hasViewerImage(blocks: List<Block>, spotKey: String, environment: C
 }
 
 /**
- * Calls [action] on each image of a message's blocks the viewer shows, in a gallery or in the text,
+ * Calls [action] on each image and video of a message's blocks, in a gallery or in the text,
  * until it returns false.
  */
-private fun List<Block>.forEachViewerImage(action: (image: Image) -> Boolean) {
+private fun List<Block>.forEachViewerMedia(action: (image: Image) -> Boolean) {
     var going = true
     fun add(image: Image) {
-        if (going && image.kind == MediaKind.IMAGE) going = action(image)
+        if (going) going = action(image)
     }
     fun inlines(list: List<Inline>) {
         for (inline in pictures(list)) add(inline.image)
@@ -667,7 +699,7 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                 val tries = rememberPictureTries(url)
                 // Words don't fit in a picture as small as an icon.
                 val hasRoom = min(size.width, size.height) >= em * 3
-                val open = { spot.open { environment.onOpenImage(image) } }
+                val open = { spot.open { environment.open(image) } }
                 val tap = tries.tap(missing, open)
                 val retryLabel = stringResource(R.string.retry)
                 Box(

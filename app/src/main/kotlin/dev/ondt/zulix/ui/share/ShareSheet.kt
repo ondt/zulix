@@ -33,6 +33,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
+import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AccountKey
@@ -219,6 +220,8 @@ private fun rememberHeldParts(
                 },
                 targetOf = links::targetOf,
                 onOpenVideo = links::openVideo,
+                // There's no media viewer here.
+                onOpenInViewer = { if (it.kind == MediaKind.VIDEO) links.openVideo(it.url, isFile = true) },
                 onHold = { people.held = it },
                 onFile = files::start,
             ),

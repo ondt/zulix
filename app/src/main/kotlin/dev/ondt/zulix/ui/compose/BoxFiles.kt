@@ -48,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.HUGE_PASTE
 import dev.ondt.zulix.core.compose.LONG_PASTE
@@ -57,7 +58,7 @@ import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.FileSource
 import dev.ondt.zulix.data.UploadProblem
 import dev.ondt.zulix.data.UploadState
-import dev.ondt.zulix.ui.ViewerImage
+import dev.ondt.zulix.ui.ViewerMedia
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FormField
@@ -317,8 +318,8 @@ internal fun FileMenu(
 private fun ContentEnvironment.open(file: AttachedFile, url: String) {
     val address = absolute(url)
     when {
-        file.isPicture -> onOpenInGallery(ViewerImage(address, file.label, thumbnail = absolute(thumbnailUrl(url))))
-        file.type?.startsWith("video/") == true -> onOpenVideo(address, true)
+        file.isPicture -> onOpenInViewer(ViewerMedia(address, file.label, thumbnail = absolute(thumbnailUrl(url))))
+        file.type?.startsWith("video/") == true -> onOpenInViewer(ViewerMedia(address, file.label, thumbnail = address, kind = MediaKind.VIDEO))
         else -> onOpenLink(address)
     }
 }

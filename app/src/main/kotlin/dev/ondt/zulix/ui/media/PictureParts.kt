@@ -1,4 +1,4 @@
-package dev.ondt.zulix.ui.image
+package dev.ondt.zulix.ui.media
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
 
 /**
- * Decodes parts of a picture from its [file][open], for the image viewer to show what's on the
+ * Decodes parts of a picture from its [file][open], for the media viewer to show what's on the
  * screen in full detail however large the picture is, without ever holding all of it.
  *
  * Positions are in the pixels of the picture as it's shown. The file may hold it turned or

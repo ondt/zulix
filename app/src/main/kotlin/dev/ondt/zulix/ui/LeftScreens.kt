@@ -101,7 +101,7 @@ class LeftScreens private constructor(private val left: List<Left>) {
                 Screen.NewChannelPermissions, is Screen.NewChannelWhoCan, is Screen.NewChannelWhoElseCan,
                 is Screen.Invite, is Screen.InviteChannels, is Screen.InviteGroups,
                 is Screen.NewConversation, is Screen.NewTopic, is Screen.Search, is Screen.MoveMessages, is Screen.AddOrganization,
-                is Screen.ImageViewer, is Screen.VideoPlayer, is Screen.EditHistory, is Screen.LicenseText,
+                is Screen.MediaViewer, is Screen.EditHistory, is Screen.LicenseText,
                 -> false
 
                 Screen.Debug, Screen.Storage, Screen.Memory, is Screen.StorageDetails, Screen.ConnectionLog, Screen.PushLog,

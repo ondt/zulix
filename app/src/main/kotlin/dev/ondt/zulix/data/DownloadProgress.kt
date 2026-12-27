@@ -18,7 +18,7 @@ import okio.buffer
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * How far the downloads of watched images are, for the image viewer to say how much of a full
+ * How far the downloads of watched images are, for the media viewer to say how much of a full
  * picture has arrived. Only the addresses someone [watch]es are counted, so avatars and emoji
  * cost nothing. [interceptor] goes into the image loader's HTTP client.
  */

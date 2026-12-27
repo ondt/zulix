@@ -1974,7 +1974,7 @@
     <string name="debug_message_details_summary">ID, flags, times and HTML</string>
     <string name="debug_loading_steps">Loading steps</string>
     <string name="debug_loading_steps_summary">Shown under the loading indicator</string>
-    <string name="debug_image_errors">Error details in the image viewer</string>
+    <string name="debug_image_errors">Error details in the media viewer</string>
     <string name="debug_image_errors_summary">The error and URL when an image can\'t be loaded</string>
     <string name="debug_reset">Reset saved data</string>
     <string name="debug_reset_summary">Deletes saved messages and account state, then downloads them again</string>
@@ -2283,8 +2283,6 @@
     <string name="error_offline">Can\'t reach the server. Check your connection.</string>
     <string name="error_unexpected">Something went wrong: <xliff:g id="detail">%s</xliff:g></string>
     <string name="reset_zoom">Reset zoom</string>
-    <string name="image_saved">Saved to Pictures/Zulix</string>
-    <string name="image_save_failed">Couldn\'t save the image</string>
     <string name="image_failed">Couldn\'t load the image.</string>
     <string name="image_full_failed">Showing a small preview.\nCouldn\'t load the full image.</string>
     <string name="image_preview_gone">Showing a small preview.\nThe full image is no longer on the server.</string>
@@ -2296,9 +2294,12 @@
     <string name="image_loading_full_received">Loading the full image, <xliff:g id="size">%s</xliff:g></string>
     <string name="image_loading_full_of">Loading the full image, <xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
     <string name="image_waiting_network">Waiting for the network</string>
-    <!-- Past the end of the image viewer's images while more load. -->
-    <string name="loading_older_images">Loading older images…</string>
-    <string name="loading_newer_images">Loading newer images…</string>
+    <!-- Past the end of the media viewer's images and videos while more load. -->
+    <string name="loading_older_media">Loading older media…</string>
+    <string name="loading_newer_media">Loading newer media…</string>
+    <!-- The media viewer's row of thumbnails, for TalkBack, and which of them shows. -->
+    <string name="media_strip">Thumbnails</string>
+    <string name="media_place"><xliff:g id="place">%1$d</xliff:g> of <xliff:g id="count">%2$d</xliff:g></string>
 
     <!-- Message bodies -->
     <!-- In place of what someone you muted wrote (message_hidden_dialog.hbs) -->

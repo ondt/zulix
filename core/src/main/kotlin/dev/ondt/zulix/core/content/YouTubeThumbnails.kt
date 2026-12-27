@@ -53,14 +53,16 @@ data class PreviewSource(val url: String, val cropsToWide: Boolean = false, val 
  * server's picture, made absolute.
  */
 fun previewSources(image: Image, serverUrl: String): List<PreviewSource> {
-    val server = PreviewSource(serverUrl, isServers = true)
-    val id = image.youTubeId?.takeIf { image.kind == MediaKind.YOUTUBE } ?: return listOf(server)
-    return listOf(
-        PreviewSource("https://i.ytimg.com/vi/$id/maxresdefault.jpg"),
-        PreviewSource("https://i.ytimg.com/vi/$id/hqdefault.jpg", cropsToWide = true),
-        server,
-    )
+    val id = image.youTubeId?.takeIf { image.kind == MediaKind.YOUTUBE }
+    return if (id == null) listOf(PreviewSource(serverUrl, isServers = true)) else previewSources(id, serverUrl)
 }
+
+/** The same for the YouTube video with [youTubeId]. */
+fun previewSources(youTubeId: String, serverUrl: String): List<PreviewSource> = listOf(
+    PreviewSource("https://i.ytimg.com/vi/$youTubeId/maxresdefault.jpg"),
+    PreviewSource("https://i.ytimg.com/vi/$youTubeId/hqdefault.jpg", cropsToWide = true),
+    PreviewSource(serverUrl, isServers = true),
+)
 
 /** The size of YouTube's mqdefault.jpg, which the preview keeps whichever picture fills it. */
 const val YOUTUBE_PREVIEW_WIDTH = 320

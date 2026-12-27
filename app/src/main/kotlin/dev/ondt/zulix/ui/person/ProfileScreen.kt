@@ -132,7 +132,7 @@ private fun Profile(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             WithPresence({ user.shownPresence { presence } }, MaterialTheme.colorScheme.background) {
-                ProfilePicture(user, LargePicture, onOpen = { image, spot -> spot.open { onNavigate(Screen.ImageViewer(listOf(image))) } })
+                ProfilePicture(user, LargePicture, onOpen = { image, spot -> spot.open { onNavigate(Screen.MediaViewer(listOf(image))) } })
             }
             Column(
                 Modifier.padding(top = 16.dp).semantics(mergeDescendants = true) { heading() },

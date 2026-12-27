@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.content
 
+import android.content.Context
 import android.content.Intent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -188,8 +189,7 @@ internal fun HoldMenuSheet(held: Held, onDismiss: () -> Unit) {
                     Row(R.string.link_copy_address, R.drawable.ic_symbol_link) { copy(held.address) }
                     if (held.text != null) Row(R.string.link_copy_text, R.drawable.ic_symbol_content_copy) { copy(held.text) }
                     Row(R.string.link_share, R.drawable.ic_symbol_share) {
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, held.address)
-                        context.startActivity(Intent.createChooser(send, null))
+                        shareLink(context, held.address)
                     }
                 }
 
@@ -236,6 +236,12 @@ internal fun HoldMenuSheet(held: Held, onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+/** Asks which app gets the link. */
+internal fun shareLink(context: Context, address: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, address)
+    context.startActivity(Intent.createChooser(send, null))
 }
 
 /** What the menu is about: an address or a name whole, code and formulas with their first lines. */

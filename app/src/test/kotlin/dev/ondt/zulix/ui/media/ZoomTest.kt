@@ -1,4 +1,4 @@
-package dev.ondt.zulix.ui.image
+package dev.ondt.zulix.ui.media
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect

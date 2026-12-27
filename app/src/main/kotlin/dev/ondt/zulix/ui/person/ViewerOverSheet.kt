@@ -45,20 +45,20 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ScreenMotion
 import dev.ondt.zulix.ui.ScreenStack
 import dev.ondt.zulix.ui.ScreenStep
-import dev.ondt.zulix.ui.ViewerImage
+import dev.ondt.zulix.ui.ViewerMedia
 import dev.ondt.zulix.ui.components.SheetWindow
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
-import dev.ondt.zulix.ui.image.ImageViewerScreen
-import dev.ondt.zulix.ui.image.ViewerTheme
+import dev.ondt.zulix.ui.media.MediaViewerScreen
+import dev.ondt.zulix.ui.media.ViewerTheme
 import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberPlaces
 import dev.ondt.zulix.ui.rememberScreenBack
 import kotlinx.serialization.json.Json
 
-/** A picture on a sheet that opens in the image viewer above it. */
+/** A picture on a sheet that opens in the media viewer above it. */
 @Stable
-internal class EnlargedPicture(image: ViewerImage?) {
+internal class EnlargedPicture(image: ViewerMedia?) {
     /** While the viewer's window is there. */
     var image by mutableStateOf(image)
 
@@ -71,7 +71,7 @@ internal class EnlargedPicture(image: ViewerImage?) {
     /** The viewer has the picture now, so the sheet shows a gap. */
     var isAway by mutableStateOf(false)
 
-    fun open(image: ViewerImage, spot: MorphSpot) {
+    fun open(image: ViewerMedia, spot: MorphSpot) {
         this.spot = spot
         this.image = image
     }
@@ -79,7 +79,7 @@ internal class EnlargedPicture(image: ViewerImage?) {
     companion object {
         val Saver = Saver<EnlargedPicture, String>(
             { it.image?.let { image -> Json.encodeToString(image) } },
-            { EnlargedPicture(Json.decodeFromString<ViewerImage>(it)) },
+            { EnlargedPicture(Json.decodeFromString<ViewerMedia>(it)) },
         )
     }
 }
@@ -95,7 +95,7 @@ internal fun Modifier.enlarges(picture: EnlargedPicture) = this
 private object SheetBelow
 
 /**
- * The image viewer for a [picture] of a sheet, in a window above the sheet's, which stays as it is. It opens and closes as it does
+ * The media viewer for a [picture] of a sheet, in a window above the sheet's, which stays as it is. It opens and closes as it does
  * over a screen. A transform can't see into another window, so this one has a see-through screen under the viewer, with a copy
  * of the picture at its place.
  */
@@ -103,7 +103,7 @@ private object SheetBelow
 internal fun ViewerOverSheet(picture: EnlargedPicture) {
     val image = picture.image ?: return
     val environment = LocalContentEnvironment.current
-    val viewer = remember(image) { Screen.ImageViewer(listOf(image)) }
+    val viewer = remember(image) { Screen.MediaViewer(listOf(image)) }
     // With a spot it was just tapped. Without one it was open before the screen turned.
     val backStack = remember(image) { mutableStateListOf<Any>(SheetBelow).apply { if (picture.spot == null) add(viewer) } }
     var wasOpen by remember(image) { mutableStateOf(false) }
@@ -172,7 +172,7 @@ internal fun ViewerOverSheet(picture: EnlargedPicture) {
                             }
                         }
                     }
-                    entry<Screen.ImageViewer>(metadata = { ContainerTransform.metadata(it) }) {
+                    entry<Screen.MediaViewer>(metadata = { ContainerTransform.metadata(it) }) {
                         LaunchedEffect(Unit) {
                             wasOpen = true
                             repeat(2) { withFrameNanos {} }
@@ -180,7 +180,7 @@ internal fun ViewerOverSheet(picture: EnlargedPicture) {
                         }
                         DisposableEffect(Unit) { onDispose { picture.isAway = false } }
                         ViewerTheme {
-                            ImageViewerScreen(it, environment::absolute, ::back, onOpenExternally = { environment.onOpenLink(it.url) })
+                            MediaViewerScreen(it, environment::absolute, ::back, onOpenExternally = { environment.onOpenLink(it.url) })
                         }
                     }
                 },

@@ -1,4 +1,4 @@
-package dev.ondt.zulix.ui.image
+package dev.ondt.zulix.ui.media
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -8,7 +8,7 @@ import androidx.compose.ui.geometry.isUnspecified
 import kotlin.math.abs
 
 /**
- * How the image viewer shows its picture: [scale] times its fitted size around the middle of the
+ * How the media viewer shows its picture: [scale] times its fitted size around the middle of the
  * viewer, then moved by [offset], in the viewer's pixels, as the gestures give them. So a point
  * of the fitted picture shows at [onScreen].
  *

@@ -25,7 +25,7 @@ import dev.ondt.zulix.core.image.mediumAvatarUrl
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.ui.MorphSpot
-import dev.ondt.zulix.ui.ViewerImage
+import dev.ondt.zulix.ui.ViewerMedia
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.avatarShape
@@ -33,12 +33,12 @@ import dev.ondt.zulix.ui.morphSpot
 import dev.ondt.zulix.ui.rememberMorphSpot
 
 /**
- * [user]'s picture on their profile, for which the [AvatarStore]'s copies are too small. A tap opens it large in the image viewer.
+ * [user]'s picture on their profile, for which the [AvatarStore]'s copies are too small. A tap opens it large in the media viewer.
  * The server's 500 px version is fetched for it here only where data is free, and otherwise only by the viewer. Once it's on the
  * phone, it shows here too.
  */
 @Composable
-internal fun ProfilePicture(user: User, size: Dp, onOpen: (ViewerImage, MorphSpot) -> Unit, modifier: Modifier = Modifier) {
+internal fun ProfilePicture(user: User, size: Dp, onOpen: (ViewerMedia, MorphSpot) -> Unit, modifier: Modifier = Modifier) {
     val url = user.avatarUrl?.let { absoluteUrl(it) } ?: return Avatar(null, size, modifier)
     val large = remember(url) { mediumAvatarUrl(url) }
     val key = "profile picture $url"
@@ -48,7 +48,7 @@ internal fun ProfilePicture(user: User, size: Dp, onOpen: (ViewerImage, MorphSpo
     Box(
         modifier.morphSpot(spot).size(size).clip(avatarShape(size))
             .clickable(onClickLabel = stringResource(R.string.profile_enlarge), role = Role.Image) {
-                onOpen(ViewerImage(large ?: url, user.name, spotKey = key, thumbnail = url), spot)
+                onOpen(ViewerMedia(large ?: url, user.name, spotKey = key, thumbnail = url), spot)
             },
     ) {
         Avatar(url, size, onShown = { if (spot.cacheKey == null) spot.cacheKey = it })

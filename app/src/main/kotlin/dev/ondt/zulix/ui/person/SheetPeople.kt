@@ -82,10 +82,9 @@ internal fun SheetPeople(steps: SheetSteps, outside: ContentEnvironment, content
                     LinkTarget.Other -> outside.onOpenLink(link)
                 }
             },
-            onOpenImage = { steps.leaveTo(changes) { outside.onOpenImage(it) } },
-            onOpenInGallery = { steps.leaveTo(changes) { outside.onOpenInGallery(it) } },
+            onOpenWithOthers = outside.onOpenWithOthers?.let { open -> { image -> steps.leaveTo(changes) { open(image) } } },
+            onOpenInViewer = { steps.leaveTo(changes) { outside.onOpenInViewer(it) } },
             onOpenVideo = outside.onOpenVideo,
-            onPlayVideo = { steps.leaveTo(changes) { outside.onPlayVideo(it) } },
         )
     }
     CompositionLocalProvider(LocalContentEnvironment provides environment, LocalFieldInUse provides inUse) {
