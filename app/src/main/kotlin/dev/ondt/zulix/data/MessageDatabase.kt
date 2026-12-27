@@ -890,9 +890,9 @@ class SqliteMessageDb(private val context: Context, path: String?, private val s
         /**
          * 4 added whole messages, 5 dropped rows without them, 6 added lists of topics, 7 keeps the
          * collapsed and hide_link_previews flags, 8 keeps what the lists show with the conversation, 9 has an
-         * index of the messages with links to others.
+         * index of the messages with links to others, 10 has previews with commas between the items of lists and cells of tables.
          */
-        const val VERSION = 9
+        const val VERSION = 10
 
         /** Finding these without an index would read the text of every message. */
         const val IS_LINKING = "channel_id IS NOT NULL AND instr(content, '#narrow/') > 0"

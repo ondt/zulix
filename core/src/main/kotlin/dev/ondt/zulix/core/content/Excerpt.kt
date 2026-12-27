@@ -8,12 +8,7 @@ private val SPACES = Regex("\\s+")
  * first of them is further in than [before] characters, it starts about that far before it.
  */
 fun MessageContent.excerpt(before: Int): List<Inline> {
-    val pieces = ArrayList<Inline>()
-    blocks.forEachIndexed { index, block ->
-        if (index > 0) pieces += Inline.Text(" ")
-        block.addTo(pieces)
-    }
-    val whole = pieces.joined()
+    val whole = oneLine(blocks) { it.excerpt() }.joined()
     val first = whole.indexOfFirst { it.isMatch }
     var room = before
     var start = first
@@ -48,40 +43,28 @@ private fun List<Inline>.joined(): List<Inline> {
     }
 }
 
-private fun Block.addTo(out: MutableList<Inline>) {
-    fun addAll(blocks: List<Block>) = blocks.forEachIndexed { index, block ->
-        if (index > 0) out += Inline.Text(" ")
-        block.addTo(out)
+private fun Block.excerpt(): List<Inline> = when (this) {
+    is Block.Paragraph -> inlines.excerpt()
+
+    is Block.Heading -> inlines.excerpt()
+
+    is Block.Quote -> oneLine(blocks) { it.excerpt() }
+
+    is Block.ItemList -> oneLine { it.excerpt() }
+
+    is Block.Table -> oneLine { it.excerpt() }
+
+    is Block.Code -> tokens.map { token ->
+        val text = Inline.Text(token.text)
+        if (token.change == Inline.Style.MATCHED) Inline.Styled(Inline.Style.MATCHED, listOf(text)) else text
     }
-    when (this) {
-        is Block.Paragraph -> inlines.addTo(out)
 
-        is Block.Heading -> inlines.addTo(out)
-
-        is Block.Quote -> addAll(blocks)
-
-        is Block.ItemList -> items.forEachIndexed { index, item ->
-            out += Inline.Text(if (start == null) " • " else " ${start + index}. ")
-            addAll(item)
-        }
-
-        is Block.Table -> (listOf(header) + rows).forEach { row ->
-            for (cell in row) {
-                cell.inlines.addTo(out)
-                out += Inline.Text(" ")
-            }
-        }
-
-        is Block.Code -> for (token in tokens) {
-            val text = Inline.Text(token.text)
-            out += if (token.change == Inline.Style.MATCHED) Inline.Styled(Inline.Style.MATCHED, listOf(text)) else text
-        }
-
-        // What a spoiler hides stays hidden.
-        is Block.Spoiler, is Block.MathBlock, is Block.Images, is Block.Media, is Block.LinkPreview, Block.Rule ->
-            out += Inline.Text(plainText())
-    }
+    // What a spoiler hides stays hidden.
+    is Block.Spoiler, is Block.MathBlock, is Block.Images, is Block.Media, is Block.LinkPreview, Block.Rule ->
+        listOf(Inline.Text(plainText()))
 }
+
+private fun List<Inline>.excerpt(): List<Inline> = buildList { this@excerpt.addTo(this) }
 
 private fun List<Inline>.addTo(out: MutableList<Inline>) {
     for (inline in this) {

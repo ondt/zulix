@@ -167,8 +167,8 @@
     <string name="filters_nothing">No conversations with these filters</string>
     <string name="filters_nothing_named">No conversation with these filters has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <!-- Over the conversations that match what's typed, but not the filters or the choices in View -->
-    <string name="left_out_by_filters">Hidden by filters · <xliff:g id="count">%d</xliff:g></string>
-    <string name="left_out_by_view">Hidden by view options · <xliff:g id="count">%d</xliff:g></string>
+    <string name="left_out_by_filters">Hidden by filters (<xliff:g id="count">%d</xliff:g>)</string>
+    <string name="left_out_by_view">Hidden by view options (<xliff:g id="count">%d</xliff:g>)</string>
     <string name="muted_topics">Muted topics</string>
     <!-- At the end of the list -->
     <string name="hides_muted">Muted topics aren’t shown.</string>

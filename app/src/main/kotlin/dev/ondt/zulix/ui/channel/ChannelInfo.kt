@@ -101,7 +101,7 @@ internal fun ChannelSummary(channel: Channel) {
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 val subscribers = channel.subscriberCount?.let { pluralStringResource(R.plurals.channel_subscribers, it, it) }
-                Note(listOfNotNull(stringResource(channel.kind), subscribers).joinToString(" · "))
+                Note(listOfNotNull(stringResource(channel.kind), subscribers).joinToString())
                 if (hasMore) {
                     Text(
                         stringResource(R.string.channel_more),

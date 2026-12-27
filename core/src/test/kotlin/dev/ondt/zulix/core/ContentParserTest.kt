@@ -133,7 +133,7 @@ class ContentParserTest {
             <ul><li>next</li></ul>""",
             ),
         )
-        assertEquals(listOf(Inline.Text("Hi you "), Inline.Emoji("👍", "thumbs up", "1f44d"), Inline.Text(" • next")), content.preview)
+        assertEquals(listOf(Inline.Text("Hi you "), Inline.Emoji("👍", "thumbs up", "1f44d"), Inline.Text(", next")), content.preview)
     }
 
     @Test fun groupsConsecutiveImages() {
