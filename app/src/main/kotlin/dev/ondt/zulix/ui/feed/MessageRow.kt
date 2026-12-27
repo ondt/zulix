@@ -138,8 +138,16 @@ private val AvatarSize = 40.dp
 /** To where the text starts: the web app's 3.2857em (--message-box-avatar-column-width). */
 private val AvatarColumn = 52.5.dp
 
-/** The picture starts 1.4s from the message's top there (message_row.css .message-avatar), and [MessagePadding] is s of it. */
-private val AvatarTop @Composable get() = InterelementSpace * 0.4f
+/**
+ * Above the picture, besides [MessagePadding]. It's in the middle of the sender's line and the first line of text, so that a
+ * short message has the same room above and below it. Large text would move it down from the name, so there it has the
+ * place it has in the web app, 1.4s from the message's top (message_row.css .message-avatar).
+ */
+private val AvatarTop: Dp
+    @Composable get() {
+        val line = ZulixTheme.messageLine
+        return if (isLargeFont()) InterelementSpace * 0.4f else ((line * 2 + SenderToContent - AvatarSize) / 2).coerceAtLeast(0.dp)
+    }
 internal val Gutter = 12.dp
 
 /** The web app's star and bot icon, 1em. They grow with the text, as there. */
@@ -560,12 +568,14 @@ private fun MessageLayout(
     val colors = ZulixTheme.colors
     Row {
         if (showSender || meMessage != null) {
-            val picture = Modifier.padding(top = AvatarTop)
-                .opensSender(onOpenSender) { tapRipple(it, room = PaddingValues(), shape = avatarShape(AvatarSize)) }
-            if (isMuted) {
-                MutedSenderPicture(AvatarSize, picture)
-            } else {
-                WithDeactivation(sender, background) { Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, picture) }
+            val picture = Modifier.opensSender(onOpenSender) { tapRipple(it, room = PaddingValues(), shape = avatarShape(AvatarSize)) }
+            // The room below matters only for a /me message, which has no line under the first.
+            Box(Modifier.padding(vertical = AvatarTop)) {
+                if (isMuted) {
+                    MutedSenderPicture(AvatarSize, picture)
+                } else {
+                    WithDeactivation(sender, background) { Avatar(avatarUrl?.let { absoluteUrl(it) }, AvatarSize, picture) }
+                }
             }
             Spacer(Modifier.width(AvatarColumn - AvatarSize))
         } else {
