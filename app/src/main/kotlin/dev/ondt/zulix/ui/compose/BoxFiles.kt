@@ -131,7 +131,7 @@ internal fun FollowFiles(message: MessageText, limit: Long, onRemoved: (RemovedF
         var files = message.shownFiles.toMap()
         var deletedAt = 0L
         snapshotFlow { Triple(message.turn, message.field.writing, message.shownFiles.toMap()) }.collect { (newTurn, now, shown) ->
-            if (now != writing) message.marked = null
+            if (now != writing) message.dropStaleMark()
             if (now.text != writing.text) message.leaveNotice(now.text)
             // Those too big say so themselves.
             val gone = (files - shown.keys).filterValues { !it.isTooBig }

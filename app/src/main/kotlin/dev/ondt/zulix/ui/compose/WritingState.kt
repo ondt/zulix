@@ -136,7 +136,7 @@ class WritingHelp(
     }
 
     private fun TextFieldBuffer.help() {
-        if (marksFile(message) || dropsEnter(message) || (pasting == null && leavesEnter(takesEnter))) return
+        if (selectsFile(message) || dropsEnter(message) || (pasting == null && leavesEnter(takesEnter))) return
         message.marked = null
         pasting?.let { (pasted, written) ->
             pasting = null

@@ -70,7 +70,7 @@ class MessageText(
     internal var turn by mutableIntStateOf(0)
         private set
 
-    /** The file that the next backspace removes. */
+    /** The selected file, which the next backspace removes. */
     internal var marked by mutableStateOf<Char?>(null)
 
     /** Counts the times files were added. */
@@ -323,13 +323,33 @@ class MessageText(
     /** An Enter in the moment after something was picked with it was for that too: a second one, or it's still held. */
     internal fun isEnterForPick(pressedAt: Long = SystemClock.uptimeMillis()) = pressedAt < pickedAt + ENTER_PAUSE
 
-    /** As backspace on the keyboard. Returns whether holding it goes on: there's more to delete, and this wasn't at a file. */
+    /** As backspace on the keyboard. Returns whether there's more to delete. */
     fun backspace(): Boolean {
         val at = field.selection
         val before = if (at.collapsed && at.min > 0) field.text[at.min - 1] else null
-        val isAtFile = before != null && file(before) != null
-        if (isAtFile && marked != before) marked = before else field.backspace()
-        return !isAtFile && field.selection.min > 0
+        val selected = marked?.let(field.text::indexOf) ?: -1
+        when {
+            selected >= 0 -> field.edit {
+                replace(selected, selected + 1, "")
+                selection = TextRange(selected)
+            }
+
+            before != null && file(before) != null -> {
+                marked = before
+                return true
+            }
+
+            else -> field.backspace()
+        }
+        marked = null
+        return field.selection.min > 0
+    }
+
+    /** After a change that no key made. A file stays selected only with the cursor beside it, where deleting selected it. */
+    internal fun dropStaleMark() {
+        val at = marked?.let(field.text::indexOf) ?: return
+        val cursor = field.selection
+        if (at < 0 || !cursor.collapsed || cursor.min !in at..at + 1) marked = null
     }
 
     internal fun isFirst(character: Char) = field.text.startsWith(character) && isAloneOnLine(field.text, 0)
@@ -425,14 +445,37 @@ internal fun TextFieldBuffer.dropsEnter(text: MessageText): Boolean {
     return true
 }
 
-/** Removes the file before the cursor at the second backspace only, as pills in the search field. */
-internal fun TextFieldBuffer.marksFile(text: MessageText): Boolean {
-    if (changes.changeCount != 1 || changes.getRange(0).length > 0) return false
+/**
+ * Deleting up to a file, backwards or forwards, selects it, and only the next time removes it, as with the pills of
+ * [dev.ondt.zulix.ui.components.PillSelection]. Deleting whole words stops at a file. Something selected goes at once with its files.
+ */
+internal fun TextFieldBuffer.selectsFile(text: MessageText): Boolean {
+    if (!originalSelection.collapsed || changes.changeCount != 1 || !changes.getRange(0).collapsed) return false
     val gone = changes.getOriginalRange(0)
-    if (gone.length != 1 || originalSelection.min != originalSelection.max || originalSelection.min != gone.max) return false
-    val character = originalText[gone.min]
-    if (text.file(character) == null || text.marked == character) return false
+    val cursor = originalSelection.min
+    val isBackwards = gone.max == cursor
+    if (gone.collapsed || (!isBackwards && gone.min != cursor)) return false
+    val selected = text.marked?.let(originalText::indexOf) ?: -1
+    if (selected >= 0) {
+        text.marked = null
+        revertAllChanges()
+        replace(selected, selected + 1, "")
+        selection = TextRange(selected)
+        return true
+    }
+    val places = gone.min until gone.max
+    val isFile = { at: Int -> text.file(originalText[at]) != null }
+    val at = (if (isBackwards) places.lastOrNull(isFile) else places.firstOrNull(isFile)) ?: return false
+    val character = originalText[at]
     revertAllChanges()
-    text.marked = character
+    if (isBackwards && at + 1 < cursor) {
+        replace(at + 1, cursor, "")
+        selection = TextRange(at + 1)
+    } else if (!isBackwards && at > cursor) {
+        replace(cursor, at, "")
+        selection = TextRange(cursor)
+    } else {
+        text.marked = character
+    }
     return true
 }

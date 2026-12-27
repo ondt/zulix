@@ -60,7 +60,6 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -131,6 +130,8 @@ import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TooSoon
 import dev.ondt.zulix.ui.components.backBeforeKeyboard
+import dev.ondt.zulix.ui.components.beforeTap
+import dev.ondt.zulix.ui.components.cursorBrush
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.feed.EmojiChoices
@@ -652,6 +653,7 @@ fun MessageBox(
                             // Something else wants to write in the message, such as an answer. What's typed must not go there unseen.
                             .onFocusChanged { if (it.isFocused) state.finding = null }
                             .contentReceiver(receiver)
+                            .beforeTap { message.marked = null }
                             .backBeforeKeyboard(suggesting::close) { canSuggest && suggesting.shown != null }
                             .onPreviewKeyEvent { event ->
                                 val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
@@ -686,7 +688,7 @@ fun MessageBox(
                                 width = it.layoutInput.constraints.maxWidth
                             }
                         },
-                        cursorBrush = SolidColor(if (left < 0) MaterialTheme.colorScheme.error else primary),
+                        cursorBrush = cursorBrush(message.marked == null, if (left < 0) MaterialTheme.colorScheme.error else primary),
                         outputTransformation = remember(message, primary, findingColor, selectionColor, emojiInText) {
                             WrittenLook(message, primary, findingColor, selectionColor, emojiInText, { latestSizes }) { state.finding }
                         },
