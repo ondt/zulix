@@ -137,9 +137,10 @@ fun ReminderSheet(reminder: Reminder, place: Conversation?, request: ServerReque
             }
         }
         HorizontalDivider()
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        // The button's text begins where the rest does.
+        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
             request.error?.let {
-                RequestError(errorMessage(it), Modifier.padding(horizontal = 8.dp))
+                RequestError(errorMessage(it), Modifier.padding(horizontal = 12.dp))
             }
             RequestButton(
                 stringResource(R.string.reminder_delete),

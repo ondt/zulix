@@ -768,7 +768,7 @@ internal fun <T> DialogChoiceRow(
     val growing = Modifier.animateContentSize(SteadyMotion.defaultSpatialSpec())
     val shapes = groupShapes()
     AskedSettingRow(setting, shapes.shape) {
-        GroupRow(title, growing, icon, name(selected), { isChoosing = true }, isEnabled, shapes)
+        GroupRow(title, growing, icon, name(selected), { isChoosing = true }, isEnabled = isEnabled, shapes = shapes)
     }
     if (!isChoosing) return
     val saver = Saver<T, Int>({ choices.indexOf(it) }, { choices.getOrNull(it) })

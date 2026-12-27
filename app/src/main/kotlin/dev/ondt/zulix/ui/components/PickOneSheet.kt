@@ -45,7 +45,7 @@ internal fun PickOneSheet(
     LaunchedEffect(Unit) { all.indexOf(chosen).takeIf { it > 0 }?.let { list.scrollToItem(it - 1) } }
     val pick = { picked: String -> close { if (picked != chosen) onPick(picked) } }
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
-        PickField(filter, hint, shown, mark, pick, Modifier.padding(horizontal = GroupMargin).padding(bottom = 8.dp))
+        PickField(filter, hint, shown, mark, pick, Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp))
         LazyColumn(Modifier.fillMaxSize().selectableGroup(), list) {
             groupItems(shown, key = { it }) { choice, shapes ->
                 GroupPick(

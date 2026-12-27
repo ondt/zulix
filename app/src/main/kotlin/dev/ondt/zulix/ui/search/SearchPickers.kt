@@ -27,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,7 +45,6 @@ import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.FirstDay
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
-import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.ListedChannel
 import dev.ondt.zulix.ui.components.ListedPerson
@@ -54,6 +52,7 @@ import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PersonName
 import dev.ondt.zulix.ui.components.PickField
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.UserPicture
@@ -119,7 +118,7 @@ private fun PickerSheet(
     content()
 }
 
-private val FieldPlace = Modifier.padding(horizontal = GroupMargin).padding(bottom = 8.dp)
+private val FieldPlace = Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp)
 
 @Composable
 private fun rememberWords(state: TextFieldState): List<String> {

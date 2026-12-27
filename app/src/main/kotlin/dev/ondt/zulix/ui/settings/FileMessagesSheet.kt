@@ -2,10 +2,11 @@ package dev.ondt.zulix.ui.settings
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,11 +36,12 @@ import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PersonName
-import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isSheetStepOpen
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetLeaver
@@ -153,33 +155,38 @@ internal fun FileMessagesSheet(messages: FileMessages?, realm: RealmState, onNav
                 .weight(1f, fill = false)
                 .onSizeChanged { if (firstUnknown >= 0) heightBefore = it.height }
                 .heightIn(min = if (keepsHeight) with(LocalDensity.current) { heightBefore.toDp() } else 0.dp),
-            contentPadding = PaddingValues(bottom = 8.dp),
+            contentPadding = PaddingValues(bottom = 4.dp),
         ) {
-            itemsIndexed(rows, key = { _, id -> id }) { index, id ->
+            // Null is the row for those you can't see.
+            val all = if (hidden.isEmpty()) rows else rows + null
+            groupItems(all, key = { it ?: "hidden" }) { id, shapes ->
+                if (id == null) {
+                    LineRow(pluralStringResource(R.plurals.uploads_messages_hidden, hidden.size, hidden.size), below = null, shapes)
+                    return@groupItems
+                }
+                val index = rows.indexOf(id)
                 val place = messages?.get(id)
                 when {
                     index == firstUnknown && error != null ->
-                        LineRow(errorMessage(error), stringResource(R.string.retry), onClick = messages::retry)
+                        LineRow(errorMessage(error), stringResource(R.string.retry), shapes, onClick = messages::retry)
 
-                    index == firstUnknown -> LineRow(stringResource(R.string.person_loading), "")
+                    index == firstUnknown -> LineRow(stringResource(R.string.person_loading), "", shapes)
 
-                    firstUnknown in 0..<index -> LineRow("", "")
+                    firstUnknown in 0..<index -> LineRow("", "", shapes)
 
-                    place != null -> PlaceRow(place, realm) {
+                    place != null -> PlaceRow(place, realm, shapes) {
                         goTo { onNavigate(place.conversation.toMessage(id)) }
                     }
                 }
-            }
-            if (hidden.isNotEmpty()) {
-                item { LineRow(pluralStringResource(R.plurals.uploads_messages_hidden, hidden.size, hidden.size), below = null) }
             }
         }
     }
 }
 
 @Composable
-private fun PlaceRow(place: MessagePlace, realm: RealmState, onOpen: () -> Unit) = PlainRow(
-    onOpen,
+private fun PlaceRow(place: MessagePlace, realm: RealmState, shapes: ListItemShapes, onOpen: () -> Unit) = GroupRow(
+    onClick = onOpen,
+    shapes = shapes,
     hold = rememberHold(HasSheet.Talk(place.conversation)),
     below = {
         val date = Times.shortDate(Times.day(place.sentAt))
@@ -200,10 +207,11 @@ private fun PlaceRow(place: MessagePlace, realm: RealmState, onOpen: () -> Unit)
 
 /** In the place of a message that isn't known. Without an [onClick] it's only a text, or room for one. */
 @Composable
-private fun LineRow(text: String, below: String?, onClick: (() -> Unit)? = null) = PlainRow(
-    onClick ?: {},
+private fun LineRow(text: String, below: String?, shapes: ListItemShapes, onClick: (() -> Unit)? = null) = GroupRow(
+    onClick = onClick ?: {},
     modifier = if (onClick != null) Modifier else Modifier.clearAndSetSemantics { if (text.isNotEmpty()) contentDescription = text },
     isEnabled = onClick != null,
+    shapes = shapes,
     below = below?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
 ) {
     // Not the color of what's disabled: it's there to be read.

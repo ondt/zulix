@@ -58,15 +58,15 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelPresses
 import dev.ondt.zulix.ui.components.EmptyMessage
+import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.NoMatches
-import dev.ondt.zulix.ui.components.PlainRow
-import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
@@ -342,17 +342,19 @@ private fun ChannelsFilterStrip(realm: RealmState, filters: ChannelFilters, fold
 private fun ChannelsViewSheet(state: HomeUiState, folded: Set<String>, viewModel: ChannelsViewModel, onDismiss: () -> Unit) {
     val hasFolders = state.realm.settings[AccountSettings.CHANNELS_FOLDERS]
     ViewSheet(onDismiss, isDefault = hasFolders != false, { viewModel.setFolders(true) }) {
-        if (hasFolders != null) PlainSwitch(stringResource(R.string.inbox_group_by_folder), hasFolders, viewModel::setFolders)
+        if (hasFolders != null) Group { GroupSwitch(stringResource(R.string.inbox_group_by_folder), hasFolders, viewModel::setFolders) }
         if (state.channels.size > 1) {
             val isFolded = state.channels.all { it.isFolded(folded) }
-            PlainRow(
-                stringResource(if (isFolded) R.string.inbox_expand_all else R.string.channels_collapse_all),
-                {
-                    viewModel.setFolded(state.channels, !isFolded)
-                    onDismiss()
-                },
-                icon = if (isFolded) R.drawable.ic_symbol_unfold_more else R.drawable.ic_symbol_unfold_less,
-            )
+            Group {
+                GroupRow(
+                    stringResource(if (isFolded) R.string.inbox_expand_all else R.string.channels_collapse_all),
+                    onClick = {
+                        viewModel.setFolded(state.channels, !isFolded)
+                        onDismiss()
+                    },
+                    icon = if (isFolded) R.drawable.ic_symbol_unfold_more else R.drawable.ic_symbol_unfold_less,
+                )
+            }
         }
     }
 }

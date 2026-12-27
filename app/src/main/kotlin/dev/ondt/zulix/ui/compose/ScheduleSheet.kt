@@ -21,15 +21,12 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.DateTimePicker
 import dev.ondt.zulix.ui.components.Group
-import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
-import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TimeChoice
 import dev.ondt.zulix.ui.components.TooSoon
 import dev.ondt.zulix.ui.components.currentMinute
@@ -37,10 +34,11 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.feed.CustomTimeRow
+import dev.ondt.zulix.ui.feed.TimeRow
 import dev.ondt.zulix.ui.feed.isTooSoon
 import dev.ondt.zulix.ui.feed.rememberSuggestions
 import dev.ondt.zulix.ui.feed.suggestionLabel
-import dev.ondt.zulix.ui.home.loadingSemantics
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -91,7 +89,7 @@ internal fun ScheduleSheet(form: ScheduleForm, last: Instant?, onDismiss: () -> 
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = stringResource(R.string.schedule_title)) {
         val close = rememberSheetCloser()
         LaunchedEffect(form.isDone) { if (form.isDone) close {} }
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
             SheetTitle(stringResource(R.string.schedule_title))
             form.error?.let {
                 RequestError(
@@ -116,13 +114,7 @@ internal fun ScheduleSheet(form: ScheduleForm, last: Instant?, onDismiss: () -> 
                     TimeRow(form, R.drawable.ic_symbol_calendar_today, suggestionLabel(suggested.day, suggested.at), suggested.at, now)
                 }
                 val isRunning = form.isRunning && form.asked != again && suggestions.none { it.at == form.asked }
-                GroupRow(
-                    stringResource(R.string.custom_time),
-                    icon = R.drawable.ic_symbol_edit_calendar,
-                    onClick = { form.own.step = TimeChoice.Step.DATE },
-                    isEnabled = !form.isRunning && !form.isDone,
-                    end = { if (isRunning) SmallSpinner(Modifier.loadingSemantics()) else AppIcon(R.drawable.ic_symbol_chevron_right) },
-                )
+                CustomTimeRow(!form.isRunning && !form.isDone, isRunning) { form.own.step = TimeChoice.Step.DATE }
             }
         }
     }
@@ -134,14 +126,13 @@ internal fun ScheduleSheet(form: ScheduleForm, last: Instant?, onDismiss: () -> 
 
 @Composable
 private fun TimeRow(form: ScheduleForm, @DrawableRes icon: Int, label: String, at: Instant, now: Instant, summary: String? = null) =
-    GroupRow(
+    TimeRow(
         label,
-        icon = icon,
-        summary = summary,
-        onClick = { form.schedule(at) },
-        isEnabled = !form.isRunning && !form.isDone && !isTooSoon(at, now),
-        end = if (form.isRunning && form.asked == at) ({ SmallSpinner(Modifier.loadingSemantics()) }) else null,
-    )
+        icon,
+        !form.isRunning && !form.isDone && !isTooSoon(at, now),
+        isRunning = form.isRunning && form.asked == at,
+        summary,
+    ) { form.schedule(at) }
 
 /** When a message is sent: "Tomorrow, 09:00", "Mon, 09:00" within a week, or "Dec 29, 08:30", with "tomorrow" [inSentence]. */
 internal fun Resources.scheduledTime(at: Instant, use24Hour: Boolean, inSentence: Boolean = false): String {

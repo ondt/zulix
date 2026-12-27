@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.feed
 
 import android.content.res.Resources
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,12 +30,13 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.SuggestedTime
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.DateTimePicker
 import dev.ondt.zulix.ui.components.FormField
-import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
-import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.SmallSpinner
@@ -109,7 +111,7 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
     AppBottomSheet(::close, sheet, title = stringResource(R.string.remind_title)) {
         val noteLength = form.note.text.trim().let { Character.codePointCount(it, 0, it.length) }
         val canSchedule = noteLength <= maxNoteLength && !form.request.isRunning && !form.request.isDone
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
             SheetTitle(stringResource(R.string.remind_title))
             Note(form, tooLongBy = noteLength - maxNoteLength)
             form.request.error?.let {
@@ -119,20 +121,18 @@ fun RemindSheet(form: ReminderForm, maxNoteLength: Int, viewModel: FeedViewModel
                 )
             }
             val suggestions = rememberSuggestions(now)
-            suggestions.groupBy { it.day }.forEach { (day, times) ->
-                times.forEach {
-                    Choice(
-                        suggestionLabel(day, it.at),
-                        canSchedule && !isTooSoon(it.at, now),
-                        isRunning = form.request.isRunning && form.asked == it.at,
-                    ) {
-                        form.schedule(it.at, viewModel)
-                    }
+            Group {
+                for (suggested in suggestions) {
+                    TimeRow(
+                        suggestionLabel(suggested.day, suggested.at),
+                        R.drawable.ic_symbol_calendar_today,
+                        canSchedule && !isTooSoon(suggested.at, now),
+                        isRunning = form.request.isRunning && form.asked == suggested.at,
+                    ) { form.schedule(suggested.at, viewModel) }
                 }
-                SheetDivider()
+                val isCustomRunning = form.request.isRunning && suggestions.none { it.at == form.asked }
+                CustomTimeRow(canSchedule, isCustomRunning) { form.own.step = TimeChoice.Step.DATE }
             }
-            val isCustomRunning = form.request.isRunning && suggestions.none { it.at == form.asked }
-            Choice(stringResource(R.string.custom_time), canSchedule, isCustomRunning) { form.own.step = TimeChoice.Step.DATE }
         }
     }
     // As the web app, starts at an hour from now.
@@ -181,11 +181,30 @@ internal fun suggestionLabel(day: SuggestedTime.Day, at: Instant): String {
 
 /** A time or a day to choose. While [isRunning] the server is asked for it. */
 @Composable
-internal fun Choice(label: String, isEnabled: Boolean, isRunning: Boolean, onClick: () -> Unit) = PlainRow(
+internal fun TimeRow(
+    label: String,
+    @DrawableRes icon: Int?,
+    isEnabled: Boolean,
+    isRunning: Boolean,
+    summary: String? = null,
+    onClick: () -> Unit,
+) = GroupRow(
     label,
-    onClick,
+    icon = icon,
+    summary = summary,
+    onClick = onClick,
     isEnabled = isEnabled,
     end = if (isRunning) ({ SmallSpinner(Modifier.loadingSemantics()) }) else null,
+)
+
+/** Leads to choosing a time of your own. */
+@Composable
+internal fun CustomTimeRow(isEnabled: Boolean, isRunning: Boolean, onClick: () -> Unit) = GroupRow(
+    stringResource(R.string.custom_time),
+    icon = R.drawable.ic_symbol_edit_calendar,
+    onClick = onClick,
+    isEnabled = isEnabled,
+    end = { if (isRunning) SmallSpinner(Modifier.loadingSemantics()) else AppIcon(R.drawable.ic_symbol_chevron_right) },
 )
 
 /** "Dec 4, 2026 at 16:00", as the web app's get_full_datetime (timerender.ts). */

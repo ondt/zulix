@@ -58,7 +58,7 @@ fun ViewSheet(
         end = { TextAction(stringResource(R.string.view_reset), onReset, enabled = !isDefault) },
     )
     Column(
-        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 4.dp),
         content = content,
     )
 }
@@ -116,6 +116,15 @@ private fun <T> ChoiceButtons(
         if (ifTooWide != null) {
             ifTooWide()
         } else {
+            if (LocalIsOnSheet.current) {
+                // As much room below as the touch area of the buttons has.
+                Group(Modifier.selectableGroup(), sideMargin = 0.dp, bottomMargin = 4.dp) {
+                    for ((choice, label) in choices) {
+                        GroupChoice(label, choice == chosen, { onChoose(choice) }, icon = icon?.invoke(choice))
+                    }
+                }
+                return
+            }
             Column(Modifier.selectableGroup()) {
                 for ((choice, label) in choices) {
                     PlainChoice(

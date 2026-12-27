@@ -2,18 +2,15 @@ package dev.ondt.zulix.ui.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +38,6 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FormField
-import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupPick
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.NoMatches
@@ -62,7 +58,6 @@ import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
 import dev.ondt.zulix.ui.components.rememberFullSheetState
-import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.filterWords
@@ -285,7 +280,7 @@ private fun PeopleSheet(field: ProfileField, now: List<Int>, realm: RealmState, 
                 shown,
                 mark,
                 toggle,
-                Modifier.padding(horizontal = GroupMargin).padding(bottom = 8.dp),
+                Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
             )
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), list) {
                 groupItems(shown, key = { it.id }) { user, shapes ->

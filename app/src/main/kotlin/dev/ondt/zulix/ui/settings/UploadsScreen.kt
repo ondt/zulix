@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +47,6 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NoMatches
-import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
@@ -268,44 +268,53 @@ private fun FileSheet(
     var showsMessages by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(found) { if (found != null) goTo { onNavigate(found) } }
     val link = "/user_uploads/${file.path}"
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 4.dp)) {
         SheetTitle(file.name)
-        Text(factsOf(file), Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp))
-        PlainRow(
-            stringResource(R.string.uploads_open),
-            { close { environment.onOpenLink(link) } },
-            icon = R.drawable.ic_symbol_open_in_new,
-        )
-        val count = file.messageIds.size
-        if (count == 1) {
-            PlainRow(
-                stringResource(R.string.uploads_message),
-                { viewModel.find(file.messageIds.single()) },
-                icon = R.drawable.ic_symbol_chat,
-                isEnabled = !finding.isRunning,
+        Text(factsOf(file), Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp))
+        Group {
+            GroupRow(
+                stringResource(R.string.uploads_open),
+                onClick = { close { environment.onOpenLink(link) } },
+                icon = R.drawable.ic_symbol_open_in_new,
             )
-        } else if (count > 1) {
-            PlainRow(
-                pluralStringResource(R.plurals.uploads_messages, count, count),
-                { showsMessages = true },
-                icon = R.drawable.ic_symbol_chat,
+            val count = file.messageIds.size
+            if (count == 1) {
+                GroupRow(
+                    stringResource(R.string.uploads_message),
+                    onClick = { viewModel.find(file.messageIds.single()) },
+                    icon = R.drawable.ic_symbol_chat,
+                    isEnabled = !finding.isRunning,
+                )
+            } else if (count > 1) {
+                GroupRow(
+                    pluralStringResource(R.plurals.uploads_messages, count, count),
+                    onClick = { showsMessages = true },
+                    icon = R.drawable.ic_symbol_chat,
+                )
+            }
+        }
+        finding.error?.let { RequestError(errorMessage(it), Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp)) }
+        Group {
+            val held = environment.file(link, file.name)
+            if (FileDownloads.canSave) {
+                GroupRow(
+                    stringResource(R.string.file_save),
+                    onClick = { close { environment.onFile(held, FileAction.SAVE) } },
+                    icon = R.drawable.ic_symbol_download,
+                )
+            }
+            GroupRow(
+                stringResource(R.string.file_share),
+                onClick = { close { environment.onFile(held, FileAction.SHARE) } },
+                icon = R.drawable.ic_symbol_share,
+            )
+            GroupRow(
+                stringResource(R.string.delete),
+                onClick = { close(onDelete) },
+                icon = R.drawable.ic_symbol_delete,
+                color = MaterialTheme.colorScheme.error,
             )
         }
-        finding.error?.let { RequestError(errorMessage(it), Modifier.padding(horizontal = SheetMargin, vertical = 8.dp)) }
-        val held = environment.file(link, file.name)
-        if (FileDownloads.canSave) {
-            PlainRow(
-                stringResource(R.string.file_save),
-                { close { environment.onFile(held, FileAction.SAVE) } },
-                icon = R.drawable.ic_symbol_download,
-            )
-        }
-        PlainRow(
-            stringResource(R.string.file_share),
-            { close { environment.onFile(held, FileAction.SHARE) } },
-            icon = R.drawable.ic_symbol_share,
-        )
-        PlainRow(stringResource(R.string.delete), { close(onDelete) }, icon = R.drawable.ic_symbol_delete, isDestructive = true)
     }
     if (showsMessages && realm != null) {
         LaunchedEffect(Unit) { viewModel.lookUp(file) }

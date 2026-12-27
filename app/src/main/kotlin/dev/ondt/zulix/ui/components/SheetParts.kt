@@ -94,19 +94,6 @@ internal fun Modifier.centeredOnLine(style: TextStyle) = layout { measurable, co
     layout(content.width, height) { content.place(0, (height - content.height) / 2) }
 }
 
-/** What the choices below it are about. */
-@Composable
-fun SheetHeading(text: Int) = Text(
-    stringResource(text),
-    Modifier.padding(start = SheetMargin, end = SheetMargin, top = 16.dp, bottom = 4.dp).semantics { heading() },
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    style = MaterialTheme.typography.titleSmall,
-)
-
-/** Between groups of a sheet's rows. */
-@Composable
-fun SheetDivider(modifier: Modifier = Modifier) = HorizontalDivider(modifier.padding(horizontal = SheetMargin, vertical = 4.dp))
-
 /** Under a text to read and copy. */
 @Composable
 fun SheetCopyButton(onCopy: () -> Unit) = SheetButtons { MainButton(stringResource(R.string.source_copy), onCopy) }

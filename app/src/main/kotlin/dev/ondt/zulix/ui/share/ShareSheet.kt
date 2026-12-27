@@ -309,7 +309,7 @@ private fun OrganizationPicker(
     val title = stringResource(R.string.organizations)
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
         val leave = rememberStepBack()
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 4.dp)) {
             SheetTitle(title)
             Group(Modifier.selectableGroup()) {
                 for (account in organizations.all) {

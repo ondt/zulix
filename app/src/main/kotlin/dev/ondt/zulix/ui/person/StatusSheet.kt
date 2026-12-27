@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -49,11 +50,12 @@ import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.ButtonsContentPadding
 import dev.ondt.zulix.ui.components.FormField
-import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
-import dev.ondt.zulix.ui.components.PlainRow
-import dev.ondt.zulix.ui.components.SheetHeading
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.components.joinedShape
@@ -164,16 +166,31 @@ internal fun YourStatusRow(realm: RealmState, viewModel: StatusViewModel) {
     val text = realm.statusText(realm.selfUserId)
     val emoji = realm.statusEmoji(realm.selfUserId)
     val hasStatus = text.isNotEmpty() || emoji != null
-    val clear: @Composable () -> Unit = {
-        AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.status_clear), viewModel::clear)
+    val action = stringResource(if (hasStatus) R.string.status_edit else R.string.status_set)
+    // The status itself is the row's text where there's one, and what a tap does is only said.
+    val status = text.ifEmpty { stringResource(R.string.person_no_status_text) }.takeIf { hasStatus }
+    // As far below the picture as the buttons on someone else's card.
+    Spacer(Modifier.height(16.dp))
+    Group {
+        GroupRow(
+            onClick = { viewModel.open(realm) },
+            onClickLabel = action.takeIf { hasStatus },
+            lead = { StatusEmojiOrFace(emoji, realm) },
+            buttons = if (hasStatus) {
+                { AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.status_clear), viewModel::clear) }
+            } else {
+                null
+            },
+        ) {
+            val isQuiet = hasStatus && text.isEmpty()
+            Text(
+                status ?: action,
+                if (hasStatus) Modifier.padding(ButtonsContentPadding) else Modifier,
+                color = if (isQuiet) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                fontStyle = if (isQuiet) FontStyle.Italic else null,
+            )
+        }
     }
-    PlainRow(
-        stringResource(if (hasStatus) R.string.status_edit else R.string.status_set),
-        text.ifEmpty { if (emoji == null) null else stringResource(R.string.person_no_status_text) },
-        isQuiet = text.isEmpty(),
-        lead = { StatusEmojiOrFace(emoji, realm) },
-        end = clear.takeIf { hasStatus },
-    ) { viewModel.open(realm) }
     StatusSheet(realm, viewModel)
 }
 
@@ -181,28 +198,6 @@ internal fun YourStatusRow(realm: RealmState, viewModel: StatusViewModel) {
 @Composable
 internal fun StatusSheet(realm: RealmState, viewModel: StatusViewModel) {
     viewModel.form?.let { StatusSheet(it, realm, onSave = { viewModel.save(it) }, viewModel::close) }
-}
-
-/** The status itself is the row's text where there's one, and what a tap does is only said. */
-@Composable
-private fun PlainRow(
-    action: String,
-    status: String?,
-    isQuiet: Boolean,
-    lead: @Composable () -> Unit,
-    end: (@Composable () -> Unit)?,
-    onClick: () -> Unit,
-) {
-    // It begins where the rest of the card does.
-    val padding = PaddingValues(horizontal = GroupMargin, vertical = ListItemDefaults.ContentPadding.calculateTopPadding())
-    if (status == null) return PlainRow(onClick, lead, contentPadding = padding) { Text(action) }
-    PlainRow(onClick, lead, end = end, onClickLabel = action, contentPadding = padding) {
-        if (isQuiet) {
-            Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontStyle = FontStyle.Italic)
-        } else {
-            Text(status)
-        }
-    }
 }
 
 /** The web app's "Go invisible": others don't see when you're active, on any device of yours. */
@@ -237,10 +232,12 @@ private fun StatusSheet(form: StatusForm, realm: RealmState, onSave: () -> Unit,
             buttons = { FormButtons(stringResource(R.string.save), onSave, isEnabled = form.canSave, onCancel = { onClose(true) }) },
         ) {
             StatusFields(form, realm, onSave) { isPicking = true }
-            SheetHeading(R.string.status_suggestions)
-            suggestions.forEach { (name, emoji) ->
-                val text = stringResource(name)
-                PlainRow({ form.write(text, emoji) }, lead = { StatusEmojiOrFace(emoji, realm) }) { Text(text) }
+            GroupHeading(stringResource(R.string.status_suggestions), Modifier.padding(top = 8.dp))
+            Group {
+                suggestions.forEach { (name, emoji) ->
+                    val text = stringResource(name)
+                    GroupRow(onClick = { form.write(text, emoji) }, lead = { StatusEmojiOrFace(emoji, realm) }) { Text(text) }
+                }
             }
         }
         if (isPicking) {

@@ -1,7 +1,5 @@
 package dev.ondt.zulix.ui.channel
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -13,8 +11,9 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.FilterField
-import dev.ondt.zulix.ui.components.PlainSwitch
-import dev.ondt.zulix.ui.components.SheetHeading
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
@@ -32,7 +31,9 @@ internal fun TopicViewSheet(view: TopicView, viewModel: ChannelTopicsViewModel, 
             viewModel.field,
             stringResource(R.string.topics_filter),
             // Half open, the keyboard would cover the field.
-            Modifier.padding(horizontal = SheetMargin).onFocusChanged { if (it.isFocused) scope.launch { sheet.expand() } },
+            Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp).onFocusChanged {
+                if (it.isFocused) scope.launch { sheet.expand() }
+            },
             // To what it found, which the sheet covers.
             onKeyboardAction = {
                 scope.launch {
@@ -41,27 +42,35 @@ internal fun TopicViewSheet(view: TopicView, viewModel: ChannelTopicsViewModel, 
                 }
             },
         )
-        SheetHeading(R.string.topics_state)
+        GroupHeading(stringResource(R.string.topics_state))
         ChoiceGroup(ResolvedFilter.entries.map { it to stringResource(it.label) }, view.resolved, { chosen ->
             viewModel.changeView { it.copy(resolved = chosen) }
-        }, Modifier.padding(horizontal = SheetMargin))
-        SheetHeading(R.string.recent_followed)
+        }, ButtonsPlace)
+        GroupHeading(stringResource(R.string.recent_followed))
         ChoiceGroup(FollowedFilter.entries.map { it to stringResource(it.label) }, view.followed, { chosen ->
             viewModel.changeView { it.copy(followed = chosen) }
-        }, Modifier.padding(horizontal = SheetMargin))
-        Spacer(Modifier.heightIn(min = 12.dp))
-        PlainSwitch(
-            stringResource(R.string.topics_only_unread),
-            view.onlyUnread,
-            { on -> viewModel.changeView { it.copy(onlyUnread = on) } },
-        )
-        PlainSwitch(stringResource(R.string.topics_hide_muted), view.hideMuted, { on -> viewModel.changeView { it.copy(hideMuted = on) } })
-        SheetHeading(R.string.recent_sort_by)
+        }, ButtonsPlace)
+        Group {
+            GroupSwitch(
+                stringResource(R.string.topics_only_unread),
+                view.onlyUnread,
+                { on -> viewModel.changeView { it.copy(onlyUnread = on) } },
+            )
+            GroupSwitch(
+                stringResource(R.string.topics_hide_muted),
+                view.hideMuted,
+                { on -> viewModel.changeView { it.copy(hideMuted = on) } },
+            )
+        }
+        GroupHeading(stringResource(R.string.recent_sort_by))
         ChoiceGroup(TopicSort.entries.map { it to stringResource(it.label) }, view.sort, { chosen ->
             viewModel.changeView { it.copy(sort = chosen) }
-        }, Modifier.padding(horizontal = SheetMargin))
+        }, ButtonsPlace)
     }
 }
+
+/** 12 dp below the buttons, of which their touch area has 4. */
+private val ButtonsPlace = Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp)
 
 private val ResolvedFilter.label
     get() = when (this) {

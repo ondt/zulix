@@ -33,8 +33,8 @@ import dev.ondt.zulix.core.content.sendsLoginTo
 import dev.ondt.zulix.data.FileDownloads
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.PlainRow
-import dev.ondt.zulix.ui.components.SheetDivider
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -179,59 +179,67 @@ internal fun HoldMenuSheet(held: Held, onDismiss: () -> Unit) {
 
         @Composable
         fun Row(@StringRes label: Int, @DrawableRes icon: Int, run: () -> Unit) =
-            PlainRow(stringResource(label), { close(run) }, icon = icon)
+            GroupRow(stringResource(label), onClick = { close(run) }, icon = icon)
 
         // An address can be longer than the screen.
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 4.dp)) {
             when (held) {
                 is HeldLink -> {
                     Subject(held.address)
-                    Row(R.string.link_copy_address, R.drawable.ic_symbol_link) { copy(held.address) }
-                    if (held.text != null) Row(R.string.link_copy_text, R.drawable.ic_symbol_content_copy) { copy(held.text) }
-                    Row(R.string.link_share, R.drawable.ic_symbol_share) {
-                        shareLink(context, held.address)
+                    Group {
+                        Row(R.string.link_copy_address, R.drawable.ic_symbol_link) { copy(held.address) }
+                        if (held.text != null) Row(R.string.link_copy_text, R.drawable.ic_symbol_content_copy) { copy(held.text) }
+                        Row(R.string.link_share, R.drawable.ic_symbol_share) {
+                            shareLink(context, held.address)
+                        }
                     }
                 }
 
                 is HeldFile -> {
                     Subject(held.name)
-                    if (FileDownloads.canSave) {
-                        Row(R.string.file_save, R.drawable.ic_symbol_download) { environment.onFile(held, FileAction.SAVE) }
+                    Group {
+                        if (FileDownloads.canSave) {
+                            Row(R.string.file_save, R.drawable.ic_symbol_download) { environment.onFile(held, FileAction.SAVE) }
+                        }
+                        Row(R.string.file_share, R.drawable.ic_symbol_share) { environment.onFile(held, FileAction.SHARE) }
+                        if (held.isPicture) {
+                            Row(R.string.file_copy_picture, R.drawable.ic_symbol_content_copy) { environment.onFile(held, FileAction.COPY) }
+                        }
+                        Row(R.string.link_copy, R.drawable.ic_symbol_link) { copy(held.address) }
                     }
-                    Row(R.string.file_share, R.drawable.ic_symbol_share) { environment.onFile(held, FileAction.SHARE) }
-                    if (held.isPicture) {
-                        Row(R.string.file_copy_picture, R.drawable.ic_symbol_content_copy) { environment.onFile(held, FileAction.COPY) }
-                    }
-                    Row(R.string.link_copy, R.drawable.ic_symbol_link) { copy(held.address) }
                 }
 
                 is HeldCode -> {
                     Subject(held.code.trimEnd(), isCode = true)
-                    Row(R.string.copy_code, R.drawable.ic_symbol_content_copy) { copy(held.code) }
-                    // The code as the web app takes it from the page, with the newline the server ends it with.
-                    environment.codePlaygrounds.forLanguage(held.language).forEach { playground ->
-                        PlainRow(
-                            stringResource(R.string.view_in_playground_named, playground.name),
-                            { close { environment.onOpenLink(playground.url(held.code + "\n")) } },
-                            icon = R.drawable.ic_symbol_open_in_new,
-                        )
+                    Group {
+                        Row(R.string.copy_code, R.drawable.ic_symbol_content_copy) { copy(held.code) }
+                        // The code as the web app takes it from the page, with the newline the server ends it with.
+                        environment.codePlaygrounds.forLanguage(held.language).forEach { playground ->
+                            GroupRow(
+                                stringResource(R.string.view_in_playground_named, playground.name),
+                                onClick = { close { environment.onOpenLink(playground.url(held.code + "\n")) } },
+                                icon = R.drawable.ic_symbol_open_in_new,
+                            )
+                        }
                     }
                 }
 
                 is HeldMath -> {
                     Subject(held.tex.trim(), isCode = true)
-                    Row(R.string.math_copy, R.drawable.ic_symbol_content_copy) { copy(held.tex) }
+                    Group {
+                        Row(R.string.math_copy, R.drawable.ic_symbol_content_copy) { copy(held.tex) }
+                    }
                 }
 
                 is HeldTime -> {
                     Subject(title)
                     Text(
                         stringResource(R.string.time_everyone) + "\n" + stringResource(R.string.time_zone, Times.zone(held.at)),
-                        Modifier.padding(horizontal = SheetMargin, vertical = 12.dp),
+                        Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Row(R.string.action_copy, R.drawable.ic_symbol_content_copy) { copy(title) }
+                    Group { Row(R.string.action_copy, R.drawable.ic_symbol_content_copy) { copy(title) } }
                 }
             }
         }
@@ -256,5 +264,4 @@ private fun Subject(text: String, isCode: Boolean = false) {
         overflow = TextOverflow.Ellipsis,
         style = style.copy(textDirection = TextDirection.Ltr),
     )
-    SheetDivider()
 }

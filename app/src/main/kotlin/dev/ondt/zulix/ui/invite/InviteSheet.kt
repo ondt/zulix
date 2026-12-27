@@ -28,7 +28,8 @@ import dev.ondt.zulix.core.session.needsEmailToInvite
 import dev.ondt.zulix.ui.InviteWay
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -46,44 +47,46 @@ internal fun InviteSheet(
     val goTo = rememberSheetLeaver()
     LaunchedEffect(viewModel) { viewModel.invitations.load() }
     val canStart = !realm.needsEmailToInvite
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 4.dp)) {
         SheetTitle(stringResource(R.string.invite_users))
         if (!canStart) {
             Text(
                 stringResource(R.string.invite_needs_email),
-                Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
+                Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        if (realm.canInviteByEmail) {
-            PlainRow(
-                stringResource(R.string.invite_by_email),
-                { goTo { onNavigate(Screen.Invite(InviteWay.EMAIL)) } },
-                icon = R.drawable.ic_symbol_mail,
-                isEnabled = canStart,
+        Group {
+            if (realm.canInviteByEmail) {
+                GroupRow(
+                    stringResource(R.string.invite_by_email),
+                    onClick = { goTo { onNavigate(Screen.Invite(InviteWay.EMAIL)) } },
+                    icon = R.drawable.ic_symbol_mail,
+                    isEnabled = canStart,
+                )
+            }
+            if (realm.canCreateInviteLinks) {
+                GroupRow(
+                    stringResource(R.string.invite_by_link),
+                    onClick = { goTo { onNavigate(Screen.Invite(InviteWay.LINK)) } },
+                    icon = R.drawable.ic_symbol_link,
+                    isEnabled = canStart,
+                )
+            }
+            // At the end of its line, so that nothing moves once it's known.
+            val count = viewModel.invitations.value?.size
+            GroupRow(
+                stringResource(R.string.invitations),
+                onClick = { goTo { onNavigate(Screen.Invitations) } },
+                icon = R.drawable.ic_symbol_history,
+                end = {
+                    if (count != null) {
+                        val spoken = pluralStringResource(R.plurals.invitations_open, count, count)
+                        Text("$count", Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.bodyMedium)
+                    }
+                },
             )
         }
-        if (realm.canCreateInviteLinks) {
-            PlainRow(
-                stringResource(R.string.invite_by_link),
-                { goTo { onNavigate(Screen.Invite(InviteWay.LINK)) } },
-                icon = R.drawable.ic_symbol_link,
-                isEnabled = canStart,
-            )
-        }
-        // At the end of its line, so that nothing moves once it's known.
-        val count = viewModel.invitations.value?.size
-        PlainRow(
-            stringResource(R.string.invitations),
-            { goTo { onNavigate(Screen.Invitations) } },
-            icon = R.drawable.ic_symbol_history,
-            end = {
-                if (count != null) {
-                    val spoken = pluralStringResource(R.plurals.invitations_open, count, count)
-                    Text("$count", Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.bodyMedium)
-                }
-            },
-        )
     }
 }
 

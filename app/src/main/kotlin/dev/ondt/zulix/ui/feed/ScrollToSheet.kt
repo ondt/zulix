@@ -20,9 +20,9 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.FirstDay
+import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
-import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.errorMessage
@@ -71,21 +71,23 @@ fun ScrollToSheet(form: ScrollForm, viewModel: FeedViewModel, onDismiss: () -> U
     }
     val isIdle = !form.request.isRunning && !form.request.isDone
     AppBottomSheet(::close, sheet) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
             SheetTitle(stringResource(R.string.scroll_to))
             form.request.error?.let {
                 RequestError(errorMessage(it), Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp))
             }
-            for (day in listOf(null) + form.days) {
-                Choice(
-                    day?.let { Times.longDate(it) } ?: stringResource(R.string.scroll_to_oldest),
-                    isIdle,
-                    isRunning = form.request.isRunning && form.asked == day,
-                ) { form.go(day, viewModel) }
+            Group {
+                for (day in listOf(null) + form.days) {
+                    TimeRow(
+                        day?.let { Times.longDate(it) } ?: stringResource(R.string.scroll_to_oldest),
+                        icon = null,
+                        isIdle,
+                        isRunning = form.request.isRunning && form.asked == day,
+                    ) { form.go(day, viewModel) }
+                }
+                val isOwnRunning = form.request.isRunning && form.asked.let { it != null && it !in form.days }
+                TimeRow(stringResource(R.string.scroll_to_pick), icon = null, isIdle, isOwnRunning) { form.isPicking = true }
             }
-            SheetDivider()
-            val isOwnRunning = form.request.isRunning && form.asked.let { it != null && it !in form.days }
-            Choice(stringResource(R.string.scroll_to_pick), isIdle, isOwnRunning) { form.isPicking = true }
         }
     }
     if (form.isPicking) PickDay(form) { form.go(it, viewModel) }

@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.compose
 
+import kotlinx.coroutines.plus
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +69,6 @@ import dev.ondt.zulix.ui.components.ChannelField
 import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.EnterMark
-import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
@@ -76,6 +76,7 @@ import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.PersonName
 import dev.ondt.zulix.ui.components.PersonPill
 import dev.ondt.zulix.ui.components.PillSelection
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.UnfinishedForms
@@ -121,7 +122,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.plus
 import javax.inject.Inject
 
 /** Makes the forms that ask where a message goes. */
@@ -372,12 +372,12 @@ internal fun SendToContent(
                     listOf(false to stringResource(R.string.send_to_channel), true to stringResource(R.string.send_to_direct)),
                     form.isDirect,
                     { form.isDirect = it },
-                    Modifier.padding(horizontal = GroupMargin).padding(bottom = 16.dp),
+                    Modifier.padding(horizontal = SheetMargin).padding(bottom = 16.dp),
                     icon = { if (it) R.drawable.ic_symbol_group else R.drawable.ic_hashtag },
                 )
             }
             item(key = "fields ${form.isDirect}") {
-                Box(Modifier.padding(horizontal = GroupMargin).padding(bottom = 16.dp)) {
+                Box(Modifier.padding(horizontal = SheetMargin).padding(bottom = 16.dp)) {
                     if (form.isDirect) {
                         PeopleField(form, realm, keys, onEnter)
                     } else {
@@ -441,7 +441,7 @@ internal fun SendToContent(
             }
             if (rest != null) item(key = "rest") { LoadingMore(rest.text) }
         }
-        Box(Modifier.fillMaxWidth().padding(horizontal = GroupMargin, vertical = 8.dp), Alignment.CenterEnd) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = SheetMargin, vertical = 8.dp), Alignment.CenterEnd) {
             val label = if (form.goesOn) R.string.tool_schedule else R.string.send_to_write
             MainButton(stringResource(label), { choose(target) }, enabled = target != null)
         }

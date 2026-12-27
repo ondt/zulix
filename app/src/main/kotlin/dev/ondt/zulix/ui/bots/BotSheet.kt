@@ -27,8 +27,9 @@ import dev.ondt.zulix.core.session.canReactivate
 import dev.ondt.zulix.data.FileDownloads
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PersonName
-import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
@@ -56,7 +57,7 @@ internal fun BotSheet(
     val webhook = bot.botType == BotType.OUTGOING_WEBHOOK
     // It may have changed since, as the server isn't asked to tell.
     LaunchedEffect(bot.id, webhook) { if (webhook) viewModel.webhooks.load() }
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 4.dp)) {
         // The picture is higher than the title's line, so the row makes room for it.
         SheetTitle { modifier ->
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -75,51 +76,61 @@ internal fun BotSheet(
                 }
             }
         }
-        PlainRow(
-            stringResource(R.string.bot_edit),
-            { goTo { onNavigate(Screen.BotForm(bot.id)) } },
-            icon = R.drawable.ic_symbol_edit,
-        )
-        if (!bot.isActive) {
-            if (realm.canReactivate(bot)) {
-                PlainRow(
-                    stringResource(R.string.bot_reactivate),
-                    { onAsk(BotQuestion.REACTIVATE) },
-                    icon = R.drawable.ic_symbol_restart_alt,
+        Group {
+            GroupRow(
+                stringResource(R.string.bot_edit),
+                onClick = { goTo { onNavigate(Screen.BotForm(bot.id)) } },
+                icon = R.drawable.ic_symbol_edit,
+            )
+            if (!bot.isActive) {
+                if (realm.canReactivate(bot)) {
+                    GroupRow(
+                        stringResource(R.string.bot_reactivate),
+                        onClick = { onAsk(BotQuestion.REACTIVATE) },
+                        icon = R.drawable.ic_symbol_restart_alt,
+                    )
+                }
+                return@Group
+            }
+            if (bot.botType == BotType.INCOMING_WEBHOOK) {
+                GroupRow(
+                    stringResource(R.string.bot_url),
+                    onClick = { goTo { onNavigate(Screen.IntegrationUrl(bot.id)) } },
+                    icon = R.drawable.ic_symbol_link,
+                    summary = stringResource(R.string.bot_url_summary),
                 )
             }
-            return@Column
-        }
-        if (bot.botType == BotType.INCOMING_WEBHOOK) {
-            PlainRow(
-                stringResource(R.string.bot_url),
-                { goTo { onNavigate(Screen.IntegrationUrl(bot.id)) } },
-                icon = R.drawable.ic_symbol_link,
-                summary = stringResource(R.string.bot_url_summary),
+            GroupRow(
+                stringResource(R.string.bot_key_show),
+                onClick = { viewModel.showKey(bot) },
+                icon = R.drawable.ic_symbol_key,
+                isEnabled = isFree,
             )
-        }
-        PlainRow(stringResource(R.string.bot_key_show), { viewModel.showKey(bot) }, icon = R.drawable.ic_symbol_key, isEnabled = isFree)
-        PlainRow(stringResource(R.string.bot_key_renew), { onAsk(BotQuestion.NEW_KEY) }, icon = R.drawable.ic_symbol_refresh)
-        if (FileDownloads.canSave) {
-            PlainRow(
-                stringResource(R.string.bot_file_save),
-                { viewModel.makeFile(bot, isShared = false) },
-                icon = R.drawable.ic_symbol_download,
+            GroupRow(stringResource(R.string.bot_key_renew), onClick = { onAsk(BotQuestion.NEW_KEY) }, icon = R.drawable.ic_symbol_refresh)
+            if (FileDownloads.canSave) {
+                GroupRow(
+                    stringResource(R.string.bot_file_save),
+                    onClick = { viewModel.makeFile(bot, isShared = false) },
+                    icon = R.drawable.ic_symbol_download,
+                    isEnabled = isFree,
+                )
+            }
+            GroupRow(
+                stringResource(R.string.bot_file_share),
+                onClick = { viewModel.makeFile(bot, isShared = true) },
+                icon = R.drawable.ic_symbol_share,
                 isEnabled = isFree,
             )
         }
-        PlainRow(
-            stringResource(R.string.bot_file_share),
-            { viewModel.makeFile(bot, isShared = true) },
-            icon = R.drawable.ic_symbol_share,
-            isEnabled = isFree,
-        )
-        request.error?.let { RequestError(errorMessage(it), Modifier.padding(horizontal = SheetMargin, vertical = 8.dp)) }
-        PlainRow(
-            stringResource(R.string.bot_deactivate),
-            { onAsk(BotQuestion.DEACTIVATE) },
-            icon = R.drawable.ic_symbol_person_off,
-            isDestructive = true,
-        )
+        if (!bot.isActive) return@Column
+        request.error?.let { RequestError(errorMessage(it), Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp)) }
+        Group {
+            GroupRow(
+                stringResource(R.string.bot_deactivate),
+                onClick = { onAsk(BotQuestion.DEACTIVATE) },
+                icon = R.drawable.ic_symbol_person_off,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
 }

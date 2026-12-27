@@ -3,7 +3,6 @@ package dev.ondt.zulix.ui.feed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,9 +28,10 @@ import dev.ondt.zulix.core.session.canJoin
 import dev.ondt.zulix.core.session.canLeave
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.PlainRow
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.person.groupsBetween
@@ -91,7 +91,7 @@ internal fun UserGroupSheet(
             presenceOf = presenceOf,
             above = {
                 item {
-                    Column(Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp), Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp), Arrangement.spacedBy(4.dp)) {
                         if (group.description.isNotEmpty()) {
                             Text(group.description, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
                         }
@@ -117,10 +117,10 @@ internal fun UserGroupSheet(
                     }
                 }
                 if (canJoin || canLeave) item { MembershipButton(group, realm, isMember = canLeave, viewModel) }
-                items(subgroups, key = { "group ${it.id}" }) {
+                groupItems(subgroups, key = { "group ${it.id}" }) { it, shapes ->
                     val open = { environment.onOpenGroup(it.id, conversation) }
                     val hold = rememberHold(R.string.group_people, open)
-                    PlainRow(directory.groupName(it), open, icon = R.drawable.ic_symbol_group, hold = hold)
+                    GroupRow(directory.groupName(it), onClick = open, icon = R.drawable.ic_symbol_group, hold = hold, shapes = shapes)
                 }
             },
         ) { environment.onOpenPerson(it, conversation) }

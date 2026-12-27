@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -53,13 +54,13 @@ import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.WithWidth
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ButtonPadding
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.HalfOpenSheet
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.NAME
-import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
-import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.connectedButtonColors
@@ -96,7 +97,6 @@ internal fun ChannelSheet(
             ChannelTitle(channel)
             ChannelSummary(channel)
             ChannelActions(channel, realm, views, viewModel, onNavigate)
-            SheetDivider()
             ChannelFacts(channel, realm)
         }
     }
@@ -201,8 +201,9 @@ private fun ChannelActions(
             icon = R.drawable.ic_symbol_add_circle,
         )
     }
-    Column(Modifier.padding(vertical = 8.dp)) {
-        offer.deeds.forEach { PlainRow(stringResource(it.label), { act(it) }, icon = it.icon) }
+    if (offer.isYours || offer.canSubscribe) Spacer(Modifier.height(12.dp))
+    Group {
+        offer.deeds.forEach { GroupRow(stringResource(it.label), onClick = { act(it) }, icon = it.icon) }
     }
 
     if (showsColors) ChannelColorSheet(channel, { viewModel.setColor(id, it) }) { showsColors = false }

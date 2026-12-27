@@ -33,7 +33,6 @@ import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.PartVisibility
-import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetMargin
@@ -123,9 +122,9 @@ private fun AccountEditor.NotifyingSheet(kind: Notifying, onDismiss: () -> Unit)
         if (isLast) asksFor = setting.name else set(setting, isOn)
     }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = stringResource(kind.title)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
             SheetTitle(stringResource(kind.title))
-            NotifySwitches(settings, ways, rules.hasPushes, change)
+            Group { NotifySwitches(settings, ways, rules.hasPushes, change) }
             PartVisibility(ways.all().firstNotNullOfOrNull { errors[it.name] }) { SheetError(it) }
         }
     }
@@ -153,7 +152,7 @@ private fun NotifySwitches(
     @Composable
     fun Way(setting: AccountSetting<Boolean>?, @StringRes title: Int, @StringRes summary: Int? = null, isEnabled: Boolean = true) {
         val isOn = setting?.let { settings[it] } ?: return
-        PlainSwitch(
+        GroupSwitch(
             stringResource(title),
             isOn,
             { onChange(setting, it) },

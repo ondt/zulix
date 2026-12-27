@@ -13,8 +13,9 @@ import dev.ondt.zulix.core.recent.FolderFilter
 import dev.ondt.zulix.core.recent.RecentSort
 import dev.ondt.zulix.core.recent.RecentSortBy
 import dev.ondt.zulix.ui.components.ChoiceGroup
-import dev.ondt.zulix.ui.components.PlainSwitch
-import dev.ondt.zulix.ui.components.SheetHeading
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.ViewSheet
 
@@ -28,14 +29,16 @@ internal fun RecentViewSheet(ui: RecentUiState, viewModel: RecentViewModel, onDi
         isDefault = !filters.includeDms && !filters.showsMuted && ui.sort == RecentSort(),
         onReset = viewModel::resetView,
     ) {
-        PlainSwitch(
-            stringResource(R.string.section_direct),
-            filters.includeDms,
-            viewModel::setIncludeDms,
-            summary = if (filters.folder != FolderFilter.Any) stringResource(R.string.recent_folders_hold_channels) else null,
-        )
-        PlainSwitch(stringResource(R.string.muted_topics), filters.showsMuted, viewModel::setShowsMuted)
-        SheetHeading(R.string.recent_sort_by)
+        Group {
+            GroupSwitch(
+                stringResource(R.string.section_direct),
+                filters.includeDms,
+                viewModel::setIncludeDms,
+                summary = if (filters.folder != FolderFilter.Any) stringResource(R.string.recent_folders_hold_channels) else null,
+            )
+            GroupSwitch(stringResource(R.string.muted_topics), filters.showsMuted, viewModel::setShowsMuted)
+        }
+        GroupHeading(stringResource(R.string.recent_sort_by))
         ChoiceGroup(
             RecentSortBy.entries.map { it to stringResource(it.label) },
             ui.sort.by,
@@ -48,7 +51,8 @@ internal fun RecentViewSheet(ui: RecentUiState, viewModel: RecentViewModel, onDi
             listOf(false to stringResource(first), true to stringResource(reversed)),
             ui.sort.isReversed,
             viewModel::setSortReversed,
-            Modifier.padding(horizontal = SheetMargin),
+            // The buttons' touch area adds the 4 dp that are missing here.
+            Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
         )
     }
 }

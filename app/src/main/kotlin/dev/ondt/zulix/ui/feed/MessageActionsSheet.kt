@@ -114,12 +114,12 @@ import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.GivesWay
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Hold
 import dev.ondt.zulix.ui.components.LocalStepWaits
 import dev.ondt.zulix.ui.components.MotionTheme
-import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetContent
-import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetWindow
 import dev.ondt.zulix.ui.components.SteadyMotion
@@ -726,7 +726,7 @@ private fun MenuContent(
     }
     val shown = remember { MessageAction.entries.filter { it.isShown(target) } }
     val tiles = remember { chosenTiles.filter { it in shown } }
-    val groups = remember { (shown - tiles.toSet()).groupBy { it.group }.values.toList() }
+    val groups = remember { (shown - tiles.toSet()).inGroups() }
     var holds by remember { mutableIntStateOf(0) }
 
     /** What's held is out of sight before the finger lets go of it, isn't told so and ignores the next touch. So it's a new one then. */
@@ -754,29 +754,27 @@ private fun MenuContent(
         )
         if (target.canReact) QuickReactionRow(message, realm, quickReactions, onReact, onTouchMoreEmoji, onMoreEmoji)
         if (tiles.isNotEmpty()) {
-            Tiles(tiles, Modifier.padding(horizontal = 16.dp)) { tile, shift ->
+            Tiles(tiles, Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp)) { tile, shift ->
                 Holdable(tile) { hold -> Tile(tile.lookFor(target), tile.isDestructive, shift, hold) { onAction(tile.run) } }
             }
         }
-        if (target.canReact || tiles.isNotEmpty()) {
-            SheetDivider(Modifier.padding(top = 8.dp))
-        }
         groups.forEach { group ->
-            group.forEach {
-                val look = it.lookFor(target)
-                Holdable(it) { hold ->
-                    PlainRow(
-                        stringResource(look.label),
-                        { onAction(it.run) },
-                        icon = look.icon,
-                        isDestructive = it.isDestructive,
-                        hold = hold,
-                    )
+            Group {
+                group.forEach {
+                    val look = it.lookFor(target)
+                    Holdable(it) { hold ->
+                        GroupRow(
+                            stringResource(look.label),
+                            onClick = { onAction(it.run) },
+                            icon = look.icon,
+                            color = if (it.isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified,
+                            hold = hold,
+                        )
+                    }
                 }
             }
-            SheetDivider()
         }
-        PlainRow(stringResource(R.string.action_customize), onCustomize, icon = R.drawable.ic_symbol_settings)
+        Group { GroupRow(stringResource(R.string.action_customize), icon = R.drawable.ic_symbol_settings, onClick = onCustomize) }
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }

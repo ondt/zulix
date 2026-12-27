@@ -62,11 +62,12 @@ import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.NameWithState
-import dev.ondt.zulix.ui.components.PlainRow
-import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
@@ -317,13 +318,15 @@ private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewMode
         if (!groupsByFolder) viewModel.setInboxFolders(true)
     }
     ViewSheet(onDismiss, isDefault = state.inboxView.showsMuted == InboxView().showsMuted && groupsByFolder, reset) {
-        PlainSwitch(
-            stringResource(R.string.muted_topics),
-            state.inboxView.showsMuted,
-            { on -> viewModel.changeInboxView { it.copy(showsMuted = on) } },
-        )
-        state.realm.settings[AccountSettings.INBOX_FOLDERS]?.let { isOn ->
-            PlainSwitch(stringResource(R.string.inbox_group_by_folder), isOn, viewModel::setInboxFolders)
+        Group {
+            GroupSwitch(
+                stringResource(R.string.muted_topics),
+                state.inboxView.showsMuted,
+                { on -> viewModel.changeInboxView { it.copy(showsMuted = on) } },
+            )
+            state.realm.settings[AccountSettings.INBOX_FOLDERS]?.let { isOn ->
+                GroupSwitch(stringResource(R.string.inbox_group_by_folder), isOn, viewModel::setInboxFolders)
+            }
         }
         val sections = state.inbox.sections
         if (sections.isNotEmpty()) {
@@ -331,15 +334,17 @@ private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewMode
             val isFolded = sections.all { (section, channels) ->
                 section.foldKey in lists.folded || channels.all { it.foldKey in lists.folded }
             }
-            PlainRow(
-                stringResource(if (isFolded) R.string.inbox_expand_all else R.string.inbox_collapse_all),
-                {
-                    val all = channels + sections.map { (section, _) -> section.foldKey } + DIRECT_KEY
-                    lists.onFold(if (isFolded) all else channels, !isFolded)
-                    onDismiss()
-                },
-                icon = if (isFolded) R.drawable.ic_symbol_unfold_more else R.drawable.ic_symbol_unfold_less,
-            )
+            Group {
+                GroupRow(
+                    stringResource(if (isFolded) R.string.inbox_expand_all else R.string.inbox_collapse_all),
+                    onClick = {
+                        val all = channels + sections.map { (section, _) -> section.foldKey } + DIRECT_KEY
+                        lists.onFold(if (isFolded) all else channels, !isFolded)
+                        onDismiss()
+                    },
+                    icon = if (isFolded) R.drawable.ic_symbol_unfold_more else R.drawable.ic_symbol_unfold_less,
+                )
+            }
         }
     }
 }

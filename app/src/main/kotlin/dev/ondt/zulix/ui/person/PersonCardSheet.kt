@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -40,8 +39,8 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Group
-import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPresence
@@ -132,7 +131,7 @@ fun PersonCardSheet(
             viewModel.setMuted(card, !isMuted)
         }
         val openPerson = LocalContentEnvironment.current.onOpenPerson
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 4.dp)) {
             val activity = user?.let { activity(it, realm, card.session.takeIf { card.madeUp == null }, presenceOf(it)) }
             PersonHeader(user, activity, { user?.shownPresence { presenceOf(user) } }) {
                 if (profile != null && user != null) {
@@ -150,7 +149,7 @@ fun PersonCardSheet(
             if (actions.isNotEmpty()) {
                 PersonButtons(
                     actions,
-                    Modifier.padding(horizontal = GroupMargin).padding(top = if (yours == null) 16.dp else 8.dp, bottom = 12.dp),
+                    Modifier.padding(horizontal = SheetMargin).padding(top = if (yours == null) 16.dp else 0.dp, bottom = 12.dp),
                 ) { action ->
                     notReal?.invoke() ?: when (action.leads) {
                         Leads.TO_SCREEN -> goTo
@@ -237,7 +236,7 @@ private fun ListSheet(
 /** Who someone is, on their card. It begins where the groups of rows do, as everything there. */
 @Composable
 private fun PersonHeader(user: User?, activity: String?, presence: () -> PresenceStatus?, picture: @Composable () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(horizontal = GroupMargin),
+    Modifier.fillMaxWidth().padding(horizontal = SheetMargin),
     Arrangement.spacedBy(16.dp),
     Alignment.CenterVertically,
 ) {
@@ -289,7 +288,7 @@ private fun StatusLine(userId: Int, realm: RealmState) {
     if (text.isEmpty() && emoji == null) return
     Row(
         // As far from the picture's dot, which hangs 4 dp below it, as from the buttons.
-        Modifier.fillMaxWidth().padding(horizontal = GroupMargin).padding(top = 20.dp).semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(top = 20.dp).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {

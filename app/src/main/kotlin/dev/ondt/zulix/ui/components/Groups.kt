@@ -49,21 +49,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
-// Material's segmented lists: rows in rounded groups, on the screen's background.
+// Material's segmented lists: rows in rounded groups, on the background of a screen or a sheet.
 
 /** Between a group and the screen's edges, and below each group. */
 val GroupMargin = 12.dp
 
-/** Where headings and notes begin: above the rows' own content. */
-private val TextMargin = GroupMargin + 16.dp
+/** Between a group and the edges of what it's on. In a sheet everything begins at the same place. */
+val groupSideMargin: Dp @Composable get() = if (LocalIsOnSheet.current) SheetMargin else GroupMargin
+
+/** Where headings and notes begin: above the rows' own content, or in a sheet at the same place as the title. */
+val groupTextMargin: Dp @Composable get() = if (LocalIsOnSheet.current) SheetMargin else GroupMargin + 16.dp
 
 /**
  * Rows that belong together. Every row has the small corners of one in the middle ([groupShapes]), and
  * the group rounds the outer ones, so a row needn't know where in the group it is.
  */
 @Composable
-fun Group(modifier: Modifier = Modifier, sideMargin: Dp = GroupMargin, content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().padding(start = sideMargin, end = sideMargin, bottom = GroupMargin).clip(MaterialTheme.shapes.large)
+fun Group(
+    modifier: Modifier = Modifier,
+    sideMargin: Dp = groupSideMargin,
+    bottomMargin: Dp = GroupMargin,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(
+    Modifier.fillMaxWidth().padding(start = sideMargin, end = sideMargin, bottom = bottomMargin).clip(MaterialTheme.shapes.large)
         .then(modifier),
     Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     content = content,
@@ -78,7 +86,7 @@ fun <T> LazyListScope.groupItems(
     row: @Composable (T, ListItemShapes) -> Unit,
 ) = itemsIndexed(rows, key?.let { { _, item -> it(item) } }, { _, item -> contentType(item) }) { index, item ->
     val below = if (index == rows.lastIndex) GroupMargin else ListItemDefaults.SegmentedGap
-    Box(modifier().padding(start = GroupMargin, end = GroupMargin, bottom = below)) { row(item, groupShapes(index, rows.size)) }
+    Box(modifier().padding(horizontal = groupSideMargin).padding(bottom = below)) { row(item, groupShapes(index, rows.size)) }
 }
 
 /** The shapes of a row, by default of one between two others. */
@@ -100,7 +108,7 @@ fun GroupHeading(
     isProminent: Boolean = false,
     end: @Composable RowScope.() -> Unit = {},
 ) = Row(
-    modifier.fillMaxWidth().padding(start = TextMargin, end = GroupMargin).heightIn(min = 36.dp),
+    modifier.fillMaxWidth().padding(start = groupTextMargin, end = groupSideMargin).heightIn(min = 36.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     if (icon != null) {
@@ -124,7 +132,7 @@ fun GroupNote(
     textAlign: TextAlign? = null,
 ) = Text(
     text,
-    modifier.fillMaxWidth().padding(start = TextMargin, end = TextMargin, bottom = GroupMargin),
+    modifier.fillMaxWidth().padding(start = groupTextMargin, end = groupTextMargin, bottom = GroupMargin),
     textAlign = textAlign,
     style = MaterialTheme.typography.bodyMedium,
     color = color,
@@ -136,7 +144,7 @@ fun GroupNote(text: String, link: String, onOpen: () -> Unit) = TextWithLink(
     text,
     link,
     onOpen,
-    Modifier.fillMaxWidth().padding(start = TextMargin, end = TextMargin, bottom = GroupMargin),
+    Modifier.fillMaxWidth().padding(start = groupTextMargin, end = groupTextMargin, bottom = GroupMargin),
     MaterialTheme.colorScheme.onSurfaceVariant,
     MaterialTheme.typography.bodyMedium,
 )
@@ -196,6 +204,7 @@ fun GroupRow(
     @DrawableRes icon: Int? = null,
     summary: String? = null,
     onClick: (() -> Unit)? = null,
+    hold: Hold? = null,
     isEnabled: Boolean = true,
     shapes: ListItemShapes = groupShapes(),
     color: Color = Color.Unspecified,
@@ -207,6 +216,7 @@ fun GroupRow(
 ) = GroupRow(
     modifier,
     onClick,
+    hold = hold,
     isEnabled = isEnabled,
     shapes = shapes,
     color = color,

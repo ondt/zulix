@@ -330,7 +330,7 @@ enum class MessageAction(
     ),
     ;
 
-    /** Groups have a line between them in the list. */
+    /** What belongs together in the list: see [inGroups]. */
     enum class Group {
         REPLY,
         CHANGE,
@@ -454,4 +454,10 @@ class MessageActionScope(
 
     /** Shows a dialog over the feed, until it calls dismiss, while the menu closes. What holds for [show] holds for its [content]. */
     fun ask(content: @Composable (dismiss: () -> Unit) -> Unit) = onAsk(content)
+}
+
+/** The groups of rows these make in the menu. A row that would be alone joins the group before it, or the first one the next. */
+internal fun List<MessageAction>.inGroups(): List<List<MessageAction>> = groupBy { it.group }.values.fold(emptyList()) { groups, group ->
+    val last = groups.lastOrNull()
+    if (last != null && (last.size == 1 || group.size == 1)) groups.dropLast(1) + listOf(last + group) else groups + listOf(group)
 }

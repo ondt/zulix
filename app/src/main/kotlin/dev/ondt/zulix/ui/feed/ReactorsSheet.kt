@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -24,7 +23,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -63,7 +62,10 @@ import dev.ondt.zulix.core.session.emojiByReactor
 import dev.ondt.zulix.core.session.reactorsByEmoji
 import dev.ondt.zulix.ui.LocalBuiltInParts
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.GroupMargin
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SteadyMotion
+import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.isLastSheetStep
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -74,8 +76,7 @@ import dev.ondt.zulix.ui.sliced
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import kotlinx.coroutines.launch
 
-private val SheetPadding = PersonRowSizes.SidePadding
-private val RowPadding = PersonRowSizes.VerticalPadding
+private val BottomPadding = 4.dp
 
 /** On the "All" tab: how large a person's emoji are, and how many fit beside the name. */
 private val PersonEmojiSize = 24.dp
@@ -147,28 +148,30 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, isGone: Bool
             named = null
             scope.launch { pager.animateScrollToPage(page, animationSpec = pageSpec) }
         }
-        HorizontalDivider()
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // The same height on every tab, with room for everyone, so that the sheet doesn't jump between them.
             val most = if (maxHeight < 480.dp) maxHeight else maxHeight * 0.7f
             val height = peopleHeight(everyone.size, isBelow).coerceAtMost(most)
             val slices = rememberSlices(pager, LocalBuiltInParts.current)
             HorizontalPager(pager, Modifier.fillMaxWidth().height(height).sliced(slices), key = { tabKey(pages[it]?.first) }) { page ->
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = RowPadding)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomPadding)) {
                     val group = pages.getOrNull(page)
                     if (group != null) {
-                        items(group.second, key = { it.userId }) { PersonRow(it, realm, { open(it) }) }
+                        groupItems(group.second, key = { it.userId }) { person, shapes ->
+                            PersonRow(person, realm, { open(person) }, shapes)
+                        }
                     } else {
-                        items(everyone, key = { (reactor, _) -> reactor.userId }) { (reactor, emoji) ->
+                        groupItems(everyone, key = { (reactor, _) -> reactor.userId }) { (reactor, emoji), shapes ->
                             if (isBelow) {
                                 PersonRow(
                                     reactor,
                                     realm,
                                     { open(reactor) },
+                                    shapes,
                                     below = { PersonEmoji(emoji, realm, Modifier.padding(top = PersonEmojiGap)) },
                                 )
                             } else {
-                                PersonRow(reactor, realm, { open(reactor) }, beside = { PersonEmoji(emoji, realm) })
+                                PersonRow(reactor, realm, { open(reactor) }, shapes, beside = { PersonEmoji(emoji, realm) })
                             }
                         }
                     }
@@ -189,12 +192,11 @@ private fun tabKey(emoji: Emoji?) = emoji?.let { "${it.type} ${it.code}" } ?: "a
 @Composable
 private fun peopleHeight(people: Int, isBelow: Boolean): Dp = with(LocalDensity.current) {
     val name = MaterialTheme.typography.bodyLarge.lineHeight.toDp()
-    val row = if (isBelow) {
-        name + PersonEmojiGap + PersonEmojiSize + PersonRowSizes.TallVerticalPadding * 2
-    } else {
-        maxOf(name, PersonRowSizes.Avatar) + RowPadding * 2
-    }
-    row * people.coerceAtLeast(MIN_PEOPLE) + RowPadding * 2
+    val content = if (isBelow) name + PersonEmojiGap + PersonEmojiSize else name
+    val padding = with(ListItemDefaults.ContentPadding) { calculateTopPadding() + calculateBottomPadding() }
+    val row = maxOf(content, PersonRowAvatar) + padding
+    val count = people.coerceAtLeast(MIN_PEOPLE)
+    row * count + ListItemDefaults.SegmentedGap * (count - 1) + GroupMargin + BottomPadding
 }
 
 @Composable
@@ -218,7 +220,7 @@ private fun ReactionTabs(
     LazyRow(
         Modifier.fillMaxWidth().selectableGroup(),
         list,
-        contentPadding = PaddingValues(start = SheetPadding, end = SheetPadding, bottom = 8.dp),
+        contentPadding = PaddingValues(start = SheetMargin, end = SheetMargin, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

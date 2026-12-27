@@ -1,7 +1,8 @@
 package dev.ondt.zulix.ui.home
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,8 +46,9 @@ import dev.ondt.zulix.ui.LinkTarget
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.HalfOpenSheet
-import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetTitle
@@ -89,7 +91,7 @@ internal fun TopicSheet(
     var showsLinked by rememberSaveable(topic) { mutableStateOf(false) }
     HalfOpenSheet(onDismiss, sheet) {
         val leave = rememberStepCloser()
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
             SheetTitle { modifier ->
                 // Choosing another state below moves nothing.
                 ConversationPath(
@@ -104,14 +106,15 @@ internal fun TopicSheet(
             // The web app's switcher. Since Zulip 7.0.
             if (isOpen && topic.channelId in realm.channels && realm.featureLevel >= 170) {
                 TopicStateChoice(realm.visibility(topic), channel) { onVisibility(topic, it) }
+                Spacer(Modifier.height(12.dp))
             }
-            Column(Modifier.padding(top = 8.dp, bottom = 8.dp)) {
+            Group {
                 OpenConversationRow(topic, onNavigate)
                 TopicLinkRows(topic, realm)
                 if (hasUnread) {
-                    PlainRow(
+                    GroupRow(
                         stringResource(R.string.mark_all_read),
-                        {
+                        onClick = {
                             onMarkRead()
                             leave {}
                         },
@@ -144,7 +147,7 @@ private fun TopicLinkRows(topic: Conversation.Topic, realm: RealmState) {
     val now = rememberTopicLinks(topic, realm)
     val links = remember(topic.topic) { now }
     for (link in links) {
-        PlainRow({ open(link.url) }, { AppIcon(R.drawable.ic_symbol_open_in_new) }) {
+        GroupRow(onClick = { open(link.url) }, lead = { AppIcon(R.drawable.ic_symbol_open_in_new) }) {
             Text(stringResource(R.string.topic_open_link, link.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -171,9 +174,9 @@ private fun TopicActions(
     val toggle = { close { viewModel.setResolved(topic, !topic.isResolved) } }
     // The web app offers it for any topic but the general chat, which has no name to put the check on.
     if (channel != null && realm.canResolveTopics(channel) && topic.topic.isNotEmpty()) {
-        PlainRow(
+        GroupRow(
             stringResource(if (topic.isResolved) R.string.topic_unresolve else R.string.topic_resolve),
-            { if (topic.isResolved) toggle() else isExplaining = true },
+            onClick = { if (topic.isResolved) toggle() else isExplaining = true },
             icon = if (topic.isResolved) R.drawable.ic_symbol_remove_done else R.drawable.ic_symbol_check,
         )
     }
@@ -205,27 +208,27 @@ private fun TopicActions(
         else -> null
     }
     if (isRename != null) {
-        PlainRow(
+        GroupRow(
             stringResource(if (isRename) R.string.topic_rename else R.string.topic_move),
-            { goTo { onNavigate(Screen.MoveMessages(topic, isRename = isRename)) } },
+            onClick = { goTo { onNavigate(Screen.MoveMessages(topic, isRename = isRename)) } },
             icon = if (isRename) R.drawable.ic_symbol_edit else R.drawable.ic_symbol_sync_alt,
         )
     }
     if (link != null) {
-        PlainRow(
+        GroupRow(
             stringResource(R.string.copy_link_to_topic),
-            { onCopy(link) },
+            onClick = { onCopy(link) },
             icon = R.drawable.ic_symbol_link,
         )
     }
     if (onShowLinked != null) {
-        PlainRow(stringResource(R.string.topic_linked_conversations), onShowLinked, icon = R.drawable.ic_symbol_dataset_linked)
+        GroupRow(stringResource(R.string.topic_linked_conversations), onClick = onShowLinked, icon = R.drawable.ic_symbol_dataset_linked)
     }
     // Rarely wanted, and a slip would be a nuisance, so it isn't where marking as read is.
     if (canMarkUnread) {
-        PlainRow(
+        GroupRow(
             stringResource(R.string.mark_all_unread),
-            { close { viewModel.markUnread(topic) } },
+            onClick = { close { viewModel.markUnread(topic) } },
             icon = R.drawable.ic_symbol_mark_chat_unread,
         )
     }
@@ -233,7 +236,7 @@ private fun TopicActions(
     val hasStarred by produceState(false, topic) { value = viewModel.hasStarred(topic) }
     var isUnstarring by rememberSaveable { mutableStateOf(false) }
     if (hasStarred) {
-        PlainRow(stringResource(R.string.topic_unstar_all), { isUnstarring = true }, icon = R.drawable.ic_symbol_star)
+        GroupRow(stringResource(R.string.topic_unstar_all), onClick = { isUnstarring = true }, icon = R.drawable.ic_symbol_star)
     }
     if (isUnstarring) {
         QuestionDialog(

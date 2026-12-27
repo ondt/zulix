@@ -56,7 +56,6 @@ import dev.ondt.zulix.ui.components.EmptyAwareColumn
 import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.Group
-import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Hold
 import dev.ondt.zulix.ui.components.NAME
@@ -65,12 +64,14 @@ import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.ServerContentView
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.channelPresses
 import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.groupSideMargin
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -326,7 +327,7 @@ private fun <T> FilteredRows(
     // Decided once, so that adding or removing one never moves the rows to make room for the field.
     val hasFilter = rememberSaveable { rows.size > MANY }
     if (hasFilter) {
-        FilterField(filter, stringResource(filterHint), Modifier.padding(horizontal = GroupMargin).padding(top = 12.dp, bottom = 4.dp))
+        FilterField(filter, stringResource(filterHint), Modifier.padding(horizontal = groupSideMargin).padding(top = 12.dp, bottom = 4.dp))
     }
     EmptyAwareColumn(Modifier.fillMaxSize(), rememberFilteredListState(typed), PaddingValues(top = 8.dp, bottom = below + 4.dp)) {
         if (words.isEmpty() && add != null) {
@@ -488,7 +489,7 @@ private fun GroupPicker(groups: List<UserGroup>, directory: ContentDirectory, on
                 shown,
                 mark,
                 pick,
-                Modifier.padding(horizontal = GroupMargin).padding(bottom = 8.dp),
+                Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
             )
             LazyColumn(Modifier.fillMaxSize(), list) {
                 groupItems(shown, key = { it.id }) { group, shapes ->

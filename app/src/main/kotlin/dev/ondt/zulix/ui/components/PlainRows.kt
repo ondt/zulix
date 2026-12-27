@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -24,71 +23,19 @@ import androidx.compose.ui.unit.dp
 /** What a long press does, with what TalkBack calls it. */
 class Hold(val label: String, val onHold: () -> Unit)
 
-// The rows of Material's lists on whatever is behind them, for sheets and dialogs. On a page they're in groups: GroupRow.
+// The rows of Material's lists on whatever is behind them, for dialogs. On a page and in a sheet they're in groups: GroupRow.
 
-/**
- * A row that does something, with an [icon] before its name, a line on what it is, and more at its [end].
- * [isDestructive]: it deletes something, so it's red.
- */
+/** A row that does something, with an [icon] before its name. */
 @Composable
-fun PlainRow(
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    @DrawableRes icon: Int? = null,
-    summary: String? = null,
-    isEnabled: Boolean = true,
-    isDestructive: Boolean = false,
-    hold: Hold? = null,
-    end: (@Composable () -> Unit)? = null,
-) = ListItem(
+fun PlainRow(title: String, onClick: () -> Unit, @DrawableRes icon: Int, isEnabled: Boolean = true) = ListItem(
     onClick,
-    modifier.semantics { role = Role.Button },
+    Modifier.semantics { role = Role.Button },
     isEnabled,
-    leadingContent = icon?.let { { AppIcon(it) } },
-    trailingContent = end,
-    supportingContent = summary?.let { { Text(it) } },
+    leadingContent = { AppIcon(icon) },
     verticalAlignment = RowAlignment,
-    onLongClick = hold?.onHold,
-    onLongClickLabel = hold?.label,
-    shapes = plainShapes(),
-    colors = plainColors().let {
-        val red = MaterialTheme.colorScheme.error
-        if (isDestructive) it.copy(contentColor = red, leadingContentColor = red) else it
-    },
-) { Text(title) }
-
-/** Any other row that opens or picks something: [content] with something before it, such as a picture, [below] it and at its [end]. */
-@Composable
-fun PlainRow(
-    onClick: () -> Unit,
-    lead: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    below: (@Composable () -> Unit)? = null,
-    hold: Hold? = null,
-    onClickLabel: String? = null,
-    isEnabled: Boolean = true,
-    end: (@Composable () -> Unit)? = null,
-    contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
-    content: @Composable () -> Unit,
-) = ListItem(
-    onClick,
-    modifier.semantics {
-        role = Role.Button
-        // Material's row has no parameter for it.
-        if (onClickLabel != null) onClick(onClickLabel, null)
-    },
-    isEnabled,
-    onLongClick = hold?.onHold,
-    onLongClickLabel = hold?.label,
-    leadingContent = lead,
-    trailingContent = end,
-    supportingContent = below,
     shapes = plainShapes(),
     colors = plainColors(),
-    contentPadding = contentPadding,
-    content = content,
-)
+) { Text(title) }
 
 /** Turns something on and off. [summary] says what it does, or why it can't be changed at the moment. */
 @Composable

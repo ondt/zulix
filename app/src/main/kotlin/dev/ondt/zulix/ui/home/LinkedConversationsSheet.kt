@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,9 +17,10 @@ import dev.ondt.zulix.core.store.LinkedConversation
 import dev.ondt.zulix.core.store.LinkedConversations
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.PlainRow
-import dev.ondt.zulix.ui.components.SheetHeading
+import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.person.HasSheet
@@ -42,7 +42,7 @@ internal fun LinkedConversationsSheet(links: LinkedConversations, realm: RealmSt
             goTo { onNavigate(linked.messageId?.let(linked.topic::toMessage) ?: linked.topic.toScreen()) }
         }
         SheetTitle(AnnotatedString(title), below = { Text(stringResource(R.string.topic_links_saved_only)) })
-        LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 8.dp)) {
+        LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 4.dp)) {
             section(R.string.topic_links_to, links.linksTo, realm, open)
             section(R.string.topic_linked_from, links.linkedFrom, realm, open)
         }
@@ -56,8 +56,10 @@ private fun LazyListScope.section(
     onOpen: (LinkedConversation) -> Unit,
 ) {
     if (topics.isEmpty()) return
-    item { SheetHeading(heading) }
-    items(topics) { linked ->
-        PlainRow({ onOpen(linked) }, hold = rememberHold(HasSheet.Talk(linked.topic))) { ConversationPath(linked.topic, realm) }
+    item { GroupHeading(stringResource(heading)) }
+    groupItems(topics) { linked, shapes ->
+        GroupRow(onClick = {
+            onOpen(linked)
+        }, hold = rememberHold(HasSheet.Talk(linked.topic)), shapes = shapes) { ConversationPath(linked.topic, realm) }
     }
 }

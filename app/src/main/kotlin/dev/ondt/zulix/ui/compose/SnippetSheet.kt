@@ -215,7 +215,7 @@ private fun SnippetList(
             shown,
             mark,
             onPick,
-            Modifier.padding(horizontal = GroupMargin).padding(bottom = GroupMargin),
+            Modifier.padding(horizontal = SheetMargin).padding(bottom = GroupMargin),
         )
         if (shown.isEmpty()) GroupNote(stringResource(R.string.snippets_none_found))
     } else {

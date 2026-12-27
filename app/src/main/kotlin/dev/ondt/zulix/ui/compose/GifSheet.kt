@@ -53,9 +53,9 @@ import dev.ondt.zulix.core.model.GifSource
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.EmptyState
-import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.PillField
+import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SmallSpinner
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -187,7 +187,7 @@ internal fun GifSheet(picker: GifPicker, onPick: (Gif) -> Unit, onDismiss: () ->
                 stringResource(R.string.gif_search, picker.provider.title),
                 stringResource(R.string.search_clear),
                 isActive = picker.words.text.isNotEmpty(),
-                Modifier.fillMaxWidth().padding(horizontal = GroupMargin).padding(bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(bottom = 8.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             ) { AppIcon(R.drawable.ic_symbol_search) }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
@@ -243,7 +243,7 @@ private fun GifGrid(picker: GifPicker, gifs: List<Gif>, onPick: (Gif) -> Unit) {
         GridCells.Adaptive(NarrowestGif),
         Modifier.fillMaxSize().alpha(if (picker.isFinding) 0.5f else 1f),
         grid,
-        PaddingValues(horizontal = GroupMargin),
+        PaddingValues(horizontal = SheetMargin),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {

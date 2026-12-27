@@ -63,9 +63,8 @@ import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.JoinedFields
-import dev.ondt.zulix.ui.components.NoSidePadding
-import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.SecretField
 import dev.ondt.zulix.ui.components.SheetMargin
@@ -339,18 +338,19 @@ private fun ExportSheet(viewModel: DataExportViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                PlainSwitch(
-                    stringResource(R.string.export_encrypt),
-                    viewModel.isEncrypted,
-                    { viewModel.isEncrypted = it },
-                    summary = if (viewModel.isEncrypted) {
-                        pluralStringResource(R.plurals.export_password_note, SHORTEST_PASSWORD, SHORTEST_PASSWORD)
-                    } else {
-                        stringResource(R.string.export_plain_note)
-                    },
-                    isEnabled = !viewModel.isRunning,
-                    contentPadding = NoSidePadding,
-                )
+                Group(sideMargin = 0.dp, bottomMargin = 0.dp) {
+                    GroupSwitch(
+                        stringResource(R.string.export_encrypt),
+                        viewModel.isEncrypted,
+                        { viewModel.isEncrypted = it },
+                        summary = if (viewModel.isEncrypted) {
+                            pluralStringResource(R.plurals.export_password_note, SHORTEST_PASSWORD, SHORTEST_PASSWORD)
+                        } else {
+                            stringResource(R.string.export_plain_note)
+                        },
+                        isEnabled = !viewModel.isRunning,
+                    )
+                }
                 if (viewModel.isEncrypted) NewPassword(viewModel, ::export)
                 viewModel.error?.let { RequestError(stringResource(it)) }
             }

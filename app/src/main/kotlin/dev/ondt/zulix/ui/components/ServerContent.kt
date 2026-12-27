@@ -146,7 +146,7 @@ fun <T : Any> ServerContentView(
 
         error == null -> LoadingSpinner(modifier, isSlow = from.hasFailed)
 
-        isCompact -> Column(modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+        isCompact -> Column(modifier.padding(horizontal = if (LocalIsOnSheet.current) SheetMargin else 20.dp, vertical = 4.dp)) {
             if (failure != null) Text(failure, color = MaterialTheme.colorScheme.error)
             Text(
                 errorMessage(error),

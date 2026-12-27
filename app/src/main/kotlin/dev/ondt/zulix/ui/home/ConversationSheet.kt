@@ -35,8 +35,9 @@ import dev.ondt.zulix.ui.LocalHere
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.channel.HomeShortcuts
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.HalfOpenSheet
-import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
@@ -113,37 +114,37 @@ internal fun DirectSheet(
     val hasUnread = remember(conversation) { realm.unreads.count(conversation) > 0 }
     val canAdd = remember(conversation) { viewModel.canAddToHomeScreen() }
     var showsPeople by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
         SheetTitle { modifier ->
             val style = MaterialTheme.typography.titleLarge
             ConversationPath(conversation, realm, modifier, maxLines = Int.MAX_VALUE, style, names = conversationName(conversation, realm))
         }
-        Column(Modifier.padding(bottom = 8.dp)) {
+        Group {
             OpenConversationRow(conversation, onNavigate)
             if (hasUnread) {
-                PlainRow(
+                GroupRow(
                     stringResource(R.string.mark_all_read),
-                    { leave { viewModel.markRead(conversation) } },
+                    onClick = { leave { viewModel.markRead(conversation) } },
                     icon = R.drawable.ic_symbol_mark_chat_read,
                 )
             }
-            PlainRow(
+            GroupRow(
                 stringResource(if (isGroup) R.string.group_people else R.string.person_open_short),
-                { showsPeople = true },
+                onClick = { showsPeople = true },
                 icon = if (isGroup) R.drawable.ic_symbol_group else R.drawable.ic_symbol_person,
             )
-            PlainRow(
+            GroupRow(
                 stringResource(R.string.copy_link_to_conversation),
-                {
+                onClick = {
                     viewModel.link(conversation)?.let(copy)
                     leave {}
                 },
                 icon = R.drawable.ic_symbol_link,
             )
             if (canAdd) {
-                PlainRow(
+                GroupRow(
                     stringResource(R.string.add_to_home_screen),
-                    { leave { viewModel.addToHomeScreen(conversation) } },
+                    onClick = { leave { viewModel.addToHomeScreen(conversation) } },
                     icon = R.drawable.ic_symbol_add_to_home_screen,
                 )
             }
@@ -167,9 +168,9 @@ internal fun OpenConversationRow(conversation: Conversation, onNavigate: (Screen
     // As it opened, or the row would go before the sheet does.
     val isElsewhere = remember(conversation) { here() != conversation }
     if (isElsewhere) {
-        PlainRow(
+        GroupRow(
             stringResource(R.string.action_open_conversation),
-            { goTo { onNavigate(conversation.toScreen()) } },
+            onClick = { goTo { onNavigate(conversation.toScreen()) } },
             icon = R.drawable.ic_symbol_forum,
         )
     }

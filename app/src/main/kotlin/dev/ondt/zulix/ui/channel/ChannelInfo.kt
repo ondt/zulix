@@ -176,7 +176,7 @@ private val Channel.kind get() = when {
  */
 @Composable
 internal fun ChannelFacts(channel: Channel, realm: RealmState) = Column(
-    Modifier.fillMaxWidth().padding(start = SheetMargin, end = SheetMargin, top = 8.dp, bottom = 12.dp),
+    Modifier.fillMaxWidth().padding(start = SheetMargin, end = SheetMargin, top = 4.dp, bottom = 16.dp),
     Arrangement.spacedBy(12.dp),
 ) {
     val access = when {

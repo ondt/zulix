@@ -50,6 +50,7 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Hold
 import dev.ondt.zulix.ui.components.PersonName
 import dev.ondt.zulix.ui.components.UserPicture
+import dev.ondt.zulix.ui.components.groupTextMargin
 import dev.ondt.zulix.ui.content.HeldLink
 import dev.ondt.zulix.ui.content.HoldMenuSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -220,7 +221,7 @@ private fun FormattedFact(@DrawableRes icon: Int, html: String, label: String) =
 /** What matters least: when [user] joined, and their ID. */
 @Composable
 internal fun PersonFootnotes(user: User, copy: (String) -> Unit) = Column(
-    Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = 4.dp),
+    Modifier.fillMaxWidth().padding(start = groupTextMargin, end = groupTextMargin, bottom = 4.dp),
 ) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     val style = MaterialTheme.typography.bodyMedium

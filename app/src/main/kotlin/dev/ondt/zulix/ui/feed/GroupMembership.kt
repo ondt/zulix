@@ -59,7 +59,7 @@ internal fun MembershipButton(group: UserGroup, realm: RealmState, isMember: Boo
     // The button changes with the event that says so.
     LaunchedEffect(request.isDone) { if (request.isDone) request.reset() }
     fun set(isMember: Boolean) = viewModel.setMember(group, realm.selfUserId, isMember)
-    Column(Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(top = 4.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(bottom = 12.dp)) {
         if (isMember) {
             FilledTonalButton({ isAsking = true }, ButtonDefaults.shapes(), Modifier.fillMaxWidth(), enabled = !request.isRunning) {
                 BusyLabel(stringResource(R.string.group_leave), request.isRunning, LocalContentColor.current)

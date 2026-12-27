@@ -38,14 +38,12 @@ import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.ListedChannel
 import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.PageTopBar
-import dev.ondt.zulix.ui.components.PlainRow
-import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
-import dev.ondt.zulix.ui.components.SheetDivider
 import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.TextWithNames
 import dev.ondt.zulix.ui.components.behindGestureBar
@@ -165,30 +163,33 @@ private fun ExceptionSheet(
     val settings = realm.settings
     val hasPushes = realm.accountRules.hasPushes
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = channel.name) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
             ChannelTitle(channel, canHold = true)
-            for (kind in ChannelNotification.entries) {
-                val isOn = settings.notifies(channel, kind) ?: continue
-                val isFixed = kind == ChannelNotification.PUSH && !hasPushes
-                PlainSwitch(
-                    stringResource(kind.title),
-                    isOn,
-                    { onSet(channelId, kind, it) },
-                    summary = when {
-                        isFixed -> stringResource(R.string.notify_no_pushes)
-                        kind == ChannelNotification.WILDCARDS -> stringResource(R.string.notify_wildcards_summary)
-                        else -> null
-                    },
-                    isEnabled = !isFixed,
+            Group {
+                for (kind in ChannelNotification.entries) {
+                    val isOn = settings.notifies(channel, kind) ?: continue
+                    val isFixed = kind == ChannelNotification.PUSH && !hasPushes
+                    GroupSwitch(
+                        stringResource(kind.title),
+                        isOn,
+                        { onSet(channelId, kind, it) },
+                        summary = when {
+                            isFixed -> stringResource(R.string.notify_no_pushes)
+                            kind == ChannelNotification.WILDCARDS -> stringResource(R.string.notify_wildcards_summary)
+                            else -> null
+                        },
+                        isEnabled = !isFixed,
+                    )
+                }
+            }
+            Group {
+                GroupRow(
+                    stringResource(R.string.notify_exception_reset),
+                    onClick = { asksReset = true },
+                    icon = R.drawable.ic_symbol_restart_alt,
+                    isEnabled = settings.isException(channel),
                 )
             }
-            SheetDivider()
-            PlainRow(
-                stringResource(R.string.notify_exception_reset),
-                { asksReset = true },
-                icon = R.drawable.ic_symbol_restart_alt,
-                isEnabled = settings.isException(channel),
-            )
         }
     }
     if (asksReset) {

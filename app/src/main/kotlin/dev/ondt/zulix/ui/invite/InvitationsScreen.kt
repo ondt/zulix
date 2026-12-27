@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -39,12 +41,12 @@ import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.EmptyMessage
+import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.NoMatches
-import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
@@ -238,27 +240,33 @@ private fun InvitationSheet(invitation: Invitation, realm: RealmState, onAsk: (I
         val share = rememberShare()
         val canManage = realm.canManage(invitation)
         val link = invitation.link
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 4.dp)) {
             SheetTitle(AnnotatedString(title), start = { AppIcon(invitation.icon) }) { InvitationFacts(invitation, realm) }
-            if (link == null) {
-                PlainRow(
-                    stringResource(R.string.invitation_send_again),
-                    { close { onAsk(InvitationQuestion.SEND_AGAIN) } },
-                    icon = R.drawable.ic_symbol_send,
+            Group {
+                if (link == null) {
+                    GroupRow(
+                        stringResource(R.string.invitation_send_again),
+                        onClick = { close { onAsk(InvitationQuestion.SEND_AGAIN) } },
+                        icon = R.drawable.ic_symbol_send,
+                        isEnabled = canManage,
+                    )
+                } else {
+                    GroupRow(stringResource(R.string.link_share), onClick = { close { share(link) } }, icon = R.drawable.ic_symbol_share)
+                    GroupRow(
+                        stringResource(R.string.link_copy),
+                        onClick = { close { copy(link) } },
+                        icon = R.drawable.ic_symbol_content_copy,
+                    )
+                }
+                GroupRow(
+                    stringResource(R.string.invitation_revoke),
+                    onClick = { close { onAsk(InvitationQuestion.REVOKE) } },
+                    icon = R.drawable.ic_symbol_delete,
+                    summary = if (canManage) null else stringResource(R.string.invitation_owners_only),
                     isEnabled = canManage,
+                    color = if (canManage) MaterialTheme.colorScheme.error else Color.Unspecified,
                 )
-            } else {
-                PlainRow(stringResource(R.string.link_share), { close { share(link) } }, icon = R.drawable.ic_symbol_share)
-                PlainRow(stringResource(R.string.link_copy), { close { copy(link) } }, icon = R.drawable.ic_symbol_content_copy)
             }
-            PlainRow(
-                stringResource(R.string.invitation_revoke),
-                { close { onAsk(InvitationQuestion.REVOKE) } },
-                icon = R.drawable.ic_symbol_delete,
-                summary = if (canManage) null else stringResource(R.string.invitation_owners_only),
-                isEnabled = canManage,
-                isDestructive = canManage,
-            )
         }
     }
 }

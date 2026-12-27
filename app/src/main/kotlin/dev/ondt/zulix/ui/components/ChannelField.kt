@@ -122,7 +122,7 @@ fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, onDismiss:
                 shown,
                 mark,
                 pick,
-                Modifier.padding(horizontal = GroupMargin).padding(bottom = 8.dp),
+                Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
             )
             LazyColumn(Modifier.fillMaxSize().sliced(rememberSlices(list, LocalBuiltInParts.current)), list) {
                 groupItems(shown, key = { it.id }) { channel, shapes ->
