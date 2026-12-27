@@ -26,17 +26,18 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canReactivate
 import dev.ondt.zulix.data.FileDownloads
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.PersonName
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.rememberFullSheetState
-import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberSheetLeaver
+import dev.ondt.zulix.ui.person.opensHeld
+import dev.ondt.zulix.ui.person.sheet
 
 /** What you can do with [bot], which is yours. Its key and the questions show on top of it. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,7 +50,6 @@ internal fun BotSheet(
     onAsk: (BotQuestion) -> Unit,
     onDismiss: () -> Unit,
 ) = AppBottomSheet(onDismiss, rememberFullSheetState(), title = bot.name) {
-    val close = rememberSheetCloser()
     val goTo = rememberSheetLeaver()
     val request = viewModel.request
     val isFree = !request.isRunning
@@ -60,9 +60,9 @@ internal fun BotSheet(
         // The picture is higher than the title's line, so the row makes room for it.
         SheetTitle { modifier ->
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(bot.avatarUrl?.let { absoluteUrl(it) }, 64.dp)
+                UserPicture(bot, 64.dp)
                 Column {
-                    Text(bot.name, modifier, style = MaterialTheme.typography.titleLarge)
+                    PersonName(bot.id, realm, modifier.opensHeld(bot.sheet()), style = MaterialTheme.typography.titleLarge)
                     CompositionLocalProvider(
                         LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
                         LocalTextStyle provides MaterialTheme.typography.bodyMedium,

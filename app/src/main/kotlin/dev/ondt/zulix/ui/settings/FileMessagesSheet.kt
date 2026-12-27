@@ -35,6 +35,7 @@ import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
+import dev.ondt.zulix.ui.components.PersonName
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.SheetTitle
@@ -181,13 +182,17 @@ private fun PlaceRow(place: MessagePlace, realm: RealmState, onOpen: () -> Unit)
     onOpen,
     hold = rememberHold(HasSheet.Talk(place.conversation)),
     below = {
-        val isMuted = place.senderId in realm.mutedUserIds
-        val name = if (isMuted) stringResource(R.string.widget_muted_user) else realm.users[place.senderId]?.name ?: place.senderName
         val date = Times.shortDate(Times.day(place.sentAt))
         val time = Times.time(place.sentAt, use24HourTime(realm.settings))
         // A long name is cut, never the time.
         Row {
-            Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sender = Modifier.weight(1f, fill = false)
+            if (place.senderId in realm.mutedUserIds || place.senderId !in realm.users) {
+                val name = if (place.senderId in realm.users) stringResource(R.string.widget_muted_user) else place.senderName
+                Text(name, sender, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                PersonName(place.senderId, realm, sender)
+            }
             Text(stringResource(R.string.uploads_message_when, date, time), maxLines = 1)
         }
     },

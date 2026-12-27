@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -14,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +31,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -44,7 +41,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
-import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.allMembers
@@ -52,18 +48,15 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.core.session.directCandidates
-import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.LocalPlace
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.BotMark
-import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.NameWithState
+import dev.ondt.zulix.ui.components.ListedChannel
+import dev.ondt.zulix.ui.components.ListedPerson
+import dev.ondt.zulix.ui.components.ListedPicture
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PersonPill
@@ -80,13 +73,9 @@ import dev.ondt.zulix.ui.components.selectsPills
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.compose.rank
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
-import dev.ondt.zulix.ui.feed.StatusEmoji
-import dev.ondt.zulix.ui.feed.StatusEmojiView
-import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.rememberHold
-import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
 import kotlinx.coroutines.Dispatchers
@@ -362,34 +351,22 @@ private fun RecipientPicker(
             groupItems(section, key = ::pickerKey, contentType = { it::class }) { row, shapes ->
                 val takesEnter = row === marked
                 when (row) {
-                    is Channel -> PickerRow(
-                        row.name,
-                        { onPickChannel(row) },
-                        HasSheet.InChannel(row.id),
+                    is Channel -> ListedChannel(
+                        row,
                         shapes,
+                        onClick = { onPickChannel(row) },
                         takesEnter = takesEnter,
-                        state = row.shownVisibility,
-                    ) {
-                        // In line with the people's pictures.
-                        Box(Modifier.size(28.dp), Alignment.Center) { ChannelIcon(row, size = 20.dp) }
-                    }
+                        iconRoom = ListedPicture,
+                    )
 
-                    is User -> PickerRow(
-                        row.name,
-                        { pick(listOf(row.id)) },
-                        row.sheet(),
-                        shapes,
-                        realm.statusEmojiOf(row.id),
-                        takesEnter,
-                        isBot = row.isBot,
-                    ) { Avatar(row.avatarUrl?.let { absoluteUrl(it) }, 28.dp) }
+                    is User -> ListedPerson(row, realm, shapes, onClick = { pick(listOf(row.id)) }, takesEnter = takesEnter)
 
                     is GroupToAdd -> GroupRow(
                         onClick = { pick(row.added) },
                         hold = rememberHold(HasSheet.Group(row.group.id)),
                         shapes = shapes,
                         takesEnter = takesEnter,
-                        lead = { Box(Modifier.size(28.dp), Alignment.Center) { AppIcon(R.drawable.ic_symbol_group) } },
+                        lead = { Box(Modifier.size(ListedPicture), Alignment.Center) { AppIcon(R.drawable.ic_symbol_group) } },
                         below = { Text(pluralStringResource(R.plurals.send_to_adds, row.added.size, row.added.size)) },
                     ) { Text(row.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
@@ -425,24 +402,3 @@ private const val WITHIN = 2
 /** Those with all of [words] in their name, the best first, and otherwise in the order they were. */
 internal fun <T> List<Choice<T>>.matching(words: List<String>): List<Choice<T>> =
     if (words.isEmpty()) this else filter { it.matches(words) }.groupBy { fit(it.folded, words) }.toSortedMap().values.flatten()
-
-@Composable
-internal fun PickerRow(
-    name: String,
-    onClick: () -> Unit,
-    held: HasSheet,
-    shapes: ListItemShapes,
-    status: StatusEmoji? = null,
-    takesEnter: Boolean = false,
-    /** Of a channel. */
-    state: TopicVisibility? = null,
-    isBot: Boolean = false,
-    icon: @Composable () -> Unit,
-) = GroupRow(onClick = onClick, hold = rememberHold(held), shapes = shapes, takesEnter = takesEnter, lead = icon) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        NameWithState(AnnotatedString(name), state, Modifier.weight(1f, fill = false))
-        // As in the web app's typeahead_list_item.hbs.
-        if (status != null) StatusEmojiView(status)
-        if (isBot) BotMark()
-    }
-}

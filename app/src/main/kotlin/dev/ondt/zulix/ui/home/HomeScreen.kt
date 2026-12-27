@@ -62,9 +62,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -90,10 +92,8 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Stillness
 import dev.ondt.zulix.ui.TabCrossfade
 import dev.ondt.zulix.ui.TabSwitch
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppMenu
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BesideButton
 import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
@@ -106,6 +106,7 @@ import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.UnreadCount
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
@@ -749,7 +750,7 @@ private fun YourRow(realm: RealmState) {
         verticalAlignment = ListItemDefaults.verticalAlignment(),
         lead = {
             WithPresence({ presence }, MaterialTheme.colorScheme.surfaceContainer) {
-                Avatar(self.avatarUrl?.let { absoluteUrl(it) }, 40.dp)
+                UserPicture(self, 40.dp)
             }
         },
         below = if (statusText.isEmpty()) null else ({ Text(statusText, maxLines = 2, overflow = TextOverflow.Ellipsis) }),
@@ -812,7 +813,21 @@ internal val Conversation.nameStyle: FontStyle?
 @Composable
 internal fun conversationNameText(conversation: Conversation, realm: RealmState): AnnotatedString = when (conversation) {
     is Conversation.Topic -> topicNameText(conversation.topic, realm)
-    is Conversation.Direct -> AnnotatedString(realm.directName(conversation))
+    is Conversation.Direct -> directNameText(realm.directName(conversation), conversation)
+}
+
+/** The [names] of a direct conversation, with "(you)" behind your own. */
+@Composable
+internal fun directNameText(names: String, conversation: Conversation.Direct): AnnotatedString {
+    if (conversation.otherUserIds.isNotEmpty()) return AnnotatedString(names)
+    val note = SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant)
+    val you = stringResource(R.string.you_marker)
+    return remember(names, note, you) {
+        buildAnnotatedString {
+            append(names)
+            withStyle(note) { append(" $you") }
+        }
+    }
 }
 
 /**
@@ -848,7 +863,7 @@ internal fun DirectAvatar(
         GroupSquare(size.dp, color = square)
     } else {
         val user = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
-        val picture = @Composable { Avatar(user?.avatarUrl?.let { absoluteUrl(it) }, size.dp) }
+        val picture = @Composable { UserPicture(user, size.dp) }
         if (user == null || presenceOf == null) {
             picture()
         } else {

@@ -34,10 +34,10 @@ import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.Reactor
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.reactor
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.SheetMargin
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithDeactivation
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.holdable
@@ -59,8 +59,8 @@ internal object PersonRowSizes {
 /**
  * Someone in a sheet that lists people: their picture and name, with more [beside] or [below] the
  * name. With something below it, the picture is by the name's line, as in a message, not in the
- * middle of the row. A tap opens their card with [onOpen], and so does holding it. With [presenceOf], it also shows whether they're around, their
- * status emoji, and which one is you or a bot.
+ * middle of the row. A tap opens their card with [onOpen], and so does holding it. With [presenceOf], it also shows whether they're around
+ * and their status emoji.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,7 +88,7 @@ internal fun PersonRow(
     if (person.isMuted) {
         MutedAvatar(PersonRowSizes.Avatar, picture)
     } else {
-        val avatar = @Composable { Avatar(user?.avatarUrl?.let { absoluteUrl(it) }, PersonRowSizes.Avatar, picture) }
+        val avatar = @Composable { UserPicture(user, PersonRowSizes.Avatar, picture) }
         if (user == null || presenceOf == null) {
             WithDeactivation(user, BottomSheetDefaults.ContainerColor, avatar)
         } else {
@@ -97,7 +97,7 @@ internal fun PersonRow(
     }
     Column(Modifier.weight(1f)) {
         val name = reactorNamer()(person)
-        if (presenceOf == null) Name(AnnotatedString(name)) else NameWithDetails(name, person, user, realm)
+        NameWithDetails(name, person, user, realm, hasStatus = presenceOf != null)
         below?.invoke(this)
     }
     beside()
@@ -114,14 +114,14 @@ private fun Name(name: AnnotatedString, modifier: Modifier = Modifier, icons: Ma
 )
 
 @Composable
-private fun NameWithDetails(name: String, person: Reactor, user: User?, realm: RealmState) =
+private fun NameWithDetails(name: String, person: Reactor, user: User?, realm: RealmState, hasStatus: Boolean) =
     Row(verticalAlignment = Alignment.CenterVertically) {
         val (text, icons) = namesWithStatus(
             listOf(
                 NameWithStatus(
                     name,
-                    if (person.isMuted) null else realm.statusEmojiOf(person.userId),
-                    if (person.userId == realm.selfUserId) stringResource(R.string.you_marker) else null,
+                    if (person.isMuted || !hasStatus) null else realm.statusEmojiOf(person.userId),
+                    if (person.userId == realm.selfUserId && !person.isYou) stringResource(R.string.you_marker) else null,
                 ),
             ),
             SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant),

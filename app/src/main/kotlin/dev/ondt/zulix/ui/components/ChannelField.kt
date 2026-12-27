@@ -39,7 +39,6 @@ import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.ui.LocalBuiltInParts
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.newconversation.Choice
-import dev.ondt.zulix.ui.newconversation.PickerRow
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
 import dev.ondt.zulix.ui.person.HasSheet
@@ -127,16 +126,7 @@ fun ChannelPicker(channels: List<Channel>, onPick: (Channel) -> Unit, onDismiss:
             )
             LazyColumn(Modifier.fillMaxSize().sliced(rememberSlices(list, LocalBuiltInParts.current)), list) {
                 groupItems(shown, key = { it.id }) { channel, shapes ->
-                    PickerRow(
-                        channel.name,
-                        { pick(channel) },
-                        HasSheet.InChannel(channel.id),
-                        shapes,
-                        takesEnter = channel === shown.getOrNull(mark.index),
-                        state = channel.shownVisibility,
-                    ) {
-                        ChannelIcon(channel, size = 20.dp)
-                    }
+                    ListedChannel(channel, shapes, onClick = { pick(channel) }, takesEnter = channel === shown.getOrNull(mark.index))
                 }
                 if (shown.isEmpty()) item { NoMatches() }
             }

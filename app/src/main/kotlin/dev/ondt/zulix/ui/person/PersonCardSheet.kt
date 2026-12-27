@@ -37,14 +37,13 @@ import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.NoPresence
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
@@ -142,7 +141,7 @@ fun PersonCardSheet(
                     ProfilePicture(user, PictureSize, enlarged::open, Modifier.enlarges(enlarged))
                 } else {
                     // Someone you can't see still has a picture, the server's stand-in for it.
-                    Avatar(person?.avatarUrl?.let { absoluteUrl(it) }, PictureSize)
+                    UserPicture(person, PictureSize)
                 }
             }
             when {

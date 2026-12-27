@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.createchannel
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.pluralStringResource
@@ -35,14 +33,12 @@ import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canRead
 import dev.ondt.zulix.core.session.shownVisibility
-import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
-import dev.ondt.zulix.ui.components.ChannelIcon
-import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
-import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.ListedChannel
+import dev.ondt.zulix.ui.components.ListedPerson
+import dev.ondt.zulix.ui.components.ListedPicture
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PathText
@@ -58,15 +54,9 @@ import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.PickerChoices
-import dev.ondt.zulix.ui.newconversation.PickerRow
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
-import dev.ondt.zulix.ui.person.HasSheet
-import dev.ondt.zulix.ui.person.rememberHold
-import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.whocan.GroupAndButtons
-import dev.ondt.zulix.ui.whocan.PersonAndButtons
-import dev.ondt.zulix.ui.whocan.PictureSize
 import dev.ondt.zulix.ui.whocan.RemoveButton
 import dev.ondt.zulix.ui.whocan.rememberOpeningFocus
 import kotlinx.coroutines.Dispatchers
@@ -137,9 +127,13 @@ fun NewChannelSubscribersScreen(onBack: () -> Unit, viewModel: NewChannelViewMod
                     }
                 }
                 groupItems(left, key = { it.user.id }, contentType = { "subscriber" }, modifier = { animatedRow() }) { one, shapes ->
-                    PersonAndButtons(one.user, realm, shapes, one.from?.let { { From(it, realm) } }) {
-                        RemoveButton(one.user.name) { form.remove(one.user, realm) }
-                    }
+                    ListedPerson(
+                        one.user,
+                        realm,
+                        shapes,
+                        below = one.from?.let { { From(it, realm) } },
+                        buttons = { RemoveButton(one.user.name) { form.remove(one.user, realm) } },
+                    )
                 }
                 if (found.isEmpty() && left.isEmpty() && words.isNotEmpty() && offered != null) item(key = "none") { NoMatches() }
             }
@@ -205,41 +199,16 @@ private fun keyOf(value: Any): String = when (value) {
 private fun FoundRow(value: Any, realm: RealmState, shapes: ListItemShapes, takesEnter: Boolean, onPick: () -> Unit) = when (value) {
     is UserGroup -> GroupAndButtons(value, realm, shapes, takesEnter, onPick)
 
-    is Channel -> ChannelRow(
+    is Channel -> ListedChannel(
         value,
-        value.subscriberCount?.let { pluralStringResource(R.plurals.new_channel_of_channel, it, it) },
         shapes,
-        takesEnter,
-        onPick,
+        onClick = onPick,
+        takesEnter = takesEnter,
+        iconRoom = ListedPicture,
+        below = value.subscriberCount?.let { { Text(pluralStringResource(R.plurals.new_channel_of_channel, it, it)) } },
     )
 
-    else -> {
-        val user = value as User
-        PickerRow(user.name, onPick, user.sheet(), shapes, takesEnter = takesEnter, isBot = user.isBot) {
-            Avatar(user.avatarUrl?.let { absoluteUrl(it) }, PictureSize)
-        }
-    }
-}
-
-@Composable
-private fun ChannelRow(
-    channel: Channel,
-    about: String?,
-    shapes: ListItemShapes,
-    takesEnter: Boolean = false,
-    onClick: (() -> Unit)? = null,
-    buttons: (@Composable () -> Unit)? = null,
-) {
-    val hold = rememberHold(HasSheet.InChannel(channel.id))
-    GroupRow(
-        onClick = onClick ?: hold?.onHold,
-        hold = hold,
-        shapes = shapes,
-        takesEnter = takesEnter,
-        lead = { Box(Modifier.size(PictureSize), Alignment.Center) { ChannelIcon(channel, size = 20.dp) } },
-        below = about?.let { { Text(it) } },
-        buttons = buttons?.let { { it() } },
-    ) { ChannelName(channel) }
+    else -> ListedPerson(value as User, realm, shapes, onClick = onPick, takesEnter = takesEnter)
 }
 
 /** A group or channel that was added. */
@@ -260,10 +229,16 @@ private fun SourceRow(source: Added, form: NewChannelForm, realm: RealmState, sh
                 !form.isLoaded(source) -> stringResource(R.string.new_channel_of_channel_loading)
                 else -> form.people(source, realm).size.let { pluralStringResource(R.plurals.new_channel_of_channel, it, it) }
             }
-            ChannelRow(channel, about, shapes) {
-                if (hasFailed) TextAction(stringResource(R.string.retry), { onRetry(source) })
-                RemoveButton(channel.name) { form.remove(source, realm) }
-            }
+            ListedChannel(
+                channel,
+                shapes,
+                iconRoom = ListedPicture,
+                below = { Text(about) },
+                buttons = {
+                    if (hasFailed) TextAction(stringResource(R.string.retry), { onRetry(source) })
+                    RemoveButton(channel.name) { form.remove(source, realm) }
+                },
+            )
         }
 
         is Added.Person -> Unit

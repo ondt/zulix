@@ -37,16 +37,15 @@ import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.userIds
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Times
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppDatePicker
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupPick
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.NoSidePadding
+import dev.ondt.zulix.ui.components.PersonName
 import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.PickOneSheet
 import dev.ondt.zulix.ui.components.PlainChoice
@@ -57,6 +56,7 @@ import dev.ondt.zulix.ui.components.SheetButtons
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.ShowMarked
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberEnterMark
@@ -297,7 +297,8 @@ private fun PeopleSheet(field: ProfileField, now: List<Int>, realm: RealmState, 
                         shapes,
                         takesEnter = user === shown.getOrNull(mark.index),
                         hold = rememberHold(user.sheet()),
-                    ) { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 32.dp) }
+                        picture = { UserPicture(user, 32.dp) },
+                    ) { PersonName(user.id, realm) }
                 }
                 if (shown.isEmpty()) item { NoMatches() }
             }

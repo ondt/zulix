@@ -297,5 +297,5 @@ internal class TopicSheetViewModel @Inject constructor(shown: ShownLogin, privat
 @Composable
 internal fun conversationName(conversation: Conversation, realm: RealmState): AnnotatedString = when (conversation) {
     is Conversation.Topic -> topicNameText(conversation.topic, realm)
-    is Conversation.Direct -> AnnotatedString(realm.directNames(conversation).joinToString(", "))
+    is Conversation.Direct -> directNameText(realm.directNames(conversation).joinToString(), conversation)
 }

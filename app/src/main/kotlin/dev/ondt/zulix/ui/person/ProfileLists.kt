@@ -49,7 +49,6 @@ import dev.ondt.zulix.ui.channel.UnsubscribeDialog
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.ChannelPicker
@@ -59,7 +58,7 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Hold
-import dev.ondt.zulix.ui.components.NamedChannel
+import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.Question
@@ -67,6 +66,7 @@ import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.animatedRow
+import dev.ondt.zulix.ui.components.NamedChannel
 import dev.ondt.zulix.ui.components.channelPresses
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberEnterMark
@@ -78,7 +78,6 @@ import dev.ondt.zulix.ui.content.ContentDirectory
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.newconversation.Choice
-import dev.ondt.zulix.ui.newconversation.PickerRow
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
 import java.text.Collator
@@ -491,13 +490,13 @@ private fun GroupPicker(groups: List<UserGroup>, directory: ContentDirectory, on
             )
             LazyColumn(Modifier.fillMaxSize(), list) {
                 groupItems(shown, key = { it.id }) { group, shapes ->
-                    PickerRow(
-                        directory.groupName(group),
-                        { pick(group) },
-                        HasSheet.Group(group.id),
-                        shapes,
+                    GroupRow(
+                        onClick = { pick(group) },
+                        hold = rememberHold(HasSheet.Group(group.id)),
+                        shapes = shapes,
                         takesEnter = group === shown.getOrNull(mark.index),
-                    ) { AppIcon(R.drawable.ic_symbol_group) }
+                        lead = { AppIcon(R.drawable.ic_symbol_group) },
+                    ) { Text(directory.groupName(group), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 if (shown.isEmpty()) item { NoMatches() }
             }

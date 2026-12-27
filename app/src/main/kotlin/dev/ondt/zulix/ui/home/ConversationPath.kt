@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.LocalContentColor
@@ -21,11 +22,11 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.LocalNameLinks
 import dev.ondt.zulix.ui.components.PathText
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.centeredOnLine
 import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.topicNameText
@@ -89,19 +90,25 @@ internal fun DirectPath(
 ) = Row(modifier, Arrangement.spacedBy(8.dp)) {
     val size = with(LocalDensity.current) { pictureSize.toDp() }
     val picture = Modifier.centeredOnLine(style)
+    val person = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
     if (conversation.otherUserIds.size > 1) {
         AppIcon(R.drawable.ic_symbol_group, picture, size, groupColor)
     } else {
-        val person = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
-        Avatar(person?.avatarUrl?.let { absoluteUrl(it) }, size, picture)
+        UserPicture(person, size, picture)
     }
-    Text(
-        names,
-        Modifier.weight(1f, fill = false),
-        color = LocalContentColor.current,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-        style = style,
-        inlineContent = icons,
-    )
+    Row(Modifier.weight(1f, fill = false)) {
+        Text(
+            names,
+            Modifier.weight(1f, fill = false),
+            color = LocalContentColor.current,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            style = style,
+            inlineContent = icons,
+        )
+        // Unless the names have it, as they do between others.
+        if (icons.isEmpty() && conversation.otherUserIds.size == 1 && person?.isBot == true) {
+            Box(Modifier.centeredOnLine(style)) { BotMark() }
+        }
+    }
 }

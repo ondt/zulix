@@ -5,7 +5,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.TextFieldState
@@ -47,22 +46,20 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.EmojiSection
-import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.allChoices
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.ShownTopics
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.BackBeforeKeyboard
-import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FoundList
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PathText
+import dev.ondt.zulix.ui.components.PersonName
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.groupRowColor
 import dev.ondt.zulix.ui.components.isPlainEnter
@@ -71,8 +68,6 @@ import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.ContentDirectory
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.EmojiView
-import dev.ondt.zulix.ui.feed.StatusEmojiView
-import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.rememberHold
@@ -346,11 +341,11 @@ private fun SuggestionRow(
                 below = suggestion.detail?.let { { Line(it.marked(typed)) } },
                 lead = {
                     WithPresence(remember(user) { { presence.value?.of(user) } }, groupRowColor(takesEnter, itemColor())) {
-                        Avatar(user.avatarUrl?.let { absoluteUrl(it) }, PictureSize)
+                        UserPicture(user, PictureSize)
                     }
                 },
             ) {
-                PersonLine(user, typed, realm)
+                PersonName(user.id, realm, name = user.name.marked(typed))
             }
         }
 
@@ -468,16 +463,6 @@ internal fun EmojiRow(
     onClick: () -> Unit,
 ) = Item(onClick, takesEnter, container = container, lead = { EmojiView(emoji, realm, EmojiSize) }) {
     Line(emoji.name.marked(typed.trim().replace(' ', '_')))
-}
-
-/** A person's name with [typed] in bold, and as in the web app's typeahead_list_item.hbs, the status emoji, then the bot icon. */
-@Composable
-internal fun PersonLine(user: User, typed: String, realm: RealmState) = Row(verticalAlignment = Alignment.CenterVertically) {
-    val isGuest = realm.guestIndicator && user.isGuest
-    val name = user.name.marked(typed)
-    Line(if (isGuest) name + AnnotatedString(" " + stringResource(R.string.guest_marker)) else name, Modifier.weight(1f, fill = false))
-    realm.statusEmojiOf(user.id)?.let { StatusEmojiView(it) }
-    if (user.isBot) BotMark()
 }
 
 /** Zulip's name for code without colors. */

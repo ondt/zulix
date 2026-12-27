@@ -41,15 +41,15 @@ import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.ui.ContainerTransform
 import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.Times
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.bots.typeName
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Hold
+import dev.ondt.zulix.ui.components.PersonName
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.content.HeldLink
 import dev.ondt.zulix.ui.content.HoldMenuSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -122,10 +122,10 @@ internal fun PersonFacts(
                 GroupRow(
                     onClick = { onOpen(id) },
                     hold = rememberHold(R.string.person_open_short) { onOpen(id) },
-                    lead = { Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp) },
+                    lead = { UserPicture(realm.users[id], 32.dp) },
                     below = { Text(label) },
                     end = { AppIcon(R.drawable.ic_symbol_chevron_right) },
-                ) { Text(realm.userName(id)) }
+                ) { PersonName(id, realm) }
             }
         }
     }

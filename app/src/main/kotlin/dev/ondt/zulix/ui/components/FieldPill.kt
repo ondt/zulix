@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -30,14 +29,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.feed.StatusEmojiView
-import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.rememberHold
 
@@ -86,7 +81,7 @@ internal fun FieldPillCross(what: String, isEnabled: Boolean = true, onClick: ()
     }
 }
 
-/** Someone chosen, with the status emoji after the name as in the web app's input_pill.hbs. Holding it opens their sheet. */
+/** Someone chosen, as in the web app's input_pill.hbs. Holding it opens their sheet. */
 @Composable
 internal fun PersonPill(userId: Int, realm: RealmState, isSelected: Boolean, onSelect: () -> Unit, onRemove: () -> Unit) {
     val name = realm.userName(userId)
@@ -108,16 +103,14 @@ internal fun PersonPill(userId: Int, realm: RealmState, isSelected: Boolean, onS
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(realm.users[userId]?.avatarUrl?.let { absoluteUrl(it) }, fieldPillHeight - 6.dp, Modifier.padding(start = 3.dp))
-            Text(
-                name,
+            UserPicture(realm.users[userId], fieldPillHeight - 6.dp, Modifier.padding(start = 3.dp))
+            PersonName(
+                userId,
+                realm,
                 Modifier.weight(1f, fill = false).padding(start = 6.dp).clearAndSetSemantics {},
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
-            realm.statusEmojiOf(userId)?.let { StatusEmojiView(it) }
             FieldPillCross(name, onClick = onRemove)
         }
     }

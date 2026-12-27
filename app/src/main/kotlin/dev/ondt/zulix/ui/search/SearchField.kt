@@ -72,9 +72,7 @@ import dev.ondt.zulix.core.search.TypedTerm
 import dev.ondt.zulix.core.search.takeFinished
 import dev.ondt.zulix.core.search.toText
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.FadeWidth
 import dev.ondt.zulix.ui.components.FieldPillCross
@@ -83,6 +81,7 @@ import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PillIconInset
 import dev.ondt.zulix.ui.components.PillSelection
 import dev.ondt.zulix.ui.components.StateBehind
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPills
 import dev.ondt.zulix.ui.components.beforeTap
 import dev.ondt.zulix.ui.components.cursorBrush
@@ -386,7 +385,7 @@ private fun Pill(
                     Modifier.opensHeld(HasSheet.Person(id)).semantics { contentDescription = name }
                 }
                 Row(own.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(realm.users[id]?.avatarUrl?.let { absoluteUrl(it) }, fieldPillHeight - 6.dp)
+                    UserPicture(realm.users[id], fieldPillHeight - 6.dp)
                     PillText(AnnotatedString(name), Modifier.padding(start = 6.dp))
                 }
                 FieldPillCross(if (people.size == 1) inWords else name) { onRemove(id) }

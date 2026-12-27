@@ -173,7 +173,7 @@ val RowAlignment = Alignment.CenterVertically
 private val ButtonsPadding = PaddingValues(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
 
 /** What [ButtonsPadding] leaves out of Material's space above and below, around what isn't a button. */
-private val ButtonsContentPadding = PaddingValues(vertical = 6.dp)
+internal val ButtonsContentPadding = PaddingValues(vertical = 6.dp)
 
 /**
  * A row with an icon, its name, a line on what it is, and more at its [end]. [color] is for one that does
@@ -370,6 +370,8 @@ fun GroupPick(
     summary: String? = null,
     hold: Hold? = null,
     picture: (@Composable () -> Unit)? = null,
+    /** Instead of the text of the [title], such as a [PersonName]. */
+    content: @Composable () -> Unit = { Text(title) },
 ) = GroupRow(
     Modifier.semantics {
         role = if (isOneOfMany) Role.Checkbox else Role.RadioButton
@@ -386,4 +388,5 @@ fun GroupPick(
         }
     },
     below = summary?.let { { Text(it) } },
-) { Text(title) }
+    content = content,
+)

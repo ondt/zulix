@@ -43,9 +43,7 @@ import dev.ondt.zulix.core.model.WebhookFormat
 import dev.ondt.zulix.core.model.isBotShortName
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.creatableBots
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.FormPage
@@ -58,6 +56,7 @@ import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.avatarShape
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.settings.PictureCropper
@@ -224,7 +223,7 @@ private fun PictureRow(bot: User?, viewModel: BotFormViewModel, isEnabled: Boole
         lead = {
             when {
                 new != null -> Image(remember(new) { new.asImageBitmap() }, null, Modifier.size(PictureSize).clip(avatarShape(PictureSize)))
-                bot != null -> Avatar(bot.avatarUrl?.let { absoluteUrl(it) }, PictureSize)
+                bot != null -> UserPicture(bot, PictureSize)
                 else -> Box(Modifier.size(PictureSize), Alignment.Center) { AppIcon(R.drawable.ic_bot, size = 32.dp) }
             }
         },

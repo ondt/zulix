@@ -1,6 +1,5 @@
 package dev.ondt.zulix.ui.invite
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -23,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
@@ -41,12 +39,11 @@ import dev.ondt.zulix.core.session.channelsToInviteTo
 import dev.ondt.zulix.core.session.defaultChannels
 import dev.ondt.zulix.core.session.groupsToInviteTo
 import dev.ondt.zulix.ui.InviteWay
-import dev.ondt.zulix.ui.components.ChannelIcon
-import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
-import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
+import dev.ondt.zulix.ui.components.ListedChannel
+import dev.ondt.zulix.ui.components.ListedPicture
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.groupItems
@@ -58,12 +55,9 @@ import dev.ondt.zulix.ui.home.NothingFiltered
 import dev.ondt.zulix.ui.home.hasWords
 import dev.ondt.zulix.ui.home.rememberStripScroll
 import dev.ondt.zulix.ui.home.typed
-import dev.ondt.zulix.ui.person.HasSheet
-import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
 import dev.ondt.zulix.ui.whocan.GroupAndButtons
-import dev.ondt.zulix.ui.whocan.PictureSize
 
 /** A long list with the filter button in its top bar. */
 @Composable
@@ -142,16 +136,15 @@ fun InviteChannelsScreen(
             )
         }
         groupItems(built, key = { it.id }, contentType = { "channel" }) { channel, shapes ->
-            val hold = rememberHold(HasSheet.InChannel(channel.id))
             val isChosen = channel.id in chosen
-            GroupRow(
+            ListedChannel(
+                channel,
+                shapes,
                 if (hasDefaults) Modifier else Modifier.checkbox(isChosen),
-                onClick = if (hasDefaults) hold?.onHold else ({ form.toggle(channel, realm) }),
-                hold = hold,
-                shapes = shapes,
-                lead = { Box(Modifier.size(PictureSize), Alignment.Center) { ChannelIcon(channel, size = 20.dp) } },
+                onClick = if (hasDefaults) null else ({ form.toggle(channel, realm) }),
+                iconRoom = ListedPicture,
                 end = if (hasDefaults) null else ({ Checkbox(isChosen, onCheckedChange = null) }),
-            ) { ChannelName(channel) }
+            )
         }
         if (shown.isEmpty()) item(key = "none") { NothingFiltered(stringResource(R.string.channels_nothing_named, query)) }
     }

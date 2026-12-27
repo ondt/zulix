@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.whocan
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -38,16 +37,15 @@ import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.memberCount
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.LocalPlace
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.ListedPerson
+import dev.ondt.zulix.ui.components.ListedPicture
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PickField
@@ -61,7 +59,6 @@ import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.content.ContentDirectory
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.newconversation.Choice
-import dev.ondt.zulix.ui.newconversation.PickerRow
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
 import dev.ondt.zulix.ui.person.HasSheet
@@ -162,9 +159,15 @@ internal fun WhoCanPage(
                     }
                 }
 
-                is User -> PersonAndButtons(other, realm, shapes, pictureSize = BesideRadios) {
-                    RemoveButton(other.name) { onChange(setting.copy(userIds = setting.userIds - other.id).with(role, realm)) }
-                }
+                is User -> ListedPerson(
+                    other,
+                    realm,
+                    shapes,
+                    pictureSize = BesideRadios,
+                    buttons = {
+                        RemoveButton(other.name) { onChange(setting.copy(userIds = setting.userIds - other.id).with(role, realm)) }
+                    },
+                )
 
                 else -> GroupRow(
                     onClick = onAdd,
@@ -237,15 +240,7 @@ internal fun WhoElseCanPage(
                     val takesEnter = value === marked
                     when (value) {
                         is UserGroup -> GroupAndButtons(value, realm, shapes, takesEnter, { pick(value) })
-
-                        is User -> PickerRow(
-                            value.name,
-                            { pick(value) },
-                            value.sheet(),
-                            shapes,
-                            takesEnter = takesEnter,
-                            isBot = value.isBot,
-                        ) { Avatar(value.avatarUrl?.let { absoluteUrl(it) }, PictureSize) }
+                        is User -> ListedPerson(value, realm, shapes, onClick = { pick(value) }, takesEnter = takesEnter)
                     }
                 }
                 if (found.isEmpty() && people != null) item(key = "none") { NoMatches() }
@@ -268,8 +263,6 @@ internal fun rememberOpeningFocus(): FocusRequester {
     return focus
 }
 
-internal val PictureSize = 28.dp
-
 /** As wide as a radio button, so that all names on the page are in line. */
 private val BesideRadios = 24.dp
 
@@ -289,7 +282,7 @@ internal fun GroupAndButtons(
     shapes: ListItemShapes = groupShapes(),
     takesEnter: Boolean = false,
     onClick: (() -> Unit)? = null,
-    pictureSize: Dp = PictureSize,
+    pictureSize: Dp = ListedPicture,
     modifier: Modifier = Modifier,
     end: (@Composable () -> Unit)? = null,
     buttons: (@Composable () -> Unit)? = null,
@@ -307,32 +300,6 @@ internal fun GroupAndButtons(
         below = { Text(pluralStringResource(R.plurals.suggest_group, count, count)) },
         buttons = buttons?.let { { it() } },
     ) { Name(LocalContentEnvironment.current.directory.groupName(group)) }
-}
-
-/** Someone, with [about] below their name. A tap opens their card as holding does. */
-@Composable
-internal fun PersonAndButtons(
-    user: User,
-    realm: RealmState,
-    shapes: ListItemShapes = groupShapes(),
-    about: (@Composable () -> Unit)? = null,
-    pictureSize: Dp = PictureSize,
-    buttons: @Composable () -> Unit,
-) {
-    val hold = rememberHold(user.sheet())
-    GroupRow(
-        onClick = hold?.onHold,
-        hold = hold,
-        shapes = shapes,
-        lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, pictureSize) },
-        below = if (user.id == realm.selfUserId) ({ Text(stringResource(R.string.you)) }) else about,
-        buttons = { buttons() },
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Name(user.name, Modifier.weight(1f, fill = false))
-            if (user.isBot) BotMark()
-        }
-    }
 }
 
 @Composable

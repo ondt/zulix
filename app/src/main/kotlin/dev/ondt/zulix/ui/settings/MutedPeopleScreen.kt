@@ -1,13 +1,10 @@
 package dev.ondt.zulix.ui.settings
 
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -16,15 +13,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.GroupNote
-import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.ListedPerson
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithDeactivation
 import dev.ondt.zulix.ui.components.groupItems
-import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.NothingFiltered
 import dev.ondt.zulix.ui.home.hasWords
 
@@ -44,7 +38,6 @@ fun MutedPeopleContent(realm: RealmState?, onBack: () -> Unit, onUnmute: (userId
             .sortedWith(compareBy<User, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id })
     }
     val shown = remember(all, query) { if (query.isEmpty()) all else all.filter { it.name.hasWords(query) } }
-    val openPerson = LocalContentEnvironment.current.onOpenPerson
     ListPage(stringResource(R.string.muted_people), onBack, filter) {
         if (realm == null) {
             item(key = "connecting") { GroupNote(stringResource(R.string.settings_connecting)) }
@@ -59,23 +52,17 @@ fun MutedPeopleContent(realm: RealmState?, onBack: () -> Unit, onUnmute: (userId
             item(key = "filter") { ListFilterField(filter, stringResource(R.string.muted_people_filter)) }
         }
         groupItems(shown, key = { it.id }, contentType = { "person" }, modifier = { Modifier.animateItem() }) { user, shapes ->
-            val open = { openPerson(user.id, null) }
-            GroupRow(
-                onClick = open,
-                onLongClick = open,
-                shapes = shapes,
-                lead = {
+            ListedPerson(
+                user,
+                realm,
+                shapes,
+                picture = {
                     WithDeactivation(user, MaterialTheme.colorScheme.surfaceContainer) {
-                        Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 40.dp)
+                        UserPicture(user, 40.dp)
                     }
                 },
                 buttons = { TextAction(stringResource(R.string.muted_people_unmute), { onUnmute(user.id) }) },
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(user.name, Modifier.weight(1f, fill = false))
-                    if (user.isBot) BotMark()
-                }
-            }
+            )
         }
         if (shown.isEmpty()) item(key = "nothing") { NothingFiltered(stringResource(R.string.muted_people_no_match)) }
     }

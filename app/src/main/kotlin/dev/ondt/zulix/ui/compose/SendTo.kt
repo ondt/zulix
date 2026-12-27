@@ -62,10 +62,8 @@ import dev.ondt.zulix.core.session.directCandidates
 import dev.ondt.zulix.core.session.topicToSend
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.LocalBuiltInParts
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelField
 import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.ChoiceGroup
@@ -75,11 +73,13 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.NameWithState
+import dev.ondt.zulix.ui.components.PersonName
 import dev.ondt.zulix.ui.components.PersonPill
 import dev.ondt.zulix.ui.components.PillSelection
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.UnfinishedForms
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPills
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.beforeTap
@@ -91,6 +91,7 @@ import dev.ondt.zulix.ui.components.pickFrom
 import dev.ondt.zulix.ui.components.putBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.components.selectsPills
 import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.takesEnter
@@ -284,11 +285,17 @@ private sealed interface Offer {
 /**
  * Asks where a message goes: to a channel's topic or to people. A tap on a topic or on a recent conversation is the whole
  * answer, and what's typed is confirmed with the button above the keyboard. If the form goes on after that, [next] is the step
- * it goes to.
+ * it goes to. If the answer leads to a screen, [onLeave] opens it, instead of the form taking it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SendToSheet(form: SendToForm, realm: RealmState, next: @Composable () -> Unit = {}, onDismiss: () -> Unit) = AppBottomSheet(
+fun SendToSheet(
+    form: SendToForm,
+    realm: RealmState,
+    next: @Composable () -> Unit = {},
+    onLeave: ((Conversation) -> Unit)? = null,
+    onDismiss: () -> Unit,
+) = AppBottomSheet(
     {
         form.close()
         onDismiss()
@@ -296,7 +303,7 @@ fun SendToSheet(form: SendToForm, realm: RealmState, next: @Composable () -> Uni
     rememberFullSheetState(),
     title = stringResource(R.string.send_to_title),
     keepsKeyboard = remember(form) { form.isDirect && form.people.isEmpty() },
-) { SendToContent(form, realm, next = next) }
+) { SendToContent(form, realm, next = next, onLeave = onLeave) }
 
 /** What's in the [SendToSheet], for another sheet that asks the same, with a [header] below the title. */
 @Composable
@@ -305,6 +312,7 @@ internal fun SendToContent(
     realm: RealmState,
     header: (@Composable () -> Unit)? = null,
     next: @Composable () -> Unit = {},
+    onLeave: ((Conversation) -> Unit)? = null,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val channel = form.channelId?.let(realm::channel)
@@ -313,12 +321,16 @@ internal fun SendToContent(
     val typed = (if (form.isDirect) form.person else form.topic).text.toString()
     val rest = form.topics?.takeIf { !form.isDirect && it.channelId == channel?.id && channel.isListed(realm) }?.rest
     val close = rememberSheetCloser()
+    val leave = rememberSheetLeaver()
     fun choose(conversation: Conversation?) {
         if (conversation == null) return
         // The sheet does it by itself as it closes, unless the message box takes the keyboard.
         if (form.goesOn) keyboard?.hide()
         form.choose(conversation)
-        if (!form.goesOn) close {}
+        when {
+            onLeave != null -> leave { onLeave(conversation) }
+            !form.goesOn -> close {}
+        }
     }
     LaunchedEffect(form.isOver) { if (form.isOver) close {} }
     fun pick(row: Offer) = when (row) {
@@ -473,11 +485,11 @@ private fun PersonRow(
         takesEnter = takesEnter,
         lead = {
             WithPresence(remember(user) { { presence.value?.of(user) } }, groupRowColor(takesEnter)) {
-                Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 32.dp)
+                UserPicture(user, 32.dp)
             }
         },
         below = if (form.isDirect) null else ({ Text(stringResource(R.string.send_to_direct)) }),
-    ) { PersonLine(user, typed, realm) }
+    ) { PersonName(user.id, realm, name = user.name.marked(typed)) }
 }
 
 @Composable

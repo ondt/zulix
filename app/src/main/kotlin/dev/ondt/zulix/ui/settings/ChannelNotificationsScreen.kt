@@ -32,17 +32,14 @@ import dev.ondt.zulix.core.model.isException
 import dev.ondt.zulix.core.model.notifies
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.channel.ChannelTitle
 import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
-import dev.ondt.zulix.ui.components.ChannelIcon
-import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.NamedChannel
+import dev.ondt.zulix.ui.components.ListedChannel
+import dev.ondt.zulix.ui.components.CHANNEL_SYMBOL
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
@@ -53,9 +50,9 @@ import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.TextWithChannels
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.NamedChannel
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberFullSheetState
-import dev.ondt.zulix.ui.home.ChannelTaps
 
 /** The channels that notify in another way than the rest, in the web app's order. */
 internal fun RealmState.exceptions(): List<Channel> =
@@ -77,7 +74,6 @@ fun ChannelNotificationsContent(
     onReset: (channelId: Int) -> Unit,
 ) {
     var opened by rememberSaveable { mutableStateOf<Int?>(null) }
-    var held by rememberSaveable { mutableStateOf<Int?>(null) }
     var isAdding by rememberSaveable { mutableStateOf(false) }
     val list = rememberLazyListState()
     val exceptions = remember(realm?.channels, realm?.settings) { realm?.exceptions().orEmpty() }
@@ -103,14 +99,14 @@ fun ChannelNotificationsContent(
                 }
             }
             groupItems(exceptions, key = { it.id }, contentType = { "channel" }, modifier = { Modifier.animateItem() }) { channel, shapes ->
-                GroupRow(
+                ListedChannel(
+                    channel,
+                    shapes,
                     onClick = { opened = channel.id },
-                    onLongClick = { held = channel.id },
-                    onLongClickLabel = stringResource(R.string.more_options),
-                    shapes = shapes,
-                    lead = { ChannelIcon(channel, size = 24.dp) },
+                    // In line with the row above them.
+                    iconRoom = 24.dp,
                     below = { Text(realm.settings.waysOf(channel, realm.accountRules.hasPushes)) },
-                ) { ChannelName(channel) }
+                )
             }
         }
     }
@@ -127,7 +123,6 @@ fun ChannelNotificationsContent(
         }
     }
     opened?.let { ExceptionSheet(it, realm, onSet, onReset) { opened = null } }
-    held?.let { ChannelSheet(it, realm, onNavigate, { held = null }, ChannelTaps.views) }
 }
 
 @Composable

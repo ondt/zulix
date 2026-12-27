@@ -60,6 +60,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.MentionAndCount
@@ -506,13 +507,17 @@ private fun InboxRow(
         }
         // TODO: Make the icon tappable, opening the topic's visibility menu as on desktop. Parked until
         // muting and following are worked on as a feature.
-        NameWithState(
-            conversationNameText(row.conversation, realm),
-            shownVisibility(row.conversation, realm),
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
-            fontStyle = row.conversation.nameStyle,
-        )
+        val isBot = (row.conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()?.let(realm.users::get)?.isBot == true
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            NameWithState(
+                conversationNameText(row.conversation, realm),
+                shownVisibility(row.conversation, realm),
+                Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.bodyLarge,
+                fontStyle = row.conversation.nameStyle,
+            )
+            if (isBot) BotMark()
+        }
         InboxEnd {
             MentionAndCount(row.hasMention) { UnreadCount(row.unread, isMuted = it, onMarkRead = onMarkRead, onHold = onHold) }
         }

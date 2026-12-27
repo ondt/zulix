@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.search
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,8 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
@@ -39,26 +38,25 @@ import dev.ondt.zulix.core.model.HasKind
 import dev.ondt.zulix.core.model.IsKind
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.channel.ChannelTitle
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppDatePicker
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.BotMark
-import dev.ondt.zulix.ui.components.ChannelIcon
-import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.FirstDay
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.ListedChannel
+import dev.ondt.zulix.ui.components.ListedPerson
 import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.NoMatches
+import dev.ondt.zulix.ui.components.PersonName
 import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.ShowMarked
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.growingLater
 import dev.ondt.zulix.ui.components.rememberEnterMark
@@ -68,8 +66,6 @@ import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.feed.LoadingMore
-import dev.ondt.zulix.ui.feed.StatusEmojiView
-import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recentTime
 import dev.ondt.zulix.ui.newconversation.Choice
@@ -77,6 +73,7 @@ import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
 import dev.ondt.zulix.ui.newconversation.pickerChoices
 import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.use24HourTime
@@ -112,12 +109,13 @@ internal fun NarrowPicker(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PickerSheet(
-    title: String,
+    name: String,
     onDismiss: () -> Unit,
-    picture: (@Composable () -> Unit)? = null,
+    /** Instead of the text. */
+    title: (@Composable (Modifier) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
-) = AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
-    SheetTitle(AnnotatedString(title), maxLines = 2, start = picture)
+) = AppBottomSheet(onDismiss, rememberFullSheetState(), name) {
+    if (title == null) SheetTitle(name) else SheetTitle(title)
     content()
 }
 
@@ -179,19 +177,7 @@ private fun PickPerson(realm: RealmState, viewModel: SearchViewModel, onPick: (L
             key = { it.id },
             onPick = { pickedId = it.id },
         ) { user, shapes, takesEnter ->
-            GroupRow(
-                onClick = { pickedId = user.id },
-                hold = rememberHold(user.sheet()),
-                shapes = shapes,
-                takesEnter = takesEnter,
-                lead = { Avatar(user.avatarUrl?.let { absoluteUrl(it) }, 28.dp) },
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(user.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    realm.statusEmojiOf(user.id)?.let { StatusEmojiView(it) }
-                    if (user.isBot) BotMark()
-                }
-            }
+            ListedPerson(user, realm, shapes, onClick = { pickedId = user.id }, takesEnter = takesEnter)
         }
         pickedId?.let { WhatAboutPerson(it, realm, onPick) { pickedId = null } }
     }
@@ -200,7 +186,12 @@ private fun PickPerson(realm: RealmState, viewModel: SearchViewModel, onPick: (L
 @Composable
 private fun WhatAboutPerson(person: Int, realm: RealmState, onPick: (List<SearchTerm>) -> Unit, onDismiss: () -> Unit) {
     val isSelf = person == realm.selfUserId
-    PickerSheet(realm.userName(person), onDismiss, { Avatar(realm.users[person]?.avatarUrl?.let { absoluteUrl(it) }, 32.dp) }) {
+    PickerSheet(realm.userName(person), onDismiss, title = {
+        Row(it.opensHeld(HasSheet.Person(person)), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            UserPicture(realm.users[person], 32.dp)
+            PersonName(person, realm, style = MaterialTheme.typography.titleLarge)
+        }
+    }) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Choices(
                 listOfNotNull(
@@ -246,12 +237,11 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
             key = { it.id },
             onPick = { onPick(listOf(SearchTerm.InChannel(it.id))) },
         ) { choice, shapes, takesEnter ->
-            GroupRow(
+            ListedChannel(
+                choice,
+                shapes,
                 onClick = { onPick(listOf(SearchTerm.InChannel(choice.id))) },
-                hold = rememberHold(HasSheet.InChannel(choice.id)),
-                shapes = shapes,
                 takesEnter = takesEnter,
-                lead = { ChannelIcon(choice, size = 20.dp) },
                 buttons = {
                     VerticalDivider(Modifier.align(Alignment.CenterVertically).height(28.dp))
                     AppIconButton(
@@ -260,7 +250,7 @@ private fun PickChannel(realm: RealmState, viewModel: SearchViewModel, onPick: (
                         { openedId = choice.id },
                     )
                 },
-            ) { ChannelName(choice, Modifier.padding(vertical = 6.dp)) }
+            )
         }
         if (channel != null) {
             val topics by remember(channel.id) { viewModel.topics(channel.id) }.collectAsStateWithLifecycle(null)
