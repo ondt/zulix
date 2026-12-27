@@ -51,6 +51,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.data.AccountStore
 import dev.ondt.zulix.data.DraftStores
 import dev.ondt.zulix.data.OrganizationList
+import dev.ondt.zulix.data.organizationName
 import dev.ondt.zulix.data.transfer.DataExport
 import dev.ondt.zulix.data.transfer.DataImport
 import dev.ondt.zulix.data.transfer.FileProblem
@@ -510,9 +511,11 @@ private fun ReplaceDialog(replacing: DataImportViewModel.Replacing, viewModel: D
     Text(stringResource(R.string.import_file, Times.longDate(Times.day(file.exportedAt))))
     // With the addresses, as a file can give any server any name.
     Text(
-        file.accounts.joinToString("\n") {
-            val name = it.organization.onOneLine()
-            if (list.needsEmail(it)) "$name (${it.serverAddress}, ${it.email.onOneLine()})" else "$name (${it.serverAddress})"
+        file.accounts.joinToString("\n") { account ->
+            val name = organizationName(account.realmName.onOneLine(), account.realmUrl)
+            val email = account.email.onOneLine().takeIf { list.needsEmail(account) }
+            val details = listOfNotNull(account.serverAddress.takeIf { name != null }, email)
+            (name ?: account.serverAddress) + if (details.isEmpty()) "" else details.joinToString(prefix = " (", postfix = ")")
         },
     )
     val drafts = replacing.drafts
