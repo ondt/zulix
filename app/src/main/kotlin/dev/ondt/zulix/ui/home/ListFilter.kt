@@ -195,7 +195,8 @@ private fun TitleBar(
             names,
             Modifier.semantics { heading() },
             style = pageTitleStyle(isTab = onBack == null),
-            maxLines = 1,
+            // Two lines fit in Material's height, and a channel's name is often long.
+            maxLines = if (names.isEmpty()) 1 else 2,
         )
         if (below != null) {
             Text(
