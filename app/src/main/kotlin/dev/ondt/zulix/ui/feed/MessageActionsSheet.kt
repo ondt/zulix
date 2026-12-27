@@ -108,6 +108,7 @@ import dev.ondt.zulix.ui.LocalContainerTransform
 import dev.ondt.zulix.ui.LocalEntryTransition
 import dev.ondt.zulix.ui.MessagePlace
 import dev.ondt.zulix.ui.Times
+import dev.ondt.zulix.ui.WithWidth
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.GivesWay
 import dev.ondt.zulix.ui.components.Group
@@ -358,13 +359,17 @@ fun MessageActionsSheet(
     DisposableEffect(pressed) { onDispose { if (pressed.isClosing) onDismiss() } }
     GivesWay(sheet)
     val card = remember { BuiltInParts(isShown = sheet.menuState.isVisible) }
+    // Android's part of opening a window nearly fills a frame, so the sheet comes to it in the next one. It's out of sight then.
+    var hasSheet by remember { mutableStateOf(sheet.menuState.isVisible) }
     LaunchedEffect(Unit) {
+        withFrameNanos { hasSheet = true }
         // The window comes up with the message exactly over its row, so the row can go unnoticed.
-        repeat(2) { withFrameNanos {} }
+        withFrameNanos {}
         // After the screen turned, it's open already, unless it was still opening then. Back may lead to it later.
         if (!sheet.menuState.isVisible) {
             sheet.first.built.awaitShown()
             card.buildAndShow()
+            sheet.settleRaise()
             sheet.menuState.show()
         }
     }
@@ -399,60 +404,62 @@ fun MessageActionsSheet(
         val topInset = remember(sheet, statusBar) { TopInset(statusBar, sheet) }
         val sides = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
         val motion = MaterialTheme.motionScheme
-        MotionTheme(SteadyMotion) {
-            BottomSheet(
-                // Before the message in the layout, which needs to know where the sheet is, but drawn over it.
-                sides.zIndex(1f).placing(sheet),
-                sheet.state,
-                onDismissRequest = {
-                    // It's closed already, by a swipe or back.
-                    if (pressed.isNextOpen) {
-                        sheet.dismiss()
-                    } else if (!pressed.isClosing) {
-                        pressed.isClosing = true
-                        scope.launch {
-                            showRow()
+        if (hasSheet) {
+            MotionTheme(SteadyMotion) {
+                BottomSheet(
+                    // Before the message in the layout, which needs to know where the sheet is, but drawn over it.
+                    sides.zIndex(1f).placing(sheet),
+                    sheet.state,
+                    onDismissRequest = {
+                        // It's closed already, by a swipe or back.
+                        if (pressed.isNextOpen) {
                             sheet.dismiss()
+                        } else if (!pressed.isClosing) {
+                            pressed.isClosing = true
+                            scope.launch {
+                                showRow()
+                                sheet.dismiss()
+                            }
                         }
-                    }
-                },
-                gesturesEnabled = !sheet.isLeaving && !pressed.isLeaving,
-                contentWindowInsets = { topInset },
-            ) {
-                val maxHeight = with(density) { (height - top - cardMin - gap).toDp() } - HandleHeight
-                val prepareEmoji = { pressed.prepare(newEmojiPicker) }
+                    },
+                    gesturesEnabled = !sheet.isLeaving && !pressed.isLeaving,
+                    contentWindowInsets = { topInset },
+                ) {
+                    val maxHeight = with(density) { (height - top - cardMin - gap).toDp() } - HandleHeight
+                    val prepareEmoji = { pressed.prepare(newEmojiPicker) }
 
-                /** Runs [action], and unless it leads to a step or asks something, closes the menu. */
-                fun choose(action: () -> Unit) {
-                    if (pressed.isClosing || pressed.isNextOpen) return
-                    action()
-                    if (!pressed.isNextOpen && pressed.question == null) close()
-                }
-                MotionTheme(motion) {
-                    SheetContent(
-                        sheet,
-                        onDismiss,
-                        Modifier.onPlaced(sheet::onContentPlaced),
-                        close = ::close,
-                    ) {
-                        MenuContent(
-                            pressed, realm, quickReactions, tiles, isInConversation,
-                            onReact = { choose { onReact(it) } },
-                            onTouchMoreEmoji = prepareEmoji,
-                            onMoreEmoji = {
-                                choose {
-                                    prepareEmoji()
-                                    pressed.showNext()
-                                }
-                            },
-                            onAction = { choose { onAction(it) } },
-                            onCustomize = { choose(onCustomize) },
-                            Modifier.heightIn(max = maxHeight),
-                        )
-                        pressed.next?.let { next ->
-                            key(next) {
-                                CompositionLocalProvider(LocalStepWaits provides !pressed.isNextOpen) {
-                                    next.content { pressed.leave(next) }
+                    /** Runs [action], and unless it leads to a step or asks something, closes the menu. */
+                    fun choose(action: () -> Unit) {
+                        if (pressed.isClosing || pressed.isNextOpen) return
+                        action()
+                        if (!pressed.isNextOpen && pressed.question == null) close()
+                    }
+                    MotionTheme(motion) {
+                        SheetContent(
+                            sheet,
+                            onDismiss,
+                            Modifier.onPlaced(sheet::onContentPlaced),
+                            close = ::close,
+                        ) {
+                            MenuContent(
+                                pressed, realm, quickReactions, tiles, isInConversation,
+                                onReact = { choose { onReact(it) } },
+                                onTouchMoreEmoji = prepareEmoji,
+                                onMoreEmoji = {
+                                    choose {
+                                        prepareEmoji()
+                                        pressed.showNext()
+                                    }
+                                },
+                                onAction = { choose { onAction(it) } },
+                                onCustomize = { choose(onCustomize) },
+                                Modifier.heightIn(max = maxHeight),
+                            )
+                            pressed.next?.let { next ->
+                                key(next) {
+                                    CompositionLocalProvider(LocalStepWaits provides !pressed.isNextOpen) {
+                                        next.content { pressed.leave(next) }
+                                    }
                                 }
                             }
                         }
@@ -778,7 +785,10 @@ private fun QuickReactionRow(
     onReact: (Emoji) -> Unit,
     onTouchMoreEmoji: () -> Unit,
     onMoreEmoji: () -> Unit,
-) = BoxWithConstraints(Modifier.fillMaxWidth().padding(start = ReactionMargin, end = ReactionMargin, top = 4.dp, bottom = 8.dp)) {
+) = WithWidth(
+    Modifier.fillMaxWidth().padding(start = ReactionMargin, end = ReactionMargin, top = 4.dp, bottom = 8.dp),
+    margins = ReactionMargin * 2,
+) { maxWidth ->
     // Fewer where a row has no room for all, on a phone narrower than 360 dp.
     val places = ((maxWidth / MinReactionPlace).toInt() - 1).coerceIn(1, QuickReactions.COUNT)
     val size = (maxWidth / (places + 1)).coerceIn(MinReactionPlace, MaxReactionPlace)
