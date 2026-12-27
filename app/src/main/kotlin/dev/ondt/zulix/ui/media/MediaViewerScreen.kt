@@ -281,9 +281,16 @@ fun MediaViewerScreen(
 
     // The feed follows: once you swiped away from the one opened, it's to show the one you're at.
     var moved by rememberSaveable { mutableStateOf(false) }
+    val screenBack = LocalScreenBack.current
     LaunchedEffect(settledKey) {
         if (settledKey != null && settledKey != openedKey) moved = true
-        if (moved) media.getOrNull(pager.settledPage - olderPages)?.let(viewModel::follow)
+        if (!moved) return@LaunchedEffect
+        media.getOrNull(pager.settledPage - olderPages)?.let(viewModel::follow)
+        // Going there builds other messages, which takes longer than a frame. So it does that now, while nothing moves, and
+        // not as the viewer closes.
+        delay(FEED_AFTER)
+        snapshotFlow { pager.isScrollInProgress || scrubbing.isRunning }.first { !it }
+        screenBack?.beforeBack?.invoke()
     }
     // A fitted picture dragged to close: where the finger took it, and how big the screen is,
     // which the fading and shrinking go by.
@@ -304,7 +311,6 @@ fun MediaViewerScreen(
     val hasBelow = { !isDragBack || morph?.isRunning != false }
     val reveal = animateFloatAsState(if (hasBelow()) 1f else 0f, if (hasBelow()) tween(REVEAL_MILLIS) else snap(), label = "feed below")
     val belowShown = { if (hasBelow()) reveal.value else 0f }
-    val screenBack = LocalScreenBack.current
     DisposableEffect(morph) { onDispose { morph?.closesByDrag(false) } }
 
     // Going back, the feed is at the one shown, even where it opened elsewhere for more of them.
@@ -770,6 +776,9 @@ private val DISMISS_VELOCITY = 1000.dp
 
 /** How long the black takes to thin to where the drag has it, once there's something below it. */
 private const val REVEAL_MILLIS = 100
+
+/** From when a page has settled until the feed below goes to its message. */
+private const val FEED_AFTER = 300L
 
 /** Of the screen's height, how far a picture is dragged for the black to be gone. */
 private const val DRAG_FADE = 0.4f
