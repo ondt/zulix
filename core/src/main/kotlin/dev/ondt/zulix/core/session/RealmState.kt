@@ -22,6 +22,7 @@ import dev.ondt.zulix.core.model.Emojiset
 import dev.ondt.zulix.core.model.GifSettings
 import dev.ondt.zulix.core.model.GroupRules
 import dev.ondt.zulix.core.model.GroupSetting
+import dev.ondt.zulix.core.model.GroupsRules
 import dev.ondt.zulix.core.model.InviteRules
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
@@ -156,6 +157,7 @@ data class RealmState(
     val botRules: BotRules = BotRules(),
     val newChannelRules: NewChannelRules = NewChannelRules(),
     val inviteRules: InviteRules = InviteRules(),
+    val groupsRules: GroupsRules = GroupsRules(),
     /** Where your picture is from: "U" for one of your own, "G" for Gravatar, and others the server makes up. */
     val avatarSource: String = "",
     /**
@@ -351,6 +353,7 @@ data class RealmState(
                 botRules = botRules(),
                 newChannelRules = newChannelRules(),
                 inviteRules = inviteRules(),
+                groupsRules = groupsRules(),
                 avatarSource = avatarSource,
                 devices = devices,
             ).withUserGroups(userGroups.map { it.toUserGroup() }.associateBy { it.id }.toPersistentHashMap())
@@ -927,6 +930,17 @@ private fun RealmState.withRealmSetting(name: String, value: JsonElement): Realm
     "welcome_message_custom_text" -> copy(inviteRules = inviteRules.copy(welcomeMessage = value.string.orEmpty()))
 
     "can_access_all_users_group" -> copy(inviteRules = inviteRules.copy(canSeeEveryone = GroupSetting.of(value)))
+
+    "can_create_groups" -> copy(groupsRules = groupsRules.copy(canCreate = GroupSetting.of(value)))
+
+    // 2 is the limited one.
+    "plan_type" -> copy(groupsRules = groupsRules.copy(isInPlan = value.int != 2))
+
+    "can_manage_billing_group" -> copy(groupsRules = groupsRules.copy(canManageBilling = GroupSetting.of(value)))
+
+    "can_summarize_topics_group" -> copy(groupsRules = groupsRules.copy(canSummarizeTopics = GroupSetting.of(value)))
+
+    "can_add_custom_emoji_group" -> copy(groupsRules = groupsRules.copy(canAddEmoji = GroupSetting.of(value)))
 
     "can_create_write_only_bots_group" -> copy(botRules = botRules.copy(canCreateIncoming = GroupSetting.of(value)))
 

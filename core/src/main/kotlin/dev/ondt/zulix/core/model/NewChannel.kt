@@ -108,13 +108,10 @@ class ChannelChange(
     val hasSharedHistory: Boolean? = null,
     val folder: Folder? = null,
     val topicsPolicy: TopicsPolicy? = null,
-    val permissions: Map<ChannelPermission, Setting> = emptyMap(),
+    val permissions: Map<ChannelPermission, SettingChange> = emptyMap(),
 ) {
     /** Into the folder with that [id], or out of all of them if it's null. */
     class Folder(val id: Int?)
-
-    /** The server refuses it if the setting isn't the [old] one anymore. */
-    class Setting(val old: GroupSetting, val new: GroupSetting)
 
     val isEmpty: Boolean
         get() = listOfNotNull(name, description, kind, hasSharedHistory, folder, topicsPolicy).isEmpty() && permissions.isEmpty()

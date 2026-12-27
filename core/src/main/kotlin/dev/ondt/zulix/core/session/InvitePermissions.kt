@@ -46,7 +46,7 @@ val RealmState.channelsToInviteTo: List<Channel>
         .filter { !it.isArchived && (it.id in inviteRules.defaultChannelIds || canSubscribeOthers(it)) }
 
 /** The groups people can be invited to. */
-val RealmState.groupsToInviteTo: List<UserGroup> get() = userGroups.values.filter(::canAddTo)
+val RealmState.groupsToInviteTo: List<UserGroup> get() = userGroups.values.filter { !it.isDeactivated && canAddTo(it) }
 
 /** Whether a guest sees everyone, and not only the people in their own channels (guests_can_access_all_other_users). */
 val RealmState.doGuestsSeeEveryone: Boolean

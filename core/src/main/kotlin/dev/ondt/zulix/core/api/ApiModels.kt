@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.model.GifProvider
 import dev.ondt.zulix.core.model.GifSettings
 import dev.ondt.zulix.core.model.GroupRules
 import dev.ondt.zulix.core.model.GroupSetting
+import dev.ondt.zulix.core.model.GroupsRules
 import dev.ondt.zulix.core.model.Invitation
 import dev.ondt.zulix.core.model.InviteRules
 import dev.ondt.zulix.core.model.Message
@@ -224,7 +225,20 @@ data class InitialSnapshot(
     @SerialName("realm_default_streams") val defaultChannelIds: Set<Int> = emptySet(),
     @SerialName("realm_welcome_message_custom_text") val welcomeMessage: String = "",
     @SerialName("realm_can_access_all_users_group") val canSeeEveryone: JsonElement? = null,
+    @SerialName("realm_can_create_groups") val canCreateGroups: JsonElement? = null,
+    @SerialName("zulip_plan_is_not_limited") val isPlanUnlimited: Boolean = true,
+    @SerialName("realm_can_manage_billing_group") val canManageBilling: JsonElement? = null,
+    @SerialName("realm_can_summarize_topics_group") val canSummarizeTopics: JsonElement? = null,
+    @SerialName("realm_can_add_custom_emoji_group") val canAddEmoji: JsonElement? = null,
 ) {
+    fun groupsRules() = GroupsRules(
+        GroupSetting.of(canCreateGroups),
+        isPlanUnlimited,
+        GroupSetting.of(canManageBilling),
+        GroupSetting.of(canSummarizeTopics),
+        GroupSetting.of(canAddEmoji),
+    )
+
     fun inviteRules() = InviteRules(
         GroupSetting.of(canInviteByEmail),
         GroupSetting.of(canCreateInviteLinks),
@@ -583,6 +597,8 @@ data class ApiUserGroup(
     @SerialName("can_remove_members_group") val canRemoveMembers: JsonElement? = null,
     @SerialName("can_join_group") val canJoin: JsonElement? = null,
     @SerialName("can_leave_group") val canLeave: JsonElement? = null,
+    @SerialName("creator_id") val creatorId: Int? = null,
+    @SerialName("date_created") val createdAt: Long? = null,
 ) {
     fun toUserGroup() = UserGroup(
         id,
@@ -600,6 +616,8 @@ data class ApiUserGroup(
             canJoin = GroupSetting.of(canJoin),
             canLeave = GroupSetting.of(canLeave),
         ),
+        creatorId,
+        createdAt,
     )
 }
 

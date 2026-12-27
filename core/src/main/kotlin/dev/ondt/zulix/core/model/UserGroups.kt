@@ -21,6 +21,10 @@ data class UserGroup(
     /** Plain text, and may be empty. */
     val description: String = "",
     val rules: GroupRules = GroupRules(),
+    /** Null for a system group, or if whoever it was is gone. */
+    val creatorId: Int? = null,
+    /** In seconds since 1970, or null if it isn't known. */
+    val createdAt: Long? = null,
 )
 
 /** Who may change who's in a [UserGroup]. */
@@ -41,6 +45,17 @@ data class GroupRules(
         canLeave = canLeave.without(userId),
     )
 }
+
+/** What the organization lets people do with groups, and the rest of its settings that only matter for what a group may do. */
+@Serializable
+data class GroupsRules(
+    val canCreate: GroupSetting = GroupSetting.NOBODY,
+    /** Some plans of Zulip Cloud have no groups. */
+    val isInPlan: Boolean = true,
+    val canManageBilling: GroupSetting = GroupSetting.NOBODY,
+    val canSummarizeTopics: GroupSetting = GroupSetting.NOBODY,
+    val canAddEmoji: GroupSetting = GroupSetting.NOBODY,
+)
 
 /**
  * Whether [userId] is in the group [groupId]: a direct member of it, or of any of its subgroups
@@ -65,6 +80,18 @@ fun memberCount(groups: Map<Int, UserGroup>, group: UserGroup): Int = allMembers
 /** The members of [group] and of every group below it. */
 fun allMembers(groups: Map<Int, UserGroup>, group: UserGroup): Set<Int> =
     recursiveSubgroups(groups, group).orEmpty().flatMapTo(HashSet(group.members)) { it.members }
+
+/** Whether the group with [id] is anywhere below [group]. */
+fun isBelow(groups: Map<Int, UserGroup>, id: Int, group: UserGroup): Boolean =
+    recursiveSubgroups(groups, group).orEmpty().any { it.id == id }
+
+/**
+ * Whether [candidate] can become a direct subgroup of [group] (user_groups.ts check_group_can_be_subgroup). Groups never contain
+ * themselves, at any depth.
+ */
+fun canBeSubgroup(groups: Map<Int, UserGroup>, candidate: UserGroup, group: UserGroup): Boolean =
+    !candidate.isDeactivated && candidate.id != group.id && candidate.id !in group.directSubgroupIds &&
+        !isBelow(groups, group.id, candidate)
 
 /** Every group below [group], each once, or null if one of them is unknown. */
 private fun recursiveSubgroups(groups: Map<Int, UserGroup>, group: UserGroup): Collection<UserGroup>? {

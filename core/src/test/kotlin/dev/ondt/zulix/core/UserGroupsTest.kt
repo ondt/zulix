@@ -149,7 +149,10 @@ class UserGroupsTest {
             state.userGroups[10],
         )
         assertEquals(
-            UserGroup(11, "backend", setOf(8), setOf(12), isDeactivated = false, isSystemGroup = false, canMention = GroupSetting(userIds = setOf(5))),
+            UserGroup(
+                11, "backend", setOf(8), setOf(12), isDeactivated = false, isSystemGroup = false, canMention = GroupSetting(userIds = setOf(5)),
+                creatorId = 5, createdAt = 1717484476,
+            ),
             state.userGroups[11],
         )
         assertEquals(UserGroup(12, "db", setOf(5), emptySet(), isDeactivated = true, isSystemGroup = false), state.userGroups[12])

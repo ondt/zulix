@@ -1,7 +1,5 @@
 package dev.ondt.zulix.ui.channelsettings
 
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +13,7 @@ import dev.ondt.zulix.core.model.ChannelChange
 import dev.ondt.zulix.core.model.ChannelKind
 import dev.ondt.zulix.core.model.ChannelPermission
 import dev.ondt.zulix.core.model.GroupSetting
+import dev.ondt.zulix.core.model.SettingChange
 import dev.ondt.zulix.core.model.TopicsPolicy
 import dev.ondt.zulix.core.model.accessKind
 import dev.ondt.zulix.core.model.get
@@ -29,6 +28,7 @@ import dev.ondt.zulix.ui.channelform.ChannelForm
 import dev.ondt.zulix.ui.channelform.isHistoryProtected
 import dev.ondt.zulix.ui.channelform.means
 import dev.ondt.zulix.ui.components.AccountForms
+import dev.ondt.zulix.ui.components.FollowingField
 import dev.ondt.zulix.ui.whocan.simplified
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,17 +44,13 @@ import javax.inject.Inject
  */
 @Stable
 class ChannelSettingsForm internal constructor(private val channelId: Int, saved: Saved?) : ChannelForm {
-    /** A text field, with what the channel had when that was last put in it. */
-    @Serializable
-    class SavedField(val text: String, val from: String)
-
     @Serializable
     class Folder(val id: Int?)
 
     @Serializable
     class Saved(
-        val name: SavedField?,
-        val description: SavedField?,
+        val name: FollowingField.Saved?,
+        val description: FollowingField.Saved?,
         val kind: ChannelKind?,
         val hasSharedHistory: Boolean?,
         val folder: Folder?,
@@ -62,22 +58,8 @@ class ChannelSettingsForm internal constructor(private val channelId: Int, saved
         val permissions: Map<ChannelPermission, GroupSetting>,
     )
 
-    private class Field(saved: SavedField?) {
-        val state = TextFieldState(saved?.text.orEmpty())
-        var from by mutableStateOf(saved?.from)
-        val isChanged get() = from != null && state.text.toString() != from
-
-        fun follow(value: String) {
-            if (isChanged || value == from) return
-            from = value
-            state.setTextAndPlaceCursorAtEnd(value)
-        }
-
-        fun save() = from?.let { SavedField(state.text.toString(), it) }
-    }
-
-    private val nameField = Field(saved?.name)
-    private val descriptionField = Field(saved?.description)
+    private val nameField = FollowingField(saved?.name)
+    private val descriptionField = FollowingField(saved?.description)
     override val name get() = nameField.state
     override val description get() = descriptionField.state
 
@@ -165,7 +147,7 @@ class ChannelSettingsForm internal constructor(private val channelId: Int, saved
             folder = folder?.takeIf { it.id != channel.folderId && (it.id == null || realm.folders[it.id]?.isArchived == false) }
                 ?.let { ChannelChange.Folder(it.id) },
             topicsPolicy = topicsPolicy?.takeIf { it != channel.topicsPolicy && canChooseTopicsPolicy(realm) },
-            permissions = settings.mapValues { (permission, setting) -> ChannelChange.Setting(channel.rules[permission], setting) },
+            permissions = settings.mapValues { (permission, setting) -> SettingChange(channel.rules[permission], setting) },
         )
     }
 }

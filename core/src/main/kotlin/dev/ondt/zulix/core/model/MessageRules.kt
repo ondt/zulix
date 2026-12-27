@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 import kotlin.time.Duration
 
 /**
@@ -37,6 +38,14 @@ data class GroupSetting(val groupIds: Set<Int> = emptySet(), val userIds: Set<In
 
         private fun JsonElement?.ids(): Set<Int> =
             (this as? JsonArray).orEmpty().mapNotNullTo(LinkedHashSet()) { (it as? JsonPrimitive)?.intOrNull }
+    }
+}
+
+/** The server refuses it if the setting isn't the [old] one anymore. */
+class SettingChange(val old: GroupSetting, val new: GroupSetting) {
+    fun toJson(): JsonElement = buildJsonObject {
+        put("new", new.toJson())
+        put("old", old.toJson())
     }
 }
 

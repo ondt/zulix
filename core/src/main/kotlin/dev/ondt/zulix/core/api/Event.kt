@@ -194,7 +194,7 @@ sealed interface Event {
     @Serializable
     data class UserGroupAdded(val group: ApiUserGroup) : Event
 
-    /** Only the fields that changed; of those, Zulix keeps the name and whether it's deactivated. */
+    /** Only the fields that changed; anything but its members and subgroups. */
     @Serializable
     data class UserGroupUpdated(@SerialName("group_id") val groupId: Int, val data: JsonObject) : Event
 

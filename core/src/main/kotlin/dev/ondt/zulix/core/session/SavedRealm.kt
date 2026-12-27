@@ -11,6 +11,7 @@ import dev.ondt.zulix.core.model.ChannelFolder
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.CustomEmoji
 import dev.ondt.zulix.core.model.GifSettings
+import dev.ondt.zulix.core.model.GroupsRules
 import dev.ondt.zulix.core.model.InviteRules
 import dev.ondt.zulix.core.model.MessageRules
 import dev.ondt.zulix.core.model.NewChannelRules
@@ -141,6 +142,7 @@ internal class SavedRealm(
     private val botRules: BotRules,
     private val newChannelRules: NewChannelRules,
     private val inviteRules: InviteRules,
+    private val groupsRules: GroupsRules,
     private val avatarSource: String,
     private val devices: Map<Int, PushDeviceStatus>?,
 ) {
@@ -211,6 +213,7 @@ internal class SavedRealm(
             botRules = botRules,
             newChannelRules = newChannelRules,
             inviteRules = inviteRules,
+            groupsRules = groupsRules,
             avatarSource = avatarSource,
             devices = devices,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
@@ -380,6 +383,7 @@ internal class SavedRealm(
                 botRules = botRules,
                 newChannelRules = newChannelRules,
                 inviteRules = inviteRules,
+                groupsRules = groupsRules,
                 avatarSource = avatarSource,
                 devices = devices,
             )

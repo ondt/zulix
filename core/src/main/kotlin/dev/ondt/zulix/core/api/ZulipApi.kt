@@ -7,12 +7,14 @@ import dev.ondt.zulix.core.model.ChannelChange
 import dev.ondt.zulix.core.model.ChannelKind
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
+import dev.ondt.zulix.core.model.GroupChange
 import dev.ondt.zulix.core.model.Integration
 import dev.ondt.zulix.core.model.Invitation
 import dev.ondt.zulix.core.model.InviteTerms
 import dev.ondt.zulix.core.model.Invitee
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.NewChannel
+import dev.ondt.zulix.core.model.NewGroup
 import dev.ondt.zulix.core.model.RefusedInvitee
 import dev.ondt.zulix.core.model.WebhookFormat
 import io.ktor.client.HttpClient
@@ -68,6 +70,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.EOFException
@@ -167,6 +170,17 @@ class InvitationFailedException(
 ) : ZulipException(CODE, message, httpStatus) {
     companion object {
         const val CODE = "INVITATION_FAILED"
+    }
+}
+
+/**
+ * A group can't be deactivated while it's in others, the [supergroupIds], or while it [hasPermissions]: settings of the
+ * organization, a channel or a group name it.
+ */
+class GroupInUseException(message: String, httpStatus: Int, val supergroupIds: Set<Int>, val hasPermissions: Boolean) :
+    ZulipException(CODE, message, httpStatus) {
+    companion object {
+        const val CODE = "CANNOT_DEACTIVATE_GROUP_IN_USE"
     }
 }
 
@@ -551,10 +565,7 @@ class ZulipApi(
                 "folder_id" to change.folder?.let { "${it.id}" },
                 "topics_policy" to change.topicsPolicy?.let { JsonPrimitive(it.apiValue).toString() },
                 *change.permissions.map { (permission, setting) ->
-                    permission.apiName to buildJsonObject {
-                        put("new", setting.new.toJson())
-                        put("old", setting.old.toJson())
-                    }.toString()
+                    permission.apiName to setting.toJson().toString()
                 }.toTypedArray(),
             )
         }
@@ -777,8 +788,56 @@ class ZulipApi(
     }
 
     /** Adds someone to a user group, or takes them out: for yourself, that's joining and leaving. Notification Bot tells others. */
-    suspend fun setGroupMember(groupId: Int, userId: Int, isMember: Boolean) {
-        call<JsonObject>(HttpMethod.Post, "user_groups/$groupId/members") { form((if (isMember) "add" else "delete") to "[$userId]") }
+    suspend fun setGroupMember(groupId: Int, userId: Int, isMember: Boolean) =
+        changeGroupMembers(groupId, (if (isMember) "add" else "delete") to listOf(userId))
+
+    /** Adds people and groups to a user group. The server refuses all of them if one is right in it already. */
+    suspend fun addToGroup(groupId: Int, userIds: Collection<Int>, subgroupIds: Collection<Int>) =
+        changeGroupMembers(groupId, "add" to userIds, "add_subgroups" to subgroupIds)
+
+    /** Takes a group out of another one. */
+    suspend fun removeSubgroup(groupId: Int, subgroupId: Int) = changeGroupMembers(groupId, "delete_subgroups" to listOf(subgroupId))
+
+    private suspend fun changeGroupMembers(groupId: Int, vararg changes: Pair<String, Collection<Int>>) {
+        call<JsonObject>(HttpMethod.Post, "user_groups/$groupId/members") {
+            form(*changes.map { (name, ids) -> name to ids.takeIf { it.isNotEmpty() }?.toJson() }.toTypedArray())
+        }
+    }
+
+    private fun Collection<Int>.toJson() = joinToString(",", "[", "]")
+
+    /** Creates a user group, and returns its ID. */
+    suspend fun createGroup(group: NewGroup): Int {
+        @Serializable
+        class Result(@SerialName("group_id") val id: Int)
+        return call<Result>(HttpMethod.Post, "user_groups/create") {
+            form(
+                "name" to group.name,
+                "description" to group.description,
+                "members" to group.memberIds.toJson(),
+                "subgroups" to group.subgroupIds.toJson(),
+                *group.permissions.map { (permission, setting) -> permission.apiName to setting.toJson().toString() }.toTypedArray(),
+            )
+        }.id
+    }
+
+    suspend fun updateGroup(groupId: Int, change: GroupChange) {
+        call<JsonObject>(HttpMethod.Patch, "user_groups/$groupId") {
+            form(
+                "name" to change.name,
+                "description" to change.description,
+                *change.permissions.map { (permission, setting) -> permission.apiName to setting.toJson().toString() }.toTypedArray(),
+            )
+        }
+    }
+
+    /** Throws a [GroupInUseException] while the group is in another one or has a permission. */
+    suspend fun deactivateGroup(groupId: Int) {
+        call<JsonObject>(HttpMethod.Post, "user_groups/$groupId/deactivate")
+    }
+
+    suspend fun reactivateGroup(groupId: Int) {
+        call<JsonObject>(HttpMethod.Patch, "user_groups/$groupId") { form("deactivated" to "false") }
     }
 
     /** Changes your own settings, on every device. Each one's new value is sent the way the API documents it. */
@@ -1429,6 +1488,13 @@ private suspend fun zulipError(response: HttpResponse): ZulipException {
             isLicenseLimit = flag("license_limit_reached"),
             isDailyLimit = flag("daily_limit_reached"),
         )
+    }
+    if (error != null && code == GroupInUseException.CODE) {
+        val objections = (error["objections"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val (nested, named) = objections.partition { (it["type"] as? JsonPrimitive)?.contentOrNull == "subgroup" }
+        val supergroupIds = nested.flatMap { (it["supergroup_ids"] as? JsonArray).orEmpty() }
+            .mapNotNullTo(LinkedHashSet()) { (it as? JsonPrimitive)?.intOrNull }
+        return GroupInUseException(message, response.status.value, supergroupIds, hasPermissions = named.isNotEmpty())
     }
     return ZulipException(
         code = code,
