@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -209,11 +210,10 @@ private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier, bareText:
     }
 }
 
-/**
- * The web app's --markdown-interelement-space-px, s: 0.3 of its 22.4px line (information_density.ts),
- * so 6.72px. Zulix's line is the same, so it's taken as is in dp.
- */
-val InterelementSpace = 6.72.dp
+/** The web app's --markdown-interelement-space-px, s: 0.3 of a line of a message's text (information_density.ts), however large that is. */
+val InterelementSpace: Dp
+    @Composable @ReadOnlyComposable
+    get() = ZulixTheme.messageLine * 0.3f
 
 /**
  * A pixel of rendered_markdown.css's fixed sizes, written for the web app's old 14px base: 1/14 of

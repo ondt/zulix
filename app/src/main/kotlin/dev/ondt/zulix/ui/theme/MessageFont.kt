@@ -5,6 +5,8 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -94,6 +96,12 @@ enum class MessageFont(
 val messageTextStyle: TextStyle
     @Composable @ReadOnlyComposable
     get() = ZulixTheme.messageFont.text
+
+/**
+ * How high a line of this text is drawn. Where Android makes large sizes grow less than small ones, that isn't what its
+ * [TextStyle.lineHeight] converts to: Compose keeps the line's ratio to the text (resolveLineHeightInPx).
+ */
+fun TextStyle.drawnLine(density: Density): Dp = with(density) { fontSize.toDp() } * (lineHeight.value / fontSize.value)
 
 /** The font this text has as part of a message, or of something else drawn like one. */
 val TextStyle.messageFont get() = if (fontFamily == SourceSans) MessageFont.SOURCE_SANS else MessageFont.ROBOTO

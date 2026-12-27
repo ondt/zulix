@@ -416,6 +416,7 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
     val em = with(LocalDensity.current) { textSize.toPx() }
     val inFeed = LocalMessageInFeed.current
     val pictureToShow = LocalPictureToShow.current
+    val lastMargin = with(LocalDensity.current) { InterelementSpace.roundToPx() }
     val context = LocalContext.current
     val isCondensed = length.isCondensed
     if (fold.isOpen == isCondensed) {
@@ -456,7 +457,7 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
                     // Shown whole, the content's last margin, s, comes before the button
                     // (MessageContentView leaves it to the feed).
                     val condensed = min(body.height, (8.5f * em).roundToInt())
-                    val whole = body.height + InterelementSpace.roundToPx()
+                    val whole = body.height + lastMargin
                     if (length.isCondensed && pictureToShow?.isPending == true) {
                         val middle = body[PictureMiddle]
                         if (middle != AlignmentLine.Unspecified && middle > condensed) {

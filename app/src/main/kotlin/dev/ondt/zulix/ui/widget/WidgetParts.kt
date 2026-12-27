@@ -100,7 +100,7 @@ internal val WidgetRowInset = 11.dp
 internal val WidgetRowPadding = WidgetGap / 2
 
 /** The web app has s below the question or title; what follows it here has [WidgetRowPadding] of its own. */
-private val HeaderBottom = InterelementSpace - WidgetRowPadding
+private val HeaderBottom @Composable get() = InterelementSpace - WidgetRowPadding
 
 /** The question or title: 1.1em, semibold (widgets.css .poll-question-header). */
 @Composable

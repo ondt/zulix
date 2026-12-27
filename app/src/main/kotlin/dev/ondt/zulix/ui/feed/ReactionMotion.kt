@@ -28,12 +28,12 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.ui.components.SteadyMotion
-import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.theme.ZulixColors
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -139,14 +139,14 @@ internal class ReactionMotion(first: List<ReactionChip>) {
 
     private fun pill(emoji: Emoji): Pill? = change.let { if (it == null) places[emoji] else it.pill(emoji) }
 
-    /** Lays the pills out in lines, as many in each as fit. Those on their way out take no room. */
-    val measurePolicy = MeasurePolicy { measurables, constraints ->
+    /** Lays the pills out in lines, as many in each as fit, with [above] over them. Those on their way out take no room. */
+    fun measurePolicy(above: Dp) = MeasurePolicy { measurables, constraints ->
         val gap = ReactionGap.roundToPx()
         val pills = measurables.map { it.measure(Constraints(maxWidth = constraints.maxWidth)) }
         // As in the web app, the content's last margin s above them, and s below (reactions.css), which is the message's
         // bottom padding here.
         var x = 0
-        var y = InterelementSpace.roundToPx()
+        var y = above.roundToPx()
         var line = 0
         val now = chips
         places = now.indices.associate { index ->

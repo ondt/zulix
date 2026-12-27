@@ -25,6 +25,7 @@ import dev.ondt.zulix.ui.components.withLinks
 import dev.ondt.zulix.ui.home.DirectPath
 import dev.ondt.zulix.ui.home.nameStyle
 import dev.ondt.zulix.ui.home.recipientBarName
+import dev.ondt.zulix.ui.theme.drawnLine
 
 /**
  * What names a conversation on one line, above messages, drafts and what a search found, with something at its [end].
@@ -51,7 +52,7 @@ internal fun ConversationLine(
     }
     if (isLarge && conversation is Conversation.Topic && showsChannel) {
         Column(modifier, Arrangement.Center) {
-            val line = with(LocalDensity.current) { RecipientBarText.lineHeight.toDp() }
+            val line = RecipientBarText.drawnLine(LocalDensity.current)
             Row(Modifier.height(line), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     PathText(channel, end = null, maxLines = 1, style = RecipientBarText, channelWeight = FontWeight.Medium)

@@ -124,6 +124,7 @@ import dev.ondt.zulix.ui.home.InboxRowHeight
 import dev.ondt.zulix.ui.home.menuLabel
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import dev.ondt.zulix.ui.theme.drawnLine
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import dev.ondt.zulix.ui.theme.webEm
 import dev.ondt.zulix.ui.widget.MessageBody
@@ -138,7 +139,7 @@ private val AvatarSize = 40.dp
 private val AvatarColumn = 52.5.dp
 
 /** The picture starts 1.4s from the message's top there (message_row.css .message-avatar), and [MessagePadding] is s of it. */
-private val AvatarTop = InterelementSpace * 0.4f
+private val AvatarTop @Composable get() = InterelementSpace * 0.4f
 internal val Gutter = 12.dp
 
 /** The web app's star and bot icon, 1em. They grow with the text, as there. */
@@ -160,14 +161,14 @@ private val StarGap = 6.dp
  * one-line messages reads like one message of several paragraphs. It's the same in every feed: unlike the web app, there's no
  * more of it below a recipient bar or at the end of its messages (message_header.css .recipient_row).
  */
-private val MessagePadding = PaddingValues(horizontal = Gutter, vertical = InterelementSpace)
+private val MessagePadding @Composable get() = PaddingValues(horizontal = Gutter, vertical = InterelementSpace)
 
 /**
  * Under the sender's line the web app has s/2 more than between two lines of text: its sender line
  * is a one-line message tall (a 22.4px line and 2s), and the content is pulled up by 1.5s into it
  * (message_row.css .message_sender, .message_content).
  */
-private val SenderToContent = InterelementSpace / 2
+private val SenderToContent @Composable get() = InterelementSpace / 2
 
 @Composable
 fun MessageRow(
@@ -569,8 +570,7 @@ private fun MessageLayout(
             Spacer(Modifier.width(AvatarColumn - AvatarSize))
         } else {
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
-            val firstLine = with(LocalDensity.current) { messageTextStyle.lineHeight.toDp() }
-            Box(Modifier.width(AvatarColumn).height(firstLine).padding(end = 6.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.width(AvatarColumn).height(ZulixTheme.messageLine).padding(end = 6.dp), contentAlignment = Alignment.CenterStart) {
                 if (isBeingEdited) {
                     EditingDots()
                 } else if (notice != null) {
@@ -669,10 +669,7 @@ private fun Modifier.opensSender(onOpen: (() -> Unit)?, ripple: @Composable Modi
  * avatar, with the time beside it, and any more lines go on below.
  */
 @Composable
-private fun meMessageTop(): Dp {
-    val line = with(LocalDensity.current) { LocalTextStyle.current.lineHeight.toDp() }
-    return AvatarTop + ((AvatarSize - line) / 2).coerceAtLeast(0.dp)
-}
+private fun meMessageTop(): Dp = AvatarTop + ((AvatarSize - ZulixTheme.messageLine) / 2).coerceAtLeast(0.dp)
 
 /**
  * The [text] of a /me message with its [notice] beside it. Where large text or a narrow window
@@ -779,7 +776,7 @@ internal val RecipientBarGap: Dp
  */
 internal val RecipientBarHeight: Dp
     @Composable get() {
-        val line = with(LocalDensity.current) { RecipientBarText.lineHeight.toDp() }
+        val line = RecipientBarText.drawnLine(LocalDensity.current)
         return if (isLargeFont()) line * 2 + 22.dp - RecipientBarGap else maxOf(InboxRowHeight - RecipientBarGap, line)
     }
 

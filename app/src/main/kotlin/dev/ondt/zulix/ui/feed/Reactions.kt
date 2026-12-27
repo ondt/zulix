@@ -39,6 +39,7 @@ import dev.ondt.zulix.core.session.reactionPills
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.tapArea
+import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -110,6 +111,7 @@ fun reactorNamer(): (Reactor) -> String {
 fun ReactionRow(chips: List<ReactionChip>, onToggle: ((Emoji) -> Unit)?, onShowReactors: (Emoji) -> Unit) {
     val motion = rememberReactionMotion(chips)
     if (motion.shown.isEmpty()) return
+    val above = InterelementSpace
     Layout(
         content = {
             motion.shown.forEach { chip ->
@@ -117,7 +119,7 @@ fun ReactionRow(chips: List<ReactionChip>, onToggle: ((Emoji) -> Unit)?, onShowR
             }
         },
         modifier = with(motion) { Modifier.cutToHeight() },
-        measurePolicy = motion.measurePolicy,
+        measurePolicy = remember(motion, above) { motion.measurePolicy(above) },
     )
 }
 
