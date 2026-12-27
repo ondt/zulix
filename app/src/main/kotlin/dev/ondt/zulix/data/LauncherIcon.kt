@@ -24,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -74,10 +76,12 @@ class LauncherIcons @Inject constructor(@ApplicationContext private val context:
     }
 
     /** Back to the icon of a new install. Returns once Android has it. */
-    suspend fun reset() = withContext(Dispatchers.IO) {
-        val first = LauncherIcon.entries.first()
-        changing.withLock { if (read() != first) change(first) }
-    }
+    suspend fun reset() = set(LauncherIcon.entries.first())
+
+    /** Like [choose], but returns once Android has it. */
+    suspend fun set(icon: LauncherIcon) = withContext(Dispatchers.IO) { changing.withLock { if (read() != icon) change(icon) } }
+
+    suspend fun awaitChosen(): LauncherIcon = chosen.filterNotNull().first()
 
     private fun change(icon: LauncherIcon) {
         runCatching { enable(icon) }.onFailure { Log.w("LauncherIcons", "Couldn't change the app icon: ${it::class.simpleName}") }

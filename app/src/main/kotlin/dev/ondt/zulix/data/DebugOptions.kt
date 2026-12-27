@@ -72,7 +72,7 @@ val LocalDebugOptions = compositionLocalOf { DebugSettings() }
  */
 @Singleton
 class DebugOptions @Inject constructor(@ApplicationContext context: Context, @AppScope scope: CoroutineScope) {
-    private val store = preferencesStore(context, "debug")
+    private val store = preferencesStore(context, FILE)
 
     // One change after the other, in the order they were asked for.
     private val inOrder = CoroutineScope(scope.coroutineContext + Dispatchers.Default.limitedParallelism(1))
@@ -184,11 +184,23 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
 
     private fun key(option: DebugOption) = booleanPreferencesKey(option.id)
 
-    private companion object {
-        const val TAG = "DebugOptions"
-        val MAIN = booleanPreferencesKey("on")
-        val SIMULATION = stringPreferencesKey("simulation")
-        val SIMULATION_NEXT_START = booleanPreferencesKey("simulation_next_start")
-        val ANIMATION_SPEED = floatPreferencesKey("animation_speed")
+    /** All of it, for an export. */
+    internal suspend fun stored(): Preferences = store.data.first()
+
+    internal companion object {
+        const val FILE = "debug"
+
+        /** [all] for an export or import: a broken network shouldn't come along. */
+        fun withoutSimulation(all: Preferences): Preferences = all.toMutablePreferences().also {
+            it -= SIMULATION
+            it -= SIMULATION_NEXT_START
+        }
+
+        private const val TAG = "DebugOptions"
+        private val MAIN = booleanPreferencesKey("on")
+        private val SIMULATION = stringPreferencesKey("simulation")
+        private val SIMULATION_NEXT_START = booleanPreferencesKey("simulation_next_start")
+        const val SPEED_NAME = "animation_speed"
+        private val ANIMATION_SPEED = floatPreferencesKey(SPEED_NAME)
     }
 }

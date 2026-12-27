@@ -37,6 +37,8 @@ import dev.ondt.zulix.data.UploadAuthInterceptor
 import dev.ondt.zulix.data.VideoFrameFetcher
 import dev.ondt.zulix.data.VideoFrameKeyer
 import dev.ondt.zulix.data.debug.NetworkSimulation
+import dev.ondt.zulix.data.transfer.DataExport
+import dev.ondt.zulix.data.transfer.DataImport
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PushVersion
 import dev.ondt.zulix.ui.AnimationSpeed
@@ -82,6 +84,10 @@ class ZulixApplication :
 
     @Inject lateinit var settingsReset: SettingsReset
 
+    @Inject lateinit var dataImport: DataImport
+
+    @Inject lateinit var dataExport: DataExport
+
     @Inject @field:AppScope
     lateinit var appScope: CoroutineScope
 
@@ -91,6 +97,8 @@ class ZulixApplication :
     override fun onCreate() {
         // Before anything else, so that a crash while starting is written down too.
         CrashRecorder.install(this)
+        // Before Hilt makes anything that opens the files an import replaces.
+        DataImport.apply(this)
         // Before Hilt makes anything that reads it on another thread. A push or a worker starts the app through here too.
         AppLifecycle.create()
         // Debug builds log disk and network work on the main thread, where it can make frames late.
@@ -104,6 +112,8 @@ class ZulixApplication :
         super.onCreate()
         appScope.launch { crashes.checkAtStart() }
         appScope.launch { settingsReset.resume() }
+        appScope.launch { dataImport.finish() }
+        appScope.launch { dataExport.removeUnfinished() }
         // Here, because a push can start the app without a session.
         appScope.launch { accounts.all.collect(CrashRecorder::keepOut) }
         appScope.launch(Dispatchers.IO) {

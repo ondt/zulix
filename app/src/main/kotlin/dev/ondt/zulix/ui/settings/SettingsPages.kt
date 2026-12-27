@@ -226,6 +226,7 @@ fun AppSettingsScreen(
         at = at,
         linkBrowser = linkBrowser,
         onChooseLinkBrowser = linkBrowsers::choose,
+        dataTransfer = { DataTransferRows() },
     )
 }
 
@@ -290,6 +291,7 @@ fun AppSettingsContent(
     at: AppSetting? = null,
     linkBrowser: LinkBrowser = LinkBrowser.TAB,
     onChooseLinkBrowser: (LinkBrowser) -> Unit = {},
+    dataTransfer: @Composable () -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack, at = at) {
     GroupNote(stringResource(R.string.settings_app_note))
 
@@ -421,6 +423,8 @@ fun AppSettingsContent(
             buttons = { TextAction(stringResource(R.string.settings_questions_ask), onAskAgain, enabled = questionsOff > 0) },
         )
     }
+
+    dataTransfer()
 
     ResetSettingsRow(
         onResetAll,

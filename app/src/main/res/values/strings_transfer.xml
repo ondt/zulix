@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exporting and importing everything a person has in Zulix -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="export_data">Export data</string>
+    <string name="export_summary">Logins, drafts and settings</string>
+    <string name="export_text">Saves the logins of all organizations, drafts, recent searches and settings to a file. Home screen shortcuts and Android notification settings aren\'t included.</string>
+    <string name="export_encrypt">Encrypt with a password</string>
+    <plurals name="export_password_note">
+        <item quantity="one">At least <xliff:g id="count">%d</xliff:g> character. Without this password, the file can\'t be imported.</item>
+        <item quantity="other">At least <xliff:g id="count">%d</xliff:g> characters. Without this password, the file can\'t be imported.</item>
+    </plurals>
+    <string name="export_plain_note">Anyone with this file can use your Zulip accounts, because it contains their API keys.</string>
+    <string name="export_password_repeat">Confirm password</string>
+    <string name="export_password_differs">The passwords don\'t match</string>
+    <string name="export_action">Export</string>
+    <string name="export_done">Data exported</string>
+    <string name="export_interrupted">Zulix was stopped in the background. Enter the password again.</string>
+    <string name="export_failed">Couldn\'t write the file.</string>
+
+    <string name="import_data">Import data</string>
+    <string name="import_summary">From a file exported by Zulix</string>
+    <string name="import_action">Import</string>
+    <string name="import_done">Data imported</string>
+    <string name="import_password_note">Enter the password for <xliff:g id="file" example="zulix-2026-12-27.zulix-backup">%s</xliff:g>.</string>
+    <string name="import_password_nameless">Enter the password for this file.</string>
+    <string name="import_wrong_password">Wrong password</string>
+    <string name="import_not_zulix">This file wasn\'t exported by Zulix.</string>
+    <string name="import_newer">This file was exported by a newer version of Zulix. Update Zulix to import it.</string>
+    <string name="import_damaged">This file is corrupted or incomplete.</string>
+    <string name="import_unreadable">Couldn\'t read the file.</string>
+    <string name="import_no_room">Not enough storage space.</string>
+    <string name="transfer_no_memory">Not enough free memory. Close other apps and try again.</string>
+    <string name="transfer_no_picker">No file picker is installed.</string>
+    <string name="import_first_title">Import data?</string>
+    <!-- The organizations follow, each on a line of its own -->
+    <string name="import_file">The file was exported on <xliff:g id="date" example="December 27">%s</xliff:g> and contains the logins for:</string>
+    <string name="import_replace_title">Replace all data?</string>
+    <string name="import_replace_goes">The current logins, recent searches and settings will be deleted.</string>
+    <plurals name="import_replace_goes_drafts">
+        <item quantity="one">The current logins, recent searches, settings and <xliff:g id="count">%d</xliff:g> draft will be deleted.</item>
+        <item quantity="other">The current logins, recent searches, settings and <xliff:g id="count">%d</xliff:g> drafts will be deleted.</item>
+    </plurals>
+    <string name="import_replace_action">Replace</string>
+</resources>

@@ -97,7 +97,9 @@ private object StoredDraftsSerializer : Serializer<StoredDrafts> {
         throw CorruptionException("The drafts aren't readable")
     }
 
-    override suspend fun writeTo(t: StoredDrafts, output: OutputStream) = output.write(json.encodeToString(t).encodeToByteArray())
+    override suspend fun writeTo(t: StoredDrafts, output: OutputStream) = output.write(encode(t))
+
+    fun encode(drafts: StoredDrafts): ByteArray = json.encodeToString(drafts).encodeToByteArray()
 }
 
 /** The drafts of all accounts, in one file of the app's own. */
@@ -129,6 +131,9 @@ class DraftStores internal constructor(
     /** Those of [account], read, and what their files need to go on uploading with [api]. Close it before opening another for the same account. */
     suspend fun open(account: AccountKey, api: ZulipApi): DraftStore =
         DraftStore(store, appScope, isVisible, account, FileUploads(context, appScope, account, api, io), edits).also { it.load() }
+
+    /** All of them, by the file, which has them a moment after they're written. */
+    internal suspend fun stored(): StoredDrafts = store.data.first()
 
     /** How many [account] has, by the file, which has them a moment after they're written. */
     suspend fun count(account: AccountKey): Int = try {
@@ -493,6 +498,9 @@ class DraftStore internal constructor(
     companion object {
         /** Where they're kept. */
         fun file(context: Context): File = context.dataStoreFile("drafts.json")
+
+        /** What the file has with [drafts] in it. */
+        internal fun encode(drafts: StoredDrafts): ByteArray = StoredDraftsSerializer.encode(drafts)
 
         private const val TAG = "DraftStore"
 

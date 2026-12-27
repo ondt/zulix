@@ -181,6 +181,22 @@ private data class UploadInfo(
     override fun toString() = "UploadInfo"
 }
 
+/** An [UploadInfo] in an export: without where the file was on the phone, and without the upload to go on with. */
+@Serializable
+internal data class ExportedUpload(
+    val id: String,
+    val account: String,
+    val name: String,
+    val type: String? = null,
+    val size: Long = -1,
+    val text: String? = null,
+    val url: String? = null,
+    val isPhoto: Boolean = false,
+) {
+    /** Keeps names out of logs. */
+    override fun toString() = "ExportedUpload($id)"
+}
+
 /** Where files are kept until they're on the server: a folder for each, those of all accounts together. */
 private class UploadFolders(private val context: Context) {
     fun all(): List<File> = FileUploads.folder(context).listFiles().orEmpty().asList()
@@ -223,8 +239,15 @@ private class UploadFolders(private val context: Context) {
         }
     }
 
-    fun contentOf(id: String) = File(File(FileUploads.folder(context), id), "content")
-    private fun infoOf(id: String) = File(File(FileUploads.folder(context), id), "info.json")
+    /** The file as a whole, wherever it is. */
+    fun open(id: String, info: UploadInfo): InputStream = try {
+        info.uri?.let { context.contentResolver.openInputStream(it.toUri()) } ?: contentOf(id).inputStream()
+    } catch (e: RuntimeException) {
+        throw FileNotFoundException(e.javaClass.simpleName)
+    }
+
+    fun contentOf(id: String) = FileUploads.contentIn(FileUploads.folder(context), id)
+    private fun infoOf(id: String) = FileUploads.infoIn(FileUploads.folder(context), id)
 }
 
 private val UPLOAD_JSON = Json { ignoreUnknownKeys = true }
@@ -724,11 +747,7 @@ class FileUploads(
     private class UnfinishedFileException : IOException()
 
     private fun openAt(id: String, info: UploadInfo, from: Long): InputStream {
-        val stream = try {
-            info.uri?.let { context.contentResolver.openInputStream(it.toUri()) } ?: kept.contentOf(id).inputStream()
-        } catch (e: RuntimeException) {
-            throw FileNotFoundException(e.javaClass.simpleName)
-        }
+        val stream = kept.open(id, info)
         var left = from
         while (left > 0) {
             val skipped = stream.skip(left)
@@ -774,6 +793,38 @@ class FileUploads(
                 }
             }
         }
+
+        /** Those of [ids] that are here and belong to the account named [account]. */
+        internal fun toExport(context: Context, account: String, ids: Set<String>): List<ExportedUpload> {
+            val kept = UploadFolders(context)
+            return ids.mapNotNull { id ->
+                val info = kept.readInfo(id)?.takeIf { it.account == account && it.size >= 0 } ?: return@mapNotNull null
+                ExportedUpload(id, account, info.name, info.type, info.size, info.text, info.url, info.isPhoto)
+            }
+        }
+
+        /** The content of the file [id], or null if the server has it already. */
+        internal fun openToExport(context: Context, id: String): InputStream? {
+            val kept = UploadFolders(context)
+            val info = kept.readInfo(id)?.takeIf { it.url == null } ?: return null
+            return kept.open(id, info)
+        }
+
+        /** Whether [id] is one that a file can have here. */
+        internal fun isId(id: String) = ID.matches(id)
+
+        /** Where the content of the file [id] is in [folder]. */
+        internal fun contentIn(folder: File, id: String) = File(File(folder, id), "content")
+
+        /** Adds [upload] to [folder], where its content is already, unless the server has that. */
+        internal fun restore(folder: File, upload: ExportedUpload) {
+            val info = with(upload) { UploadInfo(account, name, type, size, text = text, url = url, isPhoto = isPhoto) }
+            infoIn(folder, upload.id).replaceWith(UPLOAD_JSON.encodeToString(info))
+        }
+
+        internal fun infoIn(folder: File, id: String) = File(File(folder, id), "info.json")
+
+        private val ID = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
         private const val HOUR = 3_600_000L
         private const val THUMBNAIL_SIZE = 144

@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.view.WindowCompat
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcher
@@ -68,6 +69,8 @@ fun AppBottomSheet(
     isReady: Boolean = true,
     /** A field in it has the focus at once, so a keyboard that's open stays. */
     keepsKeyboard: Boolean = false,
+    /** Keeps it out of screenshots and the list of recent apps. */
+    isSecret: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     LocalSheetSteps.current?.let { return SheetStep(it, onDismissRequest, title, isReady, content) }
@@ -86,7 +89,10 @@ fun AppBottomSheet(
                     sheetState = sheetState,
                     sheetGesturesEnabled = !steps.isLeaving,
                     // Going to a lower step, the spot of a double tap is outside by the second one.
-                    properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = !steps.isMoving),
+                    properties = ModalBottomSheetProperties(
+                        securePolicy = if (isSecret) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit,
+                        shouldDismissOnClickOutside = !steps.isMoving,
+                    ),
                     // The sheet opens as soon as it has any height, so it has none before all of it is built.
                     dragHandle = { Box(Modifier.goneUnless { steps.first.built.isShown }) { BottomSheetDefaults.DragHandle() } },
                     contentWindowInsets = { sheetInsets(steps, all = true) },

@@ -32,7 +32,8 @@ fun ConfirmDialog(
     isBusy: Boolean = false,
     /** Whether it can be confirmed yet. */
     isEnabled: Boolean = true,
-    dismiss: String = stringResource(R.string.cancel),
+    /** Null where there's nothing to choose. */
+    dismiss: String? = stringResource(R.string.cancel),
     properties: DialogProperties = DialogProperties(),
     /** Under the text, and always in sight. */
     below: (@Composable () -> Unit)? = null,
@@ -63,7 +64,7 @@ fun ConfirmDialog(
             val color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
             RequestButton(action, isBusy, onConfirm, enabled = isEnabled, color = color)
         },
-        dismissButton = { TextAction(dismiss, onDismiss, enabled = !isBusy) },
+        dismissButton = dismiss?.let { { TextAction(it, onDismiss, enabled = !isBusy) } },
         properties = properties,
     )
 }

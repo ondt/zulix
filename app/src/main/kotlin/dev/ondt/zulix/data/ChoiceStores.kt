@@ -34,7 +34,12 @@ import javax.inject.Singleton
  * them, so a new one is reset without anything else. What isn't a choice needs a key that [stays] knows. [fileName]
  * never changes. `nix run .#check` fails on a preferences file that's opened anywhere else, but for the few without choices.
  */
-enum class ChoiceFile(val fileName: String, val stays: (key: String) -> Boolean = { false }) {
+enum class ChoiceFile(
+    val fileName: String,
+    val stays: (key: String) -> Boolean = { false },
+    /** What's no use on another phone, so an export leaves it out. */
+    val isOfPhone: (key: String) -> Boolean = { false },
+) {
     TABS("settings"),
 
     /** The screens that accounts were last on aren't chosen. */
@@ -60,7 +65,7 @@ enum class ChoiceFile(val fileName: String, val stays: (key: String) -> Boolean 
     MESSAGE_MENU("message_menu", stays = { it.startsWith("counted_reactions ") }),
 
     /** The keyboard's height is the phone's. */
-    MESSAGE_BOX("message_box", stays = { it.startsWith("keyboard_height_") }),
+    MESSAGE_BOX("message_box", stays = { it.startsWith("keyboard_height_") }, isOfPhone = { it.startsWith("keyboard_height_") }),
     MARK_READ("mark_read"),
     UNREAD_NOTE("unread_note"),
     GOING_ON("going_on"),
@@ -79,7 +84,7 @@ class ChoiceStores @Inject constructor(
     @param:AppScope private val scope: CoroutineScope,
 ) {
     /** There from the start of a reset to its end. If the app ends in between, the next start goes on with it. */
-    private val mark by lazy { File(context.filesDir, "resetting_settings") }
+    private val mark by lazy { mark(context) }
 
     private val stores = ConcurrentHashMap<ChoiceFile, ChoiceStore>()
 
@@ -119,6 +124,13 @@ class ChoiceStores @Inject constructor(
     }
 
     companion object {
+        private fun mark(context: Context) = File(context.filesDir, "resetting_settings")
+
+        /** Other choices are about to take the place of those that were to be reset. Before anything opens them. */
+        internal fun forgetReset(context: Context) {
+            mark(context).delete()
+        }
+
         fun get(context: Context): ChoiceStores =
             EntryPointAccessors.fromApplication(context.applicationContext, Access::class.java).choiceStores()
     }
@@ -175,20 +187,28 @@ class ChoiceStore internal constructor(
      * runs, so never for a screen.
      */
     fun <T> state(read: (Preferences) -> T): StateFlow<T> = synchronized(followers) {
-        val state = MutableStateFlow(read(_all.value ?: emptyPreferences()))
-        followers += { state.value = read(it) }
+        val state = MutableStateFlow(read.of(_all.value ?: emptyPreferences()))
+        followers += { state.value = read.of(it) }
         state.asStateFlow()
     }
 
     /** The same, but null until it's read. */
     fun <T : Any> stateOnceRead(read: (Preferences) -> T): StateFlow<T?> = synchronized(followers) {
-        val state = MutableStateFlow(_all.value?.let(read))
-        followers += { state.value = read(it) }
+        val state = MutableStateFlow(_all.value?.let { read.of(it) })
+        followers += { state.value = read.of(it) }
         state.asStateFlow()
     }
 
     /** The same for a screen or a session. Starts once it's read. */
-    fun <T> flow(read: (Preferences) -> T): Flow<T> = all.filterNotNull().map(read).distinctUntilChanged()
+    fun <T> flow(read: (Preferences) -> T): Flow<T> = all.filterNotNull().map { read.of(it) }.distinctUntilChanged()
+
+    /** The default if an imported file had a value of another type. The app couldn't start with it. */
+    private fun <T> ((Preferences) -> T).of(all: Preferences): T = try {
+        this(all)
+    } catch (_: ClassCastException) {
+        Log.w(TAG, "${file.fileName} has a value of another type")
+        this(emptyPreferences())
+    }
 
     fun change(change: (MutablePreferences) -> Unit) {
         synchronized(followers) {

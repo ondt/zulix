@@ -21,7 +21,7 @@ import javax.inject.Singleton
 class SavedAccounts @Inject constructor(@ApplicationContext private val context: Context) {
     val folder get() = folder(context)
 
-    val unsentFolder get() = File(context.noBackupFilesDir, "unsent")
+    val unsentFolder get() = unsentFolder(context)
 
     fun open(account: Account): SavedParts = Files(folder, unsentFolder, account.key.id)
 
@@ -40,13 +40,20 @@ class SavedAccounts @Inject constructor(@ApplicationContext private val context:
         }
     }
 
+    /** What [account] hasn't told the server yet, as it's saved, or null if there's nothing. */
+    internal fun changes(account: AccountKey): String? = try {
+        File(unsentFolder, changesName(account)).readText()
+    } catch (_: FileNotFoundException) {
+        null
+    }
+
     /** Deletes what [account] looked like, but not what it hasn't told the server yet. */
     fun deleteState(account: Account) = open(account).write(SavedParts.Part.STATE, null)
 
     private class Files(private val folder: File, private val unsentFolder: File, private val key: String) : SavedParts {
         private fun file(part: SavedParts.Part) = when (part) {
             SavedParts.Part.STATE -> File(folder, "$key.state")
-            SavedParts.Part.CHANGES -> File(unsentFolder, "$key.changes")
+            SavedParts.Part.CHANGES -> File(unsentFolder, "$key.$CHANGES")
         }
 
         override fun read(part: SavedParts.Part): ByteArray? = try {
@@ -64,5 +71,10 @@ class SavedAccounts @Inject constructor(@ApplicationContext private val context:
     companion object {
         /** Files in it start with the account's id and a dot, by which they're deleted with it. */
         fun folder(context: Context) = File(context.cacheDir, "accounts")
+
+        internal fun unsentFolder(context: Context) = File(context.noBackupFilesDir, "unsent")
+        internal fun changesName(account: AccountKey) = "${account.id}.$CHANGES"
+
+        private const val CHANGES = "changes"
     }
 }

@@ -2,12 +2,14 @@ package dev.ondt.zulix.data
 
 import android.content.Context
 import android.util.Log
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.core.model.Search
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import java.io.IOException
@@ -20,7 +22,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class RecentSearches @Inject constructor(@ApplicationContext context: Context) {
-    private val store = preferencesStore(context, "recent_searches")
+    private val store = preferencesStore(context, FILE)
 
     fun of(account: Account): Flow<List<Search>> = store.data.map { read(it[key(account)]) }.catch {
         if (it !is IOException) throw it
@@ -55,8 +57,12 @@ class RecentSearches @Inject constructor(@ApplicationContext context: Context) {
 
     private fun key(account: Account) = stringPreferencesKey(account.key.name)
 
-    private companion object {
-        const val TAG = "RecentSearches"
-        const val MAX = 10
+    /** All of it, for an export. */
+    internal suspend fun stored(): Preferences = store.data.first()
+
+    companion object {
+        internal const val FILE = "recent_searches"
+        private const val TAG = "RecentSearches"
+        private const val MAX = 10
     }
 }

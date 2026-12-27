@@ -1,5 +1,6 @@
 package dev.ondt.zulix.data.transfer
 
+import androidx.annotation.VisibleForTesting
 import com.goterl.lazysodium.LazySodiumAndroid
 import com.goterl.lazysodium.SodiumAndroid
 import com.goterl.lazysodium.interfaces.PwHash
@@ -47,9 +48,13 @@ object PasswordFile {
     private val sodium by lazy { LazySodiumAndroid(SodiumAndroid()) }
 
     /** Writes the start of the file to [output]. What's written to the result is encrypted, and only [Encrypting.finish] makes it whole. */
-    fun encrypt(output: OutputStream, password: CharSequence): Encrypting {
+    fun encrypt(output: OutputStream, password: CharSequence): Encrypting = encrypt(output, password, PASSES, MEMORY_KIB)
+
+    /** With another strength of the key, only so that tests are fast. */
+    @VisibleForTesting
+    internal fun encrypt(output: OutputStream, password: CharSequence, passes: Int, memoryKib: Int): Encrypting {
         val salt = ByteArray(PwHash.SALTBYTES).also { SecureRandom().nextBytes(it) }
-        val key = key(password, salt, PASSES, MEMORY_KIB)
+        val key = key(password, salt, passes, memoryKib)
         val state = SecretStream.State()
         val streamHeader = ByteArray(SecretStream.HEADERBYTES)
         try {
@@ -58,7 +63,7 @@ object PasswordFile {
             key.fill(0)
         }
         val start = ByteBuffer.allocate(HEAD_BYTES)
-        start.put(MAGIC).put(ExportFile.FORMAT.toByte()).putInt(PASSES).putInt(MEMORY_KIB).put(salt).put(streamHeader)
+        start.put(MAGIC).put(ExportFile.FORMAT.toByte()).putInt(passes).putInt(memoryKib).put(salt).put(streamHeader)
         val head = start.array()
         val first = ByteArray(SecretStream.ABYTES)
         check(

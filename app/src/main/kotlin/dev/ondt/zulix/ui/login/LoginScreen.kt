@@ -165,6 +165,8 @@ class LoginOptions(
     val onOthers: (() -> Unit)? = null,
     /** Asks whether to forget the account that's to log in [again]. */
     val onRemove: (() -> Unit)? = null,
+    /** Imports what another installation exported, in place of a login. */
+    val onImport: (() -> Unit)? = null,
 )
 
 @Composable
@@ -247,6 +249,7 @@ fun LoginContent(
                 if (state.server == null) {
                     ServerStep(state, options.again?.ending, hasTitle, address, onFindServer)
                     OtherWays(options)
+                    options.onImport?.let { TextAction(stringResource(R.string.import_data), it, Modifier.offset(x = -TextActionInset)) }
                 } else {
                     MethodStep(state, state.server, canBrowsePrivately, onBrowser, onPassword, onApiKey, onChangeServer, options)
                 }

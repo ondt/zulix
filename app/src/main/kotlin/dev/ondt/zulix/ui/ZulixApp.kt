@@ -157,6 +157,7 @@ import dev.ondt.zulix.ui.settings.StartTimesScreen
 import dev.ondt.zulix.ui.settings.StorageDetailsScreen
 import dev.ondt.zulix.ui.settings.StorageScreen
 import dev.ondt.zulix.ui.settings.UploadsScreen
+import dev.ondt.zulix.ui.settings.rememberDataImport
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
 import dev.ondt.zulix.ui.theme.CounterLookViewModel
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
@@ -350,6 +351,8 @@ private fun LoggedOutApp(
         AddOrganizationScreen(asked, organizations, redirect, onRedirectHandled, onCloseAsked)
     } else {
         var isRemoving by remember { mutableStateOf(false) }
+        // Only with nothing here yet, as after a new installation. Otherwise it's in the settings.
+        val import = if (organizations.list.all.isEmpty()) rememberDataImport() else null
         LoginScreen(
             redirect,
             onRedirectHandled,
@@ -357,6 +360,7 @@ private fun LoggedOutApp(
                 again = ended,
                 onOthers = organizations.openList.takeIf { organizations.list.hasSeveral },
                 onRemove = { isRemoving = true }.takeIf { ended != null },
+                onImport = import,
             ),
             address = ended?.serverAddress ?: asked?.address.orEmpty(),
             onDone = { onCloseAsked() },

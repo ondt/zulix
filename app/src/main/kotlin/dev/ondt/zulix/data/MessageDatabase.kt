@@ -47,7 +47,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class MessageDatabases @Inject constructor(@ApplicationContext private val context: Context) {
-    val folder get() = File(context.cacheDir, "messages")
+    val folder get() = folder(context)
 
     fun open(account: Account) = SqliteMessageDb(context, File(folder, fileName(account.key)).path, account.userId)
 
@@ -72,7 +72,9 @@ class MessageDatabases @Inject constructor(@ApplicationContext private val conte
 
     private fun fileName(account: AccountKey) = PREFIX + account.id + ".db"
 
-    private companion object {
+    companion object {
+        internal fun folder(context: Context) = File(context.cacheDir, "messages")
+
         const val PREFIX = "history-"
     }
 }
