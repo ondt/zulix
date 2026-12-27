@@ -166,7 +166,7 @@ internal fun EmojiFindField(
     val label = stringResource(R.string.emoji_find)
     Layout(
         {
-            InterceptPlatformTextInput(remember(finding) { BackspaceInterceptor { finding.onBackspace() } }) {
+            InterceptPlatformTextInput(remember(finding) { BackspaceInterceptor(finding::onBackspace) }) {
                 BasicTextField(
                     finding.field,
                     Modifier.fillMaxSize().focusRequester(focus).backBeforeKeyboard(onBack).onPreviewKeyEvent { event ->
@@ -205,7 +205,7 @@ internal fun EmojiFindField(
         },
         modifier.clipToBounds().drawBehind {
             val cursor = cursor() ?: return@drawBehind
-            if (!isLit) return@drawBehind
+            if (!isLit || message.marked != null) return@drawBehind
             // From its place on, as the field's own.
             val x = cursor.left.coerceAtMost(size.width - CursorWidth.toPx()) + CursorWidth.toPx() / 2
             drawLine(color, Offset(x, cursor.top - scroll.value), Offset(x, cursor.bottom - scroll.value), CursorWidth.toPx())

@@ -33,27 +33,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -84,21 +75,24 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.BackspaceInterceptor
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.FadeWidth
 import dev.ondt.zulix.ui.components.FieldPillCross
 import dev.ondt.zulix.ui.components.FieldPillFill
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PillIconInset
+import dev.ondt.zulix.ui.components.PillSelection
+import dev.ondt.zulix.ui.components.WithPills
+import dev.ondt.zulix.ui.components.beforeTap
+import dev.ondt.zulix.ui.components.cursorBrush
 import dev.ondt.zulix.ui.components.fadingEnds
 import dev.ondt.zulix.ui.components.fieldPillHeight
 import dev.ondt.zulix.ui.components.pillFieldColor
+import dev.ondt.zulix.ui.components.selectsPills
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.rememberHold
-import kotlinx.coroutines.flow.drop
 import kotlinx.serialization.json.Json
 
 // The field a search is typed in, as in the web app (search_pill.ts, input_pill.ts): the finished operators are
@@ -110,8 +104,7 @@ internal class SearchFieldState(pills: List<SearchTerm>, val words: TextFieldSta
     var pills by mutableStateOf(pills)
         private set
 
-    /** The pill that the next backspace removes, by its place, or null. */
-    var marked by mutableStateOf<Int?>(null)
+    val selection = PillSelection(words, { this.pills.size }) { remove(it) }
 
     val text get() = words.text.toString()
 
@@ -120,7 +113,7 @@ internal class SearchFieldState(pills: List<SearchTerm>, val words: TextFieldSta
     fun set(pills: List<SearchTerm>, text: String) = set(pills, text, text.length)
 
     private fun set(pills: List<SearchTerm>, text: String, cursor: Int) {
-        marked = null
+        selection.clear()
         this.pills = pills.distinct()
         words.edit {
             replace(0, length, text)
@@ -146,23 +139,7 @@ internal class SearchFieldState(pills: List<SearchTerm>, val words: TextFieldSta
         val pill = pills.getOrNull(index) ?: return
         val smaller = pill.without(person)
         pills = if (smaller == null) pills - pill else pills.map { if (it == pill) smaller else it }.distinct()
-        marked = null
-    }
-
-    /**
-     * Backspace marks the last pill when there's no text before the cursor, and removes the marked one. Then the one
-     * before it's marked. False if there's text to delete instead.
-     */
-    fun onBackspace(): Boolean {
-        val index = marked
-        if (index != null) {
-            remove(index)
-            marked = (index - 1).coerceAtLeast(0).takeIf { it in pills.indices }
-            return true
-        }
-        if (words.selection != TextRange.Zero || pills.isEmpty()) return false
-        marked = pills.lastIndex
-        return true
+        selection.clear()
     }
 }
 
@@ -202,7 +179,6 @@ private val FieldHeight = 56.dp
  * Material's search bar with [state]'s pills and text in one line, which scrolls. While you type its end shows, and
  * else the words searched for. The cross at its end is for [onClear]. [wrong] is a term in the text that means nothing.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun SearchField(
     state: SearchFieldState,
@@ -224,14 +200,18 @@ internal fun SearchField(
     val wordsStyle = wordsStyle
     var viewport by remember { mutableIntStateOf(0) }
     var pillsWidth by remember { mutableIntStateOf(0) }
-    LaunchedEffect(state) {
-        snapshotFlow { state.text to state.words.selection }.drop(1).collect { state.marked = null }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    // It may have the focus with the keyboard closed.
+    fun startTyping() {
+        focus.requestFocus()
+        keyboard?.show()
     }
     val height = maxOf(FieldHeight, with(density) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() } + 24.dp)
     Row(
         modifier.height(height).clip(CircleShape).background(pillFieldColor(isActive))
             // Anywhere in the field you can start typing.
-            .pointerInput(focus) { detectTapGestures { focus.requestFocus() } },
+            .beforeTap(state.selection::clear).pointerInput(focus, keyboard) { detectTapGestures { startTyping() } },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.padding(start = PillIconInset).size(48.dp), Alignment.Center) { start() }
@@ -249,10 +229,10 @@ internal fun SearchField(
                         pill,
                         realm,
                         held = remember(state.pills, pill) { heldIn(listOf(pill), state.pills, realm.selfUserId) },
-                        isMarked = index == state.marked,
-                        onMark = {
-                            focus.requestFocus()
-                            state.marked = index
+                        isSelected = index == state.selection.selected,
+                        onSelect = {
+                            startTyping()
+                            state.selection.select(index)
                         },
                         onRemove = { state.remove(index, it) },
                     )
@@ -269,7 +249,6 @@ internal fun SearchField(
                 onSubmit,
                 Modifier.width(maxOf(room, with(density) { typed.toDp() } + 12.dp)).focusRequester(focus).onFocusChanged {
                     isFocused = it.isFocused
-                    if (!it.isFocused) state.marked = null
                     onFocusChange(it.isFocused)
                 },
             )
@@ -294,7 +273,6 @@ internal fun SearchField(
 private val wordsStyle
     @Composable get() = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Words(state: SearchFieldState, wrong: TypedTerm?, hint: String?, onSubmit: () -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -307,16 +285,16 @@ private fun Words(state: SearchFieldState, wrong: TypedTerm?, hint: String?, onS
             }
         }
     }
-    InterceptPlatformTextInput(remember(state) { BackspaceInterceptor(state::onBackspace) }) {
+    WithPills(state.selection) {
         BasicTextField(
             state.words,
-            modifier.onPreviewKeyEvent { it.key == Key.Backspace && it.type == KeyEventType.KeyDown && state.onBackspace() },
+            modifier.selectsPills(state.selection),
+            inputTransformation = state.selection,
             textStyle = wordsStyle,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             onKeyboardAction = { onSubmit() },
             lineLimits = TextFieldLineLimits.SingleLine,
-            // The mark stands for the cursor.
-            cursorBrush = SolidColor(if (state.marked == null) MaterialTheme.colorScheme.primary else Color.Transparent),
+            cursorBrush = cursorBrush(isShown = state.selection.selected == null),
             outputTransformation = markWrong,
             decorator = { field ->
                 Box(Modifier.padding(horizontal = 4.dp), Alignment.CenterStart) {
@@ -338,7 +316,7 @@ private fun Words(state: SearchFieldState, wrong: TypedTerm?, hint: String?, onS
 }
 
 /**
- * A finished operator, as `channel: mobile` in the web app. A tap marks it, its cross removes it, and holding it opens
+ * A finished operator, as `channel: mobile` in the web app. A tap selects it, its cross removes it, and holding it opens
  * the sheet of what's [held]. Several people each have a cross, and without [held] a sheet too. All of the field's
  * height belongs to the pill, for a finger.
  */
@@ -347,8 +325,8 @@ private fun Pill(
     pill: SearchTerm,
     realm: RealmState,
     held: HasSheet?,
-    isMarked: Boolean,
-    onMark: () -> Unit,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
     onRemove: (person: Int?) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -358,7 +336,7 @@ private fun Pill(
     val people = pill.people
     val hold = rememberHold(held)
     Box(Modifier.fillMaxHeight(), Alignment.CenterStart) {
-        FieldPillFill(isMarked)
+        FieldPillFill(isSelected)
         Row(
             Modifier.fillMaxHeight()
                 // Unlike [opensHeld], it leaves holding the cross to that.
@@ -367,12 +345,12 @@ private fun Pill(
                     indication = null,
                     onLongClickLabel = hold?.label,
                     onLongClick = hold?.onHold,
-                    onClick = onMark,
+                    onClick = onSelect,
                 )
                 .semantics {
                     contentDescription = inWords
-                    selected = isMarked
-                    // Backspace marks it while the focus stays in the text.
+                    selected = isSelected
+                    // Backspace selects it while the focus stays in the text.
                     liveRegion = LiveRegionMode.Polite
                 },
             verticalAlignment = Alignment.CenterVertically,

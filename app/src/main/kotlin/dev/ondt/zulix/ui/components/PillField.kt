@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -94,6 +95,7 @@ fun PillField(
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
     onKeyboardAction: KeyboardActionHandler? = null,
+    inputTransformation: InputTransformation? = null,
     start: @Composable () -> Unit,
 ) {
     TextField(
@@ -117,6 +119,7 @@ fun PillField(
         lineLimits = TextFieldLineLimits.SingleLine,
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onKeyboardAction,
+        inputTransformation = inputTransformation,
         shape = CircleShape,
         // With large text the field grows, and keeps the text off its edges.
         contentPadding = PaddingValues(vertical = 8.dp),
@@ -133,6 +136,7 @@ fun FilterField(
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
     onKeyboardAction: KeyboardActionHandler? = null,
     @DrawableRes icon: Int = R.drawable.ic_symbol_filter_alt,
+    inputTransformation: InputTransformation? = null,
 ) = PillField(
     state,
     hint,
@@ -141,4 +145,5 @@ fun FilterField(
     modifier.fillMaxWidth(),
     keyboardOptions,
     onKeyboardAction,
+    inputTransformation,
 ) { AppIcon(icon) }

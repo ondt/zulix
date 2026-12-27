@@ -9,9 +9,10 @@ import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.PlatformTextInputSession
 
-/** Tells of a backspace before it deletes: with no text to delete, some keyboards send no key for it. */
+/** Tells of deleting before it happens, backwards or forwards: with no text to delete, some keyboards send no key for it. */
 @OptIn(ExperimentalComposeUiApi::class)
-internal class BackspaceInterceptor(private val onBackspace: () -> Boolean) : PlatformTextInputInterceptor {
+internal class BackspaceInterceptor(private val onBackspace: () -> Boolean, private val onDelete: () -> Boolean = { false }) :
+    PlatformTextInputInterceptor {
     override suspend fun interceptStartInputMethod(
         request: PlatformTextInputMethodRequest,
         nextHandler: PlatformTextInputSession,
@@ -20,11 +21,13 @@ internal class BackspaceInterceptor(private val onBackspace: () -> Boolean) : Pl
             override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
                 object : InputConnectionWrapper(request.createInputConnection(outAttributes), false) {
                     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) =
-                        (beforeLength > 0 && onBackspace()) || super.deleteSurroundingText(beforeLength, afterLength)
+                        takes(beforeLength, afterLength) || super.deleteSurroundingText(beforeLength, afterLength)
 
                     override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int) =
-                        (beforeLength > 0 && onBackspace()) || super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
+                        takes(beforeLength, afterLength) || super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
                 }
         },
     )
+
+    private fun takes(before: Int, after: Int) = (before > 0 && onBackspace()) || (before == 0 && after > 0 && onDelete())
 }

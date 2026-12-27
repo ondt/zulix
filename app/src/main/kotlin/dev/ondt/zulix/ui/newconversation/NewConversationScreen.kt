@@ -7,20 +7,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -29,20 +22,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -62,29 +53,29 @@ import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.core.session.directCandidates
 import dev.ondt.zulix.core.session.shownVisibility
-import dev.ondt.zulix.core.session.topicToSend
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.LocalPlace
-import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.ChannelIcon
-import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.PersonPill
 import dev.ondt.zulix.ui.components.PickField
+import dev.ondt.zulix.ui.components.PillSelection
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.TextAction
-import dev.ondt.zulix.ui.components.TopicCheckOutput
+import dev.ondt.zulix.ui.components.WithPills
+import dev.ondt.zulix.ui.components.beforeTap
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
-import dev.ondt.zulix.ui.components.rememberTopicLimit
+import dev.ondt.zulix.ui.components.selectsPills
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.compose.rank
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -93,7 +84,6 @@ import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.person.HasSheet
-import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberSlices
@@ -311,40 +301,49 @@ private fun RecipientPicker(
     val ends = sections.runningFold(0) { end, section -> end + section.size }.drop(1)
     ShowMarked(mark, list, before = if (hasTitles) 1 + ends.dropLast(1).count { it <= mark.index } else 0)
 
-    Column(Modifier.padding(horizontal = GroupMargin, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PickField(
-            field,
-            stringResource(if (isDirect) R.string.search_filter_people else R.string.new_conversation_filter),
-            found,
-            mark,
-            {
-                when (it) {
-                    is Channel -> onPickChannel(it)
-                    is User -> pick(listOf(it.id))
-                    is GroupToAdd -> pick(it.added)
-                }
-            },
-            Modifier.focusRequester(focus),
-        )
+    val keyboard = LocalSoftwareKeyboardController.current
+    val people by rememberUpdatedState(pickedIds)
+    val change by rememberUpdatedState(onPick)
+    // They're below the field, but backspace gets to them as if they were in it.
+    val pills = remember(field) { PillSelection(field, { people.size }) { change(people - people[it]) } }
+    Column(
+        Modifier.beforeTap(pills::clear).padding(horizontal = GroupMargin, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        WithPills(pills) {
+            PickField(
+                field,
+                stringResource(if (isDirect) R.string.search_filter_people else R.string.new_conversation_filter),
+                found,
+                mark,
+                {
+                    when (it) {
+                        is Channel -> onPickChannel(it)
+                        is User -> pick(listOf(it.id))
+                        is GroupToAdd -> pick(it.added)
+                    }
+                },
+                Modifier.focusRequester(focus).selectsPills(pills),
+                inputTransformation = pills,
+            )
+        }
         if (pickedIds.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pickedIds.forEach { id ->
-                    val name = realm.userName(id)
-                    val remove = stringResource(R.string.remove_person, name)
-                    // As the web app's input_pill.hbs, with the status emoji after the name.
-                    InputChip(
-                        selected = true,
-                        onClick = { onPick(pickedIds - id) },
-                        label = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(name)
-                                realm.statusEmojiOf(id)?.let { StatusEmojiView(it) }
-                            }
+            FlowRow {
+                pickedIds.forEachIndexed { index, id ->
+                    PersonPill(
+                        id,
+                        realm,
+                        isSelected = index == pills.selected,
+                        onSelect = {
+                            focus.requestFocus()
+                            // It may have the focus with the keyboard closed.
+                            keyboard?.show()
+                            pills.select(index)
                         },
-                        shapes = InputChipDefaults.shapes(),
-                        // Not "selected" by a tap, but gone.
-                        modifier = Modifier.opensHeld(HasSheet.Person(id)).semantics { onClick(remove, null) },
-                        trailingIcon = { AppIcon(R.drawable.ic_symbol_close, size = InputChipDefaults.IconSize) },
+                        onRemove = {
+                            onPick(pickedIds - id)
+                            pills.clear()
+                        },
                     )
                 }
             }

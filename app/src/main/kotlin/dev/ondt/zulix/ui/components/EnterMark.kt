@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -137,6 +138,7 @@ fun <T> PickField(
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
     @DrawableRes icon: Int = R.drawable.ic_symbol_filter_alt,
+    inputTransformation: InputTransformation? = null,
 ) = FilterField(
     state,
     hint,
@@ -144,6 +146,7 @@ fun <T> PickField(
     keyboardOptions,
     onKeyboardAction = { closeKeyboard -> if (!mark.pickFrom(found, onPick)) closeKeyboard() },
     icon,
+    inputTransformation,
 )
 
 /** Gives [onPick] the marked one of what a field [found]. Returns whether there is one. */

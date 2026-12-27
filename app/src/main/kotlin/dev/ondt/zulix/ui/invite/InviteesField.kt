@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.then
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
@@ -24,21 +25,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,16 +48,18 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Invitee
 import dev.ondt.zulix.core.model.InviteeText
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.BackspaceInterceptor
 import dev.ondt.zulix.ui.components.FieldPillCross
 import dev.ondt.zulix.ui.components.FieldPillFill
 import dev.ondt.zulix.ui.components.FieldPillGap
 import dev.ondt.zulix.ui.components.RequestError
+import dev.ondt.zulix.ui.components.WithPills
+import dev.ondt.zulix.ui.components.beforeTap
+import dev.ondt.zulix.ui.components.cursorBrush
 import dev.ondt.zulix.ui.components.fieldPillHeight
 import dev.ondt.zulix.ui.components.formFieldColors
+import dev.ondt.zulix.ui.components.selectsPills
 
 /** Material's text field with the finished addresses as pills, and what's still typed after them. [problems] are the lines below it, then the [note]. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun InviteesField(
     form: InviteForm,
@@ -82,13 +77,19 @@ internal fun InviteesField(
         snapshotFlow { form.typed.text.toString() }.collect { text ->
             val isPasted = pasted.isList
             pasted.isList = false
-            if (text.isNotEmpty()) form.marked = null
             if (text.any(InviteeText::isSeparator)) {
                 form.finish(isPasted)
             } else if (text.endsWith(' ')) {
                 form.finish(isDone = false)
             }
         }
+    }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    // It may have the focus with the keyboard closed.
+    fun startTyping() {
+        focus.requestFocus()
+        keyboard?.show()
     }
     val material = TextFieldDefaults.decorator(
         form.typed,
@@ -120,27 +121,22 @@ internal fun InviteesField(
             )
         },
     )
-    InterceptPlatformTextInput(remember(form) { BackspaceInterceptor(form::onBackspace) }) {
+    WithPills(form.selection) {
         BasicTextField(
             form.typed,
             modifier.focusRequester(focus)
-                .onFocusChanged {
-                    if (it.isFocused) return@onFocusChanged
-                    form.finish(isDone = true)
-                    form.marked = null
-                }
-                .onPreviewKeyEvent { it.key == Key.Backspace && it.type == KeyEventType.KeyDown && form.onBackspace() },
+                .onFocusChanged { if (!it.isFocused) form.finish(isDone = true) }
+                .selectsPills(form.selection).beforeTap(form.selection::clear),
             isEnabled,
-            inputTransformation = pasted,
+            inputTransformation = pasted.then(form.selection),
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
             onKeyboardAction = { closeKeyboard -> if (form.typed.text.isBlank()) closeKeyboard() else form.finish(isDone = true) },
             lineLimits = lineLimits,
-            // The mark stands for the cursor.
-            cursorBrush = SolidColor(if (form.marked == null) MaterialTheme.colorScheme.primary else Color.Transparent),
+            cursorBrush = cursorBrush(isShown = form.selection.selected == null),
             interactionSource = interactions,
             decorator = { text ->
-                material.Decoration { PillsAndText(form, isEnabled, { focus.requestFocus() }, text) }
+                material.Decoration { PillsAndText(form, isEnabled, { startTyping() }, text) }
             },
         )
     }
@@ -176,11 +172,11 @@ private fun PillsAndText(form: InviteForm, isEnabled: Boolean, onFocus: () -> Un
                 Pill(
                     invitee,
                     form.reasonAgainst(invitee),
-                    isMarked = index == form.marked,
+                    isSelected = index == form.selection.selected,
                     isEnabled,
-                    onMark = {
+                    onSelect = {
                         onFocus()
-                        form.marked = index
+                        form.selection.select(index)
                     },
                     onRemove = { form.remove(invitee) },
                     Modifier.height(line),
@@ -217,23 +213,23 @@ private fun PillsAndText(form: InviteForm, isEnabled: Boolean, onFocus: () -> Un
 private fun Pill(
     invitee: Invitee,
     reason: String?,
-    isMarked: Boolean,
+    isSelected: Boolean,
     isEnabled: Boolean,
-    onMark: () -> Unit,
+    onSelect: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier,
 ) {
     val color = MaterialTheme.colorScheme.onPrimaryContainer
     val said = listOfNotNull(invitee.name.ifEmpty { null }, invitee.address, reason).joinToString(", ")
     Box(modifier) {
-        FieldPillFill(isMarked)
+        FieldPillFill(isSelected)
         Row(
-            Modifier.fillMaxHeight().clickable(remember { MutableInteractionSource() }, indication = null, isEnabled, onClick = onMark)
+            Modifier.fillMaxHeight().clickable(remember { MutableInteractionSource() }, indication = null, isEnabled, onClick = onSelect)
                 .semantics {
                     contentDescription = said
-                    selected = isMarked
-                    // Backspace marks it while the focus stays in the text.
-                    if (isMarked) liveRegion = LiveRegionMode.Polite
+                    selected = isSelected
+                    // Backspace selects it while the focus stays in the text.
+                    if (isSelected) liveRegion = LiveRegionMode.Polite
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {

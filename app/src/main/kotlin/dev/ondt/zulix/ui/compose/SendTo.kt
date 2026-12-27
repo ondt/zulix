@@ -1,11 +1,9 @@
 package dev.ondt.zulix.ui.compose
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,8 +18,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,7 +29,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -41,13 +36,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
@@ -56,11 +44,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,33 +59,31 @@ import dev.ondt.zulix.core.session.TopicProblem
 import dev.ondt.zulix.core.session.canCreateTopics
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.session.directCandidates
-import dev.ondt.zulix.core.session.topicProblem
 import dev.ondt.zulix.core.session.topicToSend
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.LocalBuiltInParts
 import dev.ondt.zulix.ui.absoluteUrl
-import dev.ondt.zulix.ui.channel.RestOfTopics
-import dev.ondt.zulix.ui.channel.knownTopics
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Avatar
-import dev.ondt.zulix.ui.components.BackspaceInterceptor
 import dev.ondt.zulix.ui.components.ChannelField
 import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.ChoiceGroup
 import dev.ondt.zulix.ui.components.EnterMark
-import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.JoinedFields
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.NameWithState
+import dev.ondt.zulix.ui.components.PersonPill
+import dev.ondt.zulix.ui.components.PillSelection
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.ShowMarked
-import dev.ondt.zulix.ui.components.TopicCheckOutput
 import dev.ondt.zulix.ui.components.UnfinishedForms
+import dev.ondt.zulix.ui.components.WithPills
 import dev.ondt.zulix.ui.components.WithPresence
+import dev.ondt.zulix.ui.components.beforeTap
+import dev.ondt.zulix.ui.components.cursorBrush
 import dev.ondt.zulix.ui.components.formFieldColors
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.groupRowColor
@@ -108,25 +91,21 @@ import dev.ondt.zulix.ui.components.pickFrom
 import dev.ondt.zulix.ui.components.putBack
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
-import dev.ondt.zulix.ui.components.rememberTopicLimit
+import dev.ondt.zulix.ui.components.selectsPills
 import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.takesEnter
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.LoadingMore
-import dev.ondt.zulix.ui.feed.StatusEmojiView
-import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.HomeStates
 import dev.ondt.zulix.ui.home.RecentBase
-import dev.ondt.zulix.ui.home.annotatedStringResource
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.PickerChoices
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.groupsToAdd
 import dev.ondt.zulix.ui.newconversation.matching
 import dev.ondt.zulix.ui.person.HasSheet
-import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.person.returnsFocus
 import dev.ondt.zulix.ui.person.sheet
@@ -137,14 +116,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import javax.inject.Inject
@@ -593,7 +567,7 @@ private fun TopicFields(form: SendToForm, channel: Channel?, realm: RealmState, 
     )
 }
 
-/** A field with the people chosen as chips, and what's typed to find another behind them. */
+/** A field with the people chosen as pills, and what's typed to find another behind them. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun PeopleField(form: SendToForm, realm: RealmState, keys: Modifier, onDone: () -> Unit) {
@@ -607,22 +581,20 @@ private fun PeopleField(form: SendToForm, realm: RealmState, keys: Modifier, onD
     val label = stringResource(R.string.send_to_people)
     val interactions = remember { MutableInteractionSource() }
 
-    fun removeLast(): Boolean {
-        if (form.person.text.isNotEmpty() || form.people.isEmpty()) return false
-        form.people = form.people.dropLast(1)
-        return true
-    }
-    InterceptPlatformTextInput(remember(form) { BackspaceInterceptor(::removeLast) }) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val pills = remember(form) { PillSelection(form.person, { form.people.size }) { form.people -= form.people[it] } }
+    WithPills(pills) {
         BasicTextField(
             form.person,
             keys.fillMaxWidth().focusRequester(focus).returnsFocus().semantics { contentDescription = label }
-                .onPreviewKeyEvent { it.key == Key.Backspace && it.type == KeyEventType.KeyDown && removeLast() },
+                .selectsPills(pills).beforeTap(pills::clear),
+            inputTransformation = pills,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             onKeyboardAction = { onDone() },
             lineLimits = TextFieldLineLimits.SingleLine,
             interactionSource = interactions,
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            cursorBrush = cursorBrush(isShown = pills.selected == null),
             decorator = { field ->
                 TextFieldDefaults.decorator(
                     // The label is small and there's no placeholder, so it has no use for the text.
@@ -644,43 +616,30 @@ private fun PeopleField(form: SendToForm, realm: RealmState, keys: Modifier, onD
                         )
                     },
                 ).Decoration {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                        for (id in form.people) PersonChip(id, realm) { form.people -= id }
+                    FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
+                        form.people.forEachIndexed { index, id ->
+                            PersonPill(
+                                id,
+                                realm,
+                                isSelected = index == pills.selected,
+                                onSelect = {
+                                    focus.requestFocus()
+                                    // It may have the focus with the keyboard closed.
+                                    keyboard?.show()
+                                    pills.select(index)
+                                },
+                                onRemove = {
+                                    form.people -= id
+                                    pills.clear()
+                                },
+                            )
+                        }
                         Box(Modifier.widthIn(min = 80.dp).weight(1f)) { field() }
                     }
                 }
             },
         )
     }
-}
-
-/** As the web app's input_pill.hbs, with the status emoji after the name. */
-@Composable
-private fun PersonChip(userId: Int, realm: RealmState, onRemove: () -> Unit) {
-    val name = realm.userName(userId)
-    val remove = stringResource(R.string.remove_person, name)
-    InputChip(
-        selected = true,
-        onClick = onRemove,
-        label = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                realm.statusEmojiOf(userId)?.let { StatusEmojiView(it) }
-            }
-        },
-        shapes = InputChipDefaults.shapes(),
-        // Not "selected" by a tap, but gone.
-        modifier = Modifier.opensHeld(HasSheet.Person(userId)).semantics { onClick(remove, null) },
-        avatar = { Avatar(realm.users[userId]?.avatarUrl?.let { absoluteUrl(it) }, InputChipDefaults.AvatarSize) },
-        trailingIcon = { AppIcon(R.drawable.ic_symbol_close, size = InputChipDefaults.IconSize) },
-        colors = with(MaterialTheme.colorScheme) {
-            InputChipDefaults.inputChipColors(
-                selectedContainerColor = secondaryContainer,
-                selectedLabelColor = onSecondaryContainer,
-                selectedTrailingIconColor = onSecondaryContainer,
-            )
-        },
-    )
 }
 
 /** Of the screen. */

@@ -9,7 +9,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.SavedStateHandle
 import dagger.hilt.android.lifecycle.ActivityRetainedSavedState
 import dagger.hilt.android.scopes.ActivityRetainedScoped
@@ -27,6 +26,7 @@ import dev.ondt.zulix.core.session.defaultChannels
 import dev.ondt.zulix.core.session.groupsToInviteTo
 import dev.ondt.zulix.core.session.invitableRoles
 import dev.ondt.zulix.ui.components.AccountForms
+import dev.ondt.zulix.ui.components.PillSelection
 import kotlinx.serialization.Serializable
 import javax.inject.Inject
 import kotlin.time.Duration
@@ -88,8 +88,7 @@ class InviteForm internal constructor(saved: Saved?) {
     var reasons by mutableStateOf(saved?.reasons.orEmpty())
         private set
 
-    /** The one that the next backspace removes, by its place, or null. */
-    var marked by mutableStateOf<Int?>(null)
+    internal val selection = PillSelection(typed, { invitees.size }) { remove(invitees[it]) }
 
     var role by mutableStateOf(saved?.role ?: User.ROLE_MEMBER)
     var expiry by mutableStateOf(saved?.expiry ?: InviteExpiry.TEN_DAYS)
@@ -147,7 +146,7 @@ class InviteForm internal constructor(saved: Saved?) {
         if (read.invitees.isEmpty()) return
         val known = invitees.mapTo(HashSet()) { it.address.lowercase() }
         invitees = invitees + read.invitees.filter { it.address.lowercase() !in known }
-        marked = null
+        selection.clear()
         val rest = listOf(read.rest, text.drop(end).trimStart()).filter { it.isNotEmpty() }.joinToString(", ")
         if (rest.isEmpty()) typed.clearText() else typed.setTextAndPlaceCursorAtEnd(rest)
     }
@@ -156,20 +155,7 @@ class InviteForm internal constructor(saved: Saved?) {
 
     fun remove(invitee: Invitee) {
         invitees = invitees - invitee
-        marked = null
-    }
-
-    /** With no text before the cursor, backspace marks the last address, and removes the marked one. False if there's text to delete. */
-    fun onBackspace(): Boolean {
-        val index = marked
-        if (index != null) {
-            invitees.getOrNull(index)?.let(::remove)
-            marked = (index - 1).takeIf { it in invitees.indices }
-            return true
-        }
-        if (typed.selection != TextRange.Zero || invitees.isEmpty()) return false
-        marked = invitees.lastIndex
-        return true
+        selection.clear()
     }
 
     /** Keeps the refused ones, and the others too if nobody was invited. */
