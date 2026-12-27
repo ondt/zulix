@@ -84,6 +84,9 @@ class MessageChanges internal constructor(val length: MessageLength) {
 
     val widget = WidgetDraft()
 
+    /** Of its row in the feed. */
+    val wholeParts = WholeParts()
+
     /** Whether you chose to see it, though it's from someone you muted. */
     var isRevealed by mutableStateOf(false)
 

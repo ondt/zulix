@@ -54,11 +54,13 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
@@ -301,7 +303,7 @@ private fun CodeBlock(block: Block.Code) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(Modifier.fillMaxWidth().holds { HeldCode(block.text, block.language) }) {
             Box(Modifier.codeBlock(block)) {
-                Text(text.selectable(owner = block), style = codeStyle(), softWrap = false)
+                CodeLines(text.selectable(owner = block))
             }
             // The code as the web app takes it from the page, with the newline the server ends it with.
             if (playgrounds.isNotEmpty()) {
@@ -314,7 +316,13 @@ private fun CodeBlock(block: Block.Code) {
 
 @Composable
 private fun CodeText(text: String, part: Block) =
-    Box(Modifier.codeBlock(part)) { Text(AnnotatedString(text).selectable(owner = part), style = codeStyle(), softWrap = false) }
+    Box(Modifier.codeBlock(part)) { CodeLines(AnnotatedString(text).selectable(owner = part)) }
+
+@Composable
+private fun CodeLines(text: AnnotatedString) {
+    val layout = remember { Ref<TextLayoutResult>() }
+    Text(text, Modifier.wholePart { layout.value }, style = codeStyle(), softWrap = false, onTextLayout = { layout.value = it })
+}
 
 /**
  * The web app's pre (rendered_markdown.css): its background, 4px rounding, and padding of 5px, 7px

@@ -1301,7 +1301,7 @@ private fun MessageList(
                 override val top get() = covered
                 override val bottom get() = px(barPadding())
                 override val button get() = px(latestButtonPadding() + FloatingMargin + jumpButtonHeight)
-                override val repeated = 2 * line
+                override val line = line
                 override fun room(hasArrow: Boolean) = px(if (hasArrow) maxOf(normalRoom(), arrowRoom()) else normalRoom())
                 override fun roomWithNote(hasArrow: Boolean) = maxOf(room(hasArrow), px(latestNoteRoom()))
                 private fun px(size: Dp) = with(density) { size.roundToPx() }

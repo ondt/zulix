@@ -162,7 +162,8 @@ fun InlineText(
             written.text.selectable(copySeparator, owner = inlines),
             modifier.drawMarks(written, mentionPress) { layout }.takesTaps(written, mentionPress) { layout }
                 .then(if (hasLinks || pictures.isNotEmpty()) Modifier.leavesLongPress() else Modifier)
-                .then(if (written.held.isNotEmpty()) Modifier.holds { at -> layout?.heldAt(at, written) } else Modifier),
+                .then(if (written.held.isNotEmpty()) Modifier.holds { at -> layout?.heldAt(at, written) } else Modifier)
+                .wholePart { layout },
             inlineContent = inlineContent + pictures.mapValues { (_, picture) -> picture.withoutTouchArea(usual) },
             style = math.lineStyle(lineStyle),
             maxLines = maxLines,

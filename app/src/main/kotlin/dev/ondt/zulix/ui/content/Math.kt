@@ -238,6 +238,7 @@ fun MathBlockView(block: Block.MathBlock, fallback: @Composable () -> Unit) {
                 .fillMaxWidth()
                 .partScroll(block)
                 .holds(held)
+                .wholePart()
                 .layout { measurable, constraints ->
                     val width = widthIn(constraints.minWidth)
                     room.value = width

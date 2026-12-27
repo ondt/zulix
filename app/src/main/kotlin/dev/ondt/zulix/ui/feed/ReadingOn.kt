@@ -84,8 +84,8 @@ internal interface FeedEdges {
     /** The same with the row of the note there, which only takes what it needs more than the room. */
     fun roomWithNote(hasArrow: Boolean): Int
 
-    /** Two lines of text. */
-    val repeated: Int
+    /** The height of a line of text. */
+    val line: Int
 }
 
 /**
@@ -190,7 +190,7 @@ internal class ReadingOn(
     var hasEnded by mutableStateOf(false)
         private set
 
-    private class Step(val id: Long, val unseen: Int, val job: Job)
+    private class Step(val id: Long, val hidden: Int, val job: Job)
     private var going: Step? = null
         set(value) {
             field = value
@@ -288,12 +288,10 @@ internal class ReadingOn(
     /** Down to the button, under which nothing counts as seen. */
     private val aboveButton get() = height - (edges.button - edges.bottom).coerceAtLeast(0)
 
-    /** How far the list still has to move for the message with [id] to be at the top, or its part from [unseen] on. */
-    private fun toGo(id: Long, unseen: Int): ToGo {
+    /** How far the list still has to move for the message with [id] to be at the top, or with [hidden] of it above that. */
+    private fun toGo(id: Long, hidden: Int): ToGo {
         if (id !in rows.indexes) return ToGo(0)
         val row = rowOf(id) ?: return ToGo(height + guessBelow(id), isGuess = true)
-        // Two lines show again above the next part.
-        val hidden = if (row.size > aboveButton) (unseen - edges.repeated).coerceAtLeast(0) else 0
         val up = viewport.goal(row, hidden = hidden) - (row.offset + row.size)
         // With the last of the newest message, all the way to the end, as the button there is another one.
         if (row.size - hidden > aboveButton || id != rows.newest) return ToGo(up)
@@ -337,10 +335,15 @@ internal class ReadingOn(
         going = null
         step.job.cancel()
         do {
-            val rest = toGo(step.id, step.unseen)
+            val rest = toGo(step.id, step.hidden)
             val moved = if (rest.pixels > 0) list.dispatchRawDelta(-rest.pixels.toFloat()) else 0f
         } while (rest.isGuess && moved != 0f)
         onArrived(step.id)
+    }
+
+    private fun partFrom(unseen: Int, row: LazyListItemInfo): Int {
+        val places = (row.key as? Long)?.let(rows::message)?.let { changes.of(it).wholeParts.places() }.orEmpty()
+        return nextPart(places, unseen, hidden = (-topOf(row)).coerceAtLeast(0), room = aboveButton, line = edges.line)
     }
 
     private fun goTo(id: Long) {
@@ -351,6 +354,7 @@ internal class ReadingOn(
         // It's measured on the way, and by then it's too late to open it from the start.
         if (row == null && opensLong) length?.showAll()
         val unseen = if (row == null) 0 else parts.firstUnseen(id, (-topOf(row)).coerceAtLeast(0), row.size) ?: 0
+        val hidden = if (row != null && unseen > 0 && row.size > aboveButton) partFrom(unseen, row) else 0
         // Known before it's there, so its strip fades on the way.
         if (row != null && row.size <= aboveButton) {
             markRead(id)
@@ -362,7 +366,7 @@ internal class ReadingOn(
             val self = coroutineContext.job
             try {
                 skipTo(id)
-                list.glide({ toGo(id, unseen).pixels }, isGuess = { rowOf(id) == null })
+                list.glide({ toGo(id, hidden).pixels }, isGuess = { rowOf(id) == null })
                 if (going?.job === self) {
                     going = null
                     onArrived(id)
@@ -372,7 +376,7 @@ internal class ReadingOn(
                 if (going?.job === self) going = null
             }
         }
-        going = Step(id, unseen, job)
+        going = Step(id, hidden, job)
         job.start()
     }
 
@@ -456,7 +460,7 @@ internal class ReadingOn(
     /** Puts the first unread message at its place before anything has been drawn, after you came here with the button. */
     fun arrive() {
         val id = next() ?: return
-        val toGo = toGo(id, unseen = 0).pixels
+        val toGo = toGo(id, hidden = 0).pixels
         if (abs(toGo) > 1) list.dispatchRawDelta(-toGo.toFloat())
     }
 
@@ -564,6 +568,7 @@ internal fun rememberReadingOn(
 private suspend fun LazyListState.glide(toGo: () -> Int, isGuess: () -> Boolean) = scroll {
     var state = AnimationState(0f)
     var isStuck = false
+
     // Never past the place, as it would have to come back.
     fun goOn(wanted: Float): Float {
         val step = minOf(wanted, longestStep(), if (isGuess()) Float.MAX_VALUE else toGo().toFloat())

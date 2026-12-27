@@ -310,7 +310,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
         else -> null
     }
     val held = { _: Offset -> if (missing == null) environment.held(image) else environment.heldMissing(image) }
-    Box(Modifier.background(image.changeColor() ?: frameColor()).holds(held).padding(frame)) {
+    Box(Modifier.background(image.changeColor() ?: frameColor()).holds(held).wholePart().padding(frame)) {
         Box(
             Modifier
                 .pictureToShow(toShow)
@@ -738,6 +738,7 @@ internal fun LinkPreview(preview: Block.LinkPreview) {
     var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Row(
         Modifier
+            .wholePart()
             .quoteBar(colors.line, inset, bar)
             .padding(start = inset + bar)
             .leavesLongPress()
@@ -818,7 +819,7 @@ internal fun AudioPlayer(media: Block.Media) {
         fontFeatureSettings = "tnum",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Row(Modifier.leavesLongPress(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.wholePart().leavesLongPress(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier
                 .weight(1f, fill = false)

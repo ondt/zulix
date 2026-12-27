@@ -108,9 +108,11 @@ import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.content.CollapsibleMessage
 import dev.ondt.zulix.ui.content.InterelementSpace
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.content.LocalMessageChanges
 import dev.ondt.zulix.ui.content.LocalMessageContext
 import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.LocalMessageLongPress
+import dev.ondt.zulix.ui.content.LocalWholeParts
 import dev.ondt.zulix.ui.content.LongMessage
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.MessageContext
@@ -118,6 +120,7 @@ import dev.ondt.zulix.ui.content.MessageLength
 import dev.ondt.zulix.ui.content.heldParts
 import dev.ondt.zulix.ui.content.rowFocus
 import dev.ondt.zulix.ui.content.spokenName
+import dev.ondt.zulix.ui.content.wholeParts
 import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.home.InboxRowHeight
@@ -215,17 +218,20 @@ fun MessageRow(
     val expand by rememberUpdatedState(onExpand)
     val doubleTap by rememberUpdatedState(onDoubleTap)
     val background = messageBackground(item)
-    Box(modifier.fillMaxWidth()) {
-        MessageRowContent(
-            shown, sender, background,
-            onLongPress = remember { { longPress() } },
-            onReact = remember { { react(it) } },
-            onShowReactors = remember { { showReactors(it) } },
-            statusEmoji,
-            history = history, onOpenReminder = onOpenReminder, length = length, onExpand = remember { { expand() } }, canReact = canReact,
-            opensPeople = true, onClick = onClick, isBeingEdited = isBeingEdited,
-            onDoubleTap = if (onDoubleTap == null || onClick != null) null else remember { { doubleTap?.invoke() } },
-        )
+    val wholeParts = LocalMessageChanges.current?.wholeParts
+    Box(modifier.fillMaxWidth().wholeParts(wholeParts)) {
+        CompositionLocalProvider(LocalWholeParts provides wholeParts) {
+            MessageRowContent(
+                shown, sender, background,
+                onLongPress = remember { { longPress() } },
+                onReact = remember { { react(it) } },
+                onShowReactors = remember { { showReactors(it) } },
+                statusEmoji,
+                history = history, onOpenReminder = onOpenReminder, length = length, onExpand = remember { { expand() } },
+                canReact = canReact, opensPeople = true, onClick = onClick, isBeingEdited = isBeingEdited,
+                onDoubleTap = if (onDoubleTap == null || onClick != null) null else remember { { doubleTap?.invoke() } },
+            )
+        }
         UnreadStrip(isShown = !item.message.isRead)
         if (isFocused) FocusedLook()
         if (pulse != null) PulseTint(pulse)
