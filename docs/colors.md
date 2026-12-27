@@ -90,7 +90,8 @@ its name or a shape of its own beside it.
 ## Colors from elsewhere
 
 - Channel icons have the colors people chose. On dark they stay as they are, unless they'd be too dark to see. On light they're a
-  little darker and stronger (`lightIcon` in `ZulixColors.kt`). Take them only from `channelIcon` and `channelIconOn`.
+  little darker and stronger (`lightIcon` in `ZulixColors.kt`), but never lighter: dark ones stay as they
+  are. Take them only from `channelIcon` and `channelIconOn`.
 - The storage page takes the colors of its five largest parts from the channel colors, unchanged.
 - What's on a picture or video is black and white in both themes (`OnPicture`).
 - A veil over a screen is always `Veil`, black at 32 percent.

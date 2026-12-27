@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.colorspace.connect
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.core.api.DEFAULT_CHANNEL_COLOR
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
@@ -224,7 +225,7 @@ class ZulixColors internal constructor(
 
     /**
      * The color of a channel's symbol. On dark it's the channel's own, made lighter only where black, navy and the like would
-     * nearly disappear. On light it's a little darker and stronger, see [lightIcon].
+     * nearly disappear. On light it's a little darker and stronger, unless it's dark already, see [lightIcon].
      */
     fun channelIcon(channelColor: String): Color = channelIcons.getOrPut(channelColor to palette.raisedMore) {
         val color = parseHex(channelColor)
@@ -307,18 +308,22 @@ private fun shiftedUntilVisible(color: Color, behind: Color, isLighter: Boolean)
 private const val MIN_LIGHT_ICON_CONTRAST = 2.2f
 
 /**
- * A channel's color on light: close to the real one, only as much darker as it has to be, and a fifth stronger. All of them get
- * a lightness from 0.585 to 0.75 in OKLCH, a lighter one still a lighter one. Orange stays a little lighter, as it looks brown
- * sooner than the rest, and yellow turns a little towards it, or it would become olive.
+ * A channel's color on light: close to the real one, only as much darker as it has to be, and up to a fifth stronger. They
+ * get a lightness from 0.585 to 0.75 in OKLCH, a lighter one still a lighter one. Orange stays a little lighter, as it looks brown
+ * sooner than the rest, and yellow turns a little towards it, or it would become olive. A color that's already as dark as
+ * its target stays as it is.
  */
 private fun lightIcon(color: Color): Color {
     val (lightness, a, b) = ToOklab.transform(color.red, color.green, color.blue)
     val ownChroma = hypot(a, b)
     val ownHue = Math.toDegrees(atan2(b, a).toDouble()).toFloat().mod(360f)
-    val hue = if (ownHue > 60 && ownHue < 112) ownHue - (ownHue - 60) * 0.16f else ownHue
-    val chroma = if (ownChroma > 0.03f) min(ownChroma * 1.2f, 0.2f) else ownChroma
     val nearOrange = max(0f, 1 - abs(ownHue - 68) / 20)
     var target = 0.585f + ((lightness - 0.6f) / 0.32f).coerceIn(0f, 1f) * 0.165f + 0.035f * nearOrange
+    if (lightness <= target) return color
+    // A color that hardly gets darker gets less of the other changes too, or it would differ from a similar one that's kept.
+    val amount = min((lightness - target) / 0.015f, 1f)
+    val hue = if (ownHue > 60 && ownHue < 112) ownHue - (ownHue - 60) * 0.16f * amount else ownHue
+    val chroma = if (ownChroma > 0.03f) lerp(ownChroma, max(ownChroma, min(ownChroma * 1.2f, 0.2f)), amount) else ownChroma
     while (true) {
         val icon = oklch(target, chroma, hue)
         if (contrast(icon, Color.White) >= MIN_LIGHT_ICON_CONTRAST) return icon
