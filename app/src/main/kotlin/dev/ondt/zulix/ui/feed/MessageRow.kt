@@ -45,9 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.layout
@@ -238,11 +240,27 @@ fun MessageRow(
     }
 }
 
-/** What marks the message that the button that goes through unread ones is at. */
-@Suppress("UnusedReceiverParameter") // for the size of the row
+/**
+ * An outline around the message that the button that goes through unread ones is at, as on desktop, but inside its row and clear
+ * of the [UnreadStrip]. It's around all of a message taller than the screen, so there only its sides show in the middle.
+ */
 @Composable
 private fun BoxScope.FocusedLook() {
-    // TODO: Draw it, once it's decided how. Until then nothing shows.
+    val color = MaterialTheme.colorScheme.primary
+    // In a layer of its own, so the message isn't drawn anew as it comes and goes.
+    Box(
+        Modifier.matchParentSize().graphicsLayer().drawBehind {
+            val line = 1.dp.toPx()
+            val start = Offset(6.dp.toPx() + line / 2, 2.dp.toPx() + line / 2)
+            drawRoundRect(
+                color,
+                topLeft = start,
+                size = Size(size.width - 2 * start.x, size.height - 2 * start.y),
+                cornerRadius = CornerRadius(6.dp.toPx() - line / 2),
+                style = Stroke(line),
+            )
+        },
+    )
 }
 
 /** The web app's strip, in Zulip's violet instead of blue, fading once a message counts as read (message_row.css .fast_fade). */
