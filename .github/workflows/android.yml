@@ -24,6 +24,7 @@ jobs:
   tag:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: read # for the environment
       contents: read
@@ -70,6 +71,7 @@ jobs:
     needs: tag
     if: ${{ !cancelled() && (!startsWith(github.ref, 'refs/tags/v') || needs.tag.outputs.release == 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
     outputs:
@@ -80,6 +82,9 @@ jobs:
           persist-credentials: false
 
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          # Rather fail than build without the sandbox, which is what Nix does if the kernel refuses it.
+          extra_nix_config: sandbox-fallback = false
 
       # The sandboxed build, which also proves deps.json is complete. It comes before the check, whose Gradle runs outside
       # the sandbox and could change what a release is made of.
@@ -118,6 +123,7 @@ jobs:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # The wait for approval comes before the job starts and doesn't count.
     environment:
       name: release
       deployment: false
@@ -131,6 +137,9 @@ jobs:
           persist-credentials: false
 
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          # Rather fail than build without the sandbox, which is what Nix does if the kernel refuses it.
+          extra_nix_config: sandbox-fallback = false
 
       - name: Get the signing script
         run: nix build --print-build-logs --out-link signer .#sign-release
@@ -184,6 +193,7 @@ jobs:
     needs: sign
     if: needs.sign.outputs.checksums != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       attestations: write
       contents: write # for the release
