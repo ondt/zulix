@@ -88,7 +88,6 @@ private fun AccountEditor.Triggers(exceptions: Int, onNavigate: (Screen) -> Unit
             onClick = { onNavigate(Screen.ChannelNotifications) },
         )
     }
-    if (!rules.hasPushes) GroupNote(stringResource(R.string.notify_no_pushes))
     opened?.let { NotifyingSheet(it) { opened = null } }
 }
 
@@ -180,8 +179,11 @@ internal fun SheetError(error: Throwable) = Text(
 @Composable
 private fun AccountEditor.Pushes() {
     val setting = AccountSettings.PUSHES_WHILE_ONLINE
-    val isOn = settings[setting] ?: return
+    val isOn = settings[setting]
+    if (isOn == null && rules.hasPushes) return
     GroupHeading(stringResource(R.string.notify_phone_heading))
+    if (!rules.hasPushes) GroupNote(stringResource(R.string.notify_no_pushes))
+    if (isOn == null) return
     Group { Switch(setting, stringResource(R.string.settings_pushes_while_online), isEnabled = rules.hasPushes) }
     Errors(setting)
     PartVisibility(!isOn) { GroupNote(stringResource(R.string.settings_pushes_while_online_off)) }

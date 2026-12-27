@@ -290,7 +290,9 @@ fun AppSettingsContent(
     GroupNote(stringResource(R.string.settings_app_note))
 
     GroupHeading(stringResource(R.string.settings_mark_read))
-    MarkReadChoices(markReadOnScroll, desktopMarkReadOnScroll, onSetMarkReadOnScroll) {
+    MarkReadChoices(markReadOnScroll, desktopMarkReadOnScroll, onSetMarkReadOnScroll)
+    GroupNote(stringResource(R.string.settings_mark_read_note))
+    Group {
         GroupSwitch(
             stringResource(R.string.settings_read_whole),
             readsOnlyWhole,
@@ -299,7 +301,6 @@ fun AppSettingsContent(
         )
         GroupSwitch(stringResource(R.string.settings_unread_note), hasUnreadNote, onSetUnreadNote)
     }
-    GroupNote(stringResource(R.string.settings_mark_read_note))
 
     GroupHeading(stringResource(R.string.settings_look))
     Group {
@@ -432,22 +433,17 @@ fun AppSettingsContent(
  * and a fourth that follows the account's own setting, saying what that is now.
  */
 @Composable
-private fun MarkReadChoices(
-    selected: MarkReadOnScroll,
-    desktop: MarkReadOnScroll?,
-    onSelect: (MarkReadOnScroll) -> Unit,
-    below: @Composable () -> Unit,
-) = Group(Modifier.selectableGroup()) {
-    for (policy in MarkReadOnScroll.entries) {
-        val summary = when {
-            policy != MarkReadOnScroll.SAME_AS_DESKTOP -> null
-            desktop == null -> stringResource(R.string.settings_mark_read_desktop_unknown)
-            else -> stringResource(R.string.settings_mark_read_desktop_now, markReadName(desktop))
+private fun MarkReadChoices(selected: MarkReadOnScroll, desktop: MarkReadOnScroll?, onSelect: (MarkReadOnScroll) -> Unit) =
+    Group(Modifier.selectableGroup()) {
+        for (policy in MarkReadOnScroll.entries) {
+            val summary = when {
+                policy != MarkReadOnScroll.SAME_AS_DESKTOP -> null
+                desktop == null -> stringResource(R.string.settings_mark_read_desktop_unknown)
+                else -> stringResource(R.string.settings_mark_read_desktop_now, markReadName(desktop))
+            }
+            GroupChoice(markReadName(policy), policy == selected, { onSelect(policy) }, summary)
         }
-        GroupChoice(markReadName(policy), policy == selected, { onSelect(policy) }, summary)
     }
-    below()
-}
 
 @Composable
 private fun markReadName(policy: MarkReadOnScroll) = stringResource(
@@ -518,6 +514,7 @@ private fun StartRow(choices: OpeningChoices, onSelect: (StartOn) -> Unit) = Dia
             else -> stringResource(R.string.settings_mark_read_desktop_now, stringResource(desktop.title))
         }
     },
+    icon = R.drawable.ic_symbol_smartphone,
 )
 
 /** The same for a switch to another organization. */
@@ -536,6 +533,7 @@ private fun AfterSwitchRow(selected: AfterSwitch, onSelect: (AfterSwitch) -> Uni
         )
     },
     onSelect,
+    icon = R.drawable.ic_symbol_domain,
 )
 
 /** Where links to web pages open. */
@@ -553,6 +551,7 @@ private fun LinkBrowserRow(selected: LinkBrowser, onSelect: (LinkBrowser) -> Uni
         )
     },
     onSelect,
+    icon = R.drawable.ic_symbol_open_in_new,
 )
 
 /** What a tap on a channel does in one of the two lists of channels. */
@@ -749,13 +748,14 @@ internal fun <T> DialogChoiceRow(
     summary: @Composable (T) -> String? = { null },
     isEnabled: Boolean = true,
     setting: AppSetting? = null,
+    @DrawableRes icon: Int? = null,
 ) {
     var isChoosing by rememberSaveable { mutableStateOf(false) }
     // A longer name may take another line.
     val growing = Modifier.animateContentSize(SteadyMotion.defaultSpatialSpec())
     val shapes = groupShapes()
     AskedSettingRow(setting, shapes.shape) {
-        GroupRow(title, growing, summary = name(selected), onClick = { isChoosing = true }, isEnabled = isEnabled, shapes = shapes)
+        GroupRow(title, growing, icon, name(selected), { isChoosing = true }, isEnabled, shapes)
     }
     if (!isChoosing) return
     val saver = Saver<T, Int>({ choices.indexOf(it) }, { choices.getOrNull(it) })

@@ -174,7 +174,8 @@ val RowAlignment = Alignment.CenterVertically
 private val ButtonsPadding = PaddingValues(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
 
 /** What [ButtonsPadding] leaves out of Material's space above and below, around what isn't a button. */
-internal val ButtonsContentPadding = PaddingValues(vertical = 6.dp)
+private val ButtonsContentSpace = 6.dp
+internal val ButtonsContentPadding = PaddingValues(vertical = ButtonsContentSpace)
 
 /**
  * A row with an icon, its name, a line on what it is, and more at its [end]. [color] is for one that does
@@ -204,10 +205,13 @@ fun GroupRow(
     elevation = elevation,
     verticalAlignment = verticalAlignment,
     lead = lead ?: icon?.let { { AppIcon(it, tint = color.takeOrElse { LocalContentColor.current }) } },
-    below = summary?.let { { Text(it) } },
+    below = summary?.let { { Text(it, if (buttons == null) Modifier else Modifier.padding(bottom = ButtonsContentSpace)) } },
     end = end,
     buttons = buttons,
-) { Text(title, if (buttons == null) Modifier else Modifier.padding(ButtonsContentPadding)) }
+) {
+    val padding = PaddingValues(top = ButtonsContentSpace, bottom = if (summary == null) ButtonsContentSpace else 0.dp)
+    Text(title, if (buttons == null) Modifier else Modifier.padding(padding))
+}
 
 /**
  * Any other row: [content] with something before, [below] and after it. It's marked if it [takesEnter] from the field above or
