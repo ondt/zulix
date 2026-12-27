@@ -261,12 +261,12 @@ fun MediaViewerScreen(
 
     val playback = viewModel { VideoPlayback(platformContext.applicationContext, MediaClient.get(platformContext).client) }
     val transition = LocalEntryTransition.current
-    var playsAtOnce by rememberSaveable { mutableStateOf(openedItem?.kind == MediaKind.VIDEO) }
+    var playsAtOnce by rememberSaveable { mutableStateOf(openedItem?.kind == MediaKind.VIDEO && !playback.hasStarted) }
     if (playsAtOnce) {
         LaunchedEffect(Unit) {
             // Starting a player takes longer than a frame.
             snapshotFlow { transition == null || transition.currentState == transition.targetState }.first { it }
-            if (openedItem != null && openedKey != null && openedKey == currentKeyNow) playback.start(openedKey, absolute(openedItem.url))
+            if (openedItem != null && openedKey != null && openedKey == currentKeyNow && !playback.hasStarted) playback.start(openedKey, absolute(openedItem.url))
             playsAtOnce = false
         }
     }

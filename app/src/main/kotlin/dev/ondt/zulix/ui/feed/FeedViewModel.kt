@@ -65,6 +65,7 @@ import dev.ondt.zulix.ui.compose.RemovedFiles
 import dev.ondt.zulix.ui.compose.SendToForms
 import dev.ondt.zulix.ui.compose.emojiNames
 import dev.ondt.zulix.ui.content.FeedChanges
+import dev.ondt.zulix.ui.content.hasViewerMedia
 import dev.ondt.zulix.ui.reminders.shown
 import dev.ondt.zulix.ui.theme.ThemeAnswer
 import dev.ondt.zulix.ui.theme.ThemeChoices
@@ -446,7 +447,7 @@ class FeedViewModel @AssistedInject constructor(
         open(Anchor.At(messageId), old.opening + 1, isElsewhere = true)
     }
 
-    suspend fun nextWithMedia(from: Long, older: Boolean): Long? = session.nextWithMedia(narrow, from, older)
+    suspend fun nextWithMedia(from: Long, older: Boolean): Long? = session.nextWithMedia(narrow, from, older, ::hasViewerMedia)
 
     /** The image the media viewer showed last, for the list to show when it comes back. */
     @Volatile var focus: ViewedMedia? = null

@@ -373,11 +373,16 @@ internal class VideoPlayback(private val context: Context, private val client: O
     var seeksTo by mutableStateOf<Float?>(null)
     var choosesSpeed by mutableStateOf(false)
 
+    /** Whether the video the viewer opened from has started, which it does by itself only once, not again as the phone turns. */
+    var hasStarted = false
+        private set
+
     val position: Int get() = player?.takeIf { isPrepared }?.currentPosition?.toInt() ?: 0
 
     /** Plays the file at [url], which is the item with [key]. */
     fun start(key: String, url: String) {
         stop()
+        hasStarted = true
         this.key = key
         player = Media3.player(context, client, C.AUDIO_CONTENT_TYPE_MOVIE).also {
             it.addListener(Listener(it))

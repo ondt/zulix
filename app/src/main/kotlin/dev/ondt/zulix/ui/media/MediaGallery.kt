@@ -45,7 +45,7 @@ data class Gallery(val messages: List<Message>, val older: GalleryEnd, val newer
  * The media viewer's view of the feed it was opened from ([OpenFeeds]): the images and
  * videos of the feed's loaded messages, which grow as its window does. Near an end, the feed pages there as
  * scrolling would. Where paging finds no more, the server is asked for the next message
- * with one (has:image, which counts videos too), and the feed is opened again there if paging doesn't reach it at
+ * with one ([FeedViewModel.nextWithMedia]), and the feed is opened again there if paging doesn't reach it at
  * once. So the gallery may hold those of what several windows showed; it's contiguous all
  * the same, as the server said there's none in between. Where you swipe to one whose
  * message the window doesn't show, the feed is opened again there, so that it's there
