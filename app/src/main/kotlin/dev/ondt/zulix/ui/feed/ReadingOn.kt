@@ -564,23 +564,40 @@ internal fun rememberReadingOn(
 private suspend fun LazyListState.glide(toGo: () -> Int, isGuess: () -> Boolean) = scroll {
     var state = AnimationState(0f)
     var isStuck = false
+    // Never past the place, as it would have to come back.
+    fun goOn(wanted: Float): Float {
+        val step = minOf(wanted, longestStep(), if (isGuess()) Float.MAX_VALUE else toGo().toFloat())
+        // At the end of the list, it doesn't get any closer.
+        isStuck = step > 0 && scrollBy(-step) == 0f
+        return step
+    }
     while (!isStuck) {
         val start = toGo()
         if (start <= 1) return@scroll
         val end = state.value + start
-        var before = state.value
+        var gone = state.value
         // It goes on as fast as it was.
         state.animateTo(end, sequentialAnimation = state.velocity != 0f) {
-            // Never past the place, as it would have to come back.
-            val step = (value - before).coerceAtMost(if (isGuess()) Float.MAX_VALUE else toGo().toFloat())
-            before = value
-            // At the end of the list, it doesn't get any closer.
-            isStuck = step > 0 && scrollBy(-step) == 0f
-            if (isStuck || (!isGuess() && abs(toGo() - (end - value)) > 2f)) cancelAnimation()
+            gone += goOn(value - gone)
+            if (isStuck || (!isGuess() && abs(toGo() - (end - gone)) > 2f)) cancelAnimation()
+        }
+        // What the longest steps left over, slowing down.
+        while (!isStuck && state.value == end && end - gone > 1 && toGo() > 1) {
+            withFrameNanos {}
+            gone += goOn(maxOf((end - gone) / 2, 1f))
         }
         state = state.copy(value = 0f)
     }
 }
+
+/** How far the list may move in one frame, as every message that comes into view is built in it. */
+private fun LazyListState.longestStep(): Float {
+    val visible = layoutInfo.visibleItemsInfo
+    return if (visible.isEmpty()) Float.MAX_VALUE else ROWS_A_FRAME * visible.sumOf { it.size }.toFloat() / visible.size
+}
+
+/** How many average rows can be built in a frame, at 120 frames a second. */
+private const val ROWS_A_FRAME = 2.5f
 
 /** In heights of the screen, how far away a message is that isn't reached by scrolling all the way. */
 private const val FAR = 2
