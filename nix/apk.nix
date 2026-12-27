@@ -11,7 +11,9 @@
   buildTools,
   # The version for F-Droid, without Google's libraries (app/build.gradle.kts).
   forFdroid ? false,
-}:
+  # The commit to show in the app, "-dirty" at its end if anything differs from it, or null if it isn't known.
+  commit ? null,
+}@args:
 let
   fs = lib.fileset;
 
@@ -75,7 +77,8 @@ let
       "--no-build-cache"
       "--max-workers=1"
     ]
-    ++ lib.optional forFdroid "-Pzulix.fdroid=true";
+    ++ lib.optional forFdroid "-Pzulix.fdroid=true"
+    ++ lib.optional (commit != null) "-Pzulix.commit=${commit}";
     # Serial task and transform execution: in parallel, R8 runs can differ between builds.
     enableParallelBuilding = false;
 
@@ -110,6 +113,9 @@ let
       runHook postInstall
     '';
     dontFixup = true;
+
+    # The same for every commit that builds the same app, so merge.sh can tell whether the app changed.
+    passthru.withoutCommit = import ./apk.nix (args // { commit = null; });
 
     meta = {
       description = "Release Zulix APK (dev.ondt.zulix), signed with the committed dev key, with its R8 mapping";

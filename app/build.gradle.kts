@@ -1,6 +1,8 @@
 import com.android.build.api.variant.HostTestBuilder
 import groovy.json.JsonSlurper
+import java.io.ByteArrayOutputStream
 import java.util.zip.ZipFile
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
@@ -168,6 +170,75 @@ abstract class LicenseAssets : DefaultTask() {
     }
 }
 
+/**
+ * The commit that's checked out, with "-dirty" at the end if anything differs from it, as Nix writes it. No value
+ * without git, or where the source only lies inside another project's checkout.
+ */
+abstract class CheckedOutCommit : ValueSource<String, CheckedOutCommit.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val root: DirectoryProperty
+        val ignoresChanges: Property<Boolean>
+    }
+
+    @get:Inject abstract val processes: ExecOperations
+
+    override fun obtain(): String? {
+        val root = parameters.root.get().asFile.canonicalFile
+        val top = git(root, "rev-parse", "--show-toplevel") ?: return null
+        if (File(top).canonicalFile != root) return null
+        val commit = git(root, "rev-parse", "HEAD") ?: return null
+        val isDirty = !parameters.ignoresChanges.get() && git(root, "status", "--porcelain") != ""
+        return if (isDirty) "$commit-dirty" else commit
+    }
+
+    /** What git prints, or null if it fails or isn't there. */
+    private fun git(root: File, vararg command: String): String? = try {
+        val output = ByteArrayOutputStream()
+        val result = processes.exec {
+            // Without optional locks, or it could get in the way of another git command.
+            commandLine("git", "--no-optional-locks", *command)
+            workingDir = root
+            standardOutput = output
+            errorOutput = ByteArrayOutputStream()
+            isIgnoreExitValue = true
+        }
+        if (result.exitValue == 0) output.toString().trim() else null
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/**
+ * The app's assets/commit.txt: the short commit it's built from (BuildCommit.kt). An asset, because a new commit then
+ * neither compiles code again nor changes what R8 makes of it.
+ */
+abstract class CommitAsset : DefaultTask() {
+    @get:Input
+    @get:Optional
+    abstract val commit: Property<String>
+
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction fun write() {
+        // Always 7 digits. Git's own short form depends on how many objects a clone has, and the same commit has to
+        // give the same APK everywhere.
+        val short = commit.orNull.orEmpty().replace(Regex("^([0-9a-f]{7})[0-9a-f]*"), "$1")
+        output.get().asFile.resolve("commit.txt").writeText(short)
+    }
+}
+
+// The Nix package builds without git and passes the commit it knows from the flake. The value is only read while the
+// task runs, so a new commit keeps the configuration cache.
+val builtCommit = providers.gradleProperty("zulix.commit").orElse(
+    providers.of(CheckedOutCommit::class) {
+        parameters {
+            root = rootProject.layout.projectDirectory
+            // F-Droid takes the signing keys out of this file before it builds, and that change shouldn't count.
+            ignoresChanges = isForFdroid
+        }
+    },
+)
+
 androidComponents {
     // The Baseline Profile plugin's nonMinifiedRelease copies release, optimization block and all, and only
     // turns off the old isMinifyEnabled. Its profiles must name the real classes, not R8's short names.
@@ -205,6 +276,8 @@ androidComponents {
             )
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, LicenseAssets::output)
+        val commitTask = tasks.register<CommitAsset>("${variant.name}CommitAsset") { commit = builtCommit }
+        variant.sources.assets?.addGeneratedSourceDirectory(commitTask, CommitAsset::output)
     }
 }
 

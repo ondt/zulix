@@ -5,8 +5,9 @@
 # The version goes up only when the branch changes what the APK is built from. That is whatever the
 # release APK's derivation (nix/apk.nix) depends on: its source fileset (app/src/main, core/src/main,
 # licenses/, NOTICE, the Gradle files and gradle/), deps.json, the dev key and the toolchain from
-# flake.nix and flake.lock. Tests, tools, docs and other tooling leave it alone. Nix decides, by
-# comparing the derivation before and after the merge; if either side fails to evaluate, it bumps.
+# flake.nix and flake.lock. The commit it's told to show doesn't count (withoutCommit). Tests, tools, docs and
+# other tooling leave it alone. Nix decides, by comparing the derivation before and after the merge; if either
+# side fails to evaluate, it bumps.
 # The caller picks the part: minor when the branch adds a feature (x.y.z -> x.(y+1).0), patch when it
 # tweaks or fixes an existing one (x.y.z -> x.y.(z+1)). The script never guesses.
 # A new version that passes the check gets the tag v<version>. sign-and-push.sh signs and pushes it later.
@@ -34,9 +35,10 @@ git() { command git "$@" 9>&-; }
 
 [ "$(git branch --show-current)" = main ] || { echo "Not on main." >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "main has uncommitted changes." >&2; exit 1; }
-# Revisions before the package was renamed to release call it apk.
+# Older revisions have no withoutCommit, and before the package was renamed to release they call it apk.
 apk_drv() {
-  nix eval --raw "$root#release.drvPath" 2>/dev/null || nix eval --raw "$root#apk.drvPath" 2>/dev/null || echo unknown
+  nix eval --raw "$root#release.withoutCommit.drvPath" 2>/dev/null ||
+    nix eval --raw "$root#release.drvPath" 2>/dev/null || nix eval --raw "$root#apk.drvPath" 2>/dev/null || echo unknown
 }
 before=$(apk_drv)
 git merge --ff-only -q "$branch" || { echo "$branch is not rebased onto main." >&2; exit 1; }

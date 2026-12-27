@@ -44,19 +44,20 @@ object CrashRecorder {
 
     fun folder(context: Context) = File(context.noBackupFilesDir, "crashes")
 
-    fun device() = DeviceInfo(
+    fun device(context: Context) = DeviceInfo(
         versionName = BuildConfig.VERSION_NAME,
         versionCode = BuildConfig.VERSION_CODE.toLong(),
         androidRelease = Build.VERSION.RELEASE,
         apiLevel = Build.VERSION.SDK_INT,
         manufacturer = Build.MANUFACTURER,
         model = Build.MODEL,
+        commit = BuildCommit.of(context),
     )
 
     /** Call first thing in the Application, so even a crash while starting is written down. */
     fun install(context: Context) {
         val folder = folder(context)
-        val device = device()
+        val device = device(context)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {

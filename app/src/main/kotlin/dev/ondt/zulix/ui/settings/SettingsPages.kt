@@ -17,13 +17,14 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.MarkReadOnScroll
+import dev.ondt.zulix.data.BuildCommit
 import dev.ondt.zulix.data.LauncherIcon
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.push.PushVersion
@@ -741,7 +742,7 @@ fun AboutContent(onBack: () -> Unit, onVersionClick: () -> Unit, onOpenLink: (St
             // All of it takes the taps meant for the version, which is a small line on its own.
             GroupRow(
                 onClick = onVersionClick,
-                below = { Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)) },
+                below = { Text(stringResource(R.string.settings_version, BuildCommit.version(LocalContext.current))) },
             ) { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge) }
         }
         Group {

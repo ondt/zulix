@@ -1,6 +1,7 @@
 package dev.ondt.zulix.ui.settings
 
 import android.content.ClipData
+import android.content.Context
 import android.content.res.Resources
 import android.os.Build
 import android.text.format.DateFormat
@@ -25,9 +26,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import dev.ondt.zulix.BuildConfig
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.Trouble
+import dev.ondt.zulix.data.BuildCommit
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -71,7 +72,7 @@ internal fun LogPage(
                     if (copy != null) {
                         AppIconButton(R.drawable.ic_symbol_content_copy, stringResource(R.string.crash_copy), {
                             scope.launch {
-                                val text = withContext(Dispatchers.Default) { "${header(title)}\n\n${copy(resources)}\n" }
+                                val text = withContext(Dispatchers.Default) { "${header(context, title)}\n\n${copy(resources)}\n" }
                                 clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(title, text)))
                                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                                     Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
@@ -100,7 +101,7 @@ internal fun LogPage(
     }
 }
 
-private fun header(title: String) = "$title, Zulix ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}"
+private fun header(context: Context, title: String) = "$title, Zulix ${BuildCommit.version(context)}, Android ${Build.VERSION.RELEASE}"
 
 /** [entries], newest last, as rows with the newest first, under the day each group of them is from. */
 internal fun <T> LazyListScope.logRows(entries: List<T>, at: (T) -> Long, row: @Composable (T, ListItemShapes) -> Unit) {

@@ -46,7 +46,7 @@ class CrashStore @Inject constructor(@ApplicationContext private val context: Co
             folder.mkdirs()
             val state = readState()
             if (Build.VERSION.SDK_INT >= 30) saveExitReasons(state)
-            writeState(state.copy(checked = System.currentTimeMillis(), version = CrashRecorder.device().app))
+            writeState(state.copy(checked = System.currentTimeMillis(), version = CrashRecorder.device(context).app))
             CrashRecorder.prune(folder)
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't check for crashes", e)
@@ -115,7 +115,7 @@ class CrashStore @Inject constructor(@ApplicationContext private val context: Co
             val trace = if (kind == CrashKind.CRASH) null else trace(exit)
             val text = CrashReports.exit(
                 kind, exit.timestamp, ZoneId.systemDefault(),
-                app = state.version ?: "an earlier Zulix (not known which)", device = CrashRecorder.device(),
+                app = state.version ?: "an earlier Zulix (not known which)", device = CrashRecorder.device(context),
                 description = exit.description, importance = importance(exit.importance), trace = trace,
                 secrets = CrashRecorder.secrets,
             )

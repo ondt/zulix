@@ -10,7 +10,12 @@
   };
 
   outputs =
-    { nixpkgs, android-nixpkgs, ... }:
+    {
+      self,
+      nixpkgs,
+      android-nixpkgs,
+      ...
+    }:
     let
       inherit (nixpkgs) lib;
 
@@ -107,6 +112,9 @@
               '';
             };
 
+          # Unknown when the flake isn't a git checkout. Gradle shortens it (app/build.gradle.kts).
+          commit = self.rev or self.dirtyRev or null;
+
           apk = import ./nix/apk.nix {
             inherit
               lib
@@ -115,6 +123,7 @@
               gradle
               sdkRoot
               buildTools
+              commit
               ;
           };
 
@@ -127,6 +136,7 @@
               gradle
               sdkRoot
               buildTools
+              commit
               ;
             forFdroid = true;
           };

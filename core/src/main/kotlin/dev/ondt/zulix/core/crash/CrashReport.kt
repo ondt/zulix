@@ -14,8 +14,10 @@ data class DeviceInfo(
     val apiLevel: Int,
     val manufacturer: String,
     val model: String,
+    /** The commit it was built from, as "1234abc" or "1234abc, modified". Null in a build without git. */
+    val commit: String? = null,
 ) {
-    val app get() = "Zulix $versionName ($versionCode)"
+    val app get() = "Zulix $versionName (${listOfNotNull(versionCode, commit).joinToString(", ")})"
     val device get() = if (model.startsWith(manufacturer, ignoreCase = true)) model else "$manufacturer $model"
 }
 
