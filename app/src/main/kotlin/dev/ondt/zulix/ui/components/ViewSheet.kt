@@ -52,7 +52,7 @@ fun ViewSheet(
     onReset: () -> Unit,
     sheet: SheetState = rememberHalfSheetState(),
     content: @Composable ColumnScope.() -> Unit,
-) = AppBottomSheet(onDismiss, sheet) {
+) = HalfOpenSheet(onDismiss, sheet) {
     SheetTitle(
         AnnotatedString(stringResource(R.string.recent_view)),
         end = { TextAction(stringResource(R.string.view_reset), onReset, enabled = !isDefault) },
@@ -144,7 +144,7 @@ private fun <T> ChoiceButtons(
         isOnlyIcons -> choices.map { ToggleButtonDefaults.IconSize }
         else -> bare
     }
-    Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
+    Row(Modifier.toldToSheet().fillMaxWidth().selectableGroup(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         choices.forEachIndexed { index, (choice, label) ->
             val isChosen = choice == chosen
             ToggleButton(

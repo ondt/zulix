@@ -23,15 +23,12 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.tappableElement
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheet
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -81,7 +78,6 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
@@ -381,6 +377,7 @@ fun MessageActionsSheet(
         val cardMin = min(with(density) { (CardMinHeight * fontScale.coerceAtLeast(1f)).roundToPx() }, height * 3 / 10)
         val place = remember { SheetPlace(sheet, backShrinking) }
         SideEffect { sheet.windowHeight = height }
+        RaiseSheet(sheet)
         // The row comes back in the dimmed feed as the message fades out for the step after the menu, and at once to leave.
         val rowAlpha = remember(place) { derivedStateOf { if (sheet.lift > LIFTED && !pressed.isLeaving) 1f - sheet.menuAlpha else 1f } }
         DisposableEffect(pressed, rowAlpha) {
@@ -435,7 +432,7 @@ fun MessageActionsSheet(
                     SheetContent(
                         sheet,
                         onDismiss,
-                        Modifier.onPlaced { sheet.handleHeight = it.positionInParent().y.roundToInt() },
+                        Modifier.onPlaced(sheet::onContentPlaced),
                         close = ::close,
                     ) {
                         MenuContent(
@@ -463,14 +460,7 @@ fun MessageActionsSheet(
                 }
             }
         }
-        // The list scrolls behind the buttons of 3-button navigation, which need a plain ground.
-        Box(
-            Modifier.align(Alignment.BottomCenter).zIndex(2f)
-                .widthIn(max = BottomSheetDefaults.SheetMaxWidth).fillMaxWidth()
-                .windowInsetsBottomHeight(WindowInsets.tappableElement)
-                .graphicsLayer { alpha = sheet.lift }
-                .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.9f)),
-        )
+        NavigationButtonsGround(sheet, Modifier.align(Alignment.BottomCenter).zIndex(2f))
         // Out of sight it stays laid out, to come back with the menu as it was.
         val showsCard by remember(sheet) { derivedStateOf { sheet.menuAlpha > 0f } }
         val fading = Modifier.layout { measurable, constraints ->
@@ -701,7 +691,7 @@ private fun PressedCard(
 private val CardPadding = 4.dp
 
 /** Material's drag handle, with its padding. */
-private val HandleHeight = 48.dp
+internal val HandleHeight = 48.dp
 
 @Composable
 private fun MenuContent(
@@ -744,7 +734,7 @@ private fun MenuContent(
             )
         }
     }
-    Column(modifier.verticalScroll(rememberScrollState())) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
         Text(
             stringResource(R.string.message_sent_at, Times.exact(message.sentAt, LocalContentEnvironment.current.use24HourTime)),
             Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(bottom = 8.dp),

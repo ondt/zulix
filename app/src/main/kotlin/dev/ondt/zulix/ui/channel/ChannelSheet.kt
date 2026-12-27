@@ -201,7 +201,8 @@ private fun ChannelActions(
             icon = R.drawable.ic_symbol_add_circle,
         )
     }
-    if (offer.isYours || offer.canSubscribe) Spacer(Modifier.height(12.dp))
+    // The buttons have 4 dp of their touch area below them.
+    if (offer.isYours || offer.canSubscribe) Spacer(Modifier.height(8.dp))
     Group {
         offer.deeds.forEach { GroupRow(stringResource(it.label), onClick = { act(it) }, icon = it.icon) }
     }

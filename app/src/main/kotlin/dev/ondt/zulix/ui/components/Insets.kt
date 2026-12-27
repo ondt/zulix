@@ -1,15 +1,19 @@
 package dev.ondt.zulix.ui.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.tappableElementIgnoringVisibility
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -32,6 +36,13 @@ fun PaddingValues.withoutBottom(): PaddingValues {
 fun PaddingValues.behindGestureBar(): PaddingValues {
     val hasButtons = WindowInsets.tappableElement.getBottom(LocalDensity.current) > 0
     return if (hasButtons) this else withoutBottom()
+}
+
+/** The same for a page that's a column: it scrolls behind the gesture bar and stops above navigation buttons. */
+@Composable
+fun Modifier.verticalScrollBehindGestureBar(state: ScrollState): Modifier {
+    val hasButtons = WindowInsets.tappableElement.getBottom(LocalDensity.current) > 0
+    return if (hasButtons) navigationBarsPadding().verticalScroll(state) else verticalScroll(state).navigationBarsPadding()
 }
 
 /**

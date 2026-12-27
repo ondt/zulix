@@ -57,14 +57,14 @@ import kotlinx.coroutines.launch
  * stand on that.
  *
  * In the content of another sheet, it's no window of its own but a step of that sheet: see [SheetSteps]. Both need their
- * state from [rememberFullSheetState] for that. TalkBack then says [title] for it, and while it [isReady] not, the sheet
+ * state from [rememberFullSheetState] for that. One that opens half way is a [HalfOpenSheet]. TalkBack then says [title] for it, and while it [isReady] not, the sheet
  * waits a moment, so that it goes to the right height at once.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppBottomSheet(
     onDismissRequest: () -> Unit,
-    sheetState: SheetState = rememberHalfSheetState(),
+    sheetState: SheetState,
     title: String? = null,
     isReady: Boolean = true,
     /** A field in it has the focus at once, so a keyboard that's open stays. */

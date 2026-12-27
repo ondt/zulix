@@ -51,7 +51,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -110,6 +112,8 @@ internal open class SheetSteps(
     /** How many steps there were before the screen turned. They come back one after another, and only then the sheet shows any. */
     private val restored: Int,
 ) {
+    open val rowPlaces: RowPlaces? get() = null
+
     /** One content of the sheet. [id] is the same after the screen has turned, and what's saved in the content goes by it. */
     @Stable
     class Step(private val id: Int, isWaiting: Boolean, isBuilt: Boolean, content: @Composable ColumnScope.() -> Unit) {
@@ -425,6 +429,21 @@ internal val LocalSheetSteps = staticCompositionLocalOf<SheetSteps?> { null }
 
 private val LocalSheetStep = staticCompositionLocalOf<SheetSteps.Step?> { null }
 
+/** Is told where the rows of a sheet that opens half way are, so that it can end within one: that shows that there's more. */
+internal fun interface RowPlaces {
+    fun onRow(key: Any, row: LayoutCoordinates)
+}
+
+private val LocalRowPlaces = staticCompositionLocalOf<RowPlaces?> { null }
+
+/** For a row that a sheet may end within as it opens. */
+@Composable
+internal fun Modifier.toldToSheet(): Modifier {
+    val places = LocalRowPlaces.current ?: return this
+    val key = remember { Any() }
+    return onPlaced { places.onRow(key, it) }
+}
+
 /** Keeps a step that's composed here from showing: it's only prepared, so that composing it doesn't hold up the way to it. */
 internal val LocalStepWaits = staticCompositionLocalOf { false }
 
@@ -684,6 +703,7 @@ internal fun SheetContent(
                                 LocalBuiltInParts provides step.built,
                                 LocalSheetSteps provides steps,
                                 LocalSheetStep provides step,
+                                LocalRowPlaces provides steps.rowPlaces.takeIf { step === steps.first },
                                 LocalStepWaits provides false,
                                 LocalIsOnSheet provides true,
                             ) {

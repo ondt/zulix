@@ -284,10 +284,11 @@ fun GroupRow(
 
         else -> end
     }
+    val place = modifier.toldToSheet()
     if (onClick == null) {
         SegmentedListItem(
             shapes,
-            modifier,
+            place,
             isEnabled,
             leadingContent = leading,
             trailingContent = trailing,
@@ -303,7 +304,7 @@ fun GroupRow(
             onClick,
             shapes,
             // Material's row has no parameter for it.
-            if (onClickLabel == null) modifier else modifier.semantics { onClick(onClickLabel, null) },
+            if (onClickLabel == null) place else place.semantics { onClick(onClickLabel, null) },
             isEnabled,
             leadingContent = leading,
             trailingContent = trailing,
@@ -343,7 +344,7 @@ fun GroupSwitch(
     isOn,
     onChange,
     groupShapes(),
-    modifier.semantics { role = Role.Switch }, // Material's row says it's a checkbox
+    modifier.toldToSheet().semantics { role = Role.Switch }, // Material's row says it's a checkbox
     isEnabled,
     leadingContent = icon?.let { { AppIcon(it) } },
     trailingContent = { Switch(isOn, onCheckedChange = null, enabled = isEnabled) },
@@ -367,7 +368,8 @@ fun GroupChoice(
     isSelected,
     onSelect,
     groupShapes(),
-    enabled = isEnabled,
+    Modifier.toldToSheet(),
+    isEnabled,
     leadingContent = { RadioButton(isSelected, onClick = null, enabled = isEnabled) },
     trailingContent = end,
     supportingContent = below,

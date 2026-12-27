@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -28,17 +30,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import dev.ondt.zulix.R
+import dev.ondt.zulix.ui.feed.HandleHeight
+import dev.ondt.zulix.ui.feed.NavigationButtonsGround
+import dev.ondt.zulix.ui.feed.RaiseSheet
 import dev.ondt.zulix.ui.feed.TopInset
 import dev.ondt.zulix.ui.feed.placing
 import dev.ondt.zulix.ui.feed.rememberMenuSteps
-import kotlin.math.roundToInt
 
 /**
  * As [AppBottomSheet], for one that opens half way and leads to other steps, which open in full. Coming back from one, it's as
@@ -63,6 +66,8 @@ fun HalfOpenSheet(
             // After the screen turned, it's open already.
             if (!steps.menuState.isVisible) {
                 steps.first.built.awaitShown()
+                withFrameNanos {}
+                steps.settleRaise()
                 steps.menuState.show()
             }
         }
@@ -73,6 +78,7 @@ fun HalfOpenSheet(
             BoxWithConstraints(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
                 val height = constraints.maxHeight
                 SideEffect { steps.windowHeight = height }
+                RaiseSheet(steps)
                 val scrim = BottomSheetDefaults.ScrimColor
                 val closeLabel = stringResource(R.string.dismiss)
                 Box(
@@ -86,6 +92,9 @@ fun HalfOpenSheet(
                         },
                 )
                 val statusBar = WindowInsets.safeDrawing
+                val top = statusBar.asPaddingValues().calculateTopPadding()
+                // One that's raised is given more height than there is.
+                val most = maxHeight - top - HandleHeight
                 val topInset = remember(steps, statusBar) { TopInset(statusBar, steps) }
                 val motion = MaterialTheme.motionScheme
                 MotionTheme(SteadyMotion) {
@@ -102,13 +111,15 @@ fun HalfOpenSheet(
                             SheetContent(
                                 steps,
                                 onDismissRequest,
-                                Modifier.onPlaced { steps.handleHeight = it.positionInParent().y.roundToInt() },
+                                Modifier.heightIn(max = most)
+                                    .onPlaced(steps::onContentPlaced),
                             ) {
                                 Column(Modifier.windowInsetsPadding(sheetInsets(steps)), content = content)
                             }
                         }
                     }
                 }
+                NavigationButtonsGround(steps, Modifier.align(Alignment.BottomCenter))
             }
         }
     }

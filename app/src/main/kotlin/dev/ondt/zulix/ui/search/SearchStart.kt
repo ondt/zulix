@@ -3,10 +3,8 @@ package dev.ondt.zulix.ui.search
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +29,7 @@ import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TextWithNames
+import dev.ondt.zulix.ui.components.verticalScrollBehindGestureBar
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** What's below the field while nothing is typed: what you last searched for, in [SearchStart.ROWS] ways to narrow the search, and help. */
@@ -47,7 +46,7 @@ internal fun StartPage(
     onClear: (List<Search>) -> Unit,
     onNarrow: (NarrowWay) -> Unit,
     modifier: Modifier = Modifier,
-) = Column(modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+) = Column(modifier.verticalScrollBehindGestureBar(rememberScrollState())) {
     // They come above the rest, which would go down for them.
     if (recent == null) return@Column
     val (here, others) = remember(recent, scope) {
