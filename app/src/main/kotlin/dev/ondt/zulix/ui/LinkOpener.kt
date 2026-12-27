@@ -93,6 +93,13 @@ private object WebAppPlaces {
             else -> null
         }
 
+        "groups" -> when (place.getOrNull(1)) {
+            null, "", "all", "your" -> Screen.UserGroups
+            "roles" -> Screen.Roles
+            "new" -> Screen.CreateGroup
+            else -> null
+        }
+
         else -> null
     }
 

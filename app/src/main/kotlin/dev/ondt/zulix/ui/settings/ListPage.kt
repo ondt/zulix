@@ -37,7 +37,7 @@ internal fun ListPage(
     title: String,
     onBack: () -> Unit,
     filter: TextFieldState? = null,
-    /** It belongs to a form, so it's no wider than that. */
+    /** It belongs to a form, so it's no wider than that and starts as far below the title. */
     isOfForm: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
@@ -50,7 +50,7 @@ internal fun ListPage(
         SteadyColumn(
             Modifier.padding(bars).fillMaxSize().imePadding().then(if (isOfForm) Modifier.formWidth() else Modifier),
             list,
-            PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
+            PaddingValues(top = if (isOfForm) 12.dp else 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
             content = content,
         )
     }

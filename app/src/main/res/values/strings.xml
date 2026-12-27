@@ -2359,6 +2359,9 @@
     <string name="unseen_add_to_group">Couldn\'t add to the group: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_remove_from_group">Couldn\'t remove from the group: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_group_membership">Couldn\'t join or leave the group: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_new_group">The group wasn\'t created. <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_group_settings">Couldn\'t change the group\'s settings: <xliff:g id="reason">%s</xliff:g></string>
+    <string name="unseen_group_permission">Couldn\'t remove the permission: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_change">Couldn\'t save a change: <xliff:g id="reason">%s</xliff:g></string>
     <string name="error_offline">Can\'t reach the server. Check your connection.</string>
     <string name="error_unexpected">Something went wrong: <xliff:g id="detail">%s</xliff:g></string>
@@ -2406,6 +2409,108 @@
     <string name="group_leave_title">Leave <xliff:g id="group">%s</xliff:g>?</string>
     <string name="group_leave_rejoin_text">You can rejoin later.</string>
     <string name="group_leave_text">You won\'t be able to rejoin by yourself.</string>
+    <!-- For who is in it already because they are in a group in it -->
+    <string name="group_join_title">Join <xliff:g id="group">%s</xliff:g>?</string>
+    <string name="group_join_text">You\'re already a member through <xliff:g id="groups">%s</xliff:g>. This also makes you a direct member.</string>
+    <!-- The page with all user groups (user_group_settings_overlay.hbs) -->
+    <string name="groups">User groups</string>
+    <string name="groups_yours">Your groups (<xliff:g id="count">%d</xliff:g>)</string>
+    <string name="groups_others">Other groups (<xliff:g id="count">%d</xliff:g>)</string>
+    <string name="groups_none">No user groups</string>
+    <string name="groups_create">Create user group</string>
+    <!-- The button in a row, and what stands in its place afterwards -->
+    <string name="groups_join">Join</string>
+    <string name="groups_joined">Joined</string>
+    <string name="groups_roles">Roles</string>
+    <string name="groups_roles_filter">Filter roles</string>
+    <string name="groups_roles_none">No roles</string>
+    <string name="groups_deactivated">Deactivated groups</string>
+    <string name="groups_deactivated_count">Deactivated groups (<xliff:g id="count">%d</xliff:g>)</string>
+    <string name="groups_deactivated_none">No deactivated groups</string>
+    <!-- A group's settings -->
+    <string name="group_settings">Group settings</string>
+    <string name="group_settings_read_only">Only group administrators can edit these settings.</string>
+    <string name="group_settings_role">Roles can\'t be edited.</string>
+    <string name="group_settings_deactivated">This group is deactivated. It can\'t be mentioned or used for any permissions.</string>
+    <string name="group_name">Name</string>
+    <string name="group_description">Description</string>
+    <string name="group_name_missing">A group needs a name.</string>
+    <string name="group_name_taken">A user group with this name already exists.</string>
+    <string name="group_name_taken_deactivated">A deactivated user group with this name already exists.</string>
+    <!-- Opens the group that has the name -->
+    <string name="group_name_show">View group</string>
+    <!-- Such as "@" or "role:" -->
+    <string name="group_name_prefix">The name can\'t start with “<xliff:g id="prefix">%s</xliff:g>”.</string>
+    <string name="group_discard">Discard this group?</string>
+    <string name="group_members_title">Members</string>
+    <string name="group_members_of">Members of <xliff:g id="group">%s</xliff:g></string>
+    <string name="group_filter_members">Filter members</string>
+    <string name="group_add_members">Add members</string>
+    <!-- When adding members, over those who were selected -->
+    <string name="group_chosen_and_members"><xliff:g id="count">%1$d</xliff:g> selected, <xliff:g id="members">%2$d</xliff:g> already members</string>
+    <string name="group_add_all_there">All selected users and groups are already members.</string>
+    <string name="group_no_members">A new group needs at least one member.</string>
+    <string name="group_remove_subgroup_text">Its members lose the group\'s permissions, unless they are in it another way.</string>
+    <string name="group_permissions">Permissions</string>
+    <string name="group_permissions_usual">Who can administer, mention, add, remove, join, leave</string>
+    <string name="group_who_can_mention">Who can mention</string>
+    <string name="group_who_can_add">Who can add members</string>
+    <string name="group_who_can_remove">Who can remove members</string>
+    <string name="group_who_can_join">Who can join</string>
+    <string name="group_who_can_leave">Who can leave</string>
+    <!-- Below the choice of who can do it. In the last two, the quoted part is a link to that page. -->
+    <string name="group_who_can_note_both">Group administrators and people with the organization-wide permission can also do this.</string>
+    <string name="group_who_can_note_join">People chosen in “Who can add members” can also join themselves.</string>
+    <string name="group_who_can_note_leave">People chosen in “Who can remove members” can also leave.</string>
+    <string name="group_deactivate">Deactivate group</string>
+    <string name="group_deactivate_title">Deactivate <xliff:g id="group">%s</xliff:g>?</string>
+    <string name="group_deactivate_action">Deactivate</string>
+    <string name="group_deactivate_text">It can no longer be mentioned or used for any permissions. You can reactivate it later.</string>
+    <string name="group_deactivate_in_groups">It is a subgroup of <xliff:g id="groups">%s</xliff:g>. Remove it there first.</string>
+    <!-- "assigned permissions" is a link to the page with them -->
+    <string name="group_deactivate_in_use">It has assigned permissions. Remove them first.</string>
+    <string name="group_deactivate_in_use_link">assigned permissions</string>
+    <string name="group_reactivate">Reactivate group</string>
+    <string name="group_id">Group ID <xliff:g id="id">%d</xliff:g></string>
+    <!-- What a group can do because settings name it -->
+    <string name="group_assigned">Assigned permissions</string>
+    <string name="group_assigned_summary">What this group can do</string>
+    <string name="group_assigned_role_summary">What this role can do</string>
+    <string name="group_assigned_none">No assigned permissions</string>
+    <string name="group_assigned_filter">Filter permissions</string>
+    <string name="group_assigned_through">Through <xliff:g id="group">%s</xliff:g></string>
+    <string name="group_assigned_organization">Organization permissions</string>
+    <string name="group_assigned_organization_note">Organization permissions can only be changed by administrators, in the web app.</string>
+    <string name="group_assigned_channels">Channel permissions</string>
+    <string name="group_assigned_groups">User group permissions</string>
+    <string name="group_assigned_remove_title">Remove <xliff:g id="group">%1$s</xliff:g> from “<xliff:g id="permission">%2$s</xliff:g>”?</string>
+    <!-- Where the permission is: the channel or group, with its icon -->
+    <string name="group_assigned_in">In <xliff:g id="place">%s</xliff:g></string>
+    <!-- The organization's settings (settings_config.ts all_group_setting_labels) -->
+    <string name="realm_can_invite">Who can send email invitations to new users</string>
+    <string name="realm_can_create_links">Who can create reusable invitation links</string>
+    <string name="realm_can_create_public">Who can create public channels</string>
+    <string name="realm_can_create_web_public">Who can create web-public channels</string>
+    <string name="realm_can_create_private">Who can create private channels</string>
+    <string name="realm_can_add_subscribers">Who can subscribe others to channels</string>
+    <string name="realm_can_mention_many">Who can notify a large number of users with a wildcard mention</string>
+    <string name="realm_can_set_topics_policy">Who can configure general chat in channels they administer</string>
+    <string name="realm_can_manage_groups">Who can administer all user groups</string>
+    <string name="realm_can_create_groups">Who can create user groups</string>
+    <string name="realm_can_authorize_direct">Who can authorize a direct message conversation</string>
+    <string name="realm_can_start_direct">Who can start a direct message conversation</string>
+    <string name="realm_can_move_topics">Who can edit topics in any channel</string>
+    <string name="realm_can_move_channels">Who can move messages out of any channel</string>
+    <string name="realm_can_resolve">Who can resolve topics</string>
+    <string name="realm_can_delete_any">Who can delete any message</string>
+    <string name="realm_can_delete_own">Who can delete their own messages everywhere</string>
+    <string name="realm_can_set_delete_policy">Who can allow users to delete messages in channels they administer</string>
+    <string name="realm_can_see_everyone">Who can view all other users in the organization</string>
+    <string name="realm_can_summarize">Who can use AI summaries</string>
+    <string name="realm_can_create_incoming_bots">Who can create bots that send messages into Zulip</string>
+    <string name="realm_can_create_bots">Who can create any bot</string>
+    <string name="realm_can_add_emoji">Who can add custom emoji</string>
+    <string name="realm_can_manage_billing">Who can manage plans and billing</string>
     <!-- The menus of files, code and formulas in a message, and what TalkBack calls all of them -->
     <string name="held_options">Options for <xliff:g id="what">%s</xliff:g></string>
     <string name="file_save">Save</string>

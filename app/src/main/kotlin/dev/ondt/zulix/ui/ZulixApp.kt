@@ -92,6 +92,18 @@ import dev.ondt.zulix.ui.createchannel.NewChannelSubscribersScreen
 import dev.ondt.zulix.ui.drafts.DraftsScreen
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.NextUnreadViewModel
+import dev.ondt.zulix.ui.groups.AddGroupMembersScreen
+import dev.ondt.zulix.ui.groups.AssignedPermissionsScreen
+import dev.ondt.zulix.ui.groups.CreateGroupScreen
+import dev.ondt.zulix.ui.groups.DeactivatedGroupsScreen
+import dev.ondt.zulix.ui.groups.GroupMembersScreen
+import dev.ondt.zulix.ui.groups.GroupPermissionsScreen
+import dev.ondt.zulix.ui.groups.GroupSettingsScreen
+import dev.ondt.zulix.ui.groups.GroupWhoCanScreen
+import dev.ondt.zulix.ui.groups.GroupWhoElseCanScreen
+import dev.ondt.zulix.ui.groups.NewGroupMembersScreen
+import dev.ondt.zulix.ui.groups.RolesScreen
+import dev.ondt.zulix.ui.groups.UserGroupsScreen
 import dev.ondt.zulix.ui.history.EditHistoryScreen
 import dev.ondt.zulix.ui.home.ArchivedChannelsScreen
 import dev.ondt.zulix.ui.home.BrowseChannelsScreen
@@ -937,6 +949,39 @@ private fun LoggedInApp(
                             entry<Screen.ChannelSubscribers> { ChannelSubscribersScreen(it.channelId, ::back, ::navigate) }
                             entry<Screen.AddSubscribers> { screen ->
                                 AddSubscribersScreen(screen.channelId, onClose = { if (backStack.lastOrNull() == screen) back() })
+                            }
+                            entry<Screen.UserGroups>(metadata = Kept.metadata) { UserGroupsScreen(::back, ::navigate) }
+                            entry<Screen.Roles>(metadata = Kept.metadata) { RolesScreen(::back) }
+                            entry<Screen.DeactivatedGroups>(metadata = Kept.metadata) { DeactivatedGroupsScreen(::back) }
+                            entry<Screen.CreateGroup> { screen ->
+                                CreateGroupScreen(
+                                    // It may be created just as you go back yourself.
+                                    onClose = { if (backStack.lastOrNull() == screen) back() },
+                                    onCreated = { groupId ->
+                                        if (backStack.lastOrNull() == screen) {
+                                            back()
+                                            open(HasSheet.Group(groupId))
+                                        }
+                                    },
+                                    ::navigate,
+                                )
+                            }
+                            entry<Screen.NewGroupMembers> { NewGroupMembersScreen(::back) }
+                            entry<Screen.GroupSettings> { screen ->
+                                // It may be saved just as you go back yourself.
+                                GroupSettingsScreen(
+                                    screen.groupId,
+                                    onClose = { if (backStack.lastOrNull() == screen) back() },
+                                    ::navigate,
+                                )
+                            }
+                            entry<Screen.GroupPermissions> { GroupPermissionsScreen(it.groupId, ::back, ::navigate) }
+                            entry<Screen.GroupWhoCan> { GroupWhoCanScreen(it.permission, it.groupId, ::back, ::navigate) }
+                            entry<Screen.GroupWhoElseCan> { GroupWhoElseCanScreen(it.permission, it.groupId, ::back) }
+                            entry<Screen.AssignedPermissions> { AssignedPermissionsScreen(it.groupId, ::back) }
+                            entry<Screen.GroupMembers> { GroupMembersScreen(it.groupId, ::back, ::navigate) }
+                            entry<Screen.AddGroupMembers> { screen ->
+                                AddGroupMembersScreen(screen.groupId, onClose = { if (backStack.lastOrNull() == screen) back() })
                             }
                             entry<Screen.Invite> { screen ->
                                 // They may be sent just as you go back yourself.

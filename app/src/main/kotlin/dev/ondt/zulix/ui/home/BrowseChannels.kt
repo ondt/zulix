@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -88,10 +90,12 @@ import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.pickFrom
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.rememberEnterMark
+import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.takesEnter
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.newconversation.Choice
@@ -303,14 +307,16 @@ private fun BrowseTitleBar(
 ) = Column {
     val canCreate = remember(realm) { realm?.canCreateChannels == true }
     PageTopBar(stringResource(R.string.channels_browse), onBack) {
-        if (canCreate) ForBar { CreateButton { onNavigate(Screen.CreateChannel) } }
+        if (canCreate) ForBar { CreateButton(stringResource(R.string.channels_create_spoken)) { onNavigate(Screen.CreateChannel) } }
         val actions = listOfNotNull(
             MenuAction(
                 stringResource(R.string.channels_group_by_folder),
                 R.drawable.ic_symbol_folder,
                 isChecked = view.isGrouped,
             ) { viewModel.change { it.copy(isGrouped = !it.isGrouped) } }.takeIf { all?.open.orEmpty().any { it.folderId != null } },
-            MenuAction(stringResource(R.string.channels_archived_all), R.drawable.ic_archive) { onNavigate(Screen.ArchivedChannels) }
+            MenuAction(stringResource(R.string.channels_archived_all), R.drawable.ic_symbol_inventory_2) {
+                onNavigate(Screen.ArchivedChannels)
+            }
                 .takeIf { all?.archived.orEmpty().isNotEmpty() },
         )
         if (actions.isNotEmpty()) {
@@ -345,9 +351,16 @@ private fun BrowseTitleBar(
     }
 }
 
+/** In a list's top bar. TalkBack reads it as [label]. With large text it's only the icon, as the title needs the room. */
 @Composable
-private fun CreateButton(onClick: () -> Unit) {
-    val label = stringResource(R.string.channels_create_spoken)
+internal fun CreateButton(label: String, onClick: () -> Unit) {
+    if (isLargeFont()) {
+        val name = rememberHeldName()
+        return FilledIconButton(onClick, IconButtonDefaults.shapes(), name.hold()) {
+            AppIcon(R.drawable.ic_symbol_add, contentDescription = label)
+            name.Tooltip(label)
+        }
+    }
     MainButton(
         stringResource(R.string.channels_create),
         onClick,

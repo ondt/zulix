@@ -83,7 +83,16 @@ internal fun BrowsedRow(
         !hasJoin -> null
 
         canJoin -> {
-            { Join(isYours, isMarked, joinWidth, onSubscribe) }
+            {
+                Join(
+                    stringResource(R.string.channels_subscribe),
+                    stringResource(R.string.channels_subscribed),
+                    isYours,
+                    isMarked,
+                    joinWidth,
+                    onClick = onSubscribe,
+                )
+            }
         }
 
         else -> {
@@ -150,9 +159,17 @@ private fun Figure(icon: Int?, text: String, color: Color) = Row(verticalAlignme
     Text(text, color = color, maxLines = 1, style = MaterialTheme.typography.bodySmall)
 }
 
-/** The button, or that you've subscribed. Both take the same room, so that nothing moves in between. */
+/** The button [join], or [joined] if you're in it. Both take the same room, the [width], so that nothing moves in between. */
 @Composable
-private fun Join(isYours: Boolean, isMarked: Boolean, width: Dp, onSubscribe: () -> Unit) = Box(
+internal fun Join(
+    join: String,
+    joined: String,
+    isYours: Boolean,
+    isMarked: Boolean,
+    width: Dp,
+    isEnabled: Boolean = true,
+    onClick: () -> Unit,
+) = Box(
     Modifier.minimumInteractiveComponentSize().widthIn(min = width),
     // It's below the text then, not at the row's end.
     if (isLargeFont()) Alignment.CenterStart else Alignment.CenterEnd,
@@ -165,18 +182,19 @@ private fun Join(isYours: Boolean, isMarked: Boolean, width: Dp, onSubscribe: ()
             val quiet = quietColor(isMarked)
             AppIcon(R.drawable.ic_symbol_check, size = ButtonDefaults.iconSizeFor(height), tint = quiet)
             Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
-            Text(stringResource(R.string.channels_subscribed), color = quiet, maxLines = 1, style = style)
+            Text(joined, color = quiet, maxLines = 1, style = style)
         }
     } else {
         OutlinedButton(
-            onSubscribe,
+            onClick,
             ButtonDefaults.shapesFor(height),
             Modifier.heightIn(min = height),
+            isEnabled,
             // Material's is gray, like the rest of the row. On the mark, violet and the usual outline would be lost.
             colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isMarked) onMark else MaterialTheme.colorScheme.primary),
-            border = if (isMarked) BorderStroke(1.dp, onMark) else ButtonDefaults.outlinedButtonBorder(),
+            border = if (isMarked) BorderStroke(1.dp, onMark) else ButtonDefaults.outlinedButtonBorder(isEnabled),
             contentPadding = ButtonDefaults.contentPaddingFor(height),
-        ) { Text(stringResource(R.string.channels_subscribe), maxLines = 1, style = style) }
+        ) { Text(join, maxLines = 1, style = style) }
     }
 }
 
@@ -189,7 +207,10 @@ private val JoinHeight = ButtonDefaults.ExtraSmallContainerHeight
 
 /** What the wider of [Join]'s two takes. */
 @Composable
-internal fun rememberJoinWidth(): Dp {
+internal fun rememberJoinWidth(
+    join: String = stringResource(R.string.channels_subscribe),
+    joined: String = stringResource(R.string.channels_subscribed),
+): Dp {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
@@ -197,13 +218,11 @@ internal fun rememberJoinWidth(): Dp {
     val style = ButtonDefaults.textStyleFor(height)
     val padding = ButtonDefaults.contentPaddingFor(height)
     val icon = ButtonDefaults.iconSizeFor(height) + ButtonDefaults.iconSpacingFor(height)
-    val subscribe = stringResource(R.string.channels_subscribe)
-    val subscribed = stringResource(R.string.channels_subscribed)
-    return remember(measurer, density, direction, style, subscribe, subscribed) {
+    return remember(measurer, density, direction, style, join, joined) {
         fun width(text: String) = with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp() }
         maxOf(
-            width(subscribe) + padding.calculateLeftPadding(direction) + padding.calculateRightPadding(direction),
-            width(subscribed) + icon,
+            width(join) + padding.calculateLeftPadding(direction) + padding.calculateRightPadding(direction),
+            width(joined) + icon,
         )
     }
 }

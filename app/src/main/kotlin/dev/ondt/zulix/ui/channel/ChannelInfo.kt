@@ -201,9 +201,14 @@ internal fun ChannelFacts(channel: Channel, realm: RealmState) = Column(
 
 /** Who made a channel and when, as far as that's known. */
 @Composable
-internal fun CreatedBy(channel: Channel, realm: RealmState, modifier: Modifier = Modifier) {
-    val date = Times.recentDate(Times.day(Instant.ofEpochSecond(channel.createdAt ?: return)), withYear = true)
-    val creator = channel.creatorId?.let(realm.users::get)
+internal fun CreatedBy(channel: Channel, realm: RealmState, modifier: Modifier = Modifier) =
+    CreatedBy(channel.creatorId, channel.createdAt, realm, modifier)
+
+/** The same for anything else. [createdAt] is in seconds since 1970. */
+@Composable
+internal fun CreatedBy(creatorId: Int?, createdAt: Long?, realm: RealmState, modifier: Modifier = Modifier) {
+    val date = Times.recentDate(Times.day(Instant.ofEpochSecond(createdAt ?: return)), withYear = true)
+    val creator = creatorId?.let(realm.users::get)
     val text = if (creator == null) R.string.channel_created else R.string.channel_created_by
     TextWithNames(
         AnnotatedString(if (creator == null) stringResource(text, date) else stringResource(text, NAME, date)),

@@ -57,7 +57,7 @@ fun ArchivedChannelsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, vie
         if (shown.isEmpty()) {
             emptyItem(isAtTop = query.isNotEmpty()) {
                 if (query.isEmpty()) {
-                    EmptyMessage(R.drawable.ic_archive, stringResource(R.string.channels_archived_empty))
+                    EmptyMessage(R.drawable.ic_symbol_inventory_2, stringResource(R.string.channels_archived_empty))
                 } else {
                     NoMatches()
                 }
@@ -79,7 +79,7 @@ private fun RealmState.archivedChannels(): List<Channel> =
 internal fun ArchivedRow(count: Int, shapes: ListItemShapes, onOpen: () -> Unit) = ChannelLine(
     shapes,
     ChannelPresses(null, onOpen),
-    lead = { AppIcon(R.drawable.ic_archive, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+    lead = { AppIcon(R.drawable.ic_symbol_inventory_2, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
 ) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Text(stringResource(R.string.channels_archived_all), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -25,11 +27,15 @@ import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.BusyLabel
 import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.Question
+import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.ServerRequest
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.person.LeaveGroupDialog
+import dev.ondt.zulix.ui.person.groupsBetween
 import javax.inject.Inject
 
 /** Joins and leaves user groups from their sheets. */
@@ -58,6 +64,9 @@ internal fun MembershipButton(group: UserGroup, realm: RealmState, isMember: Boo
     var isAsking by rememberSaveable { mutableStateOf(false) }
     // The button changes with the event that says so.
     LaunchedEffect(request.isDone) { if (request.isDone) request.reset() }
+    // Those that you're in it through already, if you are.
+    val directory = LocalContentEnvironment.current.directory
+    val through = remember(group, realm.userGroups, directory) { groupsBetween(group, realm.selfUserId, realm, directory) }
     fun set(isMember: Boolean) = viewModel.setMember(group, realm.selfUserId, isMember)
     Column(Modifier.fillMaxWidth().padding(horizontal = SheetMargin).padding(bottom = 12.dp)) {
         if (isMember) {
@@ -65,14 +74,32 @@ internal fun MembershipButton(group: UserGroup, realm: RealmState, isMember: Boo
                 BusyLabel(stringResource(R.string.group_leave), request.isRunning, LocalContentColor.current)
             }
         } else {
-            MainButton(stringResource(R.string.group_join), { set(true) }, Modifier.fillMaxWidth(), isBusy = request.isRunning)
+            MainButton(
+                stringResource(R.string.group_join),
+                { if (through.isEmpty()) set(true) else isAsking = true },
+                Modifier.fillMaxWidth(),
+                isBusy = request.isRunning,
+            )
         }
         request.error?.let { RequestError(errorMessage(it), Modifier.padding(top = 4.dp)) }
     }
-    if (isAsking) {
-        LeaveGroupDialog(group, realm, { isAsking = false }) {
-            isAsking = false
+    if (!isAsking) return
+    val dismiss = { isAsking = false }
+    if (isMember) {
+        LeaveGroupDialog(group, realm, dismiss) {
+            dismiss()
             set(false)
         }
+    } else {
+        QuestionDialog(
+            Question.JOIN_GROUP_DIRECTLY,
+            stringResource(R.string.group_join_title, directory.groupName(group)),
+            stringResource(R.string.groups_join),
+            onConfirm = {
+                dismiss()
+                set(true)
+            },
+            dismiss,
+        ) { Text(stringResource(R.string.group_join_text, through.joinToString())) }
     }
 }

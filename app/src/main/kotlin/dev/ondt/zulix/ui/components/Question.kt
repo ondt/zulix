@@ -78,6 +78,13 @@ enum class Question(
     /** The same where they may not get back in by themselves. */
     UNSUBSCRIBE_PERSON_FOR_GOOD(isOffAtFirst = false),
     REMOVE_FROM_GROUP(isOffAtFirst = true),
+    REMOVE_SUBGROUP(isOffAtFirst = true),
+
+    /** One that you're in already through another group. */
+    JOIN_GROUP_DIRECTLY(isOffAtFirst = true),
+
+    /** Taking a permission from a group. */
+    REMOVE_GROUP_PERMISSION(isOffAtFirst = true),
     MUTE_PERSON(isOffAtFirst = true),
     MENTION_CHANNEL(isOffAtFirst = false),
     MENTION_TOPIC(isOffAtFirst = false),
@@ -98,6 +105,13 @@ enum class Question(
 
     /** Leaving a channel's settings with changes that aren't saved. */
     DISCARD_CHANNEL_SETTINGS(isOffAtFirst = false),
+
+    /** Leaving the form for a new group with something in it. */
+    DISCARD_GROUP(isOffAtFirst = false),
+
+    /** Leaving a group's settings with changes that aren't saved. */
+    DISCARD_GROUP_SETTINGS(isOffAtFirst = false),
+    DEACTIVATE_GROUP(isOffAtFirst = false),
 
     /** Making a private channel public, with all its messages. */
     OPEN_PRIVATE_CHANNEL(isOffAtFirst = false),

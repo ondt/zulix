@@ -26,13 +26,16 @@ import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canJoin
 import dev.ondt.zulix.core.session.canLeave
+import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.person.groupsBetween
 import dev.ondt.zulix.ui.person.rememberHold
@@ -50,6 +53,7 @@ internal fun UserGroupSheet(
     conversation: Conversation?,
     realm: RealmState,
     presence: StateFlow<Presence?>,
+    onNavigate: (Screen) -> Unit,
     onDismiss: () -> Unit,
     viewModel: MembershipViewModel = hiltViewModel(),
 ) {
@@ -84,6 +88,7 @@ internal fun UserGroupSheet(
     DisposableEffect(viewModel, groupId) { onDispose { viewModel.close(group) } }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = name) {
         val environment = LocalContentEnvironment.current
+        val goTo = rememberSheetLeaver()
         SheetTitle(AnnotatedString(name), start = { AppIcon(R.drawable.ic_symbol_group) })
         PeopleList(
             members,
@@ -117,6 +122,16 @@ internal fun UserGroupSheet(
                     }
                 }
                 if (canJoin || canLeave) item { MembershipButton(group, realm, isMember = canLeave, viewModel) }
+                item {
+                    Group {
+                        GroupRow(
+                            stringResource(R.string.group_settings),
+                            onClick = { goTo { onNavigate(Screen.GroupSettings(groupId)) } },
+                            icon = R.drawable.ic_symbol_settings,
+                            end = { AppIcon(R.drawable.ic_symbol_chevron_right) },
+                        )
+                    }
+                }
                 groupItems(subgroups, key = { "group ${it.id}" }) { it, shapes ->
                     val open = { environment.onOpenGroup(it.id, conversation) }
                     val hold = rememberHold(R.string.group_people, open)

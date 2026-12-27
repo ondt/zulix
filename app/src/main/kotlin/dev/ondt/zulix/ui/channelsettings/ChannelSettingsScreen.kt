@@ -244,7 +244,7 @@ private fun ArchiveRow(channel: Channel, realm: RealmState, viewModel: ChannelSe
     Group {
         GroupRow(
             stringResource(if (channel.isArchived) R.string.channel_unarchive else R.string.channel_archive),
-            icon = R.drawable.ic_archive,
+            icon = R.drawable.ic_symbol_inventory_2,
             onClick = { asksAbout = channel.isArchived },
             color = if (channel.isArchived) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
         )

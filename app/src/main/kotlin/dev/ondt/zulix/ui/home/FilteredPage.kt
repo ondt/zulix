@@ -34,6 +34,8 @@ internal fun FilteredPage(
     titleNames: List<NameInText> = emptyList(),
     /** In place of the list, such as while it loads. */
     instead: (@Composable () -> Unit)? = null,
+    /** Before the filter button. */
+    action: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val list = rememberLazyListState()
@@ -45,7 +47,11 @@ internal fun FilteredPage(
         }
     }
     val count = if (filter.text.isEmpty()) 0 else 1
-    Scaffold(topBar = { FilterTopBar(filter, title, hint, count, onBack, onView = null, titleNames = titleNames) }) { padding ->
+    Scaffold(
+        topBar = {
+            FilterTopBar(filter, title, hint, count, onBack, onView = null, titleNames = titleNames, firstAction = action)
+        },
+    ) { padding ->
         val bars = padding.behindGestureBar()
         val scroll = rememberStripScroll(filter, list)
         Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding().nestedScroll(scroll).formWidth()) {

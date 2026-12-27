@@ -82,7 +82,7 @@ private enum class Section(@param:StringRes val title: Int, vararg val permissio
 }
 
 @get:StringRes
-private val ChannelPermission.title
+internal val ChannelPermission.title
     get() = when (this) {
         ChannelPermission.START_TOPICS -> R.string.who_can_start_topics
         ChannelPermission.POST -> R.string.channel_who_can_post

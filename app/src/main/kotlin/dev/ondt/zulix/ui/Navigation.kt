@@ -5,6 +5,7 @@ import androidx.navigation3.runtime.NavKey
 import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.core.model.ChannelPermission
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.GroupPermission
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.data.StoragePart
 import dev.ondt.zulix.ui.home.HomeView
@@ -98,6 +99,36 @@ sealed interface Screen : NavKey {
     @Serializable data class ChannelSubscribers(val channelId: Int) : Screen
 
     @Serializable data class AddSubscribers(val channelId: Int) : Screen
+
+    /** The user groups, yours first. */
+    @Serializable data object UserGroups : Screen
+
+    /** The system's groups, one for each role. */
+    @Serializable data object Roles : Screen
+
+    @Serializable data object DeactivatedGroups : Screen
+
+    /** The form for a new group. */
+    @Serializable data object CreateGroup : Screen
+
+    @Serializable data object NewGroupMembers : Screen
+
+    /** The settings of a group that exists. */
+    @Serializable data class GroupSettings(val groupId: Int) : Screen
+
+    /** A page of [GroupSettings], or of [CreateGroup] without an ID, as the two below. */
+    @Serializable data class GroupPermissions(val groupId: Int? = null) : Screen
+
+    @Serializable data class GroupWhoCan(val permission: GroupPermission, val groupId: Int? = null) : Screen
+
+    @Serializable data class GroupWhoElseCan(val permission: GroupPermission, val groupId: Int? = null) : Screen
+
+    /** What the group may do elsewhere. */
+    @Serializable data class AssignedPermissions(val groupId: Int) : Screen
+
+    @Serializable data class GroupMembers(val groupId: Int) : Screen
+
+    @Serializable data class AddGroupMembers(val groupId: Int) : Screen
 
     /** Invites people to the organization, or creates a link to join it. The two pages below are parts of it. */
     @Serializable data class Invite(val way: InviteWay) : Screen

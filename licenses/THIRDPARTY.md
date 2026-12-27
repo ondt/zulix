@@ -216,13 +216,13 @@ Comment: Paths unchanged. The file is named after the symbol: add, add_circle, a
  edit_note, edit_square, error, file_export, file_open, filter_alt, flag, folder, format_align_left, format_bold,
  format_indent_decrease, format_indent_increase, format_italic, format_list_bulleted,
  format_list_numbered, format_quote, forum, forward, function, gif_box, group, group_off, history,
- history_toggle_off, image, inbox, info, keep, key, keyboard, keyboard_arrow_down,
+ history_toggle_off, image, inbox, info, inventory_2, keep, key, keyboard, keyboard_arrow_down,
  keyboard_double_arrow_down, keyboard_return, light_mode,
  lightbulb, link, lock, logout, mail, manage_accounts, manage_search, mark_chat_read, mark_chat_unread, match_case,
  memory, menu, monitor, more_horiz, more_vert, movie, music_note, notifications, notifications_off,
  open_in_full, open_in_new, person, person_add, person_edit, person_off, photo_camera, public, question_mark, refresh, remove_done,
  reply, restart_alt, restaurant, schedule, screen_rotation, search, send, sentiment_satisfied,
- settings, share, short_text, smartphone, sports_soccer, star, strikethrough_s, sync_alt, tag, task,
+ settings, share, shield, shield_person, short_text, smartphone, sports_soccer, star, strikethrough_s, sync_alt, tag, task,
  text_select_start, thumb_up, timer, top_panel_open, topic, tune, unfold_less, unfold_more,
  videocam, visibility, visibility_off, waving_hand, zoom_in_map.
 

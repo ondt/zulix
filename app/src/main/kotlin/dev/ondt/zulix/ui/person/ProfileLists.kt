@@ -296,13 +296,7 @@ private fun GroupList(user: User, realm: RealmState, viewModel: ProfileViewModel
         if (isYou) {
             LeaveGroupDialog(group, realm, { leavingId = null }, confirm)
         } else {
-            QuestionDialog(
-                Question.REMOVE_FROM_GROUP,
-                stringResource(R.string.profile_remove_title, user.name, directory.groupName(group)),
-                stringResource(R.string.profile_remove),
-                confirm,
-                { leavingId = null },
-            ) { Text(stringResource(R.string.profile_remove_text)) }
+            RemoveFromGroupDialog(user, group, { leavingId = null }, confirm)
         }
     }
     if (isAdding) GroupPicker(more, directory, viewModel::addTo) { isAdding = false }
@@ -453,6 +447,16 @@ internal fun LeaveGroupDialog(group: UserGroup, realm: RealmState, onDismiss: ()
         isDestructive = !canRejoin,
     ) { Text(stringResource(if (canRejoin) R.string.group_leave_rejoin_text else R.string.group_leave_text)) }
 }
+
+/** Asks before someone else is taken out of [group]. */
+@Composable
+internal fun RemoveFromGroupDialog(user: User, group: UserGroup, onDismiss: () -> Unit, onConfirm: () -> Unit) = QuestionDialog(
+    Question.REMOVE_FROM_GROUP,
+    stringResource(R.string.profile_remove_title, user.name, LocalContentEnvironment.current.directory.groupName(group)),
+    stringResource(R.string.profile_remove),
+    onConfirm,
+    onDismiss,
+) { Text(stringResource(R.string.profile_remove_text)) }
 
 /** Something a person is in, with a cross to take them out of it, if you may. */
 @Composable

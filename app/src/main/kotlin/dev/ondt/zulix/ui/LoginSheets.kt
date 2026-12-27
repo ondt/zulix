@@ -37,7 +37,7 @@ internal fun rememberOwnSheets(
             }
 
             is HasSheet.Group -> realm()?.let {
-                UserGroupSheet(shown.groupId, shown.conversation, it, login.session.presence, onDismiss)
+                UserGroupSheet(shown.groupId, shown.conversation, it, login.session.presence, onNavigate, onDismiss)
             }
 
             // These two go by what's unread.

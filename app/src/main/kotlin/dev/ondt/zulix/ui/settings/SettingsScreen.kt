@@ -200,6 +200,11 @@ fun SettingsContent(
                 onClick = { onNavigate(Screen.AccountSettings) },
             )
             if (realm?.canInvite == true) InviteRow(realm) { isInviting = true }
+            GroupRow(
+                stringResource(R.string.groups),
+                icon = R.drawable.ic_symbol_group,
+                onClick = { onNavigate(Screen.UserGroups) },
+            )
             LogOutRow(organization) { isConfirming = true }
         }
         GroupHeading(stringResource(R.string.settings_section_app))
