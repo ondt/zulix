@@ -53,15 +53,14 @@ import dev.ondt.zulix.push.PushVersion
 import dev.ondt.zulix.push.RegistrationProgress
 import dev.ondt.zulix.ui.BuiltInParts
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PartVisibility
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -254,7 +253,7 @@ private fun You(account: Account, realm: RealmState?) {
         hold = rememberHold(self?.sheet()),
         // As Material has it from three lines on.
         verticalAlignment = Alignment.Top,
-        lead = { Avatar(self?.avatarUrl?.let { absoluteUrl(it) }, 56.dp) },
+        lead = { UserPicture(self, 56.dp) },
         below = {
             Column {
                 Text(account.email)
