@@ -73,6 +73,7 @@ import dev.ondt.zulix.core.search.takeFinished
 import dev.ondt.zulix.core.search.toText
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.FadeWidth
 import dev.ondt.zulix.ui.components.FieldPillCross
@@ -87,6 +88,7 @@ import dev.ondt.zulix.ui.components.beforeTap
 import dev.ondt.zulix.ui.components.cursorBrush
 import dev.ondt.zulix.ui.components.fadingEnds
 import dev.ondt.zulix.ui.components.fieldPillHeight
+import dev.ondt.zulix.ui.components.personInText
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.selectsPills
 import dev.ondt.zulix.ui.components.topicNameText
@@ -386,7 +388,8 @@ private fun Pill(
                 }
                 Row(own.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                     UserPicture(realm.users[id], fieldPillHeight - 6.dp)
-                    PillText(AnnotatedString(name), Modifier.padding(start = 6.dp))
+                    PillText(personInText(id, realm).text, Modifier.padding(start = 6.dp))
+                    if (realm.users[id]?.isBot == true) BotMark(colors.onPrimaryContainer)
                 }
                 FieldPillCross(if (people.size == 1) inWords else name) { onRemove(id) }
             }

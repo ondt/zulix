@@ -171,7 +171,7 @@
     <string name="left_out_by_view">Hidden by view options (<xliff:g id="count">%d</xliff:g>)</string>
     <string name="muted_topics">Muted topics</string>
     <!-- At the end of the list -->
-    <string name="hides_muted">Muted topics aren’t shown.</string>
+    <string name="hides_muted">Muted topics aren\'t shown.</string>
 
     <!-- Recent conversations -->
     <string name="recent_filter">Filter conversations</string>
@@ -217,8 +217,8 @@
     <string name="recent_no_in_folder">No conversations in this folder</string>
     <string name="recent_no_in_folder_named">No conversation in this folder has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <!-- At the end of the list -->
-    <string name="recent_hides_direct">Direct messages aren’t shown.</string>
-    <string name="recent_hides_both">Direct messages and muted topics aren’t shown.</string>
+    <string name="recent_hides_direct">Direct messages aren\'t shown.</string>
+    <string name="recent_hides_both">Direct messages and muted topics aren\'t shown.</string>
     <string name="recent_saved_only">Only messages saved on this phone</string>
     <string name="recent_dm">DM</string>
     <!-- Only spoken, after the time of the last message. The names are joined with commas. -->
@@ -338,8 +338,8 @@
     <string name="new_channel_discard">Discard this channel?</string>
     <string name="new_channel_many">Large number of subscribers</string>
     <plurals name="new_channel_many_text">
-        <item quantity="one">Create the channel \"<xliff:g id="channel">%1$s</xliff:g>\" and subscribe <xliff:g id="count">%2$d</xliff:g> person to it?</item>
-        <item quantity="other">Create the channel \"<xliff:g id="channel">%1$s</xliff:g>\" and subscribe <xliff:g id="count">%2$d</xliff:g> people to it?</item>
+        <item quantity="one">Create the channel “<xliff:g id="channel">%1$s</xliff:g>” and subscribe <xliff:g id="count">%2$d</xliff:g> person to it?</item>
+        <item quantity="other">Create the channel “<xliff:g id="channel">%1$s</xliff:g>” and subscribe <xliff:g id="count">%2$d</xliff:g> people to it?</item>
     </plurals>
     <!-- When you can't see it yourself, or it takes long to show up -->
     <string name="new_channel_created">Created <xliff:g id="channel">%s</xliff:g></string>
@@ -515,7 +515,7 @@
     <string name="who_can_note_both">Channel administrators and people with the organization-wide permission can also do this.</string>
     <string name="who_can_note_organization">People with the organization-wide permission can also do this.</string>
     <string name="who_can_note_administrators">Channel administrators can also do this.</string>
-    <string name="who_can_note_subscribe">People chosen in \"Who can subscribe others\" can also subscribe themselves.</string>
+    <string name="who_can_note_subscribe">People chosen in “Who can subscribe others” can also subscribe themselves.</string>
     <!-- Who may do something: a role, and below it other groups and people -->
     <string name="who_can_also">Additional groups and people</string>
     <string name="who_can_add">Add a group or person</string>
@@ -1540,7 +1540,7 @@
     <string name="snippets_title">Saved snippets</string>
     <string name="snippets_filter">Filter snippets</string>
     <string name="snippets_empty">No saved snippets</string>
-    <string name="snippets_none_found">No snippet has that in its name.</string>
+    <string name="snippets_none_found">No snippets match your filter.</string>
     <string name="snippet_insert">Add to the message</string>
     <string name="snippet_edit_named">Edit <xliff:g id="name">%s</xliff:g></string>
     <string name="snippet_delete_named">Delete <xliff:g id="name">%s</xliff:g></string>
@@ -1692,7 +1692,7 @@
     <string name="sent_scroll">Scroll down</string>
     <string name="sent_elsewhere">Sent to <xliff:g id="place">%s</xliff:g></string>
     <string name="not_sent_elsewhere">Not sent to <xliff:g id="place">%1$s</xliff:g>: <xliff:g id="reason">%2$s</xliff:g></string>
-    <string name="sent_go">Go there</string>
+    <string name="sent_go">Open</string>
     <!-- The topic is set to that because you wrote in it. -->
     <string name="sent_followed">Now following <xliff:g id="topic">%s</xliff:g></string>
     <string name="sent_unmuted">Unmuted <xliff:g id="topic">%s</xliff:g></string>
@@ -1994,7 +1994,7 @@
     <string name="memory_graphics_note">Surfaces and textures. Some phones always report 0.</string>
     <string name="memory_code">Code</string>
     <string name="memory_code_note">Loaded code of the app and its libraries.</string>
-    <string name="memory_rest">Rest</string>
+    <string name="memory_rest">Other</string>
     <string name="memory_rest_note">Stacks, system memory and everything else.</string>
     <string name="memory_pictures">Image cache</string>
     <string name="memory_pictures_note">Decoded images, avatars and emoji. Part of the native heap and graphics above. Limit: <xliff:g id="size">%s</xliff:g>.</string>
@@ -2089,7 +2089,7 @@
     <string name="push_shown_quietly">Added silently to an existing notification</string>
     <string name="push_hidden_open">Not shown: the conversation was open</string>
     <string name="push_hidden_blocked">Not shown: Android blocks Zulix\'s notifications</string>
-    <string name="push_hidden_channel_off">Not shown: this kind is turned off in Android\'s settings</string>
+    <string name="push_hidden_channel_off">Not shown: this notification category is turned off in Android\'s settings</string>
     <string name="push_duplicate">Not shown: duplicate</string>
     <plurals name="push_removed">
         <item quantity="one">Removed <xliff:g id="count">%d</xliff:g> message read elsewhere</item>
@@ -2154,7 +2154,7 @@
     <string name="storage_debug_logs">Debug logs</string>
     <string name="storage_debug_logs_summary">Connection log, push notifications and start times.</string>
     <string name="storage">Storage</string>
-    <string name="storage_counting">Counting…</string>
+    <string name="storage_counting">Calculating…</string>
     <string name="storage_total">Total on this phone</string>
     <string name="storage_size_and_share"><xliff:g id="size">%1$s</xliff:g>, <xliff:g id="share">%2$s</xliff:g> of the total</string>
     <string name="storage_messages">Messages</string>
@@ -2228,7 +2228,7 @@
     <string name="test_notification_do_not_disturb">Do Not Disturb is on, so it may not pop up</string>
     <string name="test_notification_real_sound">A real one would only make a sound, not pop up</string>
     <string name="test_notification_real_silent">A real one would be silent and not pop up</string>
-    <string name="test_notification_real_off">A real one wouldn\'t show: its kind is turned off in Android\'s settings</string>
+    <string name="test_notification_real_off">A real one wouldn\'t show: its notification category is turned off in Android\'s settings</string>
     <!-- A group conversation, of whose people only the names listed first are known. -->
     <plurals name="notification_group_others">
         <item quantity="one"><xliff:g id="names">%1$s</xliff:g> and %2$d other</item>

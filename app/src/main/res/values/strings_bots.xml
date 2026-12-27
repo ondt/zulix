@@ -21,7 +21,7 @@
     <string name="bots_none_yours_deactivated">You have no deactivated bots.</string>
     <string name="bots_none">There are no active bots.</string>
     <string name="bots_none_deactivated">There are no deactivated bots.</string>
-    <string name="bots_no_match">No bot has this in its name or email address.</string>
+    <string name="bots_no_match">No bots match your filter.</string>
     <string name="bots_role">Role: <xliff:g id="role">%1$s</xliff:g></string>
     <string name="bots_type_and_owner"><xliff:g id="type">%1$s</xliff:g>, owned by <xliff:g id="owner">%2$s</xliff:g></string>
     <string name="bot_open_card">Open the bot\'s card</string>

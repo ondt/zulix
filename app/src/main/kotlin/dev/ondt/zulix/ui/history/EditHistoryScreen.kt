@@ -74,6 +74,7 @@ import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
 import dev.ondt.zulix.ui.content.changedText
 import dev.ondt.zulix.ui.feed.topicBar
+import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.theme.MessageFont
@@ -301,7 +302,7 @@ private fun <T> Place(
                 withStyle(archivedStyle) { append(mark(from)) }
             }
         },
-        Modifier.clearAndSetSemantics { contentDescription = spoken },
+        Modifier.opensHeld(channelOf(move.to)?.let { HasSheet.InChannel(it.id) }).clearAndSetSemantics { contentDescription = spoken },
         inlineContent = channelSymbols(listOfNotNull(move.to, from).mapNotNull(channelOf)),
     )
 }

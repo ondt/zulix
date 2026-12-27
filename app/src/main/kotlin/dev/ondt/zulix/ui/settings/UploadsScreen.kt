@@ -211,6 +211,7 @@ private fun LazyListScope.files(
         GroupRow(
             onClick = { onOpen(file) },
             onLongClick = { onOpen(file) },
+            onLongClickLabel = stringResource(R.string.more_options),
             shapes = shapes,
             lead = { AppIcon(file.icon) },
             below = { Text(factsOf(file)) },
