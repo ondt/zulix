@@ -70,12 +70,14 @@ import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ChannelPresses
 import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.ConnectionNotice
+import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PillField
@@ -84,6 +86,7 @@ import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.pickFrom
@@ -404,7 +407,7 @@ private fun BrowseList(
     ) {
         if (query.isEmpty()) {
             if (all.open.isEmpty()) {
-                item(key = "empty", contentType = "empty") { NothingHere(R.drawable.ic_symbol_tag, R.string.channels_available_empty) }
+                emptyItem { EmptyMessage(R.drawable.ic_symbol_tag, stringResource(R.string.channels_available_empty)) }
             } else {
                 item(key = "heading", contentType = "sort") {
                     GroupHeading(stringResource(R.string.channels_not_subscribed_count, count), animatedRow()) {
@@ -423,7 +426,7 @@ private fun BrowseList(
             }
         } else {
             if (browsed.found.isEmpty()) {
-                item(key = "empty", contentType = "empty") { NothingFiltered(stringResource(R.string.channels_nothing_found, query)) }
+                emptyItem(isAtTop = true) { NoMatches() }
             }
             for ((section, channels) in browsed.found) {
                 heading("section $section") { stringResource(section.title) }

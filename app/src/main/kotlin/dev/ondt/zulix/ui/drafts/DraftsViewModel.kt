@@ -43,6 +43,10 @@ class DraftsViewModel @Inject constructor(shown: ShownLogin, private val sendToF
     val drafts: StateFlow<List<Draft>> = store.drafts.map { it.listed }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), store.drafts.value.listed)
 
+    /** Whether those saved earlier are among [drafts]. */
+    val isLoaded: StateFlow<Boolean> = store.drafts.map { it.isLoaded }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), store.drafts.value.isLoaded)
+
     /** What [render] made of [text] before, or null. */
     fun rendered(text: String): MessageContent? = store.rendered[text]
 

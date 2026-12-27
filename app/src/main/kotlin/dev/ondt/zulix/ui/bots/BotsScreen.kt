@@ -31,24 +31,26 @@ import dev.ondt.zulix.data.FileDownloads
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.bots.BotsViewModel.MadeFile
 import dev.ondt.zulix.ui.components.ChoiceGroup
+import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NAME
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PersonName
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.TextWithNames
 import dev.ondt.zulix.ui.components.UserPicture
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.personInText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.send
-import dev.ondt.zulix.ui.home.NothingFiltered
 import dev.ondt.zulix.ui.person.roleName
 import dev.ondt.zulix.ui.settings.ApiKeyDialog
 import dev.ondt.zulix.ui.settings.DialogChoiceRow
@@ -127,13 +129,12 @@ fun BotsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: Bots
             if (it.botOwnerId == state.selfUserId) openedId = it.id else openPerson(it.id, null)
         }
         if (matching.isEmpty()) {
-            item(key = "nothing") {
-                val text = when {
-                    shown.isNotEmpty() -> R.string.bots_no_match
-                    showsAll -> if (showsActive) R.string.bots_none else R.string.bots_none_deactivated
-                    else -> if (showsActive) R.string.bots_none_yours else R.string.bots_none_yours_deactivated
+            emptyItem(isAtTop = shown.isNotEmpty()) {
+                if (shown.isNotEmpty()) {
+                    NoMatches()
+                } else {
+                    EmptyMessage(R.drawable.ic_bot, stringResource(if (showsActive) R.string.bots_none else R.string.bots_none_deactivated))
                 }
-                NothingFiltered(stringResource(text))
             }
         }
         val outgoing = bots.filter { it.isActive && it.botType == BotType.OUTGOING_WEBHOOK }

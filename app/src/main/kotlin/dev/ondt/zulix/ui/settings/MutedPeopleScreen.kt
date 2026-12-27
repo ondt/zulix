@@ -13,13 +13,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.ListedPerson
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithDeactivation
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
-import dev.ondt.zulix.ui.home.NothingFiltered
 import dev.ondt.zulix.ui.home.hasWords
 
 /** Everyone you muted. */
@@ -44,7 +46,7 @@ fun MutedPeopleContent(realm: RealmState?, onBack: () -> Unit, onUnmute: (userId
             return@ListPage
         }
         if (all.isEmpty()) {
-            item(key = "none") { NothingFiltered(stringResource(R.string.muted_people_none)) }
+            emptyItem { EmptyMessage(R.drawable.ic_symbol_person_off, stringResource(R.string.muted_people_none)) }
             return@ListPage
         }
         // It stays while there's text in it, however few are left.
@@ -64,6 +66,6 @@ fun MutedPeopleContent(realm: RealmState?, onBack: () -> Unit, onUnmute: (userId
                 buttons = { TextAction(stringResource(R.string.muted_people_unmute), { onUnmute(user.id) }) },
             )
         }
-        if (shown.isEmpty()) item(key = "nothing") { NothingFiltered(stringResource(R.string.muted_people_no_match)) }
+        if (shown.isEmpty()) emptyItem(isAtTop = true) { NoMatches() }
     }
 }

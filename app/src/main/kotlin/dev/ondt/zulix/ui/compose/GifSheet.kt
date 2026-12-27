@@ -202,7 +202,7 @@ internal fun GifSheet(picker: GifPicker, onPick: (Gif) -> Unit, onDismiss: () ->
 
                     gifs == null -> LoadingSpinner()
 
-                    gifs.isEmpty() -> EmptyState(R.drawable.ic_symbol_gif_box, stringResource(R.string.gif_none))
+                    gifs.isEmpty() -> EmptyState(R.drawable.ic_symbol_search, stringResource(R.string.gif_none))
 
                     else -> key(picker.turn) {
                         GifGrid(picker, gifs) { gif ->

@@ -24,8 +24,11 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChannelPresses
+import dev.ondt.zulix.ui.components.EmptyMessage
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.animatedRow
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.settings.FILTERED_FROM
 import dev.ondt.zulix.ui.settings.ListFilterField
@@ -52,11 +55,11 @@ fun ArchivedChannelsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, vie
     ListPage(stringResource(R.string.channels_archived_all), onBack, field) {
         if (archived.size >= FILTERED_FROM) item(key = "filter") { ListFilterField(field, stringResource(R.string.channels_filter)) }
         if (shown.isEmpty()) {
-            item(key = "empty") {
+            emptyItem(isAtTop = query.isNotEmpty()) {
                 if (query.isEmpty()) {
-                    NothingHere(R.drawable.ic_archive, R.string.channels_archived_empty)
+                    EmptyMessage(R.drawable.ic_archive, stringResource(R.string.channels_archived_empty))
                 } else {
-                    NothingFiltered(stringResource(R.string.channels_nothing_named, query))
+                    NoMatches()
                 }
             }
         }

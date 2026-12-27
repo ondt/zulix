@@ -92,6 +92,7 @@ fun DraftsScreen(
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val drafts by viewModel.drafts.collectAsStateWithLifecycle()
+    val isLoaded by viewModel.isLoaded.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
@@ -120,6 +121,7 @@ fun DraftsScreen(
         snackbar = snackbar,
         rendered = viewModel::rendered,
         render = viewModel::render,
+        isLoaded = isLoaded,
     )
     realm?.let { now -> viewModel.sendTo?.let { SendToSheet(it, now) { viewModel.sendTo = null } } }
 }
@@ -140,6 +142,8 @@ fun DraftsContent(
     rendered: (String) -> MessageContent? = { null },
     /** The same, asked for, or null to leave the text as it is. */
     render: suspend (String) -> MessageContent? = { null },
+    /** Whether the [drafts] saved earlier are among them. */
+    isLoaded: Boolean = true,
 ) {
     var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
     // Without those that were sent or deleted meanwhile.
@@ -166,7 +170,9 @@ fun DraftsContent(
         Box(Modifier.padding(bars).fillMaxSize()) {
             val note = stringResource(R.string.drafts_note)
             when {
-                drafts.isEmpty() -> EmptyState(R.drawable.ic_symbol_description, stringResource(R.string.drafts_empty), text = note)
+                drafts.isEmpty() && !isLoaded -> LoadingSpinner()
+
+                drafts.isEmpty() -> EmptyState(R.drawable.ic_symbol_edit_note, stringResource(R.string.drafts_empty), text = note)
 
                 // The conversations' names come with it.
                 realm == null -> LoadingSpinner()

@@ -38,10 +38,12 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NAME
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
@@ -50,6 +52,7 @@ import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.TextWithNames
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.personInText
@@ -57,7 +60,6 @@ import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.home.ListFilter
-import dev.ondt.zulix.ui.home.NothingFiltered
 import dev.ondt.zulix.ui.home.hasWords
 import dev.ondt.zulix.ui.person.roleName
 import dev.ondt.zulix.ui.use24HourTime
@@ -135,8 +137,8 @@ fun InvitationsScreen(onBack: () -> Unit, viewModel: InvitationsViewModel = hilt
         }
         invitations("links", R.string.invitations_links, links.sortedByDescending { it.invitedAt }, realm, showsWho) { openedKey = it.key }
         when {
-            all.isEmpty() -> item(key = "none") { NothingFiltered(stringResource(R.string.invitations_none)) }
-            shown.isEmpty() -> item(key = "none") { NothingFiltered(stringResource(R.string.invitations_no_match)) }
+            all.isEmpty() -> emptyItem { EmptyMessage(R.drawable.ic_symbol_history, stringResource(R.string.invitations_none)) }
+            shown.isEmpty() -> emptyItem(isAtTop = true) { NoMatches() }
         }
         if (!showsWho && shown.isNotEmpty()) item(key = "note") { GroupNote(stringResource(R.string.invitations_yours)) }
     }

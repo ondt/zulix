@@ -32,15 +32,16 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.ServerRequest
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
-import dev.ondt.zulix.ui.home.NothingFiltered
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
@@ -137,6 +138,8 @@ fun AlertWordsContent(
                 },
             )
         }
-        if (realm != null && words.isEmpty()) item(key = "none") { NothingFiltered(stringResource(R.string.alert_words_none)) }
+        if (realm != null && words.isEmpty()) {
+            emptyItem { EmptyMessage(R.drawable.ic_symbol_campaign, stringResource(R.string.alert_words_none)) }
+        }
     }
 }

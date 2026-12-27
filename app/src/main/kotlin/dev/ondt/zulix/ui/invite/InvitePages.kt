@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.clearText
@@ -39,19 +38,21 @@ import dev.ondt.zulix.core.session.channelsToInviteTo
 import dev.ondt.zulix.core.session.defaultChannels
 import dev.ondt.zulix.core.session.groupsToInviteTo
 import dev.ondt.zulix.ui.InviteWay
+import dev.ondt.zulix.ui.components.EmptyAwareColumn
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.ListedChannel
 import dev.ondt.zulix.ui.components.ListedPicture
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.home.FilterStrip
 import dev.ondt.zulix.ui.home.FilterTopBar
 import dev.ondt.zulix.ui.home.ListFilter
-import dev.ondt.zulix.ui.home.NothingFiltered
 import dev.ondt.zulix.ui.home.hasWords
 import dev.ondt.zulix.ui.home.rememberStripScroll
 import dev.ondt.zulix.ui.home.typed
@@ -75,7 +76,7 @@ internal fun FilteredPage(filter: ListFilter, title: String, hint: String, onBac
         val scroll = rememberStripScroll(filter, list)
         Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding().nestedScroll(scroll)) {
             FilterStrip(filter, listOfNotNull(filter.typed().takeUnless { filter.isEditing }), { filter.field.clearText() }, emptyList())
-            LazyColumn(
+            EmptyAwareColumn(
                 Modifier.fillMaxSize().sliced(rememberSlices(list)),
                 list,
                 PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
@@ -146,7 +147,7 @@ fun InviteChannelsScreen(
                 end = if (hasDefaults) null else ({ Checkbox(isChosen, onCheckedChange = null) }),
             )
         }
-        if (shown.isEmpty()) item(key = "none") { NothingFiltered(stringResource(R.string.channels_nothing_named, query)) }
+        if (shown.isEmpty()) emptyItem(isAtTop = true) { NoMatches() }
     }
 }
 
@@ -178,7 +179,7 @@ fun InviteGroupsScreen(
                 end = { Checkbox(isChosen, onCheckedChange = null) },
             )
         }
-        if (shown.isEmpty()) item(key = "none") { NothingFiltered(stringResource(R.string.invite_no_group, query)) }
+        if (shown.isEmpty()) emptyItem(isAtTop = true) { NoMatches() }
     }
 }
 

@@ -52,6 +52,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
 import dev.ondt.zulix.ui.components.ChannelName
 import dev.ondt.zulix.ui.components.ChannelPicker
+import dev.ondt.zulix.ui.components.EmptyAwareColumn
 import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.FilterField
 import dev.ondt.zulix.ui.components.Group
@@ -68,6 +69,7 @@ import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.channelPresses
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
@@ -326,14 +328,14 @@ private fun <T> FilteredRows(
     if (hasFilter) {
         FilterField(filter, stringResource(filterHint), Modifier.padding(horizontal = GroupMargin).padding(top = 12.dp, bottom = 4.dp))
     }
-    LazyColumn(Modifier.fillMaxWidth(), rememberFilteredListState(typed), PaddingValues(top = 8.dp, bottom = below + 4.dp)) {
+    EmptyAwareColumn(Modifier.fillMaxSize(), rememberFilteredListState(typed), PaddingValues(top = 8.dp, bottom = below + 4.dp)) {
         if (words.isEmpty() && add != null) {
             item("add") { Group { GroupRow(stringResource(add), icon = R.drawable.ic_symbol_add, onClick = onAdd) } }
         }
         groupItems(shown, key, modifier = { animatedRow() }, row = row)
         when {
-            rows.isEmpty() -> item("none") { none() }
-            shown.isEmpty() -> item("none") { NoMatches() }
+            rows.isEmpty() -> emptyItem { none() }
+            shown.isEmpty() -> emptyItem(isAtTop = true) { NoMatches() }
         }
     }
 }
@@ -498,7 +500,7 @@ private fun GroupPicker(groups: List<UserGroup>, directory: ContentDirectory, on
                         lead = { AppIcon(R.drawable.ic_symbol_group) },
                     ) { Text(directory.groupName(group), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
-                if (shown.isEmpty()) item { NoMatches() }
+                if (shown.isEmpty()) emptyItem(isAtTop = true) { NoMatches() }
             }
         }
     }

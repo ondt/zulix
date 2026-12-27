@@ -10,19 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,7 +55,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -433,74 +426,6 @@ fun ChannelIcon(channel: Channel?, modifier: Modifier = Modifier, size: Dp = 18.
         },
     )
 }
-
-/**
- * A page with nothing on it, and what to do about it. It scrolls, for small screens and large text. It's in the middle, or
- * [isAtTop] where something above it filters the page, as in a list: there it would be easy to miss above the keyboard.
- */
-@Composable
-fun EmptyState(
-    @DrawableRes icon: Int,
-    title: String,
-    modifier: Modifier = Modifier,
-    text: String? = null,
-    action: String? = null,
-    onAction: () -> Unit = {},
-    secondAction: String? = null,
-    onSecondAction: () -> Unit = {},
-    bottomPadding: Dp = 0.dp,
-    isAtTop: Boolean = false,
-) = Column(
-    modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomPadding),
-    verticalArrangement = if (isAtTop) Arrangement.Top else Arrangement.Center,
-) {
-    EmptyMessage(
-        icon,
-        title,
-        text = text,
-        action = action,
-        onAction = onAction,
-        secondAction = secondAction,
-        onSecondAction = onSecondAction,
-    )
-}
-
-/** The same where something else scrolls, such as a list with a field or chips above it. */
-@Composable
-fun EmptyMessage(
-    @DrawableRes icon: Int,
-    title: String,
-    modifier: Modifier = Modifier,
-    text: String? = null,
-    action: String? = null,
-    onAction: () -> Unit = {},
-    /** A quieter one, below [action]. */
-    secondAction: String? = null,
-    onSecondAction: () -> Unit = {},
-) = Column(
-    modifier.fillMaxWidth().padding(32.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-) {
-    AppIcon(icon, size = 48.dp, tint = MaterialTheme.colorScheme.primary)
-    Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-    if (text != null) {
-        Text(
-            text,
-            // Short lines read better in the middle.
-            Modifier.widthIn(max = 280.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-        )
-    }
-    if (action != null) MainButton(action, onAction, Modifier.padding(top = 8.dp))
-    if (secondAction != null) TextAction(secondAction, onSecondAction)
-}
-
-/** In a list that a field above it filters. */
-@Composable
-fun NoMatches(modifier: Modifier = Modifier) = EmptyMessage(R.drawable.ic_symbol_filter_alt, stringResource(R.string.no_matches), modifier)
 
 /** Whether text is so large that some rows need another layout. */
 @Composable

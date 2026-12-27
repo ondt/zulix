@@ -56,14 +56,17 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.ChoiceMenu
+import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
@@ -194,10 +197,14 @@ internal fun DirectTab(
             PaddingValues(top = 4.dp, bottom = listPadding.calculateBottomPadding()),
         ) {
             if (rows.isEmpty()) {
-                item(key = "empty", contentType = "empty") {
+                emptyItem(isAtTop = state.direct.isNotEmpty() || query.isNotEmpty()) {
                     when {
-                        state.direct.isEmpty() && query.isEmpty() -> NothingHere(R.drawable.ic_symbol_group, R.string.direct_empty)
-                        else -> NothingFiltered(nothingText(filters, query))
+                        state.direct.isEmpty() && query.isEmpty() -> EmptyMessage(
+                            R.drawable.ic_symbol_group,
+                            stringResource(R.string.direct_empty),
+                        )
+
+                        else -> NoMatches(nothingText(filters, query))
                     }
                 }
             }
@@ -233,8 +240,7 @@ internal fun DirectTab(
 /** Says that the filters or the typed text leave no conversation. */
 @Composable
 private fun nothingText(filters: DirectFilters, query: String): String = when {
-    query.isNotEmpty() && filters.count > 0 -> stringResource(R.string.filters_nothing_named, query)
-    query.isNotEmpty() -> stringResource(R.string.recent_nothing_named, query)
+    query.isNotEmpty() -> stringResource(R.string.no_matches)
     filters == DirectFilters(unread = true) -> stringResource(R.string.direct_nothing_unread)
     else -> stringResource(R.string.filters_nothing)
 }

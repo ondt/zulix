@@ -21,14 +21,16 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.ChoiceGroup
+import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.NoMatches
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.home.ConversationPath
 import dev.ondt.zulix.ui.home.ConversationSheet
 import dev.ondt.zulix.ui.home.HeldConversation
-import dev.ondt.zulix.ui.home.NothingFiltered
 import dev.ondt.zulix.ui.home.hasWords
 import dev.ondt.zulix.ui.home.menuLabel
 import dev.ondt.zulix.ui.home.rememberHeld
@@ -78,7 +80,7 @@ fun ConfiguredTopicsContent(
             return@ListPage
         }
         if (all.isEmpty()) {
-            item(key = "none") { NothingFiltered(stringResource(R.string.configured_topics_none)) }
+            emptyItem { EmptyMessage(R.drawable.ic_symbol_topic, stringResource(R.string.configured_topics_none)) }
             return@ListPage
         }
         item(key = "filter") { ListFilterField(filter, stringResource(R.string.configured_topics_filter)) }
@@ -98,7 +100,9 @@ fun ConfiguredTopicsContent(
                 ConversationPath(topic, realm, maxLines = 3)
             }
         }
-        if (shown.isEmpty()) item(key = "nothing") { NothingFiltered(stringResource(R.string.configured_topics_no_match)) }
+        if (shown.isEmpty()) {
+            emptyItem(isAtTop = true) { NoMatches(stringResource(if (query.isEmpty()) R.string.topics_no_match else R.string.no_matches)) }
+        }
     }
     val open = held
     if (open != null && realm != null) ConversationSheet(open, realm, onNavigate, { held = null })

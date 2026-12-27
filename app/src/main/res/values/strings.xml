@@ -127,12 +127,10 @@
     <string name="inbox_group_by_folder">Group channels by folder</string>
     <string name="inbox_collapse_all">Collapse all channels</string>
     <string name="inbox_expand_all">Expand all</string>
-    <string name="inbox_empty_title">There are no unread messages in your inbox</string>
-    <string name="inbox_empty_text">You might be interested in recent conversations.</string>
-    <string name="inbox_empty_followed">Nothing unread in topics you follow or direct messages</string>
-    <string name="inbox_empty_mentions">No unread mentions of you</string>
-    <string name="inbox_empty_both">No unread mentions of you in topics you follow or direct messages</string>
-    <string name="inbox_no_mention_named">No conversation with a mention has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
+    <string name="inbox_empty_title">No unread messages</string>
+    <string name="inbox_empty_followed">No unread messages in followed topics or direct messages</string>
+    <string name="inbox_empty_mentions">No unread mentions</string>
+    <string name="inbox_empty_both">No unread mentions in followed topics or direct messages</string>
     <string name="inbox_view_recent">View recent conversations</string>
     <string name="recent_empty">No recent conversations</string>
     <string name="direct_filter">Filter direct messages</string>
@@ -165,7 +163,6 @@
     <!-- Only spoken: what a tap on a filter that's on does -->
     <string name="filter_remove"><xliff:g id="filter">%s</xliff:g>, remove filter</string>
     <string name="filters_nothing">No conversations with these filters</string>
-    <string name="filters_nothing_named">No conversation with these filters has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <!-- Over the conversations that match what's typed, but not the filters or the choices in View -->
     <string name="left_out_by_filters">Hidden by filters (<xliff:g id="count">%d</xliff:g>)</string>
     <string name="left_out_by_view">Hidden by view options (<xliff:g id="count">%d</xliff:g>)</string>
@@ -207,15 +204,10 @@
     <string name="recent_not_participated">I took no part</string>
     <string name="recent_read">Read</string>
     <string name="recent_nothing">No conversations</string>
-    <string name="recent_nothing_named">No conversation has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <string name="recent_no_unread">No unread conversations</string>
-    <string name="recent_no_unread_named">No unread conversation has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <string name="recent_no_followed">No followed topics</string>
-    <string name="recent_no_followed_named">No followed topic has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <string name="recent_no_part">No conversations you took part in</string>
-    <string name="recent_no_part_named">No conversation you took part in has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <string name="recent_no_in_folder">No conversations in this folder</string>
-    <string name="recent_no_in_folder_named">No conversation in this folder has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <!-- At the end of the list -->
     <string name="recent_hides_direct">Direct messages aren\'t shown.</string>
     <string name="recent_hides_both">Direct messages and muted topics aren\'t shown.</string>
@@ -265,8 +257,6 @@
     <string name="topic_move">Move topic</string>
     <string name="topic_rename">Rename topic</string>
     <string name="channels_filter">Filter channels</string>
-    <string name="channels_nothing_named">No channel has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
-    <string name="channels_filters_nothing_named">No channel with these filters has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <string name="channels_nothing_filtered">No channels with these filters</string>
     <string name="channels_collapse_all">Collapse all sections</string>
     <!-- The screen with the channels you aren't subscribed to -->
@@ -278,7 +268,6 @@
     <string name="channels_not_subscribed">Not subscribed</string>
     <!-- Above all the channels you aren't subscribed to. -->
     <string name="channels_not_subscribed_count">Not subscribed (<xliff:g id="count">%d</xliff:g>)</string>
-    <string name="channels_nothing_found">No channel matches “<xliff:g id="text">%s</xliff:g>”</string>
     <string name="channels_group_by_folder">Group by folder</string>
     <string name="channels_archived">Archived</string>
     <string name="channels_archived_all">Archived channels</string>
@@ -295,8 +284,8 @@
     <string name="channels_sort_name">A to Z</string>
     <string name="channels_sort_subscribers">Most subscribers</string>
     <string name="channels_sort_traffic">Most active</string>
-    <string name="channels_available_empty">There are no other channels you can see</string>
-    <string name="channels_archived_empty">No channel is archived</string>
+    <string name="channels_available_empty">No other channels available</string>
+    <string name="channels_archived_empty">No archived channels</string>
     <string name="channels_subscribe">Subscribe</string>
     <!-- In place of the button, once you've subscribed -->
     <string name="channels_subscribed">Subscribed</string>
@@ -417,7 +406,6 @@
         <item quantity="other"><xliff:g id="count">%d</xliff:g> groups</item>
     </plurals>
     <string name="invite_groups_filter">Filter groups</string>
-    <string name="invite_no_group">No group has “<xliff:g id="text">%s</xliff:g>” in its name.</string>
     <string name="invite_expiry">Invitation expires after</string>
     <string name="invite_expiry_1">1 day</string>
     <string name="invite_expiry_3">3 days</string>
@@ -476,8 +464,7 @@
     </plurals>
     <string name="invitations_filter">Filter invitations</string>
     <string name="invitations_failed">Couldn\'t load the invitations</string>
-    <string name="invitations_none">There are no invitations.</string>
-    <string name="invitations_no_match">No invitations match your current filter.</string>
+    <string name="invitations_none">No invitations</string>
     <string name="invitations_yours">You can only view or manage invitations that you sent.</string>
     <string name="invitations_emails">Emails</string>
     <string name="invitations_links">Links</string>
@@ -769,13 +756,13 @@
     <string name="search_two_channels">You are searching for messages that belong to more than one channel, which is not possible.</string>
     <string name="search_two_topics">You are searching for messages that belong to more than one topic, which is not possible.</string>
     <string name="search_two_senders">You are searching for messages that are sent by more than one person, which is not possible.</string>
-    <string name="search_nothing_starred">You have no starred messages</string>
-    <string name="search_nothing_mentioned">Nobody has mentioned you yet</string>
-    <string name="search_nothing_direct">You have no direct messages yet</string>
-    <string name="search_nothing_unread">You have no unread messages</string>
-    <string name="search_nothing_followed">You aren\u2019t following any topics</string>
-    <string name="search_nothing_muted">You have no messages in muted topics and channels</string>
-    <string name="search_nothing_resolved">No topics in your history are marked as resolved</string>
+    <string name="search_nothing_starred">No starred messages</string>
+    <string name="search_nothing_mentioned">No mentions</string>
+    <string name="search_nothing_direct">No direct messages yet</string>
+    <string name="search_nothing_unread">No unread messages</string>
+    <string name="search_nothing_followed">No messages in followed topics</string>
+    <string name="search_nothing_muted">No messages in muted topics and channels</string>
+    <string name="search_nothing_resolved">No messages in resolved topics</string>
     <string name="search_offline">Offline</string>
     <string name="search_offline_summary">The search resumes once you\u2019re back online.</string>
     <string name="search_unreachable">The server can\u2019t be reached</string>
@@ -924,7 +911,7 @@
     <string name="state_expanded">Expanded</string>
     <string name="new_topic">New topic</string>
     <string name="topics_empty">No topics yet</string>
-    <string name="topics_no_match">No topics match your filters</string>
+    <string name="topics_no_match">No topics with these filters</string>
     <!-- While some of the channel's topics aren't known yet. -->
     <string name="topics_no_match_yet">No topics match so far</string>
     <string name="topics_loading">Loading more topics…</string>
@@ -973,7 +960,7 @@
     <string name="direct_message_feed">Direct message feed</string>
     <string name="messages_sent_by_you">Messages sent by you</string>
     <string name="messages_sent_by">Messages sent by %1$s</string>
-    <string name="feed_empty">Nothing here yet</string>
+    <string name="feed_empty">No messages yet</string>
     <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
     <string name="channel_archived">This channel has been archived.</string>
     <!-- After the commands /dark, /light and /auto -->

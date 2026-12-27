@@ -318,16 +318,6 @@ internal fun rememberStripScroll(filter: ListFilter, list: LazyListState): Neste
     }
 }
 
-/** In place of the rows, where only the filters are the reason. */
-@Composable
-internal fun NothingFiltered(text: String, modifier: Modifier = Modifier) = Text(
-    text,
-    modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    style = MaterialTheme.typography.bodyMedium,
-    textAlign = TextAlign.Center,
-)
-
 /** At the end of a list: what View leaves out of it, with the way there. */
 @Composable
 internal fun HiddenByView(text: String, onView: () -> Unit, modifier: Modifier = Modifier) = FlowRow(

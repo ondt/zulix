@@ -64,6 +64,7 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.NameWithState
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetFor
@@ -71,6 +72,7 @@ import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelPresses
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
@@ -229,14 +231,11 @@ internal fun ChannelsTab(
             PaddingValues(top = 4.dp, bottom = listPadding.calculateBottomPadding()),
         ) {
             if (subscribed.groups.isEmpty()) {
-                item(key = "empty", contentType = "empty") {
+                emptyItem(isAtTop = query.isNotEmpty() || filters != ChannelFilters()) {
                     when {
-                        query.isNotEmpty() && subscribed.leftOut.isNotEmpty() ->
-                            NothingFiltered(stringResource(R.string.channels_filters_nothing_named, query))
+                        query.isNotEmpty() -> NoMatches()
 
-                        query.isNotEmpty() -> NothingFiltered(stringResource(R.string.channels_nothing_named, query))
-
-                        filters != ChannelFilters() -> NothingFiltered(stringResource(R.string.channels_nothing_filtered))
+                        filters != ChannelFilters() -> NoMatches(stringResource(R.string.channels_nothing_filtered))
 
                         else -> EmptyMessage(
                             R.drawable.ic_symbol_tag,
@@ -468,7 +467,3 @@ private fun BrowseRow(text: String, shapes: ListItemShapes, onBrowse: () -> Unit
     )
     AppIcon(R.drawable.ic_symbol_chevron_right, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
-
-/** In place of the rows of a list that has something above them. */
-@Composable
-internal fun NothingHere(icon: Int, text: Int) = EmptyMessage(icon, stringResource(text))

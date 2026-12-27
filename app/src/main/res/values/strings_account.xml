@@ -74,12 +74,10 @@
     <string name="configured_topics">Followed and muted topics</string>
     <string name="configured_topics_filter">Filter topics</string>
     <string name="configured_topics_none">No followed, muted or unmuted topics</string>
-    <string name="configured_topics_no_match">No topics match your filter.</string>
     <string name="topics_unmuted">Unmuted</string>
     <string name="muted_people">Muted users</string>
     <string name="muted_people_filter">Filter users</string>
     <string name="muted_people_none">No muted users</string>
-    <string name="muted_people_no_match">No muted users match your filter.</string>
     <string name="muted_people_unmute">Unmute</string>
     <string name="alert_words">Alert words</string>
     <string name="alert_words_note">Words or phrases that notify you like a mention. Not case-sensitive.</string>
@@ -87,7 +85,7 @@
     <string name="alert_words_add">Add</string>
     <string name="alert_words_known">You already have this alert word.</string>
     <string name="alert_words_remove">Remove <xliff:g id="word">%s</xliff:g></string>
-    <string name="alert_words_none">You have no alert words.</string>
+    <string name="alert_words_none">No alert words</string>
     <string name="unseen_alert_word">Couldn\'t add the alert word: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_alert_word_remove">Couldn\'t remove the alert word: <xliff:g id="reason">%s</xliff:g></string>
 
@@ -239,8 +237,7 @@
 
     <!-- Uploaded files -->
     <string name="uploads">Uploaded files</string>
-    <string name="uploads_none">You haven\'t uploaded any files.</string>
-    <string name="uploads_no_match">No uploaded files match your filter.</string>
+    <string name="uploads_none">No uploaded files</string>
     <string name="uploads_filter">Filter files</string>
     <string name="uploads_failed">Couldn\'t load your files</string>
     <string name="uploads_sort">Sort by</string>

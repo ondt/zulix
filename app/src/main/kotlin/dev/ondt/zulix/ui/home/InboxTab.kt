@@ -62,10 +62,10 @@ import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.BotMark
 import dev.ondt.zulix.ui.components.ChannelIcon
-import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.NameWithState
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.PlainSwitch
 import dev.ondt.zulix.ui.components.SheetFor
@@ -74,9 +74,11 @@ import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelClickable
 import dev.ondt.zulix.ui.components.channelPresses
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
 import dev.ondt.zulix.ui.components.holdable
+import dev.ondt.zulix.ui.components.itemBelowEmpty
 import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.onHold
@@ -139,7 +141,7 @@ internal fun InboxTab(
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
         InboxFilterStrip(state.inboxView, viewModel)
         if (inbox.isEmpty && found == null && !view.isNarrowed) {
-            InboxEmpty(onOpenView)
+            InboxEmpty(state.inboxHidesMuted, onView = { viewModel.isInboxViewOpen = true }) { onOpenView(HomeView.RECENT) }
             return@Column
         }
         val current by rememberUpdatedState(state)
@@ -166,7 +168,7 @@ internal fun InboxTab(
             listState,
             listPadding,
         ) {
-            if (inbox.isEmpty) item(key = "empty", contentType = "empty") { NothingFiltered(nothingText(view, found?.query)) }
+            if (inbox.isEmpty) emptyItem(isAtTop = true) { NoMatches(nothingText(view, found?.query)) }
             // What's found by its name shows wherever it is.
             inboxRows(inbox, rows, if (found == null) lists.folded else emptySet(), canFold = found == null)
             found?.let {
@@ -174,7 +176,7 @@ internal fun InboxTab(
                 leftOut(R.string.left_out_by_view, it.byView, rows)
             }
             if (found == null && state.inboxHidesMuted) {
-                item(key = "hidden", contentType = "hidden") {
+                itemBelowEmpty(key = "hidden") {
                     HiddenByView(stringResource(R.string.hides_muted), { viewModel.isInboxViewOpen = true }, animatedRow())
                 }
             }
@@ -342,35 +344,13 @@ private fun InboxViewSheet(state: HomeUiState, lists: ChannelListState, viewMode
 
 /** Says that the filters leave nothing. */
 @Composable
-private fun nothingText(view: InboxView, query: String?): String = if (query == null) {
-    stringResource(
-        when {
-            view.mentions && view.followed -> R.string.inbox_empty_both
-            view.mentions -> R.string.inbox_empty_mentions
-            else -> R.string.inbox_empty_followed
-        },
-    )
-} else {
-    stringResource(
-        when {
-            view.mentions && view.followed -> R.string.filters_nothing_named
-            view.mentions -> R.string.inbox_no_mention_named
-            view.followed -> R.string.recent_no_followed_named
-            else -> R.string.recent_no_unread_named
-        },
-        query,
-    )
-}
-
-/** Nothing unread. The web app's empty Inbox (inbox_no_unreads.hbs) has the same way out as a link. */
-@Composable
-private fun InboxEmpty(onOpenView: (HomeView) -> Unit) = EmptyState(
-    R.drawable.ic_symbol_inbox,
-    stringResource(R.string.inbox_empty_title),
-    Modifier.imePadding(),
-    text = stringResource(R.string.inbox_empty_text),
-    secondAction = stringResource(R.string.inbox_view_recent),
-    onSecondAction = { onOpenView(HomeView.RECENT) },
+private fun nothingText(view: InboxView, query: String?): String = stringResource(
+    when {
+        query != null -> R.string.no_matches
+        view.mentions && view.followed -> R.string.inbox_empty_both
+        view.mentions -> R.string.inbox_empty_mentions
+        else -> R.string.inbox_empty_followed
+    },
 )
 
 /** What a channel is called among what's folded, and in the list. */

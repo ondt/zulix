@@ -80,6 +80,7 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.SheetFor
@@ -89,10 +90,12 @@ import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.asPress
 import dev.ondt.zulix.ui.components.avatarShape
 import dev.ondt.zulix.ui.components.description
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isInMutedRow
 import dev.ondt.zulix.ui.components.isLargeFont
+import dev.ondt.zulix.ui.components.itemBelowEmpty
 import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.components.quietTaps
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
@@ -204,9 +207,9 @@ fun RecentList(
             PaddingValues(top = 4.dp, bottom = listPadding.calculateBottomPadding()),
         ) {
             if (ui.rows.isEmpty()) {
-                item(key = "empty", contentType = "empty") {
+                emptyItem(isAtTop = ui.hasAny) {
                     if (ui.hasAny) {
-                        NothingFiltered(nothingText(ui))
+                        NoMatches(nothingText(ui))
                     } else {
                         EmptyMessage(
                             R.drawable.ic_symbol_schedule,
@@ -229,7 +232,7 @@ fun RecentList(
             }
             // While something is typed, what it finds of this is listed above.
             if (ui.query.isEmpty() && ui.hiddenByView.isNotEmpty()) {
-                item(key = "hidden", contentType = "hidden") {
+                itemBelowEmpty(key = "hidden") {
                     val hidden = when {
                         LeftOut.MUTED !in ui.hiddenByView -> R.string.recent_hides_direct
                         LeftOut.DIRECT !in ui.hiddenByView -> R.string.hides_muted
@@ -239,7 +242,7 @@ fun RecentList(
                 }
             }
             if (ui.hasOlder && ui.hasAny) {
-                item(key = "saved only", contentType = "saved only") {
+                itemBelowEmpty(key = "saved only") {
                     Text(
                         stringResource(R.string.recent_saved_only),
                         animatedRow().fillMaxWidth().padding(16.dp),
@@ -276,20 +279,16 @@ fun RecentList(
 /** Says that there are no rows, with the filter that's on, or that there are several. */
 @Composable
 private fun nothingText(ui: RecentUiState): String {
+    if (ui.query.isNotEmpty()) return stringResource(R.string.no_matches)
     val on = with(ui.filters) {
         listOfNotNull(
-            (R.string.recent_no_unread to R.string.recent_no_unread_named).takeIf { unread },
-            (R.string.recent_no_followed to R.string.recent_no_followed_named).takeIf { followed },
-            (R.string.recent_no_part to R.string.recent_no_part_named).takeIf { participated },
-            (R.string.recent_no_in_folder to R.string.recent_no_in_folder_named).takeIf { folder != FolderFilter.Any },
+            R.string.recent_no_unread.takeIf { unread },
+            R.string.recent_no_followed.takeIf { followed },
+            R.string.recent_no_part.takeIf { participated },
+            R.string.recent_no_in_folder.takeIf { folder != FolderFilter.Any },
         )
     }
-    val (plain, named) = when (on.size) {
-        0 -> R.string.recent_nothing to R.string.recent_nothing_named
-        1 -> on.single()
-        else -> R.string.filters_nothing to R.string.filters_nothing_named
-    }
-    return if (ui.query.isEmpty()) stringResource(plain) else stringResource(named, ui.query)
+    return stringResource(if (on.isEmpty()) R.string.recent_nothing else on.singleOrNull() ?: R.string.filters_nothing)
 }
 
 /** Why a row is left out, short enough to stand after a channel's name. */

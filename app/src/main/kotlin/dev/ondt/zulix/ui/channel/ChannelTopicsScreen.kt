@@ -641,7 +641,11 @@ private fun ChannelTopicsList(
             LoadingSpinner()
         }
 
-        !state.hasTopics -> EmptyState(R.drawable.ic_symbol_topic, stringResource(R.string.topics_empty))
+        !state.hasTopics -> EmptyState(
+            R.drawable.ic_symbol_topic,
+            stringResource(R.string.topics_empty),
+            bottomPadding = bottomPadding,
+        )
 
         groups.isEmpty() -> EmptyState(
             R.drawable.ic_symbol_filter_alt,
@@ -650,6 +654,7 @@ private fun ChannelTopicsList(
             action = stringResource(R.string.topics_reset_view),
             onAction = onResetView,
             bottomPadding = bottomPadding,
+            isAtTop = true,
         )
 
         else -> {

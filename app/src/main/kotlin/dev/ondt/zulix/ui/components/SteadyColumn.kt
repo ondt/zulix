@@ -38,7 +38,7 @@ internal fun SteadyColumn(
     content: LazyListScope.() -> Unit,
 ) {
     HoldRows(state, content)
-    LazyColumn(Modifier.sliced(slices).then(modifier), state, contentPadding, content = content)
+    EmptyAwareColumn(Modifier.sliced(slices).then(modifier), state, contentPadding, content)
 }
 
 @Composable

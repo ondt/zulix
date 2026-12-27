@@ -40,9 +40,11 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PlainRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
@@ -51,8 +53,10 @@ import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.ServerContentView
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.itemBelowEmpty
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberSheetLeaver
@@ -60,7 +64,6 @@ import dev.ondt.zulix.ui.compose.iconOf
 import dev.ondt.zulix.ui.content.FileAction
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.file
-import dev.ondt.zulix.ui.home.NothingFiltered
 import dev.ondt.zulix.ui.toMessage
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -191,7 +194,7 @@ private fun LazyListScope.files(
     onOpen: (ApiAttachment) -> Unit,
 ) {
     if (all.attachments.isEmpty()) {
-        item(key = "none") { NothingFiltered(stringResource(R.string.uploads_none)) }
+        emptyItem { EmptyMessage(R.drawable.ic_symbol_attach_file, stringResource(R.string.uploads_none)) }
         return
     }
     val shown = all.attachments.filter { it.name.contains(query, ignoreCase = true) }.sortedWith(order.order)
@@ -217,10 +220,10 @@ private fun LazyListScope.files(
             below = { Text(factsOf(file)) },
         ) { Text(file.name) }
     }
-    if (shown.isEmpty()) item(key = "nothing") { NothingFiltered(stringResource(R.string.uploads_no_match)) }
+    if (shown.isEmpty()) emptyItem(isAtTop = true) { NoMatches() }
     val quota = realm?.accountRules?.uploadQuota?.takeIf { realm.users[realm.selfUserId]?.role != User.ROLE_GUEST }
     if (quota != null) {
-        item(key = "quota") { GroupNote(stringResource(R.string.uploads_quota, sizeOf(all.spaceUsed), sizeOf(quota * MIB))) }
+        itemBelowEmpty(key = "quota") { GroupNote(stringResource(R.string.uploads_quota, sizeOf(all.spaceUsed), sizeOf(quota * MIB))) }
     }
 }
 

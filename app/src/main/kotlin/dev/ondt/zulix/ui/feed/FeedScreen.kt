@@ -850,6 +850,10 @@ private fun FeedScaffold(
                         onAction = actions.retry,
                     )
 
+                    // It isn't known yet that there's nothing.
+                    state.items.isEmpty() && (feed.isCheckingOlder || feed.isLoadingOlder) ->
+                        if (found != null) FoundLoading() else LoadingSpinner(Modifier.fillMaxSize().padding(32.dp))
+
                     state.items.isEmpty() && found != null -> found.empty(state.realm)
 
                     state.items.isEmpty() -> {
