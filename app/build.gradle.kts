@@ -62,6 +62,9 @@ android {
             // R8 in full mode: shrinks, optimizes and obfuscates code and resources, with Android's default
             // rules. Zulix's own rules are in src/main/keepRules.
             optimization { enable = true }
+            // AGP would add a file with the git commit, but only where there's a .git, and the same source has to give
+            // the same APK everywhere. The app's own assets/commit.txt says the commit (CommitAsset below).
+            vcsInfo.include = false
             // 64-bit ARM phones only. -Pzulix.abi=x86_64 builds one for the emulator, for checks on this machine.
             ndk { abiFilters += providers.gradleProperty("zulix.abi").orNull?.split(",") ?: listOf("arm64-v8a") }
             // -Pzulix.unsigned=true leaves the APK unsigned, for signing in a separate step. The prod key
