@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -29,12 +27,15 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrain
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.feed.HandleHeight
 import dev.ondt.zulix.ui.feed.NavigationButtonsGround
@@ -93,9 +94,6 @@ fun HalfOpenSheet(
                         },
                 )
                 val statusBar = WindowInsets.safeDrawing
-                val top = statusBar.asPaddingValues().calculateTopPadding()
-                // One that's raised is given more height than there is.
-                val most = maxHeight - top - HandleHeight
                 val topInset = remember(steps, statusBar) { TopInset(statusBar, steps) }
                 val motion = MaterialTheme.motionScheme
                 MotionTheme(SteadyMotion) {
@@ -112,8 +110,7 @@ fun HalfOpenSheet(
                             SheetContent(
                                 steps,
                                 onDismissRequest,
-                                Modifier.heightIn(max = most)
-                                    .onPlaced(steps::onContentPlaced),
+                                Modifier.noTallerThan(height, topInset).onPlaced(steps::onContentPlaced),
                             ) {
                                 Column(Modifier.windowInsetsPadding(sheetInsets(steps)), content = content)
                             }
@@ -124,4 +121,15 @@ fun HalfOpenSheet(
             }
         }
     }
+}
+
+/**
+ * Lets the content of a sheet be as tall as a [window] of that height has room for below the sheet's handle, as one that's raised
+ * is given more than that. [topInset] grows as the sheet goes behind the status bar, so it's taken off here: without it, a tall sheet
+ * would fit at any height there, and creep up by a rounding error in each frame.
+ */
+private fun Modifier.noTallerThan(window: Int, topInset: WindowInsets) = layout { measurable, constraints ->
+    val most = (window - HandleHeight.roundToPx() - topInset.getTop(this)).coerceAtLeast(0)
+    val content = measurable.measure(constraints.constrain(Constraints(maxHeight = most)))
+    layout(content.width, content.height) { content.place(0, 0) }
 }
