@@ -22,6 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.TreeMap
@@ -84,6 +85,7 @@ class MediaViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
 
     init {
         if (feed != null) {
+            feed.focus = null
             take(feed.window.value)
             viewModelScope.launch { feed.window.collect(::take) }
             // Keeps the feed's own state current under the viewer, so that it shows the window
@@ -199,20 +201,41 @@ class MediaViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
 
     private var following: Job? = null
 
+    /** What the feed was last told to show, and its window once it had that. */
+    private var followed: ViewedMedia? = null
+    private var followedIn: FeedState? = null
+
     /**
      * The viewer shows [media]: the feed is to show it when you go back, opened again at its
      * message if its window doesn't have it. Unless [scroll], the list only moves if the feed had
-     * to open again.
+     * to open again. Returns whether that's something new for the feed.
      */
-    fun follow(media: ViewerMedia, scroll: Boolean = true) {
-        val feed = feed ?: return
-        val id = media.messageId ?: return
+    fun follow(media: ViewerMedia, scroll: Boolean = true): Boolean {
+        val feed = feed ?: return false
+        val id = media.messageId ?: return false
         val viewed = ViewedMedia(id, media.spotKey)
+        val now = feed.windowNow
+        // The list has taken it and is there.
+        if (viewed == followed && now === followedIn && feed.focus == null) return false
+        if (!scroll && now.isLoaded && now.shows(id)) return false
+        followed = viewed
+        followedIn = null
         if (scroll) feed.focus = viewed
         following?.cancel()
-        val now = feed.windowNow
-        if (now.isLoaded || now.error != null) return goTo(feed, now, viewed)
-        following = viewModelScope.launch { goTo(feed, feed.awaitWindow { it.isLoaded || it.error != null }, viewed) }
+        if (now.isLoaded || now.error != null) {
+            goTo(feed, now, viewed)
+        } else {
+            following = viewModelScope.launch { goTo(feed, feed.awaitWindow { it.isLoaded || it.error != null }, viewed) }
+        }
+        return true
+    }
+
+    /** Until the feed has the message it was last told to show ([follow]), so that its list can go there as it comes back. */
+    suspend fun awaitFollowed() {
+        val feed = feed ?: return
+        val id = followed?.messageId ?: return
+        val state = feed.uiState.first { it != null && (it.feed.error != null || (it.feed.isLoaded && it.feed.shows(id))) }
+        if (followed?.messageId == id) followedIn = state?.feed
     }
 
     private fun goTo(feed: FeedViewModel, state: FeedState, media: ViewedMedia) {

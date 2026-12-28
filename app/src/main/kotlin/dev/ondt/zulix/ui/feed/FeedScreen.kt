@@ -558,6 +558,7 @@ fun FeedScreen(
                     isFirstInView = { viewModel.isFirstInView },
                     onFirstLaidOut = viewModel::onFirstLaidOut,
                     openAt = viewModel::reopenAt,
+                    focus = { viewModel.focus },
                     takeFocus = viewModel::takeFocus,
                     onList = { shownList.value = it },
                     onOpenReminder = viewModel::openReminder,
@@ -713,7 +714,8 @@ class FeedActions(
     /** Asks for an emoji to react to a message with. */
     val pickReaction: (Message) -> Unit = {},
     val onShowReactors: (Message, Emoji) -> Unit = { _, _ -> },
-    /** The image the media viewer showed last, once, for the list to show it as it comes back. */
+    /** The image the media viewer showed last, for the list to show it as it comes back, until [takeFocus]. */
+    val focus: () -> ViewedMedia? = { null },
     val takeFocus: () -> ViewedMedia? = { null },
     /** The list the messages show in, as it comes. */
     val onList: (LazyListState) -> Unit = {},
@@ -1388,13 +1390,21 @@ private fun MessageList(
     // Back from the media viewer: at the message of the image it showed last, its end a third of
     // the way up, or further along where the image wouldn't be in view then.
     // Before the first layout, so the list never shows where it was first.
-    val returns = LocalPlace.current?.returns
+    val screen = LocalPlace.current
+    val returns = screen?.returns
     val isOpened = remember(list, width) { booleanArrayOf(false) }
-    val focus = remember(list, width, returns) {
-        actions.takeFocus().also { focus ->
+    // At rest, the rows are still those from before the viewer, which may have paged on or opened the feed elsewhere since.
+    val wanted = if (Snapshot.withoutReadObservation { screen?.isAtRest } == true) null else actions.focus()
+    val wantedIndex = if (wanted == null) -1 else items.indexOfFirst { it is FeedItem.Posted && it.message.id == wanted.messageId }
+    val timesFound = remember(list) { intArrayOf(0) }
+    if (wantedIndex >= 0) timesFound[0]++
+    val focus = remember(list, width, returns, timesFound[0]) {
+        (if (wantedIndex >= 0) actions.takeFocus() else null).also { focus ->
             if (focus != null) {
-                val index = items.indexOfFirst { it is FeedItem.Posted && it.message.id == focus.messageId }
-                if (index >= 0) list.requestScrollToItem(index + rowsBefore, -(height / 3))
+                list.requestScrollToItem(wantedIndex + rowsBefore, -(height / 3))
+                place.skip(width)
+            } else if (wanted != null) {
+                // Its rows are still to come.
                 place.skip(width)
             } else if (isOpened[0]) {
                 // It was only at rest under the media viewer, and is where it was.

@@ -327,6 +327,11 @@ internal class Places<K : Any>(val canBuildAhead: Boolean, private val outer: Pl
         below?.let { wake(it) }
     }
 
+    /** Something changed for the screen below that it only takes in as it comes back from rest: it does that again. */
+    fun outdateBelow() {
+        below?.takeIf { it in kept }?.let { this[it].rest() }
+    }
+
     /** Puts back to rest what was woken but didn't show after all. */
     internal suspend fun settle() = snapshotFlow { kept.filter { this[it].isAwake && !this[it].isBuilding } }.collectLatest { awake ->
         delay(AWAKE_FOR)

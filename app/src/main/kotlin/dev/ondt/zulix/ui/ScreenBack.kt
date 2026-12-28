@@ -34,6 +34,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.theme.Veil
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -159,6 +160,15 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
      */
     var beforeBack: suspend () -> Unit = {}
 
+    /**
+     * What the screen on top still has to tell the one below before [beforeBack], such as the media viewer which item to show.
+     * Going back then waits for both, but never longer than [PREPARE_LIMIT].
+     */
+    var beforeLeaving: (suspend () -> Unit)? = null
+
+    /** Has the screen below brought up to date again, as something changed for it since it last was. */
+    var outdateBelow: () -> Unit = {}
+
     /** A gesture's start, until ScreenStack has been told after [beforeBack]. */
     private var unrelayed: NavigationEvent? = null
     private var preparing: Job? = null
@@ -177,7 +187,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
             if (event.swipeEdge == NavigationEvent.EDGE_NONE) {
                 mode = Mode.BUTTON
                 // The pop waits for the button to be let go; the screen below starts getting ready now.
-                backScope.launch { beforeBack() }
+                preparing = backScope.launch(start = CoroutineStart.UNDISPATCHED) { if (beforeLeaving != null) prepare() else beforeBack() }
             } else {
                 start(event)
             }
@@ -196,9 +206,15 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
             if (mode == Mode.DRAG) return endDrag(goesBack = true)
             val was = mode
             mode = Mode.NONE
-            relayStart()
-            relay.completed()
-            if (was == Mode.SCREENS) settleThrough {}
+            // Before Android 16, only the end of a back comes from the button.
+            if (was == Mode.NONE && beforeLeaving != null) {
+                preparing = backScope.launch(start = CoroutineStart.UNDISPATCHED) { prepare() }
+            }
+            onceReady {
+                relayStart()
+                relay.completed()
+                if (was == Mode.SCREENS) settleThrough {}
+            }
         }
 
         override fun onBackCancelled() {
@@ -235,6 +251,23 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
         navigationEventDispatcher.addInput(relay)
     }
 
+    /** Before going back: what the screen on top has to tell, and then the screen below, as far as [PREPARE_LIMIT] allows. */
+    suspend fun prepare() {
+        withTimeoutOrNull(PREPARE_LIMIT) {
+            beforeLeaving?.invoke()
+            beforeBack()
+        }
+    }
+
+    /** Runs [goBack] at once, or for a screen with [beforeLeaving] once the screen below is ready. */
+    private fun onceReady(goBack: () -> Unit) {
+        val job = preparing?.takeIf { beforeLeaving != null && it.isActive } ?: return goBack()
+        backScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            job.join()
+            goBack()
+        }
+    }
+
     private fun start(event: NavigationEvent) {
         val stack = backStack
         if (stack.size < 2) {
@@ -255,7 +288,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
         // ScreenStack shows the screen below once told, so that waits for it to be ready, a few
         // frames at most.
         preparing = backScope.launch {
-            withTimeoutOrNull(PREPARE_LIMIT) { beforeBack() }
+            prepare()
             relayStart()
         }
     }
@@ -272,8 +305,8 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
         mode = Mode.DRAG
         preparing?.cancel()
         unrelayed = NavigationEvent(touchX = 0f, touchY = 0f, progress = 0f, swipeEdge = NavigationEvent.EDGE_LEFT, frameTimeMillis = 0L)
-        preparing = backScope.launch {
-            withTimeoutOrNull(PREPARE_LIMIT) { beforeBack() }
+        preparing = backScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            prepare()
             relayStart()
         }
         return true
@@ -284,7 +317,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
         if (mode != Mode.DRAG) return
         mode = Mode.NONE
         when {
-            goesBack -> {
+            goesBack -> onceReady {
                 relayStart()
                 relay.completed()
             }
@@ -345,7 +378,7 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
     }
 
     private companion object {
-        /** How long a gesture waits at most for [beforeBack] before the screen below shows. */
+        /** How long going back waits at most for the screen below to be up to date before it shows. */
         val PREPARE_LIMIT = 150.milliseconds
     }
 }
@@ -355,7 +388,7 @@ internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
 
 /** Android's back for the screens, from the activity's back to [ScreenBack]'s own dispatcher. */
 @Composable
-internal fun rememberScreenBack(backStack: List<Any>, beforeBack: suspend () -> Unit): ScreenBack {
+internal fun rememberScreenBack(backStack: List<Any>, outdateBelow: () -> Unit = {}, beforeBack: suspend () -> Unit): ScreenBack {
     val scope = rememberCoroutineScope()
     val system = checkNotNull(LocalNavigationEventDispatcherOwner.current) { "No back dispatcher" }
     val back = remember(scope) { ScreenBack(scope) }
@@ -364,6 +397,7 @@ internal fun rememberScreenBack(backStack: List<Any>, beforeBack: suspend () -> 
         back.backStack = backStack
         back.cancelSpec = cancelSpec
         back.beforeBack = beforeBack
+        back.outdateBelow = outdateBelow
     }
     DisposableEffect(system, back) {
         system.navigationEventDispatcher.addHandler(back.systemBack)

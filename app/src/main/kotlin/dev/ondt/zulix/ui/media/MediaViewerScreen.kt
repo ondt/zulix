@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui.media
 import android.animation.ValueAnimator
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.Spring
@@ -111,6 +112,7 @@ import dev.ondt.zulix.ui.content.file
 import dev.ondt.zulix.ui.content.shareLink
 import dev.ondt.zulix.ui.content.viewerMedia
 import dev.ondt.zulix.ui.theme.OnPicture
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -188,10 +190,13 @@ fun MediaViewerScreen(
     val laidOut by remember(pager) {
         derivedStateOf { pager.layoutInfo.visiblePagesInfo.firstOrNull { it.index == pager.currentPage }?.key }
     }
+    // The page the filmstrip has stopped at, until the pager's next layout has it. In between, the pager still has the one before.
+    var requested by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pager) { snapshotFlow { laidOut }.collect { requested = null } }
     // Where the pager is, in items.
     val paged: () -> Int = remember(indexes, olderPages, pager) {
         {
-            when (val key = laidOut) {
+            when (val key = requested ?: laidOut) {
                 OLDER_END -> -1
                 NEWER_END -> indexes.size
                 else -> indexes[key] ?: (pager.currentPage - olderPages)
@@ -287,15 +292,49 @@ fun MediaViewerScreen(
     // The feed follows: once you swiped away from the one opened, it's to show the one you're at.
     var moved by rememberSaveable { mutableStateOf(false) }
     val screenBack = LocalScreenBack.current
+    var isLeaving by remember { mutableStateOf(false) }
+    val isGoing = { isLeaving || transition?.targetState == EnterExitState.PostExit }
     LaunchedEffect(settledKey) {
         if (settledKey != null && settledKey != openedKey) moved = true
-        if (!moved) return@LaunchedEffect
-        media.getOrNull(pager.settledPage - olderPages)?.let(viewModel::follow)
+        // Going back has told the feed already, and it may be showing.
+        if (!moved || isGoing()) return@LaunchedEffect
+        val settled = media.getOrNull(pager.settledPage - olderPages) ?: return@LaunchedEffect
+        if (viewModel.follow(settled)) screenBack?.outdateBelow?.invoke()
         // Going there builds other messages, which takes longer than a frame. So it does that now, while nothing moves, and
         // not as the viewer closes.
         delay(FEED_AFTER)
         snapshotFlow { pager.isScrollInProgress || scrubbing.isRunning }.first { !it }
+        viewModel.awaitFollowed()
         screenBack?.beforeBack?.invoke()
+    }
+    // Going back shrinks into the picture of the one shown.
+    val shrinkIntoShown = {
+        if (morph != null && item != null && currentKey != null) {
+            if (currentKey == openedKey && !moved) {
+                morph.shrinksInto(null, 0f, null)
+            } else {
+                morph.shrinksInto(item.spotKey ?: NoSpot, aspects[currentKey] ?: 1f, pictures[currentKey])
+            }
+        }
+    }
+    // Whichever way it goes back, also while the filmstrip or the pages still move: the feed goes to the one shown at that moment,
+    // before it shows.
+    val bringFeed by rememberUpdatedState {
+        scrubbing.stop()
+        val isNew = item != null && viewModel.follow(item, scroll = moved || currentKey != openedKey)
+        if (isNew) screenBack?.outdateBelow?.invoke()
+        shrinkIntoShown()
+    }
+    DisposableEffect(screenBack) {
+        val beforeLeaving: suspend () -> Unit = {
+            // Another back may come while it's already on its way out.
+            if (transition?.targetState != EnterExitState.PostExit) {
+                bringFeed()
+                viewModel.awaitFollowed()
+            }
+        }
+        screenBack?.beforeLeaving = beforeLeaving
+        onDispose { if (screenBack?.beforeLeaving === beforeLeaving) screenBack.beforeLeaving = null }
     }
     // A fitted picture dragged to close: where the finger took it, and how big the screen is,
     // which the fading and shrinking go by.
@@ -318,23 +357,23 @@ fun MediaViewerScreen(
     val belowShown = { if (hasBelow()) reveal.value else 0f }
     DisposableEffect(morph) { onDispose { morph?.closesByDrag(false) } }
 
-    // Going back, the feed is at the one shown, even where it opened elsewhere for more of them.
-    // It's told before it shows again, as it scrolls there only as it comes back.
     val back = {
-        scrubbing.stop()
-        item?.let { viewModel.follow(it, scroll = moved) }
-        onBack()
+        if (!isLeaving) {
+            isLeaving = true
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                screenBack?.prepare()
+                onBack()
+            }
+        }
     }
     // A drag shows the feed below by going back, which only counts once it's let go to close.
     val isClosing = morph != null && morph.isRunning && !morph.isOpening && (!isDragBack || isDragClosing)
-    // Going back some other way, such as Android's back: the feed is to have its message.
     LaunchedEffect(isClosing) {
         if (!isClosing) return@LaunchedEffect
         playback.pause()
         scrubbing.stop()
         // The page is what shrinks.
         arrived = null
-        item?.let { viewModel.follow(it, scroll = false) }
     }
     // Until it's done opening, a drag doesn't close it.
     var hasOpened by remember { mutableStateOf(morph?.isRunning != true) }
@@ -352,15 +391,7 @@ fun MediaViewerScreen(
     LaunchedEffect(nearOldest, gallery?.messages?.firstOrNull()?.id, status) { if (nearOldest) viewModel.extend(older = true) }
     LaunchedEffect(nearNewest, gallery?.messages?.lastOrNull()?.id, status) { if (nearNewest) viewModel.extend(older = false) }
 
-    // Going back shrinks into the picture of the one shown.
-    LaunchedEffect(morph, currentKey, aspects[currentKey], pictures[currentKey]) {
-        if (morph == null || item == null || currentKey == null) return@LaunchedEffect
-        if (currentKey == openedKey && !moved) {
-            morph.shrinksInto(null, 0f, null)
-        } else {
-            morph.shrinksInto(item.spotKey ?: NoSpot, aspects[currentKey] ?: 1f, pictures[currentKey])
-        }
-    }
+    LaunchedEffect(morph, currentKey, aspects[currentKey], pictures[currentKey]) { shrinkIntoShown() }
 
     val barLayer = rememberGraphicsLayer()
     val stripLayer = rememberGraphicsLayer()
@@ -394,7 +425,6 @@ fun MediaViewerScreen(
 
     val barHeight = titleBarHeight(hasSender = item?.sender != null)
     val density = LocalDensity.current
-    var isLeaving by remember { mutableStateOf(false) }
     val drag = DragToClose(
         offset = { dragOffset },
         scale = dragScale,
@@ -416,7 +446,6 @@ fun MediaViewerScreen(
             dragAnimation[0]?.cancel()
             // Still going back from the drag before, while it springs back.
             if (!isDragBack) {
-                item?.let { viewModel.follow(it, scroll = moved) }
                 morph?.closesByDrag(true)
                 isDragBack = screenBack?.startDrag() == true
                 if (!isDragBack) morph?.closesByDrag(false)
@@ -431,7 +460,12 @@ fun MediaViewerScreen(
             } else if (!cancelled && dragOffset != Offset.Zero && (far || fast)) {
                 isLeaving = true
                 if (ValueAnimator.areAnimatorsEnabled()) isDragClosing = true
-                if (isDragBack) screenBack?.endDrag(goesBack = true) else onBack()
+                if (isDragBack) {
+                    screenBack?.endDrag(goesBack = true)
+                } else {
+                    bringFeed()
+                    onBack()
+                }
                 if (isDragClosing) {
                     dragAnimation[0] = scope.launch {
                         // Carried on by the finger's speed until its place below is known.
@@ -507,7 +541,10 @@ fun MediaViewerScreen(
     val olderOffset by rememberUpdatedState(olderPages)
     scrubbing.onArrive = { index ->
         // Before the next layout, so that a swipe that begins now already moves this page.
-        if (pager.isScrollInProgress || paged() != index) pager.requestScrollToPage(olderOffset + index)
+        if (pager.isScrollInProgress || paged() != index) {
+            requested = latestKeys.getOrNull(index)?.takeIf { it != laidOut }
+            pager.requestScrollToPage(olderOffset + index)
+        }
         arrived = latestKeys.getOrNull(index)?.takeIf { it !in ready }
     }
     LaunchedEffect(arrived) {

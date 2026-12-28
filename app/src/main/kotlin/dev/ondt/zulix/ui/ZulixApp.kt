@@ -795,7 +795,7 @@ private fun LoggedInApp(
                     onDispose { if (changesOfOpen?.value === changes) changesOfOpen.value = null }
                 }
                 val turn = remember { KeyboardTurn() }
-                val systemBack = rememberScreenBack(backStack) {
+                val systemBack = rememberScreenBack(backStack, places::outdateBelow) {
                     homeStates.freshen(state)
                     places.wakeBelow()
                 }

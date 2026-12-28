@@ -510,7 +510,7 @@ class FeedViewModel @AssistedInject constructor(
 
     suspend fun nextWithMedia(from: Long, older: Boolean): Long? = session.nextWithMedia(narrow, from, older, ::hasViewerMedia)
 
-    /** The image the media viewer showed last, for the list to show when it comes back. */
+    /** The image the media viewer showed last, for the list to show when it comes back, until the list has its message. */
     @Volatile var focus: ViewedMedia? = null
 
     fun takeFocus(): ViewedMedia? = focus.also { focus = null }
