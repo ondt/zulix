@@ -52,8 +52,14 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Stable
-internal class MenuSteps(scope: CoroutineScope, val menuState: SheetState, stepState: SheetState, restored: Int) :
-    SheetSteps(scope, menuState, stepState, restored) {
+internal class MenuSteps(
+    scope: CoroutineScope,
+    val menuState: SheetState,
+    stepState: SheetState,
+    restored: Int,
+    /** It has no stop half way: its first content is as tall as a step. */
+    private val opensInFull: Boolean,
+) : SheetSteps(scope, menuState, stepState, restored) {
     /** The state the sheet was last laid out with. The one it goes over to has no place, or an old one, before that. */
     private var laidOut by mutableStateOf(state)
 
@@ -61,6 +67,9 @@ internal class MenuSteps(scope: CoroutineScope, val menuState: SheetState, stepS
     var windowHeight by mutableIntStateOf(0)
     var height by mutableIntStateOf(0)
         private set
+
+    override var messageRoom = 0
+    override var leastMessageRoom = 0
 
     /** Of the buttons of 3-button navigation, which cover the end of the window. */
     var buttonsHeight = 0
@@ -105,14 +114,37 @@ internal class MenuSteps(scope: CoroutineScope, val menuState: SheetState, stepS
         laidOut = state
     }
 
-    /** How much of the menu shows, and of the message above it. */
-    val menuAlpha: Float get() = alpha(first)
+    /** How much shows of the message above the sheet. It stays there on the way between two contents that both have it. */
+    val messageAlpha: Float
+        get() {
+            val coming = if (move.to.showsMessage) alpha(move.to) else 0f
+            val going = if (move.from !== move.to && move.from.showsMessage) alpha(move.from) else 0f
+            return (coming + going).coerceAtMost(1f)
+        }
+
+    /** Whether the message goes along with the sheet's edge, as it does with the first content's. */
+    private val carriesMessage get() = move.from.showsMessage && move.to.showsMessage
 
     /** The sheet's top edge. Its state has none before the first layout. */
     override val edge: Float get() = if (height == 0) windowHeight.toFloat() else laidOut.requireOffset() - raise * 2
 
     /** Where the edge is once the sheet has opened: halfway and [raise], or lower for a shorter sheet, as Material places it. */
-    val opened: Float get() = max(windowHeight / 2f - raise, (windowHeight - height).toFloat())
+    private val opened: Float
+        get() {
+            val full = (windowHeight - height).toFloat()
+            return if (if (isStepped) carriesMessage else opensInFull) full else max(windowHeight / 2f - raise, full)
+        }
+
+    /** The edge that the message stands on. As the sheet goes to a step without it, it stays where the menu has it. */
+    val messageEdge: Float
+        get() = when {
+            !isStepped -> min(edge, opened)
+            carriesMessage -> min(edge, opened) + startAhead * (1f - done)
+            else -> menuEdge.toFloat()
+        }
+
+    /** How far the message was ahead of a sheet that was still opening as it went to a step. */
+    private var startAhead = 0f
 
     /** 0 while the sheet is out of sight, 1 once it's open or higher. */
     val lift: Float
@@ -138,7 +170,7 @@ internal class MenuSteps(scope: CoroutineScope, val menuState: SheetState, stepS
         }
 
     /** The menu's top edge there. */
-    val menuEdge: Int get() = windowHeight - menuShows
+    private val menuEdge: Int get() = windowHeight - menuShows
 
     override val firstShown: Int get() = (contentHeight - hidden).coerceAtLeast(0)
     override val firstGoal: Int get() = menuShows - handleHeight
@@ -146,18 +178,19 @@ internal class MenuSteps(scope: CoroutineScope, val menuState: SheetState, stepS
         get() = !isClosing && !stepState.isAnimationRunning && !menuState.isAnimationRunning && hidden == 0
 
     override fun onStart() {
+        startAhead = messageEdge - edge
         startLift = if (isStepped) stepLift else lift
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun rememberMenuSteps(first: SheetState = rememberHalfSheetState()): MenuSteps {
+internal fun rememberMenuSteps(first: SheetState = rememberHalfSheetState(), opensInFull: Boolean = false): MenuSteps {
     // It has no half-open stop, and starts out open, where the first was.
     val step = rememberBottomSheetState(SheetValue.Expanded, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
     val count = rememberStepCount()
-    val steps = remember(first, step) { MenuSteps(scope, first, step, count.intValue) }
+    val steps = remember(first, step) { MenuSteps(scope, first, step, count.intValue, opensInFull) }
     KeepStepCount(steps, count)
     NoteKeyboard(steps)
     return steps

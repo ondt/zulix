@@ -119,6 +119,10 @@ internal open class SheetSteps(
 ) {
     open val rowPlaces: RowPlaces? get() = null
 
+    /** What a message above the sheet needs, from the top of the window, in pixels, or 0 without one. [leastMessageRoom] still shows something of it. */
+    open val messageRoom: Int get() = 0
+    open val leastMessageRoom: Int get() = 0
+
     /** One content of the sheet. [id] is the same after the screen has turned, and what's saved in the content goes by it. */
     @Stable
     class Step(private val id: Int, isWaiting: Boolean, isBuilt: Boolean, content: @Composable ColumnScope.() -> Unit) {
@@ -139,6 +143,9 @@ internal open class SheetSteps(
 
         /** A field in it has the focus before the sheet goes to it. */
         var opensKeyboard = false
+
+        /** The message that the sheet is about shows above it. */
+        var showsMessage by mutableStateOf(false)
         var onDismiss: () -> Unit = {}
 
         /** As last laid out, or -1 before that. */
@@ -441,7 +448,7 @@ internal open class SheetSteps(
 /** The sheet that an [AppBottomSheet] composed here is a step of. */
 internal val LocalSheetSteps = staticCompositionLocalOf<SheetSteps?> { null }
 
-private val LocalSheetStep = staticCompositionLocalOf<SheetSteps.Step?> { null }
+internal val LocalSheetStep = staticCompositionLocalOf<SheetSteps.Step?> { null }
 
 /** Is told where the rows of a sheet that opens half way are, so that it can end within one: that shows that there's more. */
 internal fun interface RowPlaces {

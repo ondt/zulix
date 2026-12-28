@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import dev.ondt.zulix.ui.feed.HandleHeight
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -197,27 +198,30 @@ internal fun rememberKeyboardWait(steps: SheetSteps): () -> Boolean {
 }
 
 /**
- * As tall as a sheet's content can be, but for a fifth of the screen that stays free above the sheet. The sheet's top edge stays where
- * it is as the keyboard comes and goes, and only the content's end moves. Where the keyboard would leave the content less than
- * [least], the sheet is taller from the start.
+ * As tall as a sheet's content can be, but for a fifth of the screen that stays free above the sheet, or as much as the message there
+ * needs. The sheet's top edge stays where it is as the keyboard comes and goes, and only the content's end moves. Where the keyboard
+ * would leave the content less than [least], the sheet is taller from the start, and without room for it the message doesn't show.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Modifier.besideKeyboard(least: Dp): Modifier {
     val steps = checkNotNull(LocalSheetSteps.current) { "Not in a sheet" }
+    val step = checkNotNull(LocalSheetStep.current) { "Not in a step" }
     val insets = sheetInsets(steps)
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val target = WindowInsets.imeAnimationTarget
     val size = LocalWindowInfo.current.containerSize
-    // Only ever gets smaller.
-    val free = remember(steps, size) { intArrayOf(Int.MAX_VALUE) }
+    // Of the sheet, from the top of the window. It only ever gets higher.
+    val edge = remember(steps, size) { intArrayOf(Int.MAX_VALUE) }
     return layout { measurable, constraints ->
         val bar = bars.getBottom(this)
-        val whole = constraints.maxHeight + insets.getBottom(this) - bar
+        val top = bars.getTop(this)
+        val end = size.height - HandleHeight.roundToPx()
         val keyboard = target.getBottom(this).let { steps.keyboard.height(it, it) }
-        val besideIt = whole - (keyboard - bar).coerceAtLeast(0)
-        free[0] = minOf(free[0], (whole * FREE_ABOVE).roundToInt(), besideIt - least.roundToPx()).coerceAtLeast(0)
-        val height = (constraints.maxHeight - free[0]).coerceAtLeast(0)
+        val wanted = maxOf(top + ((end - top - bar) * FREE_ABOVE).roundToInt(), steps.messageRoom)
+        edge[0] = minOf(edge[0], wanted, end - maxOf(keyboard, bar) - least.roundToPx()).coerceAtLeast(top)
+        step.showsMessage = steps.messageRoom > 0 && edge[0] >= steps.leastMessageRoom
+        val height = (end - insets.getBottom(this) - edge[0]).coerceIn(0, constraints.maxHeight)
         val content = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
         layout(content.width, height) { content.place(0, 0) }
     }

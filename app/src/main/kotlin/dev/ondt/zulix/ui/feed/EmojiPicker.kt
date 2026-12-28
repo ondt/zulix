@@ -48,6 +48,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -198,13 +199,11 @@ fun EmojiPickerSheet(
 
     val scope = rememberCoroutineScope()
     val sheet = rememberFullSheetState()
-    // After the screen has turned, only if it was in use then.
-    val isInUse = rememberSaveable { mutableStateOf(startsInField) }
-    val opensKeyboard = remember { isInUse.value }
+    val use = rememberFieldUse(startsInField)
     // Not while it's only prepared.
-    val takesFocus = opensKeyboard && !LocalStepWaits.current
-    AppBottomSheet(::close, sheet, title = stringResource(R.string.emoji_more), opensKeyboard = opensKeyboard) {
-        EmojiPicker(realm, yours, choices, takesFocus, onUse = { isInUse.value = it }) { emoji ->
+    val takesFocus = use.opensKeyboard && !LocalStepWaits.current
+    AppBottomSheet(::close, sheet, title = stringResource(R.string.emoji_more), opensKeyboard = use.opensKeyboard) {
+        EmojiPicker(realm, yours, choices, use, takesFocus) { emoji ->
             onPick(emoji)
             if (isStep) return@EmojiPicker close()
             scope.launch {
@@ -215,13 +214,38 @@ fun EmojiPickerSheet(
     }
 }
 
+/** What a message's reaction is chosen from: [yours] show as chosen. */
+class ReactionPicker(val yours: Set<Emoji>, val choices: EmojiChoices)
+
+/** Whether the picker's field is in use, also after the screen has turned. */
+@Stable
+internal class FieldUse(private val isInUse: MutableState<Boolean>) {
+    /** As the sheet opens, or is there again. */
+    val opensKeyboard = isInUse.value
+
+    fun start() {
+        isInUse.value = true
+    }
+
+    fun end() {
+        isInUse.value = false
+    }
+}
+
 @Composable
-private fun EmojiPicker(
+internal fun rememberFieldUse(startsInField: Boolean): FieldUse {
+    val isInUse = rememberSaveable { mutableStateOf(startsInField) }
+    return remember(isInUse) { FieldUse(isInUse) }
+}
+
+/** What's in an [EmojiPickerSheet]. */
+@Composable
+internal fun EmojiPicker(
     realm: RealmState,
     yours: Set<Emoji>,
     choices: EmojiChoices,
+    use: FieldUse,
     takesFocus: Boolean,
-    onUse: (Boolean) -> Unit,
     onPick: (Emoji) -> Unit,
 ) = WithWidth(Modifier.fillMaxWidth().besideKeyboard(LEAST_HEIGHT)) { width ->
     val columns = columnsFor(width)
@@ -253,7 +277,7 @@ private fun EmojiPicker(
     }
     val catalog = all?.let { rememberCatalog(it, columns, grid) }
     // Not whenever the field loses the focus: it does so too when the screen turns.
-    val ending = rememberTypingEnd { onUse(false) }
+    val ending = rememberTypingEnd(use::end)
     // Beside the keyboard there's no room for both the tabs and the emoji.
     val isShort = isShortWindow()
     Column(Modifier.fillMaxSize()) {
@@ -265,7 +289,7 @@ private fun EmojiPicker(
                 mark,
                 ::pickFound,
                 Modifier.weight(FIELD_SHARE).padding(start = SheetMargin, end = if (isShort) 0.dp else SheetMargin)
-                    .focusRequester(focus).onFocusChanged { if (it.isFocused) onUse(true) },
+                    .focusRequester(focus).onFocusChanged { if (it.isFocused) use.start() },
                 EmojiNameKeyboard,
             )
             if (isShort) {

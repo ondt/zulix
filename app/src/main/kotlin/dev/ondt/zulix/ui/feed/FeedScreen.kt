@@ -648,7 +648,6 @@ fun FeedScreen(
         }
     }
     viewModel.scrollForm?.let { form -> ScrollToSheet(form, viewModel) { viewModel.scrollForm = null } }
-    viewModel.reactionPicker?.let { picker -> picker { viewModel.reactionPicker = null } }
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
     viewModel.reactorsOf?.let { (id, emoji) ->
         // Looked up each time, so the list stays current. When the last reaction goes, it stays as it was while it closes.

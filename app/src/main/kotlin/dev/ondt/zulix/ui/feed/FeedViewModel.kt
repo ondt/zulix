@@ -884,17 +884,21 @@ class FeedViewModel @AssistedInject constructor(
 
     /** The emoji picker for [message], the step after its menu. */
     fun emojiPicker(message: Message, realm: RealmState): @Composable (dismiss: () -> Unit) -> Unit {
-        val choices = EmojiChoices(session, viewModelScope)
-        val yours = message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji }
-        return { dismiss -> EmojiPickerSheet(realm, yours, choices, { toggleReaction(message, it) }, dismiss, startsInField = true) }
+        val picker = reactionPicker(message, realm)
+        return { dismiss ->
+            EmojiPickerSheet(realm, picker.yours, picker.choices, { toggleReaction(message, it) }, dismiss, startsInField = true)
+        }
     }
 
-    /** [emojiPicker] on its own, without the message's menu. */
-    var reactionPicker by mutableStateOf<(@Composable (dismiss: () -> Unit) -> Unit)?>(null)
+    private fun reactionPicker(message: Message, realm: RealmState): ReactionPicker {
+        val yours = message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji }
+        return ReactionPicker(yours, EmojiChoices(session, viewModelScope))
+    }
 
+    /** Opens the emoji picker for [message] without its menu. */
     fun pickReaction(message: Message) {
         val realm = uiState.value?.realm ?: return
-        if (reactionPicker == null) reactionPicker = emojiPicker(message, realm)
+        if (pressed == null) pressed = PressedMessage(message, changes.of(message), reactionPicker(message, realm))
     }
 
     /** The message, and the reaction held, whose people show. */
