@@ -47,8 +47,11 @@ internal class ViewSwitching(val pager: PagerState) {
     /** The view that was open when they began to move. */
     private var from by mutableIntStateOf(pager.currentPage)
 
-    suspend fun watch() {
-        snapshotFlow { if (isMoving) null else pager.currentPage }.collect { if (it != null) from = it }
+    suspend fun watch() = coroutineScope {
+        launch { snapshotFlow { if (isMoving) null else pager.currentPage }.collect { if (it != null) from = it } }
+        // The pager can come to rest a pixel beside a page, as it rounds. Without this, the views would count as moving from then on.
+        snapshotFlow { !pager.isScrollInProgress && pager.currentPageOffsetFraction.let { it != 0f && abs(it) < NEARLY_THERE } }
+            .collect { if (it) pager.scrollToPage(pager.currentPage) }
     }
 
     /**
@@ -99,6 +102,7 @@ internal class ViewSwitching(val pager: PagerState) {
         /** Parts of the way from one view to the other. */
         const val GONE_AFTER = 0.5f
         const val COMES_WITHIN = 0.25f
+        const val NEARLY_THERE = 0.003f
 
         /** The default of slideInHorizontally, for a part of the way and not for pixels. */
         val Slide = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.001f)
