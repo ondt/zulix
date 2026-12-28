@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
@@ -66,6 +68,7 @@ import dev.ondt.zulix.core.recent.directNames
 import dev.ondt.zulix.core.recent.participants
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.store.OlderLoad
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
@@ -84,6 +87,7 @@ import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.TapTarget
+import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.asPress
@@ -108,6 +112,9 @@ import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.components.timeColor
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.feed.LoadingMore
+import dev.ondt.zulix.ui.feed.PagingFailed
+import dev.ondt.zulix.ui.feed.QuietLine
 import dev.ondt.zulix.ui.feed.rememberRealmOfRows
 import dev.ondt.zulix.ui.feed.rememberWhileSame
 import dev.ondt.zulix.ui.rememberNow
@@ -240,17 +247,7 @@ fun RecentList(
             if (hidden != null && ui.rows.isNotEmpty()) {
                 item(key = "hidden", contentType = "hidden") { HiddenByView(stringResource(hidden), onView, animatedRow()) }
             }
-            if (ui.hasOlder && ui.hasAny) {
-                itemBelowEmpty(key = "saved only") {
-                    Text(
-                        stringResource(R.string.recent_saved_only),
-                        animatedRow().fillMaxWidth().padding(16.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
+            if (ui.hasOlder) itemBelowEmpty(key = "older") { OlderConversations(viewModel, animatedRow()) }
         }
     }
     if (viewModel.isViewOpen) RecentViewSheet(ui, viewModel) { viewModel.isViewOpen = false }
@@ -271,6 +268,33 @@ fun RecentList(
             )
 
             conversation is Conversation.Direct -> DirectSheet(conversation, ui.realm, onNavigate, onDismiss)
+        }
+    }
+}
+
+/** How far back the list goes, and more of it, as the web app has below it (recent_view_ui.ts update_load_more_banner). */
+@Composable
+private fun OlderConversations(viewModel: RecentViewModel, modifier: Modifier) {
+    val load by viewModel.olderLoad.collectAsStateWithLifecycle()
+    val since by viewModel.since.collectAsStateWithLifecycle()
+    val canLoad by viewModel.canLoadOlder.collectAsStateWithLifecycle()
+    // As tall as it was with the button, so that the list doesn't get shorter while it loads.
+    var height by remember { mutableIntStateOf(0) }
+    val asTall = with(LocalDensity.current) { height.toDp() }
+    Column(
+        modifier.fillMaxWidth().onSizeChanged { height = it.height }.heightIn(min = asTall),
+        Arrangement.Center,
+        Alignment.CenterHorizontally,
+    ) {
+        when (val now = load) {
+            OlderLoad.Loading -> LoadingMore(R.string.loading_older)
+
+            is OlderLoad.Failed -> PagingFailed(R.string.older_failed, now.error, viewModel::loadOlder)
+
+            OlderLoad.None -> {
+                since?.let { QuietLine(stringResource(R.string.recent_since, Times.shortDate(Times.day(it)))) }
+                TextAction(stringResource(R.string.recent_load_more), viewModel::loadOlder, Modifier.padding(bottom = 8.dp), canLoad)
+            }
         }
     }
 }

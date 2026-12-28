@@ -220,7 +220,8 @@
     <!-- At the end of the list -->
     <string name="recent_hides_direct">Direct messages aren\'t shown.</string>
     <string name="recent_hides_both">Direct messages and muted topics aren\'t shown.</string>
-    <string name="recent_saved_only">Only messages saved on this phone</string>
+    <string name="recent_since">Showing messages since <xliff:g id="date" example="Dec 4">%s</xliff:g></string>
+    <string name="recent_load_more">Load more</string>
     <string name="recent_dm">DM</string>
     <!-- Only spoken, after the time of the last message. The names are joined with commas. -->
     <string name="recent_written_by">Written by <xliff:g id="names">%s</xliff:g></string>

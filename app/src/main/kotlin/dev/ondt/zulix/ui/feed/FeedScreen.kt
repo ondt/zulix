@@ -1856,7 +1856,7 @@ internal fun QuietLine(text: String) = Text(
 
 /** At an end of the feed that isn't the end of the history. It goes on by itself once the connection is back. */
 @Composable
-private fun PagingFailed(@StringRes text: Int, error: Throwable, onRetry: () -> Unit) = Column(
+internal fun PagingFailed(@StringRes text: Int, error: Throwable, onRetry: () -> Unit) = Column(
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {

@@ -2860,6 +2860,11 @@ class ZulipSession(
         if (_status.value == ConnectionStatus.LIVE) markNarrowRead(narrow, known) else read(known)
     }
 
+    /** Fetches older messages than those saved, for the lists: see [MessageStore.loadOlder]. */
+    fun loadOlderHistory() {
+        _state.value?.let { store.loadOlder(api, it.selfUserId) }
+    }
+
     /** The same for everything that's unread, muted or not (unread_ops.ts mark_all_as_read). */
     suspend fun markEverythingRead() = withContext(confined + NonCancellable) {
         val known = _state.value?.unreads?.ids?.toSet() ?: return@withContext

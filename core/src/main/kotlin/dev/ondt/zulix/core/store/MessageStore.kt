@@ -25,6 +25,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.completeWith
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.time.Instant
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -71,9 +73,20 @@ data class HistoryLimits(
     val cap: Int = 30000,
     /** Of each conversation opened lately, the newest this many are kept whatever the limits. */
     val openedKept: Int = 500,
+    /** Messages fetched at once when older ones are asked for beyond the limits ([MessageStore.loadOlder]). */
+    val olderAtOnce: Int = 10000,
     /** Pruning waits until nothing was read for a screen or fetched for this long. */
     val quiet: Duration = 30.seconds,
 )
+
+/** Whether older history is being fetched. */
+sealed interface OlderLoad {
+    data object None : OlderLoad
+    data object Loading : OlderLoad
+
+    /** What was asked for with [MessageStore.loadOlder] didn't come, or not all of it. */
+    data class Failed(val error: Exception) : OlderLoad
+}
 
 /** What one commit of the [MessageStore] changed, for what shows messages to follow. */
 data class Change(
@@ -193,6 +206,11 @@ class MessageStore(
      * as the newest of older conversations. Null while nothing is saved.
      */
     val from: StateFlow<Long?> = _from.asStateFlow()
+
+    private val _since = MutableStateFlow<Instant?>(null)
+
+    /** When the oldest message of the continuous history was sent. Null while there's none. */
+    val since: StateFlow<Instant?> = _since.asStateFlow()
 
     private val _senders = MutableStateFlow<Map<Conversation, List<Int>>>(emptyMap())
 
@@ -352,7 +370,18 @@ class MessageStore(
         _senders.value = newestByKey.values.associate { (row, _) -> row.conversation to row.senders }
         _newest.value = newestInOrder().associate { (row, message) -> row.conversation to message }
         // Last: once it's there, no conversations in [newest] means that there are none.
-        _from.value = meta?.from
+        val from = meta?.from
+        if (from != _from.value || _since.value == null) _since.value = from?.let(::sentAt)
+        _from.value = from
+    }
+
+    /** When the first saved message from this ID on was sent. */
+    private fun sentAt(from: Long): Instant? = try {
+        val time = db.timestamp(from) ?: db.allIds().let { it.getOrNull(it.indexFrom(from)) }?.let(db::timestamp)
+        time?.let(Instant::ofEpochSecond)
+    } catch (e: Exception) {
+        onError(e)
+        null
     }
 
     /**
@@ -788,11 +817,70 @@ class MessageStore(
                 while (true) {
                     val meta = checkLimits(read { meta } ?: return@launch)
                     if (meta.isComplete) break
+                    _olderLoad.value = OlderLoad.Loading
                     delay(limits.delay)
                     fetchOlder(api, selfUserId, meta)
                     hasGrown = true
                 }
+                _olderLoad.value = OlderLoad.None
                 pruneWhenIdle()
+                repair(api, selfUserId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(e)
+            } finally {
+                if (_olderLoad.value == OlderLoad.Loading) _olderLoad.value = OlderLoad.None
+            }
+        }
+    }
+
+    private val _olderLoad = MutableStateFlow<OlderLoad>(OlderLoad.None)
+
+    /** Whether older history is on its way, because of the limits or of [loadOlder]. */
+    val olderLoad: StateFlow<OlderLoad> = _olderLoad.asStateFlow()
+
+    /** Where the history started after the last [loadOlder], or null if there was none. */
+    @Volatile
+    private var askedFrom: Long? = null
+
+    /**
+     * Fetches [HistoryLimits.olderAtOnce] older messages, whatever the limits say. They're kept until the app is started anew.
+     * Then the next pruning cuts the history to the limits again.
+     */
+    fun loadOlder(api: ZulipApi, selfUserId: Int) {
+        scope.launch(confined) {
+            if (!caughtUp || _olderLoad.value == OlderLoad.Loading) return@launch
+            _olderLoad.value = OlderLoad.Loading
+            // It may be waiting to check saved messages again, which goes on after this.
+            job?.cancelAndJoin()
+            job = scope.launch(confined) { fetchAsked(api, selfUserId) }
+        }
+    }
+
+    private suspend fun fetchAsked(api: ZulipApi, selfUserId: Int) {
+        var failure: Exception? = null
+        try {
+            for (batch in 1..limits.olderAtOnce / limits.batch) {
+                val before = read { meta } ?: break
+                if (before.from == 0L) break
+                if (batch > 1) delay(limits.delay)
+                // Before it's saved, so that no pruning comes in between.
+                askedFrom = 0
+                fetchOlder(api, selfUserId, before)
+                if (read { meta }?.from == before.from) break
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError(e)
+            failure = e
+        } finally {
+            if (askedFrom != null) askedFrom = meta?.from
+            _olderLoad.value = failure?.let(OlderLoad::Failed) ?: OlderLoad.None
+        }
+        if (failure == null) {
+            try {
                 repair(api, selfUserId)
             } catch (e: CancellationException) {
                 throw e
@@ -890,7 +978,7 @@ class MessageStore(
      * [HistoryLimits.minimum], only ones from the last [HistoryLimits.days]. Of the messages
      * outside that, keeps the newest [HistoryLimits.extra], and of all, at most
      * [HistoryLimits.cap]. Whatever those say, the newest [HistoryLimits.openedKept] of each
-     * conversation opened lately stay, and starred messages do. Spans are cut to what stays:
+     * conversation opened lately stay, and starred messages and what [loadOlder] fetched do. Spans are cut to what stays:
      * a conversation's at its oldest message kept, the others' above everything pruned.
      *
      * It goes in short steps, so that whatever a screen asks for meanwhile waits for one at
@@ -922,7 +1010,10 @@ class MessageStore(
         val meta = meta ?: return emptyList()
         // Every question about the size is answered from this, without reading the messages.
         val all = allIds()
-        val cut = if (meta.isComplete && meta.older == null) cutFor(all, meta.from) else meta.from
+        val limit = if (meta.isComplete && meta.older == null) cutFor(all, meta.from) else meta.from
+        // What was asked for beyond the limits stays, on top of the cap.
+        val cut = askedFrom?.let { minOf(limit, maxOf(it, meta.from)) } ?: limit
+        val asked = all.indexFrom(limit) - all.indexFrom(cut)
         val opened = opened(OPENED_KEPT)
         val keptOfOpened = opened.associateWith { ids(RowFilter.InConversation(it), 0, LIVE, true, limits.openedKept) }
         val kept = keptOfOpened.values.flatten().toHashSet()
@@ -933,7 +1024,7 @@ class MessageStore(
         // Beyond the history's limits, and outside it all but the newest few.
         val pruned = (unkept(meta.from, cut) + unkept(0, cut).dropLast(limits.extra)).toHashSet()
         // And never more than the cap, the oldest going first.
-        val over = all.size - pruned.size - limits.cap
+        val over = all.size - pruned.size - limits.cap - asked
         if (over > 0) {
             val oldest = all.asSequence().filter { it !in kept && it !in pruned }.take(over).toList()
             pruned += oldest

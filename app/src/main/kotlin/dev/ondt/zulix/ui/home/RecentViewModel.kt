@@ -18,6 +18,7 @@ import dev.ondt.zulix.core.recent.LeftOutConversation
 import dev.ondt.zulix.core.recent.RecentConversation
 import dev.ondt.zulix.core.recent.RecentSortBy
 import dev.ondt.zulix.core.session.Presence
+import dev.ondt.zulix.core.store.OlderLoad
 import dev.ondt.zulix.data.ShownLogin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.time.Instant
 import javax.inject.Inject
 
 data class RecentUiState(
@@ -121,6 +123,15 @@ class RecentViewModel @Inject constructor(shown: ShownLogin, private val setting
     fun setFollowed(on: Boolean) = settings.change(login.account) { it.copy(followed = on) }
     fun setParticipated(on: Boolean) = settings.change(login.account) { it.copy(participated = on) }
     fun setFolder(folder: FolderFilter) = settings.change(login.account) { it.copy(folder = folder.value) }
+
+    /** Of the messages that the list is made from. */
+    val since: StateFlow<Instant?> = session.store.since
+    val olderLoad: StateFlow<OlderLoad> = session.store.olderLoad
+
+    /** Not before what's new is there. */
+    val canLoadOlder: StateFlow<Boolean> = session.store.caughtUpFlow
+
+    fun loadOlder() = session.loadOlderHistory()
 
     /** As the web app's count does: the whole conversation, read. */
     fun markRead(conversation: Conversation) = session.markConversationRead(conversation)
