@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.MarkReadOnScroll
+import dev.ondt.zulix.core.session.ServerVersion
 import dev.ondt.zulix.data.BuildCommit
 import dev.ondt.zulix.data.LauncherIcon
 import dev.ondt.zulix.data.LocalDebugOptions
@@ -34,6 +35,8 @@ import dev.ondt.zulix.ui.LinkBrowser
 import dev.ondt.zulix.ui.LinkBrowserViewModel
 import dev.ondt.zulix.ui.OutsideLinksRow
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -47,6 +50,7 @@ import dev.ondt.zulix.ui.components.QuestionsViewModel
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.groupShapes
+import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.compose.MessageBoxSettingsViewModel
 import dev.ondt.zulix.ui.compose.isReordered
 import dev.ondt.zulix.ui.feed.UnreadNoteViewModel
@@ -62,6 +66,7 @@ import dev.ondt.zulix.ui.theme.Differences
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
 import dev.ondt.zulix.ui.theme.ThemeChoice
 import dev.ondt.zulix.ui.theme.ThemeViewModel
+import dev.ondt.zulix.ui.theme.ZulixTheme
 
 // region Zulip account
 
@@ -546,15 +551,38 @@ internal fun <T> DialogChoiceRow(
 
 private const val SOURCE_CODE_URL = "https://github.com/ondt/zulix"
 
+/** The same as in the web app's menu. */
+private const val UPGRADE_HELP_URL = "https://zulip.readthedocs.io/en/stable/production/upgrade.html"
+
 @Composable
-fun AboutScreen(onBack: () -> Unit, debug: DebugViewModel = hiltViewModel(), onOpenLink: (String) -> Unit, onOpenLicenses: () -> Unit) {
-    ReadLicenseIndexAhead()
-    val onVersionClick = rememberDebugUnlock(isOn = { debug.effective.value.isOn }, turnOn = { debug.setOn(true) })
-    AboutContent(onBack, onVersionClick, onOpenLink, onOpenLicenses)
+private fun VersionRow(title: String, summary: String, version: String) {
+    val copy = rememberCopy()
+    GroupRow(title, icon = R.drawable.ic_symbol_dns, summary = summary, buttons = {
+        AppIconButton(R.drawable.ic_symbol_content_copy, stringResource(R.string.about_copy_version), { copy(version) })
+    })
 }
 
 @Composable
-fun AboutContent(onBack: () -> Unit, onVersionClick: () -> Unit, onOpenLink: (String) -> Unit, onOpenLicenses: () -> Unit) {
+fun AboutScreen(
+    server: ServerVersion?,
+    onBack: () -> Unit,
+    debug: DebugViewModel = hiltViewModel(),
+    onOpenLink: (String) -> Unit,
+    onOpenLicenses: () -> Unit,
+) {
+    ReadLicenseIndexAhead()
+    val onVersionClick = rememberDebugUnlock(isOn = { debug.effective.value.isOn }, turnOn = { debug.setOn(true) })
+    AboutContent(server, onBack, onVersionClick, onOpenLink, onOpenLicenses)
+}
+
+@Composable
+fun AboutContent(
+    server: ServerVersion?,
+    onBack: () -> Unit,
+    onVersionClick: () -> Unit,
+    onOpenLink: (String) -> Unit,
+    onOpenLicenses: () -> Unit,
+) {
     SettingsPage(stringResource(R.string.settings_about), onBack) {
         Group {
             // All of it takes the taps meant for the version, which is a small line on its own.
@@ -562,6 +590,25 @@ fun AboutContent(onBack: () -> Unit, onVersionClick: () -> Unit, onOpenLink: (St
                 onClick = onVersionClick,
                 below = { Text(stringResource(R.string.settings_version, BuildCommit.version(LocalContext.current))) },
             ) { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge) }
+        }
+        Group {
+            if (server?.needsUpgrade == true) {
+                GroupRow(
+                    onClick = { onOpenLink(UPGRADE_HELP_URL) },
+                    lead = { AppIcon(R.drawable.ic_symbol_error, tint = ZulixTheme.colors.warning) },
+                    below = { Text(stringResource(R.string.about_server_upgrade)) },
+                ) { Text(stringResource(R.string.about_server_old)) }
+            }
+            server?.name?.ifEmpty { null }?.let {
+                VersionRow(stringResource(R.string.about_server), stringResource(R.string.settings_version, it), it)
+            }
+            server?.forkedFrom?.let { VersionRow(stringResource(R.string.about_server_upstream), it, it) }
+            GroupRow(
+                stringResource(R.string.help_center),
+                icon = R.drawable.ic_symbol_help,
+                // On the organization's own server, for its version of Zulip.
+                onClick = { onOpenLink("/help/") },
+            )
         }
         Group {
             GroupRow(

@@ -3,6 +3,7 @@ package dev.ondt.zulix.ui
 import android.Manifest
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -46,6 +48,8 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import dev.ondt.zulix.InAppRequest
+import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.CodePlaygrounds
@@ -59,7 +63,6 @@ import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionState
-import dev.ondt.zulix.InAppRequest
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.bots.BotFormScreen
 import dev.ondt.zulix.ui.bots.BotsScreen
@@ -665,22 +668,32 @@ private fun LoggedInApp(
             newTask = bubble != null,
             browser = { browsers.chosen.value },
             openElsewhere = { link ->
-                val owner = others.value?.ownerOfLink(link)
                 // It opens as a notification does.
-                if (owner != null) context.startActivity(InAppRequest.intent(context, LaunchRequest(link = link, owner = ShortcutOwner(owner))))
+                val owner = others.value?.ownerOfLink(link)
+                owner?.let { context.startActivity(InAppRequest.intent(context, LaunchRequest(link = link, owner = ShortcutOwner(it)))) }
                 owner != null
             },
             placeOf = { state.session.placeNow(it, state.account.userId) },
             shown = { backStack.lastOrNull() },
         ) { state.session.state.value }
     }
+    val resources = LocalResources.current
     LaunchedEffect(request, realm == null) {
         val link = request?.link
         if (link == null || realm == null) return@LaunchedEffect
-        val isOpen = links.follow(link) { while (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+        val isOpen = links.follow(link) {
+            people.sheet = null
+            while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        }
         if (isOpen) {
             askedAt = backStack.lastIndex
             returnsToSharer = request.isShared && askedAt > 0
+            val opened = backStack.last()
+            if (wayBack != null && opened !is Screen.Feed && opened !is Screen.ChannelTopics) {
+                // Only those two have a place for the way back.
+                Toast.makeText(context, resources.getString(R.string.organization_now_in, wayBack.here), Toast.LENGTH_LONG).show()
+                wayBack.onDismiss()
+            }
         }
         onRequestHandled()
     }
@@ -1041,7 +1054,7 @@ private fun LoggedInApp(
                             entry<Screen.AlertWords> { AlertWordsScreen(::back) }
                             entry<Screen.AppSettings> { AppSettingsScreen(::back, ::navigate, it.at) }
                             entry<Screen.About> {
-                                AboutScreen(::back, onOpenLink = links::open) { navigate(Screen.Licenses) }
+                                AboutScreen(realm?.server, ::back, onOpenLink = links::open) { navigate(Screen.Licenses) }
                             }
                             entry<Screen.Debug> { DebugScreen(::back, ::navigate) }
                             entry<Screen.Memory> { MemoryScreen(::back) }

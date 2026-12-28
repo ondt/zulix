@@ -89,6 +89,11 @@ data class InitialSnapshot(
     /** How long the server keeps the queue while nobody asks for its events. Since feature level 481. */
     @SerialName("idle_queue_timeout_secs") val idleQueueTimeoutSeconds: Int? = null,
     @SerialName("zulip_feature_level") val featureLevel: Int = 0,
+    @SerialName("zulip_version") val version: String = "",
+    /** The release that a changed version was made from, or the same as [version]. */
+    @SerialName("zulip_merge_base") val mergeBase: String = "",
+    /** Whether the server is so old that people are to be told, which depends on their role too. */
+    @SerialName("server_needs_upgrade") val needsUpgrade: Boolean = false,
     @SerialName("event_queue_longpoll_timeout_seconds") val longPollTimeoutSeconds: Int = 90,
     @SerialName("user_id") val userId: Int,
     @SerialName("realm_icon_url") val realmIconUrl: String? = null,

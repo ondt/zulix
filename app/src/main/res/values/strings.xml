@@ -2004,7 +2004,13 @@
     <string name="settings_app_summary">Only on this phone</string>
     <string name="settings_app_note">Saved on this phone, not in your Zulip account.</string>
     <string name="settings_about">About Zulix</string>
-    <string name="settings_about_summary">Source code and licenses</string>
+    <string name="settings_about_summary">Help center, versions and licenses</string>
+    <string name="about_server">Zulip Server</string>
+    <string name="about_server_upstream">Forked from upstream at</string>
+    <string name="about_copy_version">Copy version</string>
+    <string name="about_server_old">This Zulip server is running an old version and should be upgraded.</string>
+    <string name="about_server_upgrade">Upgrade to the latest release</string>
+    <string name="help_center">Help center</string>
     <string name="settings_source_code">Source code</string>
     <string name="licenses">Open source licenses</string>
     <string name="licenses_texts">Full license texts</string>

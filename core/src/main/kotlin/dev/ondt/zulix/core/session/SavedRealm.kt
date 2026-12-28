@@ -145,6 +145,7 @@ internal class SavedRealm(
     private val inviteRules: InviteRules,
     private val groupsRules: GroupsRules,
     private val avatarSource: String,
+    private val server: ServerVersion,
     private val devices: Map<Int, PushDeviceStatus>?,
 ) {
     @Serializable
@@ -217,6 +218,7 @@ internal class SavedRealm(
             inviteRules = inviteRules,
             groupsRules = groupsRules,
             avatarSource = avatarSource,
+            server = server,
             devices = devices,
         ).withUserGroups(userGroups.associateBy { it.id }.toPersistentHashMap())
     }
@@ -388,6 +390,7 @@ internal class SavedRealm(
                 inviteRules = inviteRules,
                 groupsRules = groupsRules,
                 avatarSource = avatarSource,
+                server = server,
                 devices = devices,
             )
         }

@@ -51,6 +51,7 @@ import kotlinx.collections.immutable.persistentHashMapOf
 import kotlinx.collections.immutable.persistentHashSetOf
 import kotlinx.collections.immutable.toPersistentHashMap
 import kotlinx.collections.immutable.toPersistentHashSet
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -61,6 +62,18 @@ import kotlinx.serialization.json.intOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What runs on the server, as of register. A changed version was made from the release [forkedFrom]. The server itself says
+ * whether it [needsUpgrade].
+ */
+@Serializable
+data class ServerVersion(val name: String = "", val forkedFrom: String? = null, val needsUpgrade: Boolean = false) {
+    companion object {
+        fun of(name: String, mergeBase: String, needsUpgrade: Boolean = false) =
+            ServerVersion(name, mergeBase.takeIf { it != name && it.isNotEmpty() }, needsUpgrade)
+    }
+}
 
 /**
  * Everything the server told us about the account except message history.
@@ -163,6 +176,7 @@ data class RealmState(
     val groupsRules: GroupsRules = GroupsRules(),
     /** Where your picture is from: "U" for one of your own, "G" for Gravatar, and others the server makes up. */
     val avatarSource: String = "",
+    val server: ServerVersion = ServerVersion(),
     /**
      * What the server knows of each of your phones for its pushes, by ID. Null until this run's first answer, as it only counts
      * while it's current.
@@ -328,6 +342,7 @@ data class RealmState(
                 realmIconUrl = realmIconUrl,
                 realmName = realmName,
                 featureLevel = featureLevel,
+                server = ServerVersion.of(version, mergeBase, needsUpgrade),
                 emptyTopicName = emptyTopicName,
                 mandatoryTopics = mandatoryTopics,
                 maxMessageLength = maxMessageLength,
@@ -692,8 +707,15 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
 
     is Event.Reaction, is Event.Submessage, is Event.Typing, is Event.TypingInEdit, is Event.PresenceChanged, Event.UploadsChanged,
     Event.InvitationsChanged,
-    is Event.Restarted, is Event.Ignored,
+    is Event.Ignored,
     -> this
+
+    // Whether that one is too old comes only with the next register.
+    is Event.Restarted -> if (event.version.isEmpty() || event.version == server.name) {
+        this
+    } else {
+        copy(server = ServerVersion.of(event.version, event.mergeBase))
+    }
 }
 
 /** Longest first, as the web app sorts them, so a longer phrase wins over a word inside it. */
