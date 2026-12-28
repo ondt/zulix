@@ -390,8 +390,9 @@ data class ApiCustomEmoji(
     val name: String,
     @SerialName("source_url") val sourceUrl: String,
     val deactivated: Boolean = false,
+    @SerialName("author_id") val authorId: Int? = null,
 ) {
-    fun toCustomEmoji() = CustomEmoji(id, name, sourceUrl, !deactivated)
+    fun toCustomEmoji() = CustomEmoji(id, name, sourceUrl, !deactivated, authorId)
 }
 
 @Serializable

@@ -23,6 +23,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.onUpload
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.basicAuth
@@ -992,6 +993,24 @@ class ZulipApi(
         return response.reading { ZulipJson.decodeFromString<Result>(response.bodyAsText()) }.names
     }
 
+    /**
+     * Adds a custom emoji to the organization. The server makes the [picture] square and small. [onSent] is told how much of it
+     * the server has, from 0 to 1, more or less.
+     */
+    suspend fun addCustomEmoji(name: String, picture: Picture, onSent: (Float) -> Unit) {
+        call<JsonObject>(HttpMethod.Post, "realm/emoji/$name") {
+            // As long as it takes, unless it stops moving.
+            timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS }
+            onUpload { sent, total -> if (total != null && total > 0) onSent(sent.toFloat() / total) }
+            formWithPicture(picture, fileName = "emoji")
+        }
+    }
+
+    /** Deactivates a custom emoji: messages and reactions that have it keep it, but new ones can't. */
+    suspend fun deactivateCustomEmoji(name: String) {
+        call<JsonObject>(HttpMethod.Delete, "realm/emoji/$name")
+    }
+
     /** When everyone was last around. This only reads; [reportPresence] says you're here. */
     suspend fun presence(): PresenceResult = call(HttpMethod.Get, "realm/presence")
 
@@ -1302,11 +1321,11 @@ private fun HttpRequestBuilder.anchor(anchor: Anchor) {
 class Picture(val bytes: ByteArray, val type: String)
 
 /** The same as [form], with a file if there's a [picture]. */
-private fun HttpRequestBuilder.formWithPicture(picture: Picture?, vararg fields: Pair<String, String?>) {
+private fun HttpRequestBuilder.formWithPicture(picture: Picture?, vararg fields: Pair<String, String?>, fileName: String = "avatar") {
     if (picture == null) return form(*fields)
     val headers = Headers.build {
         append(HttpHeaders.ContentType, picture.type)
-        append(HttpHeaders.ContentDisposition, "filename=\"avatar.${picture.type.substringAfter('/')}\"")
+        append(HttpHeaders.ContentDisposition, "filename=\"$fileName.${picture.type.substringAfter('/')}\"")
     }
     val data = formData {
         for ((name, value) in fields) if (value != null) append(name, value)

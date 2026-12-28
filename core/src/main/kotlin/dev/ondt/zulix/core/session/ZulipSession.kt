@@ -3170,6 +3170,11 @@ class ZulipSession(
         return names
     }
 
+    /** Every name of a standard emoji, for telling which ones a custom emoji would replace. */
+    suspend fun standardEmojiNames(): Set<String> = withContext(confined) {
+        allEmojiNames(_state.filterNotNull().first().emojiDataUrl).values.flatMapTo(HashSet()) { it }
+    }
+
     /** The emoji the picker lists as frequently used, without waiting for the names of the rest. */
     suspend fun frequentlyUsedEmoji(rowLength: Int = WEB_EMOJI_ROW, rows: Int = WEB_FREQUENT_ROWS): List<Emoji> = withContext(confined) {
         val realm = _state.filterNotNull().first()

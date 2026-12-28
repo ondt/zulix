@@ -144,7 +144,28 @@ data class ReactionGroup(val emoji: Emoji, val userIds: List<Int>)
 
 /** An emoji your organization uploaded. */
 @Serializable
-data class CustomEmoji(val id: String, val name: String, val url: String, val isActive: Boolean)
+data class CustomEmoji(
+    val id: String,
+    val name: String,
+    val url: String,
+    val isActive: Boolean,
+    /** Null if the server doesn't know who added it. */
+    val authorId: Int?,
+)
+
+/** What's wrong with the name of a new custom emoji, by the server's rules (emoji.py check_valid_emoji_name). */
+enum class EmojiNameProblem { MISSING, CHARACTERS, END }
+
+/** The name that the server gives an emoji for what was typed. */
+fun emojiNameOf(typed: String): String = typed.trim().replace(' ', '_')
+
+/** [name] is one of [emojiNameOf]. */
+fun emojiNameProblem(name: String): EmojiNameProblem? = when {
+    name.isEmpty() -> EmojiNameProblem.MISSING
+    name.any { it !in 'a'..'z' && it !in '0'..'9' && it != '-' && it != '_' } -> EmojiNameProblem.CHARACTERS
+    name.last() == '-' || name.last() == '_' -> EmojiNameProblem.END
+    else -> null
+}
 
 /** An emoji you can pick, with every name it can be found by. */
 data class EmojiChoice(val emoji: Emoji, val names: List<String>)
