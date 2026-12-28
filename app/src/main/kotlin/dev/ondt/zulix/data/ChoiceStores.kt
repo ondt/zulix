@@ -42,8 +42,12 @@ enum class ChoiceFile(
 ) {
     TABS("settings"),
 
-    /** The screens that accounts were last on and the channels last opened aren't chosen. */
-    OPENING("opening", stays = { name -> listOf("last_tab ", "last_screens ", "last_channels ").any(name::startsWith) }),
+    /** The screens that accounts were last on, the channels last opened and when that was aren't chosen. */
+    OPENING(
+        "opening",
+        stays = { name -> listOf("last_tab ", "last_screens ", "last_channels ", "last_use ").any(name::startsWith) },
+        isOfPhone = { it.startsWith("last_use ") },
+    ),
 
     /** The account's theme isn't chosen here. */
     THEME("theme", stays = { it == "account_theme" }),

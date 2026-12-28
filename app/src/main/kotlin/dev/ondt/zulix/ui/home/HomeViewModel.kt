@@ -27,6 +27,7 @@ import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.Question
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -74,6 +75,7 @@ class HomeViewModel @Inject constructor(
     private val openingSettings: OpeningSettings,
     private val states: HomeStates,
     channels: LastChannels,
+    private val welcomeBack: WelcomeBack,
 ) : ViewModel() {
     private val login = shown.get()
     private val session = login.session
@@ -89,6 +91,16 @@ class HomeViewModel @Inject constructor(
         // The lists of the tabs and the screens opened from them, worked out ahead while Zulix is in front.
         viewModelScope.launch {
             ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { states.keepWarm(login) }
+        }
+        viewModelScope.launch {
+            ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try {
+                    welcomeBack.watch(login)
+                    awaitCancellation()
+                } finally {
+                    welcomeBack.use(login.account.key)
+                }
+            }
         }
     }
 
@@ -196,7 +208,14 @@ class HomeViewModel @Inject constructor(
     private fun request(@StringRes failure: Int, request: suspend () -> Unit) =
         failures.request(viewModelScope, session, failure).also { it.start(request) }.close()
 
+    /** Whether the Inbox offers to mark everything as read. */
+    val isWelcomedBack: StateFlow<Boolean> = welcomeBack.isOffered(login.account.key)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun endWelcome() = welcomeBack.end(login.account.key)
+
     fun markEverythingRead() {
+        endWelcome()
         viewModelScope.launch {
             try {
                 session.markEverythingRead()

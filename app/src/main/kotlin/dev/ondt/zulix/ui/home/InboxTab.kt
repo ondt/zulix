@@ -67,6 +67,7 @@ import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.NameWithState
+import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.ViewAbout
@@ -161,6 +162,9 @@ internal fun InboxTab(
                 onNavigate,
             )
         }
+        // Not read in the rows below, which are only made again when what they capture changes.
+        val isWelcomedBack = viewModel.isWelcomedBack.collectAsStateWithLifecycle().value
+        ShowAtTop(listState, isWelcomedBack)
         FilteredColumn(
             view to found?.query,
             filter,
@@ -170,6 +174,11 @@ internal fun InboxTab(
         ) {
             val hidesMuted = found == null && state.inboxHidesMuted
             val onView = { viewModel.isInboxViewOpen = true }
+            if (isWelcomedBack && found == null) {
+                item(key = "welcome back", contentType = "welcome back") {
+                    WelcomeBackCard(current.realm, { viewModel.asked = Question.MARK_ALL_READ }, viewModel::endWelcome, animatedRow())
+                }
+            }
             if (inbox.isEmpty) {
                 emptyItem(isAtTop = true) {
                     NoMatchesInView(nothingText(view, found?.query), R.string.hides_muted.takeIf { hidesMuted }, onView)

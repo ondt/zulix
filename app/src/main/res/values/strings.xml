@@ -1204,6 +1204,16 @@
     <string name="stays_unread_change">Change when to mark as read</string>
     <string name="stays_unread_turn_off">Turn off this note</string>
     <string name="stays_unread_off">Note turned off. You can turn it on again in Settings.</string>
+    <!-- At the top of the Inbox, after not using Zulix for days -->
+    <string name="welcome_back">Welcome back!</string>
+    <plurals name="welcome_back_count">
+        <item quantity="one">You have <xliff:g id="count">%d</xliff:g> unread message.</item>
+        <item quantity="other">You have <xliff:g id="count">%d</xliff:g> unread messages.</item>
+    </plurals>
+    <plurals name="welcome_back_at_least">
+        <item quantity="one">You have at least <xliff:g id="count">%d</xliff:g> unread message.</item>
+        <item quantity="other">You have at least <xliff:g id="count">%d</xliff:g> unread messages.</item>
+    </plurals>
     <plurals name="mark_read_count">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> message will be marked as read.</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> messages will be marked as read.</item>

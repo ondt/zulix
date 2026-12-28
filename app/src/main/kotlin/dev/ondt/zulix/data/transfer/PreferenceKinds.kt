@@ -23,7 +23,10 @@ private val KINDS: Map<String, Kind> = buildMap {
     all(Kind.SWITCH, "channels_unread channels_mentions direct_unread direct_mentions browse_grouped enter_sends needs_whole")
     all(Kind.SWITCH, "opens_long pause swipe knows_hold people_offline")
     all(Kind.NUMBER, "folder channels_folder")
-    all(Kind.TEXT, "look last_tab last_screens last_channels start_tab after_switch choice account_theme sort start browser home_tabs")
+    all(
+        Kind.TEXT,
+        "look last_tab last_screens last_channels last_use start_tab after_switch choice account_theme sort start browser home_tabs",
+    )
     all(Kind.TEXTS, "descending folded off people_folded")
     all(Kind.TEXT, "channels motion place filter direct_kind browse_sort quick_reactions tiles custom_reactions")
     all(Kind.TEXT, "counted_reactions layout end people_style")
