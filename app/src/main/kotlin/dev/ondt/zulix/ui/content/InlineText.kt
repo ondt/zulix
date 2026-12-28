@@ -66,6 +66,7 @@ import dev.ondt.zulix.core.content.CodeToken
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.content.parts
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.data.EmojiImages
@@ -435,11 +436,13 @@ private class InlineWriter(
             is Inline.Mention -> mention(inline)
 
             // The text behind a picture is what copying and screen readers get: the emoji itself where there is one.
-            is Inline.Emoji ->
+            is Inline.Emoji -> holds(HeldEmoji(Emoji(Emoji.UNICODE, inline.code, inline.name))) {
                 if (environment.showsEmojiAsText) append(":${inline.name}:") else picture(inline.key, inline.text)
+            }
 
-            is Inline.CustomEmoji ->
+            is Inline.CustomEmoji -> holds(HeldEmoji(Emoji(Emoji.CUSTOM, inline.imageUrl, inline.name), inline.imageUrl)) {
                 if (environment.showsEmojiAsText) append(":${inline.name}:") else picture(inline.key, ":${inline.name}:")
+            }
 
             // In a link, or to select it, it's only text.
             is Inline.Time -> if (inLink || isSelectable) {

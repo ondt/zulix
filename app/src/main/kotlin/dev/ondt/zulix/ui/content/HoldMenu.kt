@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -13,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -30,6 +33,7 @@ import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.plainText
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.content.sendsLoginTo
+import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.data.FileDownloads
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppBottomSheet
@@ -39,6 +43,7 @@ import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
+import dev.ondt.zulix.ui.feed.EmojiView
 import dev.ondt.zulix.ui.theme.SourceCode
 import java.time.Instant
 
@@ -62,6 +67,9 @@ data class HeldMath(val tex: String) : Held
 
 /** A time, which opens the same with a tap. */
 data class HeldTime(val at: Instant) : Held
+
+/** An emoji, for its name, which the web app shows for the one you point at. [imageUrl] is a custom one's picture. */
+data class HeldEmoji(val emoji: Emoji, val imageUrl: String? = null) : Held
 
 internal fun ContentEnvironment.held(link: Inline.Link): Held {
     if (!isUpload(link.url)) return held(link.url, linkText(link))
@@ -156,9 +164,13 @@ internal val Held.spokenName: String get() = when (this) {
     is HeldCode -> code.trim().lineSequence().first().take(LONGEST_SPOKEN)
     is HeldMath -> tex.trim().take(LONGEST_SPOKEN)
     is HeldTime -> at.toString()
+    is HeldEmoji -> emoji.shownName
 }
 
 private const val LONGEST_SPOKEN = 60
+
+/** As the web app's tooltip has it (markdown.ts make_emoji_span). */
+private val Emoji.shownName get() = name.replace('_', ' ')
 
 /** What a long press on [held] opens. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -173,6 +185,7 @@ internal fun HoldMenuSheet(held: Held, onDismiss: () -> Unit) {
         is HeldCode -> stringResource(R.string.code)
         is HeldMath -> stringResource(R.string.math)
         is HeldTime -> Times.dateAndTime(held.at, environment.use24HourTime)
+        is HeldEmoji -> held.emoji.shownName
     }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
         val close = rememberSheetCloser()
@@ -241,6 +254,12 @@ internal fun HoldMenuSheet(held: Held, onDismiss: () -> Unit) {
                     )
                     Group { Row(R.string.action_copy, R.drawable.ic_symbol_content_copy) { copy(title) } }
                 }
+
+                is HeldEmoji -> {
+                    val code = ":${held.emoji.name}:"
+                    EmojiSubject(held, title, code)
+                    Group { Row(R.string.emoji_copy_code, R.drawable.ic_symbol_content_copy) { copy(code) } }
+                }
             }
         }
     }
@@ -250,6 +269,22 @@ internal fun HoldMenuSheet(held: Held, onDismiss: () -> Unit) {
 internal fun shareLink(context: Context, address: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, address)
     context.startActivity(Intent.createChooser(send, null))
+}
+
+/** The emoji large, with its name and what's typed for it. */
+@Composable
+private fun EmojiSubject(held: HeldEmoji, name: String, code: String) = Row(
+    Modifier.padding(horizontal = SheetMargin).padding(bottom = 16.dp).semantics(mergeDescendants = true) { heading() },
+    Arrangement.spacedBy(16.dp),
+    Alignment.CenterVertically,
+) {
+    val environment = LocalContentEnvironment.current
+    val urls = held.imageUrl?.let { listOf(environment.absolute(it)) } ?: environment.emojiUrls(held.emoji.code)
+    EmojiView(held.emoji, urls, 56.dp)
+    Column {
+        Text(name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
+        Text(code, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 /** What the menu is about: an address or a name whole, code and formulas with their first lines. */
