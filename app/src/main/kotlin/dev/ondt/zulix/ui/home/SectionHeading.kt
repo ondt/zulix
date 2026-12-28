@@ -38,7 +38,7 @@ internal fun SectionHeading(
     unread: Int,
     hasMention: Boolean,
     mentionsOnlyMuted: Boolean,
-    /** Counted quietly if a mention is all there is to show, so that its @ isn't alone. */
+    /** Counted quietly if nothing else is unread. */
     mutedUnread: Int,
     modifier: Modifier,
     /** Whether its count is only a dot. */
@@ -78,7 +78,7 @@ internal fun SectionHeading(
             }
         }
         if (isFolded) {
-            val isQuiet = unread == 0 && hasMention
+            val isQuiet = unread == 0
             MentionAndCount(hasMention, isMuted = isQuiet, onlyMuted = mentionsOnlyMuted) {
                 UnreadCount(
                     if (isQuiet) mutedUnread else unread,

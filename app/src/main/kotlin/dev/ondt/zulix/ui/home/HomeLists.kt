@@ -105,6 +105,8 @@ private fun RealmState.inboxOf(visible: List<Conversation>): InboxList {
 data class ChannelRow(
     val channel: Channel,
     val unread: Int,
+    /** In what's muted, also where the channel's row doesn't count it. */
+    val mutedUnread: Int,
     /** The topics that [unread] counts. */
     val counted: List<Conversation.Topic>,
     /** Whether [unread] is only of what's muted. */
@@ -149,6 +151,7 @@ private fun RealmState.channelRows(shown: List<Channel>): List<ChannelRow> {
         ChannelRow(
             channel,
             counted.sumOf(unreads::count),
+            mutedUnread = topics.sumOf(unreads::count) - notMuted.sumOf(unreads::count),
             counted,
             countsOnlyMuted,
             hasMention = mentioned.isNotEmpty(),
@@ -177,7 +180,7 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
     }
     val groups = inSections(rows, settings.showChannelFolders) { it.channel }.map { (section, sectionRows) ->
         if (section == ChannelSection.Pinned) return@map ChannelGroup(section, sectionRows)
-        val (inactive, others) = sectionRows.partition { hidesInactive && !it.channel.isRecentlyActive }
+        val (inactive, others) = sectionRows.partition { hidesInactive && !it.channel.hasRecentActivity }
         val (muted, active) = others.partition { it.channel.isMuted }
         ChannelGroup(section, active, muted, inactive.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name }))
     }

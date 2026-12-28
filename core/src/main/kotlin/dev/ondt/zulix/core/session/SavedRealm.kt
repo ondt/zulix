@@ -305,12 +305,14 @@ internal class SavedRealm(
 
         private val ORDERED = setOf("codePlaygrounds", "profileFields", "linkifiers")
 
-        /** Without the averages of a channel's messages, which change by themselves. */
+        /** Without the averages of a channel's messages, which change by themselves, and what only events tell. */
         private fun JsonElement?.inOneOrder(isOrdered: Boolean): JsonElement? = when (this) {
             is JsonArray -> map { it.inOneOrder(isOrdered = false)!! }.let { if (isOrdered) it else it.sortedBy(JsonElement::toString) }
                 .let(::JsonArray)
 
-            is JsonObject -> JsonObject(filterKeys { it != "weeklyTraffic" }.mapValues { it.value.inOneOrder(isOrdered = false)!! })
+            is JsonObject -> JsonObject(
+                filterKeys { it != "weeklyTraffic" && it != "isNewlySubscribed" }.mapValues { it.value.inOneOrder(isOrdered = false)!! },
+            )
 
             else -> this
         }

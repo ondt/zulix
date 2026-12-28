@@ -152,9 +152,14 @@ data class Channel(
     val weeklyTraffic: Int? = null,
     /** What's set for this channel alone, unlike for the others. */
     val notifications: Map<ChannelNotification, Boolean> = emptyMap(),
+    /** Subscribed to since the last full download, so it doesn't count as inactive, as in the web app until it's reloaded. */
+    val isNewlySubscribed: Boolean = false,
 ) {
     /** Whether the channel has no topics, only the general chat. The organization's own policy is never that. */
     val isGeneralChatOnly get() = topicsPolicy == TopicsPolicy.ONLY_EMPTY
+
+    /** Without it, the channel is inactive (stream_list_sort.ts has_recent_activity). */
+    val hasRecentActivity get() = isRecentlyActive || isNewlySubscribed
 }
 
 @Serializable

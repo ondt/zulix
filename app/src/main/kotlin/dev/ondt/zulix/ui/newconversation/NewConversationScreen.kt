@@ -147,7 +147,7 @@ class Choice<out T>(val value: T, val folded: String)
 class PickerChoices(val channels: List<Choice<Channel>>, val people: List<Choice<User>>) {
     /** Both as one list, for those you haven't used yet: channels as the web app suggests them (typeahead_helper.ts compare_by_activity). */
     val unused: List<Choice<Any>> =
-        channels.sortedWith(compareBy({ !it.value.isPinned }, { !it.value.isRecentlyActive }, { it.value.isMuted })) + people
+        channels.sortedWith(compareBy({ !it.value.isPinned }, { !it.value.hasRecentActivity }, { it.value.isMuted })) + people
 }
 
 /** Folding thousands of names and sorting them takes a while, so screens get these from [HomeStates.picker]. */

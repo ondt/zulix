@@ -267,7 +267,7 @@ internal fun ChannelsTab(
                             unread = rows.filterNot { it.countsOnlyMuted }.sumOf { it.unread },
                             hasMention = rows.any { it.hasMention },
                             mentionsOnlyMuted = rows.none { it.hasMention && !it.mentionsOnlyMuted },
-                            mutedUnread = rows.filter { it.countsOnlyMuted }.sumOf { it.unread },
+                            mutedUnread = rows.sumOf { it.mutedUnread },
                             modifier = animatedRow().padding(horizontal = GroupMargin).clip(MaterialTheme.shapes.small),
                             hidesCount = hidesCounts,
                             held = group.section.held,
@@ -472,12 +472,11 @@ private fun HiddenRow(group: ChannelGroup, shapes: ListItemShapes, hidesCount: B
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyLarge,
     )
-    val (quiet, others) = hidden.partition { it.countsOnlyMuted }
-    val unread = others.sumOf { it.unread }
+    val unread = hidden.filterNot { it.countsOnlyMuted }.sumOf { it.unread }
     val isQuiet = unread == 0
     val mentioned = hidden.filter { it.hasMention }
     MentionAndCount(mentioned.isNotEmpty(), isMuted = isQuiet, onlyMuted = mentioned.all { it.mentionsOnlyMuted }) {
-        UnreadCount(if (isQuiet) quiet.sumOf { it.unread } else unread, isDot = hidesCount, isMuted = it)
+        UnreadCount(if (isQuiet) hidden.sumOf { it.mutedUnread } else unread, isDot = hidesCount, isMuted = it)
     }
 }
 

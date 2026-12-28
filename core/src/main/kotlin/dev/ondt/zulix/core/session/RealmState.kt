@@ -472,7 +472,9 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         )
     }
 
-    is Event.SubscriptionsAdded -> event.subscriptions.map { it.toChannel() }.let { added ->
+    is Event.SubscriptionsAdded -> event.subscriptions.map {
+        it.toChannel().copy(isNewlySubscribed = channels[it.id]?.isNewlySubscribed ?: true)
+    }.let { added ->
         copy(
             channels = channels.putAll(added.associateBy { it.id }),
             otherChannels = added.fold(otherChannels) { others, it -> others.remove(it.id) },
@@ -483,7 +485,8 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.SubscriptionsRemoved -> copy(
         channels = event.subscriptions.fold(channels) { channels, it -> channels.remove(it.id) },
         otherChannels = event.subscriptions.fold(otherChannels) { others, it ->
-            channels[it.id]?.let { left -> others.put(left.id, left.withSubscribers(-1).copy(isMuted = false)) } ?: others
+            channels[it.id]?.let { left -> others.put(left.id, left.withSubscribers(-1).copy(isMuted = false, isNewlySubscribed = false)) }
+                ?: others
         },
     )
 

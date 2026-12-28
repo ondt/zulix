@@ -374,7 +374,7 @@ private fun RealmState.suggestChannels(typed: String, conversation: Conversation
             .thenBy { (_, channel) -> channel.isArchived }
             .thenBy { (_, channel) -> channel.id !in channels }
             .thenBy { (_, channel) -> !channel.isPinned }
-            .thenBy { (_, channel) -> !channel.isRecentlyActive }
+            .thenBy { (_, channel) -> !channel.hasRecentActivity }
             .thenBy { (_, channel) -> channel.isMuted }
             .thenBy { (_, channel) -> channel.name.lowercase() },
     ).take(MAX_SUGGESTIONS).map { (_, channel) ->
