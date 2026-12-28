@@ -1089,6 +1089,17 @@
     <string name="channel_email_html">HTML version of the email (not recommended)</string>
     <string name="channel_email_off">Incoming email isn\'t enabled on this server.</string>
     <string name="channel_email_copy">Copy email address</string>
+    <string name="channel_custom_color">Custom color</string>
+    <string name="color_chosen">Selected</string>
+    <string name="color_hue">Hue</string>
+    <string name="color_saturation">Saturation</string>
+    <string name="color_lightness">Lightness</string>
+    <string name="color_degrees">%1$d°</string>
+    <string name="color_percent">%1$d%%</string>
+    <string name="color_hex">Hex code</string>
+    <string name="color_hex_wrong">Enter 6 hexadecimal digits</string>
+    <string name="color_preview_dark">Dark theme</string>
+    <string name="color_preview_light">Light theme</string>
     <string name="channel_change_color">Change color</string>
     <!-- Read aloud, one for each color to choose from, in their order -->
     <string-array name="channel_color_names">
@@ -2237,6 +2248,15 @@
     <string name="debug_recent_searches_text_summary">Words and filters as a sentence, cut after two lines</string>
     <string name="debug_recent_searches_lines">One line per filter</string>
     <string name="debug_recent_searches_lines_summary">Words as the title, filters below</string>
+    <string name="debug_color_picker">Channel color picker</string>
+    <string name="debug_color_picker_field">Field</string>
+    <string name="debug_color_picker_field_summary">Hue and lightness in a field, saturation on a slider</string>
+    <string name="debug_color_picker_sliders">Sliders</string>
+    <string name="debug_color_picker_sliders_summary">Hue, saturation and lightness, one slider each</string>
+    <string name="debug_color_picker_hue">One hue</string>
+    <string name="debug_color_picker_hue_summary">Saturation and lightness in a field, hue on a slider</string>
+    <string name="debug_color_picker_lightness">One lightness</string>
+    <string name="debug_color_picker_lightness_summary">Hue and saturation in a field, lightness on a slider</string>
     <string name="debug_options">Options</string>
     <string name="debug_options_reset">Reset debug options</string>
     <string name="debug_test_notification">Test notifications in the message menu</string>

@@ -231,7 +231,7 @@ private fun ChannelActions(
         offer.deeds.forEach { GroupRow(stringResource(it.label), onClick = { act(it) }, icon = it.icon, end = it.end) }
     }
 
-    if (showsColors) ChannelColorSheet(channel, { viewModel.setColor(id, it) }) { showsColors = false }
+    if (showsColors) ChannelColorSheet(channel, realm.channels.values, { viewModel.setColor(id, it) }) { showsColors = false }
     if (showsNotifications) {
         ChannelNotificationsSheet(id, realm, viewModel::setNotification, viewModel::resetNotifications) { showsNotifications = false }
     }

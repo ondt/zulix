@@ -242,10 +242,12 @@ class ZulixColors internal constructor(private val palette: Palette) {
      * The color of a channel's symbol. On dark it's the channel's own, made lighter only where black, navy and the like would
      * nearly disappear. On light it's a little darker and stronger, unless it's dark already, see [lightIcon].
      */
-    fun channelIcon(channelColor: String): Color = channelIcons.getOrPut(Triple(channelColor, null, isDark)) {
-        val color = parseHex(channelColor)
+    fun channelIcon(channelColor: String): Color =
+        channelIcons.getOrPut(Triple(channelColor, null, isDark)) { channelIconNow(parseHex(channelColor)) }
+
+    /** The same without keeping it, for a [color] that's only tried out. */
+    fun channelIconNow(color: Color): Color =
         if (isDark) shiftedUntilVisible(color, palette.raisedMore, isLighter = true) else lightIcon(color)
-    }
 
     /** The same on [fill], a strong color of its own that sets it off from the list it's in, such as a pill's. */
     fun channelIconOn(fill: Color, channelColor: String): Color = channelIcons.getOrPut(Triple(channelColor, fill, isDark)) {

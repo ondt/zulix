@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.channel
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -38,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,9 +58,12 @@ import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChannelIcon
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.theme.SrgbLimits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,12 +81,16 @@ internal val ChannelPalette = listOf(
  * Which color a channel has for you. One counts as you tap it, and the sheet stays, so that you can try others: the icon in
  * its title has it too.
  */
-// TODO: a color of your own, as the web app's "Custom color" lets you pick any.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChannelColorSheet(channel: Channel, onChoose: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun ChannelColorSheet(channel: Channel, subscribed: Collection<Channel>, onChoose: (String) -> Unit, onDismiss: () -> Unit) {
     val title = stringResource(R.string.channel_change_color)
-    LaunchedEffect(Unit) { withContext(Dispatchers.Default) { prepareMorphs() } }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.Default) {
+            prepareMorphs()
+            SrgbLimits.chromas
+        }
+    }
     var chosen by remember { mutableStateOf(channel.color) }
     // Also back to the old one if the server refuses it.
     LaunchedEffect(channel.color) { chosen = channel.color }
@@ -99,19 +109,41 @@ internal fun ChannelColorSheet(channel: Channel, onChoose: (String) -> Unit, onD
         }
     }
 
+    // Kept here, so that a color that isn't saved yet is still there after a look at the swatches.
+    val custom = rememberSaveable(saver = PickedColor.Saver) { PickedColor(hexColor(channel.color) ?: Color.Gray) }
+    var customStart by rememberSaveable { mutableStateOf(channel.color) }
+    var showsCustom by rememberSaveable { mutableStateOf(false) }
+
+    /** Begins with the channel's color again if that has changed since. */
+    fun openCustom() {
+        if (!chosen.equals(customStart, ignoreCase = true)) {
+            hexColor(chosen)?.let(custom::set)
+            customStart = chosen
+        }
+        showsCustom = true
+    }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
         SheetTitle(AnnotatedString(title), start = { ChannelIcon(channel, size = 24.dp) })
-        Swatches(chosen, ::choose, Modifier.weight(1f, fill = false))
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Swatches(chosen, ::choose)
+            Group { CustomColorRow(chosen, ::openCustom) }
+        }
+        if (showsCustom) {
+            val save = { color: String ->
+                customStart = color
+                choose(color)
+            }
+            CustomColorSheet(channel, subscribed, custom, save) { showsCustom = false }
+        }
     }
 }
 
 /** By itself, so that it isn't composed again when the channel has the color that's [chosen] here already. */
 @Composable
-private fun Swatches(chosen: String, onChoose: (String) -> Unit, modifier: Modifier) {
+private fun Swatches(chosen: String, onChoose: (String) -> Unit) {
     val names = stringArrayResource(R.array.channel_color_names)
     Column(
-        modifier.verticalScroll(rememberScrollState()).selectableGroup()
-            .padding(start = SheetMargin, end = SheetMargin, bottom = 12.dp),
+        Modifier.selectableGroup().padding(start = SheetMargin, end = SheetMargin, bottom = 12.dp),
     ) {
         ChannelPalette.forEachIndexed { row, colors ->
             Row(Modifier.fillMaxWidth()) {
@@ -123,6 +155,34 @@ private fun Swatches(chosen: String, onChoose: (String) -> Unit, modifier: Modif
             }
         }
     }
+}
+
+/** Leads to any other color, and shows the one that's [chosen] if it isn't among the swatches. */
+@Composable
+private fun CustomColorRow(chosen: String, onOpen: () -> Unit) {
+    val isCustom = remember(chosen) { ChannelPalette.none { row -> row.any { it.equals(chosen, ignoreCase = true) } } }
+    GroupRow(
+        stringResource(R.string.channel_custom_color),
+        onClick = onOpen,
+        icon = R.drawable.ic_symbol_colorize,
+        summary = if (isCustom) chosen.uppercase() else null,
+        end = if (isCustom) {
+            {
+                val fill = remember(chosen) { hexColor(chosen) ?: Color.Gray }
+                Box(Modifier.size(32.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+                    val check = if (fill.luminance() > MID_LUMINANCE) Color.Black else Color.White
+                    AppIcon(
+                        R.drawable.ic_symbol_check,
+                        size = 20.dp,
+                        tint = check,
+                        contentDescription = stringResource(R.string.color_chosen),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+    )
 }
 
 /** A circle, or a cookie if it's chosen. Its place is as large either way. */
