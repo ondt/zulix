@@ -29,6 +29,7 @@ import android.text.style.StyleSpan
 import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationChannelCompat
@@ -74,8 +75,14 @@ import dev.ondt.zulix.data.AvatarStore
 import dev.ondt.zulix.data.ChoiceStores
 import dev.ondt.zulix.data.debug.NetworkSimulation
 import dev.ondt.zulix.ui.components.channelSymbol
+import dev.ondt.zulix.ui.content.systemGroupNames
 import dev.ondt.zulix.ui.theme.DarkColors
 import dev.ondt.zulix.ui.theme.LightColors
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -84,12 +91,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
-import javax.inject.Inject
-import javax.inject.Singleton
-import kotlin.math.roundToInt
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
-import androidx.compose.ui.graphics.Color as ComposeColor
 
 /**
  * Why Zulip notified you, which picks the Android channel, so Android's settings set the sound
@@ -376,9 +377,20 @@ class MessageNotifications @Inject constructor(
             else -> null
         }
         addMessage(
-            NotificationCompat.MessagingStyle.Message(payload.content, payload.time * 1000, sender)
+            NotificationCompat.MessagingStyle.Message(textOf(payload), payload.time * 1000, sender)
                 .apply { extras.putLong(EXTRA_MESSAGE_ID, messageId) },
         )
+    }
+
+    /** What was written, after the group whose mention it notifies you for: the web app names that beside the sender. */
+    private fun textOf(payload: PushPayload): CharSequence {
+        val group = payload.mentionedUserGroupName ?: return payload.content
+        val name = systemGroupNames(context.resources)[group] ?: group
+        return SpannableStringBuilder().append(
+            context.getString(R.string.notification_group_mention, name),
+            StyleSpan(Typeface.ITALIC),
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        ).append(' ').append(payload.content)
     }
 
     /** What a conversation's shortcut in the launcher is called. [short] is for where [full] doesn't fit, if it can be much longer. */

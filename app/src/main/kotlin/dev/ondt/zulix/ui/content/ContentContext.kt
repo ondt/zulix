@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.content
 
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -70,19 +71,22 @@ fun rememberContentDirectory(realm: RealmState?): ContentDirectory {
             showsGuests = showsGuests,
             emptyTopicName = emptyTopicName,
             guestName = { resources.getString(R.string.mention_guest, it) },
-            systemGroupNames = mapOf(
-                "role:internet" to R.string.group_role_internet,
-                "role:everyone" to R.string.group_role_everyone,
-                "role:members" to R.string.group_role_members,
-                "role:fullmembers" to R.string.group_role_fullmembers,
-                "role:moderators" to R.string.group_role_moderators,
-                "role:administrators" to R.string.group_role_administrators,
-                "role:owners" to R.string.group_role_owners,
-                "role:nobody" to R.string.group_role_nobody,
-            ).mapValues { resources.getString(it.value) },
+            systemGroupNames = systemGroupNames(resources),
         )
     }
 }
+
+/** What to call the groups that every organization has, by the server's names for them. */
+fun systemGroupNames(resources: Resources): Map<String, String> = mapOf(
+    "role:internet" to R.string.group_role_internet,
+    "role:everyone" to R.string.group_role_everyone,
+    "role:members" to R.string.group_role_members,
+    "role:fullmembers" to R.string.group_role_fullmembers,
+    "role:moderators" to R.string.group_role_moderators,
+    "role:administrators" to R.string.group_role_administrators,
+    "role:owners" to R.string.group_role_owners,
+    "role:nobody" to R.string.group_role_nobody,
+).mapValues { resources.getString(it.value) }
 
 /**
  * What drawing a message's body needs to know about the message itself, from its flags: the web

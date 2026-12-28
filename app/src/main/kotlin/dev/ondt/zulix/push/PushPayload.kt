@@ -24,6 +24,7 @@ data class PushPayload(
     val topic: String? = null,
     /** Set when a mention of one of your groups, not of you, made Zulip notify you. */
     @SerialName("mentioned_user_group_id") val mentionedUserGroupId: Int? = null,
+    @SerialName("mentioned_user_group_name") val mentionedUserGroupName: String? = null,
     @SerialName("recipient_user_ids") val recipientUserIds: List<Int> = emptyList(),
 ) {
     /** The empty topic is spelled out as "general chat" in a push. Here it's empty, as everywhere in the app. */

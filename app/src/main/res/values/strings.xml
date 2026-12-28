@@ -2400,6 +2400,8 @@
     <string name="notification_group_short"><xliff:g id="names">%1$s</xliff:g> +%2$d</string>
     <!-- A group conversation, if nobody's name is known. -->
     <string name="notification_group_dm">Group DM</string>
+    <!-- Between the sender's name and the message -->
+    <string name="notification_group_mention">mentioned @<xliff:g id="group" example="kitchen">%s</xliff:g>:</string>
     <string name="notification_reply">Reply</string>
     <string name="notification_mark_read">Mark as read</string>
     <string name="notification_reply_retry">Try again</string>
