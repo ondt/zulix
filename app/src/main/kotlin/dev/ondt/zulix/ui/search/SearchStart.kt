@@ -1,36 +1,52 @@
 package dev.ondt.zulix.ui.search
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Search
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.session.RealmState
-import dev.ondt.zulix.ui.components.AppIconButton
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
-import dev.ondt.zulix.ui.components.TextAction
-import dev.ondt.zulix.ui.components.TextWithNames
+import dev.ondt.zulix.ui.components.TextActionInset
 import dev.ondt.zulix.ui.components.verticalScrollBehindGestureBar
-import dev.ondt.zulix.ui.theme.ZulixTheme
 
 /** What's below the chips while nothing is typed: what you last searched for, the ways to narrow the search with what each has, and help. */
 @Composable
@@ -58,7 +74,7 @@ internal fun StartPage(
         }
     }
     // The heading says where the first ones looked.
-    Recent(R.string.search_recent_here, here, scope, realm, onSearch, onForget, onClear)
+    Recent(R.string.search_recent_here, here, scope, realm, onSearch, onForget, onClear, isLast = others.isEmpty())
     Recent(R.string.search_recent, others, emptyList(), realm, onSearch, onForget, onClear)
     NarrowBy(onNarrow)
     var showsHelp by rememberSaveable { mutableStateOf(false) }
@@ -80,12 +96,14 @@ private fun Recent(
     onSearch: (Search) -> Unit,
     onForget: (Search) -> Unit,
     onClear: (List<Search>) -> Unit,
+    isLast: Boolean = true,
 ) {
     if (recent.isEmpty()) return
     var showsAll by rememberSaveable { mutableStateOf(false) }
     var isAsking by rememberSaveable { mutableStateOf(false) }
-    GroupHeading(stringResource(heading)) {
-        TextAction(stringResource(R.string.search_recent_clear), { isAsking = true })
+    // This room above is the button's too, which is higher than the heading.
+    GroupHeading(stringResource(heading), Modifier.padding(top = GroupMargin)) {
+        HeadingAction(stringResource(R.string.search_recent_clear)) { isAsking = true }
     }
     if (isAsking) {
         QuestionDialog(
@@ -101,8 +119,11 @@ private fun Recent(
     }
     // A row that says there's one more would take as much room as that one.
     val shown = if (showsAll || recent.size <= FEW + 1) recent else recent.take(FEW)
-    Group {
-        for (search in shown) RecentRow(search, scope, realm, { onSearch(search) }, { onForget(search) })
+    val look = LocalDebugOptions.current.recentSearchesLook
+    Group(bottomMargin = if (isLast) GroupMargin else 0.dp) {
+        for (search in shown) {
+            key(search) { RecentRow(search, scope, realm, look, { onSearch(search) }, { onForget(search) }) }
+        }
         if (shown.size < recent.size) {
             GroupRow(
                 stringResource(R.string.search_show_more, recent.size - shown.size),
@@ -114,26 +135,32 @@ private fun Recent(
     }
 }
 
+/**
+ * A text button at the end of a [GroupHeading] that doesn't make it higher. All 48 dp for a finger are above the rows below: 12 of
+ * them are over the heading.
+ */
 @Composable
-private fun RecentRow(search: Search, scope: List<SearchTerm>, realm: RealmState, onSearch: () -> Unit, onForget: () -> Unit) {
-    val resources = LocalResources.current
-    // The heading says where those looked.
-    val follow = ZulixTheme.differences.topicsFollowChannel
-    val words = remember(search, scope, realm, resources, follow) { (search.terms - scope.toSet()).inWords(resources, realm, follow) }
-    GroupRow(
-        Modifier.heightIn(min = 56.dp),
-        onClick = onSearch,
-        lead = { SearchIcon(words.main, realm) },
-        below = words.rest?.let { { TextWithNames(AnnotatedString(it), words.restNames, Modifier.padding(bottom = 6.dp)) } },
-        buttons = {
-            AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.search_recent_remove, words.whole), onForget)
-        },
+private fun HeadingAction(text: String, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val touch = Modifier.layout { measurable, constraints ->
+        val content = measurable.measure(constraints.copy(minHeight = 48.dp.roundToPx(), maxHeight = Constraints.Infinity))
+        val height = 36.dp.roundToPx()
+        layout(content.width, height) { content.place(0, height - content.height) }
+    }
+    Box(
+        touch.clickable(interactions, indication = null, role = Role.Button, onClick = onClick).semantics { contentDescription = text },
+        Alignment.BottomCenter,
     ) {
-        TextWithNames(
-            AnnotatedString(words.title),
-            words.titleNames,
-            Modifier.padding(top = 6.dp, bottom = if (words.rest == null) 6.dp else 0.dp),
-        )
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            // It shows the presses of the whole area, which is the one that has the focus and what TalkBack reads.
+            TextButton(
+                onClick,
+                ButtonDefaults.shapes(),
+                Modifier.focusProperties { canFocus = false }.clearAndSetSemantics {}.heightIn(min = 36.dp),
+                contentPadding = PaddingValues(horizontal = TextActionInset),
+                interactionSource = interactions,
+            ) { Text(text) }
+        }
     }
 }
 

@@ -744,7 +744,7 @@
     <!-- On the chip that limits a search to a direct conversation -->
     <string name="search_recent">Recent searches</string>
     <string name="search_recent_here">Recent searches here</string>
-    <string name="search_recent_remove">Delete recent search <xliff:g id="search">%s</xliff:g></string>
+    <string name="search_recent_remove">Remove</string>
     <string name="search_recent_clear">Clear</string>
     <string name="search_recent_clear_title">Clear recent searches?</string>
     <string name="search_show_more">Show <xliff:g id="count">%d</xliff:g> more</string>
@@ -904,6 +904,47 @@
     <string name="search_term_near">Around message <xliff:g id="number">%s</xliff:g></string>
     <string name="search_term_with">The conversation of message <xliff:g id="number">%s</xliff:g></string>
     <string name="search_term_date">Around <xliff:g id="day">%s</xliff:g></string>
+    <!-- The same as parts of one sentence, "restart from Marta Ruiz in mobile with a link". The value has to stay at the end. -->
+    <string name="search_linked_from">from <xliff:g id="person">%s</xliff:g></string>
+    <string name="search_linked_not_from">not from <xliff:g id="person">%s</xliff:g></string>
+    <string name="search_linked_mentioning">mentioning <xliff:g id="person">%s</xliff:g></string>
+    <string name="search_linked_not_mentioning">not mentioning <xliff:g id="person">%s</xliff:g></string>
+    <string name="search_linked_in">in <xliff:g id="place">%s</xliff:g></string>
+    <string name="search_linked_not_in">not in <xliff:g id="place">%s</xliff:g></string>
+    <string name="search_linked_only_in">only in <xliff:g id="place">%s</xliff:g></string>
+    <string name="search_linked_in_topic">in the topic <xliff:g id="topic">%s</xliff:g></string>
+    <string name="search_linked_not_in_topic">not in the topic <xliff:g id="topic">%s</xliff:g></string>
+    <string name="search_linked_dm">in direct messages with <xliff:g id="people">%s</xliff:g></string>
+    <string name="search_linked_not_dm">not in direct messages with <xliff:g id="people">%s</xliff:g></string>
+    <string name="search_linked_dm_including">in direct and group messages with <xliff:g id="people">%s</xliff:g></string>
+    <string name="search_linked_not_dm_including">not in direct or group messages with <xliff:g id="people">%s</xliff:g></string>
+    <string name="search_linked_with">with <xliff:g id="content">%s</xliff:g></string>
+    <string name="search_linked_without">without <xliff:g id="content">%s</xliff:g></string>
+    <string name="search_linked_id">with the message ID <xliff:g id="number">%s</xliff:g></string>
+    <string name="search_linked_near">around message <xliff:g id="number">%s</xliff:g></string>
+    <string name="search_linked_conversation">in the conversation of message <xliff:g id="number">%s</xliff:g></string>
+    <string name="search_linked_date">around <xliff:g id="day">%s</xliff:g></string>
+    <string name="search_linked_all_public">all public channels</string>
+    <string name="search_linked_public">public channels</string>
+    <string name="search_linked_all_web_public">all web-public channels</string>
+    <string name="search_linked_web_public">web-public channels</string>
+    <string name="search_linked_archived">archived channels</string>
+    <string name="search_linked_link">a link</string>
+    <string name="search_linked_image">an image</string>
+    <string name="search_linked_file">a file</string>
+    <string name="search_linked_reaction">a reaction</string>
+    <string name="search_linked_alerted">an alert word</string>
+    <string name="search_linked_direct">direct messages</string>
+    <string name="search_linked_starred">starred messages</string>
+    <string name="search_linked_unread">unread messages</string>
+    <string name="search_linked_read">read messages</string>
+    <string name="search_linked_muted_messages">muted messages</string>
+    <string name="search_linked_all">all messages</string>
+    <string name="search_linked_none">no messages</string>
+    <string name="search_linked_followed">followed topics</string>
+    <string name="search_linked_muted">muted topics</string>
+    <string name="search_linked_resolved">resolved topics</string>
+    <string name="search_linked_unresolved">unresolved topics</string>
     <!-- A channel and its topic, in words -->
     <string name="search_channel_topic"><xliff:g id="channel">%1$s</xliff:g> &gt; <xliff:g id="topic">%2$s</xliff:g></string>
     <string name="search_suggested_topic_channel">in <xliff:g id="channel">%s</xliff:g></string>
@@ -2126,6 +2167,13 @@
     <string name="debug_new_message_list_summary">People and channels together, the last used first</string>
     <string name="debug_new_message_sections">Sections</string>
     <string name="debug_new_message_sections_summary">Channels and people apart, by name</string>
+    <string name="debug_recent_searches">Recent searches</string>
+    <string name="debug_recent_searches_pills">Pills</string>
+    <string name="debug_recent_searches_pills_summary">Words as text, each filter as a pill</string>
+    <string name="debug_recent_searches_text">One text</string>
+    <string name="debug_recent_searches_text_summary">Words and filters as a sentence, cut after two lines</string>
+    <string name="debug_recent_searches_lines">One line per filter</string>
+    <string name="debug_recent_searches_lines_summary">Words as the title, filters below</string>
     <string name="debug_options">Options</string>
     <string name="debug_options_reset">Reset debug options</string>
     <string name="debug_test_notification">Test notifications in the message menu</string>

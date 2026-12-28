@@ -9,6 +9,7 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.newconversation.NewMessageLayout
 import dev.ondt.zulix.ui.person.ProfileLook
+import dev.ondt.zulix.ui.search.RecentSearchesLook
 
 /** The debug page's choices between two looks or motions of a part of the app. */
 @Composable
@@ -18,6 +19,7 @@ internal fun DebugVariants(settings: DebugSettings, viewModel: DebugViewModel) {
         SwitchMotionRow(settings.switchMotion, viewModel::choose)
         ProfileLookRow(settings.profileLook, viewModel::choose)
         NewMessageLayoutRow(settings.newMessageLayout, viewModel::choose)
+        RecentSearchesLookRow(settings.recentSearchesLook, viewModel::choose)
     }
 }
 
@@ -91,6 +93,33 @@ private fun NewMessageLayoutRow(selected: NewMessageLayout, onSelect: (NewMessag
             when (it) {
                 NewMessageLayout.ONE_LIST -> R.string.debug_new_message_list_summary
                 NewMessageLayout.SECTIONS -> R.string.debug_new_message_sections_summary
+            },
+        )
+    },
+)
+
+/** How a recent search is written on the start page of Search. */
+@Composable
+private fun RecentSearchesLookRow(selected: RecentSearchesLook, onSelect: (RecentSearchesLook) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.debug_recent_searches),
+    selected,
+    RecentSearchesLook.entries,
+    name = {
+        stringResource(
+            when (it) {
+                RecentSearchesLook.PILLS -> R.string.debug_recent_searches_pills
+                RecentSearchesLook.TEXT -> R.string.debug_recent_searches_text
+                RecentSearchesLook.LINES -> R.string.debug_recent_searches_lines
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        stringResource(
+            when (it) {
+                RecentSearchesLook.PILLS -> R.string.debug_recent_searches_pills_summary
+                RecentSearchesLook.TEXT -> R.string.debug_recent_searches_text_summary
+                RecentSearchesLook.LINES -> R.string.debug_recent_searches_lines_summary
             },
         )
     },

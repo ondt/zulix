@@ -31,39 +31,14 @@ import dev.ondt.zulix.ui.components.topicInText
 
 // A search in words instead of operators, for the recent searches and for TalkBack.
 
-/** One or two terms that are one thing, such as a channel and its topic, with what to call it. */
-internal class Phrase(val term: SearchTerm, val text: String, val name: NameInText? = null)
-
-/**
- * What a search mainly looks for, and the [rest], a line each, or null. [main] has the picture that goes with it ([SearchIcon]). A
- * [NAME] stands for each channel, alone or with its topic: those in the title and those in the rest.
- */
-internal class SearchInWords(
-    val main: SearchTerm?,
-    val title: String,
-    val rest: String?,
-    val titleNames: List<NameInText> = emptyList(),
-    val restNames: List<NameInText> = emptyList(),
-) {
+/** One or two terms that are one thing, such as a channel and its topic. A [NAME] stands for the [name], which is always at the end. */
+internal class Phrase(val term: SearchTerm, val text: String, val name: NameInText?, val linked: LinkedWords) {
     /** For TalkBack. */
-    val whole: String
-        get() = (titleNames + restNames).fold(listOfNotNull(title, rest?.replace("\n", ", ")).joinToString(", ")) { text, name ->
-            text.replaceFirst(NAME, name.text.text)
-        }
+    val spoken get() = if (name == null) text else text.replaceFirst(NAME, name.text.text)
 }
 
-/** "restart" with "In mobile" and "From Marta Ruiz", or "From Jonas Weber" with "Has a picture". */
-internal fun List<SearchTerm>.inWords(resources: Resources, realm: RealmState, topicsFollowChannel: Boolean = true): SearchInWords {
-    val phrases = phrases(resources, realm, topicsFollowChannel).sortedBy { it.term.rank }
-    val first = phrases.firstOrNull() ?: return SearchInWords(null, "", null)
-    return SearchInWords(
-        first.term,
-        first.text,
-        phrases.drop(1).joinToString("\n") { it.text }.ifEmpty { null },
-        listOfNotNull(first.name),
-        phrases.drop(1).mapNotNull { it.name },
-    )
-}
+/** A term as part of a sentence, "from Marta Ruiz", which ends with the [value]. */
+internal class LinkedWords(val text: String, val value: String)
 
 /** What to say first: the words looked for, then who, where, and the rest. What's left out comes last. */
 private val SearchTerm.rank
@@ -79,30 +54,39 @@ private val SearchTerm.rank
         }
     }
 
-/** Each of the terms in words, with a channel and its topic as one. */
-internal fun List<SearchTerm>.phrases(resources: Resources, realm: RealmState, topicsFollowChannel: Boolean): List<Phrase> {
+/** Each of the terms in words, with a channel and its topic as one: first the words looked for, then the filters. */
+internal fun List<SearchTerm>.phrases(resources: Resources, realm: RealmState, topicsFollowChannel: Boolean = true): List<Phrase> {
     val archived = resources.getString(R.string.archived_mark)
 
+    // Holding a search is for the search itself, so its names have no sheets.
     fun phrase(term: SearchTerm) = Phrase(
         term,
         term.inWords(resources, realm),
-        (term as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }?.let { channelInText(it, archived) },
+        (term as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }?.let { channelInText(it, archived).copy(held = null) },
+        term.linked(resources, realm),
     )
 
     val channel = firstNotNullOfOrNull { term -> (term as? SearchTerm.InChannel)?.takeIf { !it.isNegated } }
     val topic = firstNotNullOfOrNull { term -> (term as? SearchTerm.Topic)?.takeIf { !it.isNegated } }
-    if (channel == null || topic == null) return map(::phrase)
+    if (channel == null || topic == null) return map(::phrase).sortedBy { it.term.rank }
     val name = realm.topicName(topic.topic)
-    val place = topicInText(Conversation.Topic(channel.channelId, topic.topic), realm, archived, topicsFollowChannel)
+    val place = topicInText(Conversation.Topic(channel.channelId, topic.topic), realm, archived, topicsFollowChannel)?.copy(held = null)
     val unknown = resources.getString(R.string.search_channel_topic, resources.getString(R.string.unknown_channel), name)
     val placeText = if (place == null) unknown else NAME
     return mapNotNull {
         when {
             it === topic -> null
-            it === channel -> Phrase(channel, resources.getString(R.string.search_term_in_channel, placeText), place)
+
+            it === channel -> Phrase(
+                channel,
+                resources.getString(R.string.search_term_in_channel, placeText),
+                place,
+                LinkedWords(resources.getString(R.string.search_linked_in, placeText), placeText),
+            )
+
             else -> phrase(it)
         }
-    }
+    }.sortedBy { it.term.rank }
 }
 
 private fun RealmState.channelName(id: Int, resources: Resources): String =
@@ -170,6 +154,83 @@ private fun SearchTerm.inWords(resources: Resources, realm: RealmState): String 
     }
 }
 
+/** Every term as part of a sentence, "restart from Marta Ruiz in mobile". */
+private fun SearchTerm.linked(resources: Resources, realm: RealmState): LinkedWords {
+    fun link(@StringRes wanted: Int, @StringRes unwanted: Int, value: String) =
+        LinkedWords(resources.getString(if (isNegated) unwanted else wanted, value), value)
+
+    fun text(@StringRes id: Int) = resources.getString(id)
+    fun inside(value: String) = link(R.string.search_linked_in, R.string.search_linked_not_in, value)
+    fun having(@StringRes value: Int) = link(R.string.search_linked_with, R.string.search_linked_without, text(value))
+
+    /** For what has a name of its own when it's negated. */
+    fun inEither(@StringRes wanted: Int, @StringRes unwanted: Int) =
+        link(R.string.search_linked_in, R.string.search_linked_in, text(if (isNegated) unwanted else wanted))
+
+    fun person(id: Int, @StringRes you: Int) = if (id == realm.selfUserId) text(you) else realm.userName(id)
+    fun people(ids: List<Int>) = ids.joinToString(", ") { person(it, R.string.search_term_yourself) }
+    fun mentioning(name: String) = link(R.string.search_linked_mentioning, R.string.search_linked_not_mentioning, name)
+    return when (this) {
+        is SearchTerm.Words -> LinkedWords(if (isNegated) resources.getString(R.string.search_linked_without, text) else text, text)
+
+        is SearchTerm.InChannel -> inside(realm.channelName(channelId, resources))
+
+        is SearchTerm.Topic -> link(R.string.search_linked_in_topic, R.string.search_linked_not_in_topic, realm.topicName(topic))
+
+        is SearchTerm.Channels -> inside(
+            text(
+                when (kind) {
+                    ChannelsKind.PUBLIC -> if (isNegated) R.string.search_linked_public else R.string.search_linked_all_public
+                    ChannelsKind.WEB_PUBLIC -> if (isNegated) R.string.search_linked_web_public else R.string.search_linked_all_web_public
+                    ChannelsKind.ARCHIVED -> R.string.search_linked_archived
+                },
+            ),
+        )
+
+        is SearchTerm.Dm -> link(R.string.search_linked_dm, R.string.search_linked_not_dm, people(userIds))
+
+        is SearchTerm.DmIncluding -> link(R.string.search_linked_dm_including, R.string.search_linked_not_dm_including, people(userIds))
+
+        is SearchTerm.Sender ->
+            link(R.string.search_linked_from, R.string.search_linked_not_from, person(userId, R.string.search_term_you))
+
+        is SearchTerm.Mentions -> mentioning(person(userId, R.string.search_term_you))
+
+        is SearchTerm.Has -> having(
+            when (kind) {
+                HasKind.LINK -> R.string.search_linked_link
+                HasKind.IMAGE -> R.string.search_linked_image
+                HasKind.ATTACHMENT -> R.string.search_linked_file
+                HasKind.REACTION -> R.string.search_linked_reaction
+            },
+        )
+
+        is SearchTerm.Is -> when (kind) {
+            IsKind.DM -> inside(text(R.string.search_linked_direct))
+            IsKind.STARRED -> inside(text(R.string.search_linked_starred))
+            IsKind.MENTIONED -> mentioning(text(R.string.search_term_you))
+            IsKind.FOLLOWED -> inside(text(R.string.search_linked_followed))
+            IsKind.ALERTED -> having(R.string.search_linked_alerted)
+            IsKind.UNREAD -> inEither(R.string.search_linked_unread, R.string.search_linked_read)
+            IsKind.MUTED -> inside(text(R.string.search_linked_muted))
+            IsKind.RESOLVED -> inEither(R.string.search_linked_resolved, R.string.search_linked_unresolved)
+        }
+
+        is SearchTerm.In -> when (kind) {
+            InKind.HOME -> link(R.string.search_linked_without, R.string.search_linked_only_in, text(R.string.search_linked_muted_messages))
+            InKind.ALL -> inEither(R.string.search_linked_all, R.string.search_linked_none)
+        }
+
+        is SearchTerm.Id -> "$messageId".let { link(R.string.search_linked_id, R.string.search_linked_id, it) }
+
+        is SearchTerm.Near -> "$messageId".let { link(R.string.search_linked_near, R.string.search_linked_near, it) }
+
+        is SearchTerm.With -> "$messageId".let { link(R.string.search_linked_conversation, R.string.search_linked_conversation, it) }
+
+        is SearchTerm.Date -> Times.longDate(day).let { link(R.string.search_linked_date, R.string.search_linked_date, it) }
+    }
+}
+
 internal val OpenOperator.icon: Int
     @DrawableRes get() = when (operator) {
         "channel", "channels" -> R.drawable.ic_symbol_tag
@@ -232,8 +293,3 @@ internal fun SearchIcon(term: SearchTerm?, realm: RealmState, size: Dp, iconSize
             )
         }
     }
-
-/** Of a recent search. A channel has its symbol in the text. */
-@Composable
-internal fun SearchIcon(term: SearchTerm?, realm: RealmState) =
-    SearchIcon(term.takeIf { it !is SearchTerm.InChannel }, realm, 24.dp, 24.dp, R.drawable.ic_symbol_history)

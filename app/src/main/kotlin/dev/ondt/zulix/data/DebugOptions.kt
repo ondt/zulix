@@ -16,6 +16,7 @@ import dev.ondt.zulix.data.debug.Simulation
 import dev.ondt.zulix.ui.channel.SwitchMotion
 import dev.ondt.zulix.ui.newconversation.NewMessageLayout
 import dev.ondt.zulix.ui.person.ProfileLook
+import dev.ondt.zulix.ui.search.RecentSearchesLook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +61,7 @@ data class DebugSettings(
     val switchMotion: SwitchMotion = SwitchMotion.SMALL,
     val newMessageLayout: NewMessageLayout = NewMessageLayout.ONE_LIST,
     val profileLook: ProfileLook = ProfileLook.PAGE,
+    val recentSearchesLook: RecentSearchesLook = RecentSearchesLook.PILLS,
 ) {
     /** Nothing under the main switch differs from how it was at first. */
     val isDefault get() = this == DebugSettings(isOn = isOn)
@@ -144,6 +146,8 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
 
     fun choose(layout: NewMessageLayout) = change { it[NEW_MESSAGE_LAYOUT] = layout.name }
 
+    fun choose(look: RecentSearchesLook) = change { it[RECENT_SEARCHES_LOOK] = look.name }
+
     fun setSimulationForNextStart(isWanted: Boolean) = change { it[SIMULATION_NEXT_START] = isWanted }
 
     /** For when it would be in the way, as at a logout, with no way to the debug page to end it. */
@@ -195,6 +199,7 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
         animationSpeed = stored[ANIMATION_SPEED]?.takeIf { it in AnimationSpeeds } ?: 1f,
         newMessageLayout = NewMessageLayout.entries.find { it.name == stored[NEW_MESSAGE_LAYOUT] } ?: NewMessageLayout.ONE_LIST,
         profileLook = ProfileLook.entries.find { it.name == stored[PROFILE_LOOK] } ?: ProfileLook.PAGE,
+        recentSearchesLook = RecentSearchesLook.entries.find { it.name == stored[RECENT_SEARCHES_LOOK] } ?: RecentSearchesLook.PILLS,
         switchMotion = SwitchMotion.entries.find { it.name == stored[SWITCH_MOTION] } ?: SwitchMotion.SMALL,
     )
 
@@ -218,11 +223,12 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
         private val SIMULATION_NEXT_START = booleanPreferencesKey("simulation_next_start")
 
         /** Of the variants, each the name of an enum's entry. */
-        internal val VARIANT_NAMES get() = setOf(SWITCH_MOTION.name, PROFILE_LOOK.name, NEW_MESSAGE_LAYOUT.name)
+        internal val VARIANT_NAMES get() = setOf(SWITCH_MOTION.name, PROFILE_LOOK.name, NEW_MESSAGE_LAYOUT.name, RECENT_SEARCHES_LOOK.name)
         const val SPEED_NAME = "animation_speed"
         private val ANIMATION_SPEED = floatPreferencesKey(SPEED_NAME)
         private val NEW_MESSAGE_LAYOUT = stringPreferencesKey("new_message_layout")
         private val PROFILE_LOOK = stringPreferencesKey("profile_look")
+        private val RECENT_SEARCHES_LOOK = stringPreferencesKey("recent_searches_look")
         private val SWITCH_MOTION = stringPreferencesKey("switch_motion")
     }
 }

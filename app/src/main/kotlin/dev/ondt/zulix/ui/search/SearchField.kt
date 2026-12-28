@@ -333,7 +333,7 @@ private fun Pill(
 ) {
     val colors = MaterialTheme.colorScheme
     val resources = LocalResources.current
-    val inWords = remember(pill, realm, resources) { listOf(pill).inWords(resources, realm).whole }
+    val inWords = remember(pill, realm, resources) { listOf(pill).phrases(resources, realm).single().spoken }
     val style = MaterialTheme.typography.bodyLarge
     val people = pill.people
     val hold = rememberHold(held)

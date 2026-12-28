@@ -52,6 +52,7 @@ import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.newconversation.NewMessageLayout
 import dev.ondt.zulix.ui.person.ProfileLook
+import dev.ondt.zulix.ui.search.RecentSearchesLook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -100,6 +101,8 @@ class DebugViewModel @Inject constructor(
     fun choose(look: ProfileLook) = options.choose(look)
 
     fun choose(layout: NewMessageLayout) = options.choose(layout)
+
+    fun choose(look: RecentSearchesLook) = options.choose(look)
 
     fun setAnimationSpeed(speed: Float) = options.setAnimationSpeed(speed)
 
