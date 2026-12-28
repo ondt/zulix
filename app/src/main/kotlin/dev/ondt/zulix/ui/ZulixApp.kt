@@ -970,6 +970,7 @@ private fun LoggedInApp(
                                     // It may be created just as you go back yourself.
                                     onClose = { if (backStack.lastOrNull() == screen) back() },
                                     onCreated = { channelId ->
+                                        noticesModel.onChannelCreated(channelId)
                                         if (backStack.lastOrNull() == screen) {
                                             back()
                                             navigate(Screen.ChannelTopics(channelId))

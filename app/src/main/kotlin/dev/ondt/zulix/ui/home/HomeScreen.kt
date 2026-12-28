@@ -677,7 +677,7 @@ private fun MoreTab(
     onOpen: (HomeView) -> Unit,
     onNavigate: (Screen) -> Unit,
 ) = Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 4.dp)) {
-    val notice = rememberNotice()
+    val notice = rememberNotice(HomeView.MORE)
     val height = remember(notice) { intArrayOf(0) }
     Column(
         Modifier.onSizeChanged {

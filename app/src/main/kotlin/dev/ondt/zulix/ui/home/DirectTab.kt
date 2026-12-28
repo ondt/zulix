@@ -193,7 +193,7 @@ internal fun DirectTab(
         }
     }
 
-    val notice = rememberNotice()
+    val notice = rememberNotice(HomeView.DIRECT)
     // Not read in the list below, which is only made again when what it captures changes.
     val shownNotice = notice?.takeUnless { it.isDone }
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {

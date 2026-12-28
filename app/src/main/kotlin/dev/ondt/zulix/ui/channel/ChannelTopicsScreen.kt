@@ -99,6 +99,10 @@ import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.countReader
 import dev.ondt.zulix.ui.home.key
 import dev.ondt.zulix.ui.newconversation.WithComposeMenu
+import dev.ondt.zulix.ui.notices.NoticePart
+import dev.ondt.zulix.ui.notices.OpenNotice
+import dev.ondt.zulix.ui.notices.noticeItem
+import dev.ondt.zulix.ui.notices.rememberNotice
 import dev.ondt.zulix.ui.orPlace
 import dev.ondt.zulix.ui.rememberMorphSpot
 import dev.ondt.zulix.ui.rememberNow
@@ -549,6 +553,7 @@ private fun ChannelTopicsContent(
                     ChannelTopicsList(
                         page,
                         state,
+                        rememberNotice(channelId),
                         listState,
                         if (canStart) bottom + withButton else bottom + maxOf(ListEnd, noticeRoomOnceShown(status)),
                         // As much as is there with the button for a new topic, so that at the list's end, the rows stay where they are
@@ -593,6 +598,7 @@ private fun Modifier.leaveAtEnd(room: Density.() -> Int) = layout { measurable, 
 private fun ChannelTopicsList(
     page: ChannelPage,
     state: ChannelTopicsUiState?,
+    notice: OpenNotice?,
     listState: LazyListState,
     bottomPadding: Dp,
     /** More than that below the last row while it's there, less the higher the banner is. */
@@ -618,11 +624,15 @@ private fun ChannelTopicsList(
             LoadingSpinner()
         }
 
-        !state.hasTopics -> EmptyState(
-            R.drawable.ic_symbol_topic,
-            stringResource(R.string.topics_empty),
-            bottomPadding = bottomPadding,
-        )
+        !state.hasTopics -> Column {
+            NoticePart(notice, Modifier.padding(top = 4.dp))
+            EmptyState(
+                R.drawable.ic_symbol_topic,
+                stringResource(R.string.topics_empty),
+                Modifier.weight(1f),
+                bottomPadding = bottomPadding,
+            )
+        }
 
         groups.isEmpty() -> EmptyState(
             R.drawable.ic_symbol_filter_alt,
@@ -640,6 +650,7 @@ private fun ChannelTopicsList(
             val realm = rememberRealmWithoutChannels(state.realm)
             // Once the line about the rest was there, its room stays: at the end of the list, the rows would move down into it.
             var restHeight by remember { mutableIntStateOf(0) }
+            val shownNotice = notice?.takeUnless { it.isDone }
             SteadyColumn(
                 Modifier.fillMaxSize(),
                 listState,
@@ -648,6 +659,7 @@ private fun ChannelTopicsList(
                 },
                 rememberSlices(listState, page.orPlace),
             ) {
+                noticeItem(shownNotice)
                 for ((section, rows) in groups) {
                     item(key = section, contentType = "heading") {
                         GroupHeading(stringResource(section.title), animatedRow(), isProminent = section == TopicSection.NEW)

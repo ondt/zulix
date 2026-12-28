@@ -227,7 +227,7 @@ internal fun ChannelsTab(
         SubscribedRow(row, tap, shapes, hidesCounts, open, onMenu) { reader.read(row.channel, row.counted) }
     }
 
-    val notice = rememberNotice()
+    val notice = rememberNotice(HomeView.CHANNELS)
     // Not read in the list below, which is only made again when what it captures changes.
     val shownNotice = notice?.takeUnless { it.isDone }
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {

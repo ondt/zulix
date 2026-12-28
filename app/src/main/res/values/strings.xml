@@ -86,6 +86,12 @@
     <string name="notice_fields">Your profile is missing required fields</string>
     <string name="notice_fields_about">Required by your organization: <xliff:g id="fields" example="Pronouns, Team">%s</xliff:g></string>
     <string name="notice_fields_edit">Edit your profile</string>
+    <string name="notice_inbox">Welcome to your inbox</string>
+    <string name="notice_inbox_about">The Inbox lists conversations with unread messages, grouped by channel. Each topic in a channel is a separate conversation. A conversation you\'ve read leaves the Inbox and stays in Recent.</string>
+    <string name="notice_recent">Welcome to recent conversations</string>
+    <string name="notice_recent_about">Recent lists all your conversations, read and unread, with the latest first. Each topic in a channel is a separate conversation.</string>
+    <string name="notice_channel">Channel created</string>
+    <string name="notice_channel_about">To see the subscribers and settings of %s, tap its name in the top bar.</string>
     <!-- While what an earlier start saved shows, until the server says what changed. -->
     <string name="updating">Checking for new messages…</string>
     <!-- What TalkBack says for a loading spinner and the lines under it, which it doesn't read. -->

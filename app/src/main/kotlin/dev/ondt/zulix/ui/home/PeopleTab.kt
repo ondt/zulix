@@ -147,7 +147,7 @@ internal fun PeopleTab(listPadding: PaddingValues, onNavigate: (Screen) -> Unit,
         onNavigate(conversation.toScreen(isFromList = true))
     }
     val onView = { viewModel.isViewOpen = true }
-    val notice = rememberNotice()
+    val notice = rememberNotice(HomeView.PEOPLE)
     // Not read in the list below, which is only made again when what it captures changes.
     val shownNotice = notice?.takeUnless { it.isDone }
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {

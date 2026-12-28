@@ -13,13 +13,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.AccountSetting
 import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.ProfileField
@@ -29,13 +32,19 @@ import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.NoticeCard
 import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.TextWithNames
 import dev.ondt.zulix.ui.components.animatedRow
+import dev.ondt.zulix.ui.components.channelInText
+import dev.ondt.zulix.ui.home.HomeView
 import dev.ondt.zulix.ui.home.WelcomeBack
 import dev.ondt.zulix.ui.settings.isOther
 import dev.ondt.zulix.ui.settings.zoneName
+import kotlinx.coroutines.launch
+import java.io.IOException
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -46,6 +55,14 @@ internal sealed interface Notice {
 
     /** Names of what the organization requires in a profile. */
     data class MissingFields(val names: List<String>) : Notice
+
+    /** Explains something once, in whichever Zulip app comes first. The server keeps that it did, by the name of the [step]. */
+    sealed class Intro(val step: String) : Notice
+    data object InboxIntro : Intro("intro_inbox_view_modal")
+    data object RecentIntro : Intro("intro_recent_view_modal")
+
+    /** To the first channel you created. */
+    data class ChannelIntro(val channelId: Int) : Intro("first_stream_created_banner")
 }
 
 /** A [notice] in a list that has opened. It stays as it is until it's answered or closed, whatever changes meanwhile. */
@@ -64,6 +81,7 @@ class AccountNoticesViewModel @Inject constructor(
     private val login = shown.get()
     private val session = login.session
     private val account = login.account.key
+    internal val realm = session.state
 
     /** What was answered, as the server may not know yet when the next list opens. */
     private val answered = HashSet<Notice>()
@@ -84,12 +102,12 @@ class AccountNoticesViewModel @Inject constructor(
 
     override fun onCleared() = ProcessLifecycleOwner.get().lifecycle.removeObserver(onReturn)
 
-    /** For a list that opens now: the most important one, if any. */
-    internal fun next(): OpenNotice? {
+    /** For [view], which opens now: the most important one, if any. */
+    internal fun next(view: HomeView): OpenNotice? {
         val realm = session.state.value ?: return null
         // One thing at a time.
         if (welcomeBack.isExpected(account)) return null
-        return (zone(realm) ?: missingFields(realm))?.let(::OpenNotice)
+        return (zone(realm) ?: missingFields(realm) ?: intro(realm, view))?.let(::OpenNotice)
     }
 
     private fun zone(realm: RealmState): Notice? {
@@ -104,12 +122,43 @@ class AccountNoticesViewModel @Inject constructor(
         return if (closed.isClosed(account, FIELDS)) null else Notice.MissingFields(fields.map { it.name })
     }
 
-    /** Closing isn't refusing for good. */
+    private fun intro(realm: RealmState, view: HomeView): Notice? {
+        val intro = when (view) {
+            HomeView.INBOX -> Notice.InboxIntro
+            HomeView.RECENT -> Notice.RecentIntro
+            else -> return null
+        }
+        return intro.takeIf { it.step in realm.onboardingSteps && it !in answered }
+    }
+
+    /** In the list of topics of the channel you've just created, if it's the first one. */
+    internal var channelIntro by mutableStateOf<OpenNotice?>(null)
+        private set
+
+    fun onChannelCreated(channelId: Int) {
+        val intro = Notice.ChannelIntro(channelId)
+        if (intro.step in session.state.value?.onboardingSteps.orEmpty()) channelIntro = OpenNotice(intro)
+    }
+
+    /** If the server doesn't get to know, it shows once more after a restart. */
+    private fun markRead(intro: Notice.Intro) {
+        answered += intro
+        viewModelScope.launch {
+            try {
+                session.api.markOnboardingStepRead(intro.step)
+            } catch (_: IOException) {
+            } catch (_: ZulipException) {
+            }
+        }
+    }
+
+    /** What's explained was read. The others come back after a while, as closing isn't refusing for good. */
     internal fun close(open: OpenNotice) {
         open.isDone = true
-        when (open.notice) {
+        when (val notice = open.notice) {
             is Notice.Zone -> closed.onClosed(account, ZONE)
             is Notice.MissingFields -> closed.onClosed(account, FIELDS)
+            is Notice.Intro -> markRead(notice)
         }
     }
 
@@ -149,11 +198,16 @@ internal fun RealmState.missingFields(): List<ProfileField> {
  * nothing comes above rows you're looking at.
  */
 @Composable
-internal fun rememberNotice(): OpenNotice? {
+internal fun rememberNotice(view: HomeView): OpenNotice? {
     val notices = LocalAccountNotices.current ?: return null
     val openings = LocalPlace.current?.returns
-    return remember(notices, openings, notices.viewModel.returns) { notices.viewModel.next() }
+    return remember(notices, view, openings, notices.viewModel.returns) { notices.viewModel.next(view) }
 }
+
+/** What to say at the top of a channel's list of topics. */
+@Composable
+internal fun rememberNotice(channelId: Int): OpenNotice? =
+    LocalAccountNotices.current?.viewModel?.channelIntro?.takeIf { (it.notice as Notice.ChannelIntro).channelId == channelId }
 
 /** The first item of a list, above anything else in it. */
 internal fun LazyListScope.noticeItem(open: OpenNotice?, modifier: Modifier = Modifier) {
@@ -201,5 +255,20 @@ private fun OpenNoticeCard(open: OpenNotice, modifier: Modifier) {
                 MainButton(stringResource(R.string.notice_fields_edit), { notices.onNavigate(Screen.EditProfile(showsMissing = true)) })
             },
         ) { Text(stringResource(R.string.notice_fields_about, notice.names.joinToString())) }
+
+        is Notice.InboxIntro -> NoticeCard(stringResource(R.string.notice_inbox), modifier, onClose = onClose) {
+            Text(stringResource(R.string.notice_inbox_about))
+        }
+
+        is Notice.RecentIntro -> NoticeCard(stringResource(R.string.notice_recent), modifier, onClose = onClose) {
+            Text(stringResource(R.string.notice_recent_about))
+        }
+
+        is Notice.ChannelIntro -> NoticeCard(stringResource(R.string.notice_channel), modifier, onClose = onClose) {
+            val realm by viewModel.realm.collectAsStateWithLifecycle()
+            realm?.channel(notice.channelId)?.let {
+                TextWithNames(AnnotatedString(stringResource(R.string.notice_channel_about, NAME)), listOf(channelInText(it)))
+            }
+        }
     }
 }

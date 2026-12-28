@@ -152,7 +152,7 @@ internal fun InboxTab(
     val presenceOf: (User) -> PresenceStatus? = remember(current) { { current?.value?.of(it) } }
     SheetFor(held) { open, onDismiss -> ConversationSheet(open, state.realm, onNavigate, onDismiss) }
     if (viewModel.isInboxViewOpen) InboxViewSheet(state, lists, viewModel) { viewModel.isInboxViewOpen = false }
-    val notice = rememberNotice()
+    val notice = rememberNotice(HomeView.INBOX)
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
         InboxFilterStrip(state.inboxView, viewModel)
         if (inbox.isEmpty && found == null && !view.isNarrowed) {
