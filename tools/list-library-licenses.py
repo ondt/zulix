@@ -28,6 +28,7 @@ LICENSES = {
     "Apache-2.0": "Apache-2.0",
     "Apache 2.0": "Apache-2.0",
     "The MIT License": "MIT",
+    "MIT License": "MIT",
     "MIT": "MIT",
     "BSD-3-Clause": "BSD-3-Clause",
     "Go License": "BSD-3-Clause",
@@ -47,6 +48,7 @@ NOTES = {
     "org.checkerframework:checker-qual": "checker-qual-MIT.txt",
     "org.jsoup:jsoup": "jsoup-MIT.txt",
     "org.slf4j:slf4j-api": "slf4j-MIT.txt",
+    "com.nulab-inc:zxcvbn": "zxcvbn4j-MIT.txt",
     "androidx.datastore:datastore-preferences-external-protobuf":
         "Protocol Buffers by Google, protobuf-BSD-3-Clause.txt",
     "com.google.re2j:re2j": "re2j-BSD-3-Clause.txt",

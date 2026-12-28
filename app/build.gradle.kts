@@ -39,6 +39,7 @@ android {
     // Zulix is in English only, so the libraries' own translations go too: no German date picker or
     // "Navigate up" label in an English app.
     androidResources { localeFilters += "en" }
+    packaging { resources { excludes += "com/nulabinc/zxcvbn/messages_*.properties" } }
 
     signingConfigs {
         // The dev key, committed on purpose so every machine and the Nix build sign the same way, and so a
@@ -328,6 +329,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.reorderable)
+    implementation(libs.zxcvbn)
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
     implementation(libs.coil.network.okhttp)

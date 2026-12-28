@@ -227,6 +227,11 @@
         <item quantity="one">At most <xliff:g id="count">%d</xliff:g> character</item>
         <item quantity="other">At most <xliff:g id="count">%d</xliff:g> characters</item>
     </plurals>
+    <string name="login_password_weak">Too weak</string>
+    <string name="login_password_weak_because">Too weak. <xliff:g id="reason" example="This is a very common password.">%s</xliff:g></string>
+    <string name="login_password_accepted">Strong enough</string>
+    <!-- Read out for the bar that shows how hard the new password is to guess -->
+    <string name="login_password_strength">Password strength</string>
     <string name="login_password_forgot">Forgot password?</string>
     <string name="login_password_changed">Password changed</string>
     <string name="login_two_factor">Two-factor authentication</string>

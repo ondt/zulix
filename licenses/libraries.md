@@ -304,6 +304,7 @@ each one's POM names. Made by tools/list-library-licenses.py.
 
 ## MIT License
 
+- com.nulab-inc:zxcvbn 1.9.0 (zxcvbn4j-MIT.txt)
 - org.checkerframework:checker-qual 3.43.0 (checker-qual-MIT.txt)
 - org.jsoup:jsoup 1.24.1 (jsoup-MIT.txt)
 - org.slf4j:slf4j-api 2.0.20 (slf4j-MIT.txt)

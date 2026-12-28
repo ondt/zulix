@@ -224,6 +224,12 @@ class ZulixColors internal constructor(private val palette: Palette) {
     val presenceOffline = palette.outline
     val presenceDeactivated = palette.outline
 
+    /** The bar of a password the server takes. The darker green, for 3:1 on [strengthTrack]. */
+    val strongPassword = palette.green
+
+    /** The rest of that bar. */
+    val strengthTrack = palette.line
+
     // Channels, whose colors people choose from more than the palette has.
 
     /** The tint behind a symbol in [icon], where it stands alone: the page with some of it. */

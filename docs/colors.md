@@ -22,7 +22,7 @@ The values are in OKLCH steps, so change one only together with its neighbors.
 | raisedMore | one step further: fields in dialogs, buttons that are off, floating notes, suggestions, menus on dark |
 | unread, unreadMore | a row with something unread, and a shape on it, such as the unread number |
 | unreadMark | what's new: the strip beside a message, the dot of another organization, counters on tabs |
-| line | thin lines: dividers, quotes, tables, spoilers |
+| line | thin lines: dividers, quotes, tables, spoilers; the rest of the bar of a password's strength |
 | outline | edges that matter, and neutral marks: offline, bots, boxes to tick |
 | mutedText, mutedIcon | what's muted, without any hue |
 | strongText, text, quietText | names and titles; the first level; the second level, also for icons |
@@ -35,7 +35,7 @@ The values are in OKLCH steps, so change one only together with its neighbors.
 | red, redTint | what deletes or has failed, and behind it |
 | amber, amberMark, amberTint | a warning; idle; behind warnings and found words |
 | star | starred messages |
-| green, greenMark, greenTint | what was added; active; behind what was added |
+| green, greenMark, greenTint | what was added, a password that's strong enough; active; behind what was added |
 | teal, tealTint, tealFill | groups and votes; a message that mentions a group; a group's pill and your vote |
 | blue | links in messages, and in topic names where those are links (topic bars and a topic's top bar) |
 | chartBlue, chartYellow, chartRed | lines and bars in charts: everyone or all people, bots, you. Apart also for the color-blind, and never for text |

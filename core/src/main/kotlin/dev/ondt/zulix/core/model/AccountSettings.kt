@@ -166,6 +166,8 @@ data class AccountRules(
     val hasPasswords: Boolean = false,
     val minPasswordLength: Int = 0,
     val maxPasswordLength: Int = Int.MAX_VALUE,
+    /** How many guesses a new password has to stand, as zxcvbn counts them. */
+    val minPasswordGuesses: Long = 0,
     /** How big a new profile picture can be, in MiB. */
     val maxAvatarSize: Int = 5,
     /** Whether the server sends notifications to phones. */

@@ -3,8 +3,10 @@ package dev.ondt.zulix.ui.settings
 import android.content.ClipData
 import android.content.ClipDescription
 import android.os.PersistableBundle
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -213,7 +216,10 @@ private fun EmailDialog(viewModel: LoginSettingsViewModel, onSent: (String) -> U
 @Composable
 private fun PasswordDialog(rules: AccountRules, viewModel: LoginSettingsViewModel, onDismiss: () -> Unit) {
     val request = viewModel.request
-    val new = viewModel.newPassword.text
+    val new = viewModel.newPassword.text.toString()
+    val strength by rememberStrength(new, rules)
+    // While a longer one is being measured, what was said of the one before stays.
+    val isWeak = new.isNotEmpty() && strength?.isAccepted == false
     val problem = when {
         new.isEmpty() -> null
 
@@ -222,6 +228,10 @@ private fun PasswordDialog(rules: AccountRules, viewModel: LoginSettingsViewMode
 
         new.length > rules.maxPasswordLength ->
             pluralStringResource(R.plurals.login_password_long, rules.maxPasswordLength, rules.maxPasswordLength)
+
+        isWeak ->
+            strength?.warning?.let { stringResource(R.string.login_password_weak_because, it) }
+                ?: stringResource(R.string.login_password_weak)
 
         else -> null
     }
@@ -252,7 +262,20 @@ private fun PasswordDialog(rules: AccountRules, viewModel: LoginSettingsViewMode
                     viewModel.newPassword,
                     stringResource(R.string.login_password_new),
                     Modifier.fillMaxWidth().semantics { contentType = ContentType.NewPassword },
-                    supportingText = problem?.let { { Text(it) } },
+                    supportingText = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StrengthBar(strength, Modifier.padding(top = 4.dp))
+                            val accepted = if (new.isNotEmpty() &&
+                                strength?.isAccepted == true
+                            ) {
+                                stringResource(R.string.login_password_accepted)
+                            } else {
+                                ""
+                            }
+                            // Room for the longest is always there, so that nothing below moves while typing.
+                            Text(problem ?: accepted, minLines = 2)
+                        }
+                    },
                     isError = problem != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     onKeyboardAction = { save() },
