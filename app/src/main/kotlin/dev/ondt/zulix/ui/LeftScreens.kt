@@ -107,7 +107,8 @@ class LeftScreens private constructor(private val left: List<Left>) {
                 is Screen.GroupPermissions, is Screen.GroupWhoCan, is Screen.GroupWhoElseCan, is Screen.AddGroupMembers,
                 Screen.AddEmoji,
                 is Screen.Invite, is Screen.InviteChannels, is Screen.InviteGroups,
-                is Screen.NewConversation, is Screen.NewTopic, is Screen.Search, is Screen.MoveMessages, is Screen.AddOrganization,
+                is Screen.NewConversation, is Screen.NewTopic, is Screen.Search, is Screen.AllTopics,
+                is Screen.MoveMessages, is Screen.AddOrganization,
                 is Screen.MediaViewer, is Screen.EditHistory, is Screen.LicenseText,
                 -> false
 

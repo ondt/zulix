@@ -272,7 +272,10 @@
     <!-- The screen with the channels you aren't subscribed to -->
     <string name="channels_browse">Browse channels</string>
     <!-- Below the channels of yours that what's typed finds -->
-    <string name="channels_browse_named">Browse others with “<xliff:g id="text">%s</xliff:g>”</string>
+    <string name="topics_search_named">Search all topics for “<xliff:g id="text">%s</xliff:g>”</string>
+    <string name="topics_search">Search all topics</string>
+    <string name="topics_search_text">Finds topics by name in every channel you\'re subscribed to. Enter at least 2 characters.</string>
+    <string name="channels_browse_named">Browse other channels with “<xliff:g id="text">%s</xliff:g>”</string>
     <string name="channels_find">Find a channel</string>
     <!-- Above the found channels. -->
     <string name="channels_not_subscribed">Not subscribed</string>

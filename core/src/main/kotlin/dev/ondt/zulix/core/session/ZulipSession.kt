@@ -35,6 +35,7 @@ import dev.ondt.zulix.core.store.Change
 import dev.ondt.zulix.core.store.HistoryLimits
 import dev.ondt.zulix.core.store.InMemoryMessageDb
 import dev.ondt.zulix.core.store.LIVE
+import dev.ondt.zulix.core.store.ListedTopic
 import dev.ondt.zulix.core.store.MessageCodec
 import dev.ondt.zulix.core.store.MessageDb
 import dev.ondt.zulix.core.store.MessageFlags
@@ -2467,9 +2468,10 @@ class ZulipSession(
      * Fetches the channel's list of topics, unless this connection did and events have kept it
      * current since: in a channel you're in, and as long as nothing made it stale. One fetch at
      * a time per channel. With [learn], also learns which of the channel's messages reached you,
-     * as its topics are likely opened next. Throws if the server can't be reached.
+     * as its topics are likely opened next. Returns whether it had to ask, and throws if the server
+     * can't be reached.
      */
-    suspend fun refreshTopicList(channelId: Int, learn: Boolean = true) {
+    suspend fun refreshTopicList(channelId: Int, learn: Boolean = true): Boolean {
         val fetch = withContext(confined) {
             // You're likely to open one of its topics next.
             if (learn) scope.launch(confined) { learnWhatReachedYou(channelId) }
@@ -2489,6 +2491,47 @@ class ZulipSession(
             }.also { topicListFetches[channelId] = it }
         }
         fetch?.await()?.getOrThrow()
+        return fetch != null
+    }
+
+    /** The channels you're in, without the archived ones. */
+    private val currentChannels get() = state.value?.channels?.values.orEmpty().filterNot { it.isArchived }
+
+    /** The topics known of each of those channels, with their newest messages, once every saved list is read. For a search in all of them. */
+    fun allTopics(): Flow<Map<Int, List<ListedTopic>>> = flow {
+        for (channel in currentChannels) store.loadTopicList(channel.id)
+        emitAll(
+            combine(store.topicLists, store.newest) { lists, newest ->
+                val inHistory = newest.orEmpty().keys.filterIsInstance<Conversation.Topic>().groupBy { it.channelId }
+                currentChannels.map { it.id }.associateWith { id ->
+                    lists[id]?.topics ?: inHistory[id].orEmpty().map { ListedTopic(it.topic, newest?.get(it)?.id ?: 0) }
+                }
+            },
+        )
+    }
+
+    /**
+     * Asks for the lists of topics of every channel you're in that aren't current, one after another and at most
+     * two a second, which leaves the server's limit of 200 requests a minute room for the rest. First come the
+     * channels that aren't muted, those with the newest messages before the others. For as long as a search shows,
+     * as [allTopics] gets them. Throws if the server can't be reached or wants fewer requests.
+     */
+    suspend fun refreshAllTopicLists() {
+        val newest = HashMap<Int, Long>()
+        for ((conversation, message) in store.newest.value.orEmpty()) {
+            if (conversation is Conversation.Topic) newest.merge(conversation.channelId, message.id, ::maxOf)
+        }
+        val channels = currentChannels.sortedWith(compareBy({ it.isMuted }, { -(newest[it.id] ?: 0) }))
+        for (channel in channels) {
+            val asked = try {
+                refreshTopicList(channel.id, learn = false)
+            } catch (e: ZulipException) {
+                // This channel can't be read any more. The others can.
+                if (e.httpStatus != 400 && e.httpStatus != 404) throw e
+                true
+            }
+            if (asked) delay(TOPIC_LISTS_PACE)
+        }
     }
 
     // endregion
@@ -3432,6 +3475,9 @@ class ZulipSession(
 
         /** How many channels' lists of topics are fetched ahead, the most active first. */
         const val TOPIC_LISTS_READY = 30
+
+        /** How far apart the requests for the lists of all channels are. */
+        val TOPIC_LISTS_PACE = 500.milliseconds
 
         /** With more starred messages than this, the starred view fetches what it lacks as it goes. */
         const val STARRED_READY = 1000

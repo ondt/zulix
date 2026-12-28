@@ -76,6 +76,9 @@ sealed interface Screen : NavKey {
     /** The channels you aren't subscribed to. [text] is typed to find some. */
     @Serializable data class BrowseChannels(val text: String = "") : Screen
 
+    /** Every topic of the channels you're in, to find some by their name. [text] is typed. */
+    @Serializable data class AllTopics(val text: String) : Screen
+
     @Serializable data object ArchivedChannels : Screen
 
     /** The form for a new channel. The pages below are parts of it. */

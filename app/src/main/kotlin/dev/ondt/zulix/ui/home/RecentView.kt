@@ -95,6 +95,7 @@ import dev.ondt.zulix.ui.components.avatarShape
 import dev.ondt.zulix.ui.components.description
 import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.isInMutedRow
 import dev.ondt.zulix.ui.components.isLargeFont
@@ -242,6 +243,16 @@ fun RecentList(
                 }
                 itemsIndexed(leftOut, key = { _, it -> "c" + it.row.conversation.key() }, contentType = { _, _ -> "row" }) { index, it ->
                     Found(it.row, index, leftOut.size, it.reason)
+                }
+            }
+            // Those here are only the ones with saved messages.
+            if (ui.query.length >= TOPIC_SEARCH_MIN) {
+                val screen = Screen.AllTopics(ui.query)
+                groupItems(listOf(screen), { "all topics" }, { "go on" }, { animatedRow() }) { _, shapes ->
+                    GoOnRow(screen, ui.query, shapes) {
+                        focusManager.clearFocus()
+                        onNavigate(screen)
+                    }
                 }
             }
             if (hidden != null && ui.rows.isNotEmpty()) {

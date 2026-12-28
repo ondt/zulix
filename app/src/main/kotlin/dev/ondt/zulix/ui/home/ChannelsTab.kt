@@ -289,8 +289,13 @@ internal fun ChannelsTab(
                 ) { row, shapes -> Subscribed(row, shapes) }
             }
             if (query.isNotEmpty()) {
-                groupItems(listOf(query), key = { "browse" }, contentType = { "browse" }, modifier = { animatedRow() }) { text, shapes ->
-                    BrowseRow(text, shapes) { open(Screen.BrowseChannels(text)) }
+                groupItems(
+                    goOn(query),
+                    key = { "go on " + (it is Screen.AllTopics) },
+                    contentType = { "go on" },
+                    modifier = { animatedRow() },
+                ) { screen, shapes ->
+                    GoOnRow(screen, query, shapes) { open(screen) }
                 }
             }
         }
@@ -454,15 +459,22 @@ private fun InactiveRow(count: Int, shapes: ListItemShapes, onExpand: () -> Unit
     )
 }
 
-/** Goes on with the [text] in the channels that aren't yours. */
+/** Where to go on with what's typed ([text]) here: to every topic, and to the channels that aren't yours. */
+private fun goOn(text: String): List<Screen> =
+    listOfNotNull(Screen.AllTopics(text).takeIf { text.length >= TOPIC_SEARCH_MIN }, Screen.BrowseChannels(text))
+
+/** Leads [to] a screen that finds the same [text] in more than this list has. */
 @Composable
-private fun BrowseRow(text: String, shapes: ListItemShapes, onBrowse: () -> Unit) = ChannelLine(
+internal fun GoOnRow(to: Screen, text: String, shapes: ListItemShapes, onOpen: () -> Unit) = ChannelLine(
     shapes,
-    ChannelPresses(null, onBrowse),
-    lead = { AppIcon(R.drawable.ic_symbol_format_list_bulleted, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+    ChannelPresses(null, onOpen),
+    lead = {
+        val icon = if (to is Screen.AllTopics) R.drawable.ic_symbol_topic else R.drawable.ic_symbol_format_list_bulleted
+        AppIcon(icon, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    },
 ) {
     Text(
-        stringResource(R.string.channels_browse_named, text),
+        stringResource(if (to is Screen.AllTopics) R.string.topics_search_named else R.string.channels_browse_named, text),
         Modifier.weight(1f),
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,

@@ -107,6 +107,7 @@ import dev.ondt.zulix.ui.groups.NewGroupMembersScreen
 import dev.ondt.zulix.ui.groups.RolesScreen
 import dev.ondt.zulix.ui.groups.UserGroupsScreen
 import dev.ondt.zulix.ui.history.EditHistoryScreen
+import dev.ondt.zulix.ui.home.AllTopicsScreen
 import dev.ondt.zulix.ui.home.ArchivedChannelsScreen
 import dev.ondt.zulix.ui.home.BrowseChannelsScreen
 import dev.ondt.zulix.ui.home.CustomizeTabsScreen
@@ -914,6 +915,9 @@ private fun LoggedInApp(
                                 metadata = Kept.metadata,
                                 clazzContentKey = { "BrowseChannels ${numberOf(it)}" },
                             ) { BrowseChannelsScreen(it, ::back, ::navigate) }
+                            entry<Screen.AllTopics>(metadata = Kept.metadata, clazzContentKey = { "AllTopics ${numberOf(it)}" }) {
+                                AllTopicsScreen(it, ::back, ::navigate)
+                            }
                             // Named by number too: errors may name the key, and it has a topic's name.
                             entry<Screen.People>(metadata = Kept.metadata, clazzContentKey = { "People ${numberOf(it)}" }) { screen ->
                                 PeopleScreen(screen.from, ::back, onNavigate = {
