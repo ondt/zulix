@@ -73,7 +73,7 @@ private class SelectionCutter(private val selected: SelectedParts, private val l
             if (written.isEmpty()) emptyList() else listOf(block.copy(images = written))
         }
 
-        is Block.LinkPreview -> emptyList()
+        is Block.LinkPreview, is Block.Tweet -> emptyList()
     }
 
     private fun take(text: Any): Map<Int, IntRange>? = selected[text]?.also { seen++ }

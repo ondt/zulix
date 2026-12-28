@@ -1282,6 +1282,7 @@
     <string name="audio_pause">Pause</string>
     <string name="audio_download">Download</string>
     <string name="video_failed">Couldn\'t play the video.</string>
+    <string name="tweet_open">Open tweet</string>
     <string name="picture_in_picture">Picture-in-picture</string>
     <string name="picture_in_picture_off">Picture-in-picture is turned off for Zulix in Android\'s settings</string>
     <string name="rotate_video">Rotate screen</string>

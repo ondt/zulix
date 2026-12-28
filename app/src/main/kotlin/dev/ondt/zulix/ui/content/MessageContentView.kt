@@ -262,6 +262,8 @@ private fun BlockView(block: Block) {
 
         is Block.LinkPreview -> LinkPreview(block)
 
+        is Block.Tweet -> TweetCard(block)
+
         Block.Rule -> Rule()
     }
 }

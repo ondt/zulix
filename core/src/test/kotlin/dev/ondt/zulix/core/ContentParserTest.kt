@@ -75,7 +75,7 @@ class ContentParserTest {
         is Block.Table -> (header + rows.flatten()).joinToString(" ") { it.inlines.allText() }
 
         // These show attributes, not text.
-        is Block.Media, is Block.Images, is Block.LinkPreview, Block.Rule -> ""
+        is Block.Media, is Block.Images, is Block.LinkPreview, is Block.Tweet, Block.Rule -> ""
     }
 
     @Test fun collapsesWhitespaceAroundLineBreaks() = assertEquals(

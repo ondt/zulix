@@ -49,7 +49,7 @@ private class ContentWriter(private val realm: RealmState, private val realmUrl:
 
         Block.Rule -> "---"
 
-        is Block.LinkPreview -> ""
+        is Block.LinkPreview, is Block.Tweet -> ""
     }
 
     /** They end only at an empty line, also at the end of an item. */

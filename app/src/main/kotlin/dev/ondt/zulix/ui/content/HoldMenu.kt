@@ -146,6 +146,7 @@ internal fun ContentEnvironment.heldParts(content: MessageContent): List<Held> {
                 is Block.Spoiler -> blocks(block.header + block.content)
                 is Block.Table -> (listOf(block.header) + block.rows).forEach { row -> row.forEach { inlines(it.inlines) } }
                 is Block.LinkPreview -> if (block.title.isNotEmpty()) parts += held(block)
+                is Block.Tweet -> inlines(block.text)
                 is Block.Images -> block.images.mapTo(parts) { held(it) }
                 is Block.Code -> parts += HeldCode(block.text, block.language)
                 is Block.MathBlock -> parts += HeldMath(block.tex)

@@ -164,6 +164,8 @@ internal fun parseBlock(element: Element): List<Block> = when (element.normalNam
         element.hasClass("message_inline_image") || element.hasClass("message_inline_ref") ->
             listOfNotNull(parseImagePreview(element)?.let { Block.Images(listOf(it)) })
 
+        element.hasClass("twitter-tweet") -> listOf(parseTweet(element))
+
         element.hasClass("message_embed") -> listOfNotNull(parseEmbed(element))
 
         else -> parseBlocks(element.childNodes())
@@ -292,6 +294,28 @@ private fun parseVideo(element: Element): Image? {
 private fun fileName(url: String) = url.substringBefore('?').substringAfterLast('/').takeIf { '.' in it }
 
 private val CSS_URL = Regex("""url\(["']?(.*?)["']?\)""")
+
+/** The class around it, inline-preview-twitter, has no look of its own (rendered_markdown.css .twitter-tweet). */
+private fun parseTweet(element: Element): Block {
+    val avatar = element.selectFirst("img.twitter-avatar")
+    return Block.Tweet(
+        url = avatar?.closest("a")?.attr("href").orEmpty(),
+        avatarUrl = avatar?.attr("src")?.takeUnless(::isAtTwitter),
+        text = parseInlines(element.selectFirst("p")?.childNodes().orEmpty()),
+        author = element.children().firstOrNull { it.normalName() == "span" }?.text().orEmpty(),
+        pictures = element.select(".twitter-image img").mapNotNull { img ->
+            val url = img.attr("src")
+            Block.Tweet.Picture(img.closest("a")?.attr("href") ?: url, url).takeUnless { isAtTwitter(url) }
+        },
+    )
+}
+
+private fun isAtTwitter(url: String): Boolean {
+    val host = url.substringAfter("//", "").substringBefore('/').substringBefore(':').lowercase()
+    return (host.isEmpty() && !url.startsWith("/")) || TWITTER_HOSTS.any { host == it || host.endsWith(".$it") }
+}
+
+private val TWITTER_HOSTS = listOf("twimg.com", "twitter.com", "x.com", "t.co")
 
 private fun parseEmbed(element: Element): Block? {
     val link = element.selectFirst(".message_embed_title a, a") ?: return null

@@ -37,7 +37,7 @@ private fun Block.mentions(userId: Int): Boolean = when (this) {
     is Block.ItemList -> items.any { item -> item.any { it.mentions(userId) } }
     is Block.Spoiler -> (header + content).any { it.mentions(userId) }
     is Block.Table -> (listOf(header) + rows).any { row -> row.any { it.inlines.mentions(userId) } }
-    is Block.Code, is Block.MathBlock, is Block.Images, is Block.Media, is Block.LinkPreview, Block.Rule -> false
+    is Block.Code, is Block.MathBlock, is Block.Images, is Block.Media, is Block.LinkPreview, is Block.Tweet, Block.Rule -> false
 }
 
 private fun List<Inline>.mentions(userId: Int): Boolean = any { inline ->

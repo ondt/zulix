@@ -131,7 +131,7 @@ private const val WEB_PX = 1f / 14
 
 /** One em of the web app's text beside the current text ([WEB_EM]), in dp. */
 @Composable
-private fun emDp(style: TextStyle = LocalTextStyle.current): Dp {
+internal fun emDp(style: TextStyle = LocalTextStyle.current): Dp {
     val size = if (style.fontSize.isSp) style.fontSize else 16.sp
     return with(LocalDensity.current) { size.toDp() } * WEB_EM
 }

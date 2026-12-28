@@ -108,6 +108,22 @@ sealed interface Block {
     data class Media(val url: String, val title: String) : Block
     data class Table(val header: List<Cell>, val rows: List<List<Cell>>) : Block
     data class LinkPreview(val url: String, val title: String, val description: String, val imageUrl: String?) : Block
+
+    /**
+     * The card of a tweet, which servers before Zulip 12 added to a link to one. The [url] is the tweet's. The pictures, [avatarUrl]
+     * and those of [pictures], are null where only Twitter has them, as it's not to hear who reads the message.
+     */
+    data class Tweet(
+        val url: String,
+        val avatarUrl: String?,
+        val text: List<Inline>,
+        /** With a dash before it and the name in Twitter behind it, as the server wrote it. */
+        val author: String,
+        val pictures: List<Picture>,
+    ) : Block {
+        /** The picture at [imageUrl], which opens [url]. */
+        data class Picture(val url: String, val imageUrl: String)
+    }
     data object Rule : Block
 
     data class Cell(val inlines: List<Inline>, val alignment: Alignment)
@@ -255,7 +271,7 @@ fun Block.plainText(): String = when (this) {
         row.joinToString { it.inlines.plainText() }
     }
 
-    is Block.LinkPreview -> ""
+    is Block.LinkPreview, is Block.Tweet -> ""
 
     Block.Rule -> "---"
 }
