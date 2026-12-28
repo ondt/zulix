@@ -36,10 +36,11 @@ fun PageTopBar(title: String, onBack: (() -> Unit)?, isForm: Boolean = false, ac
 
 /** The title of a page's top bar. With a large system font a long one shrinks before it's cut off. */
 @Composable
-internal fun PageTitle(title: String, isTab: Boolean) {
+internal fun PageTitle(title: String, isTab: Boolean, about: ViewAbout? = null) = ViewTitle(title, about) { modifier ->
     val style = pageTitleStyle(isTab)
     Text(
         title,
+        modifier,
         autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.6f, maxFontSize = style.fontSize, stepSize = 0.5.sp),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

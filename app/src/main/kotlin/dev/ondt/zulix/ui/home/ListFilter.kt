@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -82,6 +83,8 @@ import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TextActionInset
 import dev.ondt.zulix.ui.components.TextWithNames
+import dev.ondt.zulix.ui.components.ViewAbout
+import dev.ondt.zulix.ui.components.ViewTitle
 import dev.ondt.zulix.ui.components.chipIconSize
 import dev.ondt.zulix.ui.components.pageTitleStyle
 import kotlin.math.roundToInt
@@ -122,6 +125,7 @@ internal fun FilterTopBar(
     count: Int,
     onBack: (() -> Unit)?,
     onView: (() -> Unit)?,
+    about: ViewAbout? = null,
     below: String? = null,
     titleNames: List<NameInText> = emptyList(),
     firstAction: (@Composable () -> Unit)? = null,
@@ -143,7 +147,7 @@ internal fun FilterTopBar(
         if (isEditing) {
             FieldBar(filter, hint, leave)
         } else {
-            TitleBar(title, titleNames, below, count, onBack, { filter.isEditing = true }, onView, firstAction, action)
+            TitleBar(title, titleNames, about, below, count, onBack, { filter.isEditing = true }, onView, firstAction, action)
         }
     }
 }
@@ -175,6 +179,7 @@ private fun FieldBar(filter: ListFilter, hint: String, onLeave: () -> Unit) {
 private fun TitleBar(
     title: String,
     names: List<NameInText>,
+    about: ViewAbout?,
     below: String?,
     count: Int,
     onBack: (() -> Unit)?,
@@ -189,23 +194,27 @@ private fun TitleBar(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     if (onBack != null) AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack)
-    Column(Modifier.weight(1f).padding(start = if (onBack == null) 12.dp else 4.dp)) {
-        TextWithNames(
-            AnnotatedString(title),
-            names,
-            Modifier.semantics { heading() },
-            style = pageTitleStyle(isTab = onBack == null),
-            // Two lines fit in Material's height, and a channel's name is often long.
-            maxLines = if (names.isEmpty()) 1 else 2,
-        )
-        if (below != null) {
-            Text(
-                below,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelMedium,
-            )
+    Box(Modifier.weight(1f).padding(start = if (onBack == null) 12.dp else 4.dp)) {
+        ViewTitle(title, about) { modifier ->
+            Column(modifier) {
+                TextWithNames(
+                    AnnotatedString(title),
+                    names,
+                    Modifier.semantics { heading() },
+                    style = pageTitleStyle(isTab = onBack == null),
+                    // Two lines fit in Material's height, and a channel's name is often long.
+                    maxLines = if (names.isEmpty()) 1 else 2,
+                )
+                if (below != null) {
+                    Text(
+                        below,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
         }
     }
     firstAction?.invoke()

@@ -155,6 +155,7 @@ import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.TextActionInset
+import dev.ondt.zulix.ui.components.ViewAbout
 import dev.ondt.zulix.ui.components.barTitle
 import dev.ondt.zulix.ui.components.barTitleLines
 import dev.ondt.zulix.ui.components.behindGestureBar
@@ -938,13 +939,13 @@ private fun FeedTitle(narrow: Narrow, realm: RealmState?, channel: Channel?, act
     @Composable
     fun Modifier.opensPerson(userId: Int) = barTitle(card, actions.link) { openPerson(userId, null) }
     when (narrow) {
-        Narrow.CombinedFeed -> PageTitle(stringResource(R.string.combined_feed), isTab)
+        Narrow.CombinedFeed -> PageTitle(stringResource(R.string.combined_feed), isTab, ViewAbout.COMBINED)
 
-        Narrow.Mentions -> PageTitle(stringResource(R.string.mentions), isTab)
+        Narrow.Mentions -> PageTitle(stringResource(R.string.mentions), isTab, ViewAbout.MENTIONS)
 
-        Narrow.Reactions -> PageTitle(stringResource(R.string.reactions), isTab)
+        Narrow.Reactions -> PageTitle(stringResource(R.string.reactions), isTab, ViewAbout.REACTIONS)
 
-        Narrow.Starred -> PageTitle(stringResource(R.string.starred), isTab)
+        Narrow.Starred -> PageTitle(stringResource(R.string.starred), isTab, ViewAbout.STARRED)
 
         Narrow.AllDirect -> title(stringResource(R.string.direct_message_feed))
 

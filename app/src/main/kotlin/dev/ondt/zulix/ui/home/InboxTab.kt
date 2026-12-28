@@ -69,6 +69,7 @@ import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.UnreadCount
+import dev.ondt.zulix.ui.components.ViewAbout
 import dev.ondt.zulix.ui.components.ViewSheet
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.channelClickable
@@ -105,6 +106,7 @@ internal fun InboxTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: 
         count,
         onBack,
         onView = { viewModel.isInboxViewOpen = true },
+        about = ViewAbout.INBOX,
         below = when {
             inbox == null || state == null -> "" // keeps its line, so that the title stays in place
             state.inboxTotal == 0 -> stringResource(R.string.inbox_nothing_unread)

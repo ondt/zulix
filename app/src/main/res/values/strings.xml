@@ -1047,6 +1047,15 @@
     <string name="direct_message_feed">Direct message feed</string>
     <string name="messages_sent_by_you">Messages sent by you</string>
     <string name="messages_sent_by">Messages sent by %1$s</string>
+    <!-- The web app's descriptions of its views (message_view_header.ts, filter.ts get_description) -->
+    <string name="inbox_about">Overview of your conversations with unread messages.</string>
+    <string name="recent_about">Overview of ongoing conversations.</string>
+    <string name="combined_feed_about">All your messages except those in muted channels and topics.</string>
+    <string name="mentions_about">Messages where you are mentioned.</string>
+    <string name="starred_about">Important messages, tasks, and other useful references.</string>
+    <string name="reactions_about">Emoji reactions to your messages.</string>
+    <!-- For TalkBack: what a tap on the title of a view does. -->
+    <string name="view_about">Description</string>
     <string name="feed_empty">No messages yet</string>
     <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
     <string name="channel_archived">This channel has been archived.</string>

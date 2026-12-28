@@ -17,6 +17,7 @@ import dev.ondt.zulix.core.recent.hasFolders
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.ChoiceMenu
+import dev.ondt.zulix.ui.components.ViewAbout
 
 // What's above Recent's rows: the title with its buttons, and the filters. What they have in common with the Inbox is in ListFilter.kt.
 
@@ -31,6 +32,7 @@ fun RecentTopBar(onBack: (() -> Unit)?, viewModel: RecentViewModel = hiltViewMod
         (ui?.filters?.count ?: 0) + if (filter.text.isEmpty()) 0 else 1,
         onBack,
         onView = { viewModel.isViewOpen = true },
+        about = ViewAbout.RECENT,
     )
 }
 
