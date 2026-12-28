@@ -477,7 +477,7 @@ private fun HomeList(
 ) {
     when {
         state == null -> KeepSplashScreen()
-        inboxList != null -> InboxTab(state, lists, inboxList, listPadding, onNavigate, onOpenView)
+        inboxList != null -> InboxTab(state, presence, lists, inboxList, listPadding, onNavigate, onOpenView)
         view == HomeView.RECENT -> RecentList(listPadding, snackbar, onNavigate)
         view == HomeView.CHANNELS -> ChannelsTab(state, lists.tap, listPadding, onNavigate)
         view == HomeView.DIRECT -> DirectTab(state, presence, listPadding, onNavigate)

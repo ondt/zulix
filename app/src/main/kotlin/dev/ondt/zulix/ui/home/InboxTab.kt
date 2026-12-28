@@ -52,11 +52,15 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.TopicVisibility
+import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.session.InboxView
+import dev.ondt.zulix.core.session.Presence
+import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.ChannelSheet
+import dev.ondt.zulix.ui.collectWhileShown
 import dev.ondt.zulix.ui.components.AppFilterChip
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.BotMark
@@ -90,6 +94,7 @@ import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.feed.rememberRealmWithoutChannels
 import dev.ondt.zulix.ui.feed.rememberWhileSame
 import dev.ondt.zulix.ui.toScreen
+import kotlinx.coroutines.flow.StateFlow
 
 // Everything unread, by channel. Its rows are flat and as wide as the screen, unlike the groups of the other lists.
 
@@ -120,6 +125,7 @@ internal fun InboxTopBar(state: HomeUiState?, onBack: (() -> Unit)?, viewModel: 
 @Composable
 internal fun InboxTab(
     state: HomeUiState,
+    presence: StateFlow<Presence?>,
     lists: ChannelListState,
     listState: LazyListState,
     listPadding: PaddingValues,
@@ -137,6 +143,10 @@ internal fun InboxTab(
     val held = rememberHeld()
     SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, state.realm, onNavigate, onDismiss, ChannelAction.entries.toSet() - lists.tap) }
     val reader = countReader()
+    // Asked for only with someone to show it for.
+    val current = if (inbox.direct.isEmpty()) null else presence.collectWhileShown()
+    // Read only by the circles, not by each row.
+    val presenceOf: (User) -> PresenceStatus? = remember(current) { { current?.value?.of(it) } }
     SheetFor(held) { open, onDismiss -> ConversationSheet(open, state.realm, onNavigate, onDismiss) }
     if (viewModel.isInboxViewOpen) InboxViewSheet(state, lists, viewModel) { viewModel.isInboxViewOpen = false }
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
@@ -148,12 +158,13 @@ internal fun InboxTab(
         val current by rememberUpdatedState(state)
         val realm = rememberRealmWithoutChannels(state.realm)
         // The same one again for as long as it can be, or every row would be composed again.
-        val rows = remember(realm, lists, isIndented, reader, onNavigate) {
+        val rows = remember(realm, lists, isIndented, reader, presenceOf, onNavigate) {
             InboxRows(
                 realm,
                 lists,
                 isIndented,
                 reader,
+                presenceOf,
                 onHold = { row ->
                     val conversation = row.conversation
                     held.value = HeldConversation(conversation, current.realm.unreads.newest[conversation])
@@ -203,6 +214,7 @@ private class InboxRows(
     val lists: ChannelListState,
     val isIndented: Boolean,
     val reader: CountReader,
+    val presenceOf: (User) -> PresenceStatus?,
     val onHold: (ConversationRow) -> Unit,
     val onMenu: (InboxChannel) -> Unit,
     val onNavigate: (Screen) -> Unit,
@@ -226,7 +238,15 @@ private fun LazyListScope.inboxRows(
 ) {
     fun conversations(shown: List<ConversationRow>) = items(shown, key = { "c" + it.conversation.key() }, contentType = { "row" }) { next ->
         val row = rememberWhileSame(next) { it }
-        InboxRow(row, rows.realm, rows.isIndented, animatedRow(), { rows.reader.read(row.conversation) }, { rows.onHold(row) }) {
+        InboxRow(
+            row,
+            rows.realm,
+            rows.isIndented,
+            rows.presenceOf,
+            animatedRow(),
+            { rows.reader.read(row.conversation) },
+            { rows.onHold(row) },
+        ) {
             rows.onNavigate(row.conversation.toScreen(isFromList = true))
         }
     }
@@ -475,6 +495,7 @@ private fun InboxRow(
     row: ConversationRow,
     realm: RealmState,
     isIndented: Boolean,
+    presenceOf: (User) -> PresenceStatus?,
     modifier: Modifier,
     onMarkRead: () -> Unit,
     onHold: () -> Unit,
@@ -491,7 +512,7 @@ private fun InboxRow(
                 if (conversation.otherUserIds.size > 1) {
                     AppIcon(R.drawable.ic_symbol_group, size = InboxPicture, tint = rowIconColor)
                 } else {
-                    DirectAvatar(conversation, realm, InboxPicture.value.toInt())
+                    DirectAvatar(conversation, realm, InboxPicture.value.toInt(), presenceOf, rowContainer())
                 }
                 Spacer(Modifier.width(InboxPictureGap))
             }

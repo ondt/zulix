@@ -44,12 +44,14 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserGroup
 import dev.ondt.zulix.core.model.allMembers
+import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.core.session.directCandidates
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.LocalPlace
+import dev.ondt.zulix.ui.collectWhileShown
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.FormAction
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -64,9 +66,12 @@ import dev.ondt.zulix.ui.components.PersonPill
 import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.PillSelection
 import dev.ondt.zulix.ui.components.ShowMarked
+import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPills
+import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.beforeTap
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.groupRowColor
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
 import dev.ondt.zulix.ui.components.selectsPills
@@ -98,6 +103,9 @@ class NewConversationViewModel @Inject constructor(shown: ShownLogin, states: Ho
     private val login = shown.get()
     val realm = login.session.state
     val layout = layouts.chosen.value
+
+    /** Asks the server for as long as it's collected. */
+    val presence: StateFlow<Presence?> = login.session.presence
 
     /**
      * Everyone and every channel, in the parts and the order that the [layout] has. Worked out ahead by [HomeStates.keepWarm], so
@@ -193,7 +201,7 @@ fun NewConversationScreen(
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val recipients by viewModel.recipients.collectAsStateWithLifecycle()
-    realm?.let { NewConversationContent(it, viewModel.layout, recipients, onBack, onStart, onPickChannel, isDirect) }
+    realm?.let { NewConversationContent(it, viewModel.layout, recipients, viewModel.presence, onBack, onStart, onPickChannel, isDirect) }
 }
 
 /** Pick people to message them, or a channel for a topic in it. */
@@ -204,6 +212,7 @@ fun NewConversationContent(
     layout: NewMessageLayout,
     /** The parts of the [layout]. Null until worked out. */
     recipients: List<List<Choice<Any>>>?,
+    presence: StateFlow<Presence?>,
     onBack: () -> Unit,
     onStart: (Conversation) -> Unit,
     onPickChannel: (Int) -> Unit,
@@ -230,6 +239,7 @@ fun NewConversationContent(
                 { pickedIds = it },
                 layout,
                 recipients,
+                presence,
                 { onPickChannel(it.id) },
                 isDirect,
             )
@@ -244,6 +254,7 @@ private fun RecipientPicker(
     onPick: (List<Int>) -> Unit,
     layout: NewMessageLayout,
     recipients: List<List<Choice<Any>>>?,
+    presence: StateFlow<Presence?>,
     onPickChannel: (Channel) -> Unit,
     isDirect: Boolean,
 ) {
@@ -341,6 +352,8 @@ private fun RecipientPicker(
             }
         }
     }
+    // Read only by the circles, not by each row.
+    val presences = presence.collectWhileShown()
     LazyColumn(Modifier.fillMaxSize().sliced(rememberSlices(list)), list) {
         for (section in sections) {
             if (hasTitles) {
@@ -362,7 +375,18 @@ private fun RecipientPicker(
                         iconRoom = ListedPicture,
                     )
 
-                    is User -> ListedPerson(row, realm, shapes, onClick = { pick(listOf(row.id)) }, takesEnter = takesEnter)
+                    is User -> ListedPerson(
+                        row,
+                        realm,
+                        shapes,
+                        onClick = { pick(listOf(row.id)) },
+                        takesEnter = takesEnter,
+                        picture = {
+                            WithPresence(remember(row) { { presences.value?.of(row) } }, groupRowColor(takesEnter)) {
+                                UserPicture(row, ListedPicture)
+                            }
+                        },
+                    )
 
                     is GroupToAdd -> GroupRow(
                         onClick = { pick(row.added) },
