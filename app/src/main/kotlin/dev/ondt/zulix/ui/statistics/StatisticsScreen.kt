@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -69,7 +70,6 @@ import dev.ondt.zulix.core.statistics.DailyCounts
 import dev.ondt.zulix.core.statistics.Points
 import dev.ondt.zulix.core.statistics.Statistics
 import dev.ondt.zulix.ui.BuiltInParts
-import dev.ondt.zulix.ui.InPartsWhileThere
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppFilterChip
@@ -132,13 +132,12 @@ fun StatisticsScreen(onBack: () -> Unit, viewModel: StatisticsViewModel = hiltVi
                     )
                 } else {
                     val scroll = rememberScrollState()
-                    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-                        InParts {
-                            Column(Modifier.padding(bottom = padding.bottomBehind(bars) + 4.dp)) {
-                                // Not a padding, which the period bar would leave free above it.
-                                Spacer(Modifier.height(4.dp))
-                                StatisticsContent(statistics, realm) { scroll.value }
-                            }
+                    InParts {
+                        // In here, as it would lose its place without its content.
+                        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = padding.bottomBehind(bars) + 4.dp)) {
+                            // Not a padding, which the period bar would leave free above it.
+                            Spacer(Modifier.height(4.dp))
+                            StatisticsContent(statistics, realm) { scroll.value }
                         }
                     }
                 }
@@ -147,12 +146,17 @@ fun StatisticsScreen(onBack: () -> Unit, viewModel: StatisticsViewModel = hiltVi
     }
 }
 
-/** Built with the screen if it's there as that opens, or else in the next frames. */
+/**
+ * Built with the screen if it's there as that opens, or else in the next frames. Both are the same place in the composition,
+ * so what's saved in it is found again after a rotation.
+ */
 @Composable
 private fun InParts(content: @Composable () -> Unit) {
     val place = LocalPlace.current
     val isOpening = remember { place?.isShown == false }
-    if (isOpening) BuiltInParts(rememberPartsOfPlace(), content) else InPartsWhileThere(Unit) { content() }
+    val parts = if (isOpening) rememberPartsOfPlace() else remember { BuiltInParts() }
+    if (!isOpening) LaunchedEffect(parts) { parts.buildAndShow() }
+    BuiltInParts(parts, content)
 }
 
 @Composable
@@ -399,8 +403,10 @@ private fun TimeChart(
     val visible = series.indices.filter(isShown)
     val colors = series.map { it.color }
     val lines = remember(points, visible, colors) { visible.map { ChartLine(colors[it], points[it]) } }
-    var selected by remember(points) { mutableStateOf<Int?>(null) }
     val days = points.first()
+    // Its day, which stays the same when there are new numbers.
+    var selectedDay by rememberSaveable(period, grouping) { mutableStateOf<LocalDate?>(null) }
+    val selected = { selectedDay?.let(days::indexOf) }
     val resources = LocalResources.current
     fun name(index: Int): String {
         val date = fullDate(days.day(index))
@@ -412,11 +418,13 @@ private fun TimeChart(
         isLevel -> points.values.last()
         else -> points.values.sum()
     }
-    val at = selected
+    val at = selected()
+    // The first week may begin before the numbers do.
+    val firstDay = remember(points) { maxOf(days.day(0), series.first().counts.daily().day(0)) }
     val label = when {
         at != null -> name(at)
         isLevel || days.size == 1 -> name(days.size - 1)
-        else -> stringResource(R.string.statistics_dates, fullDate(days.day(0)), fullDate(lastDay(days, grouping, series.first().counts)))
+        else -> stringResource(R.string.statistics_dates, fullDate(firstDay), fullDate(lastDay(days, grouping, series.first().counts)))
     }
     val values = visible.map { stringResource(series[it].name) + " " + fullCount(value(points[it], at)) }
     Column(Modifier.clearAndSetSemantics {}) {
@@ -451,19 +459,27 @@ private fun TimeChart(
             }
         }
     }
-    val highest = visible.mapNotNull { index ->
-        val counts = points[index].values
-        val top = counts.indices.maxByOrNull { counts[it] } ?: return@mapNotNull null
-        resources.getString(R.string.statistics_chart_highest, stringResource(series[index].name), fullCount(counts[top]), name(top))
+    val description = remember(title, points, visible, isLastPointPartial, resources) {
+        val highest = visible.mapNotNull { index ->
+            val counts = points[index].values
+            val top = counts.indices.maxByOrNull { counts[it] } ?: return@mapNotNull null
+            resources.getString(
+                R.string.statistics_chart_highest,
+                resources.getString(series[index].name),
+                fullCount(counts[top]),
+                name(top),
+            )
+        }
+        (listOf(title) + highest).joinToString(". ")
     }
     val isLong = days.day(0).year != days.day(days.size - 1).year
     LineChart(
         lines,
-        days.size,
-        { if (isLong) fullDate(days.day(it)) else Times.recentDate(days.day(it), withYear = false) },
-        { selected },
-        { selected = it },
-        description = (listOf(title) + highest).joinToString(". "),
+        days,
+        { Times.recentDate(if (it == 0) firstDay else days.day(it), withYear = isLong) },
+        selected,
+        { index -> selectedDay = index?.let(days::day) },
+        description,
         value = (listOf(label) + values).joinToString(", "),
         isLastPartial = isLastPointPartial && !isLevel,
         isSmooth = isLevel,

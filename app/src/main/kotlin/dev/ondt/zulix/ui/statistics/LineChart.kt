@@ -47,6 +47,7 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /** One line of a chart. */
 internal class ChartLine(val color: Color, val points: Points)
@@ -56,13 +57,13 @@ internal class ChartLine(val color: Color, val points: Points)
  * point there, whose index [selected] has, and a tap on that one chooses none again. A single line has its area shaded.
  * With [isLastPartial] the way to the last point is dashed, as its number still grows.
  *
- * TalkBack reads [description] and [value], and steps through the points as on a slider.
+ * TalkBack reads [description] and [value], and steps through the points as on a slider, with none chosen after the last one.
  */
 @Composable
 internal fun LineChart(
     lines: List<ChartLine>,
-    /** How many points each line has, also if there's none. */
-    size: Int,
+    /** What each line has a number for, also if there's no line. */
+    days: Points,
     dateLabel: (index: Int) -> String,
     selected: () -> Int?,
     onSelect: (Int?) -> Unit,
@@ -73,27 +74,32 @@ internal fun LineChart(
     /** Whether the numbers only change little from one point to the next. */
     isSmooth: Boolean = false,
 ) {
+    val size = days.size
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val grid = MaterialTheme.colorScheme.outlineVariant
     val surface = MaterialTheme.colorScheme.surfaceContainer
     val pointer = MaterialTheme.colorScheme.onSurfaceVariant
     val density = LocalDensity.current
-    val frame = remember(lines, size, measurer, style, density) {
+    val frame = remember(lines, days, measurer, style, density) {
         with(density) { ChartFrame(lines, size, dateLabel, measurer, style, LabelGap.toPx(), DotRadius.toPx() + DotRing.toPx()) }
     }
     val select by rememberUpdatedState(onSelect)
+    val chosen by rememberUpdatedState(selected)
     Spacer(
         modifier.fillMaxWidth().height(ChartHeight + with(density) { frame.outside.toDp() })
             .semantics {
                 contentDescription = description
                 stateDescription = value
                 if (size > 1) {
-                    progressBarRangeInfo =
-                        ProgressBarRangeInfo((selected() ?: (size - 1)).toFloat(), 0f..(size - 1).toFloat(), (size - 2).coerceAtLeast(0))
+                    progressBarRangeInfo = ProgressBarRangeInfo((chosen() ?: size).toFloat(), 0f..size.toFloat(), size - 1)
                     setProgress { target ->
-                        select(target.roundToInt().coerceIn(0, size - 1))
-                        true
+                        val from = chosen() ?: size
+                        val nearest = target.roundToInt()
+                        // A step may be too small to get to the next point.
+                        val to = (if (nearest == from) from + sign(target - from).toInt() else nearest).coerceIn(0, size)
+                        if (to != from) select(to.takeIf { it < size })
+                        to != from
                     }
                 }
             }
@@ -102,14 +108,9 @@ internal fun LineChart(
                     val down = awaitFirstDown()
                     fun choose(x: Float) = frame.indexAt(x, this.size.width.toFloat())
                     var isOurs = false
+                    var restsUntil = viewConfiguration.longPressTimeoutMillis
                     while (true) {
-                        val event = if (isOurs) {
-                            awaitPointerEvent()
-                        } else {
-                            withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                awaitPointerEvent()
-                            }
-                        }
+                        val event = if (isOurs) awaitPointerEvent() else withTimeoutOrNull(restsUntil) { awaitPointerEvent() }
                         if (event == null) {
                             isOurs = true
                             select(choose(down.position.x))
@@ -117,10 +118,12 @@ internal fun LineChart(
                         }
                         val change = event.changes.find { it.id == down.id } ?: break
                         if (change.changedToUpIgnoreConsumed()) {
-                            if (!isOurs && !change.isConsumed) select(choose(change.position.x).takeIf { it != selected() })
+                            if (!isOurs && !change.isConsumed) select(choose(change.position.x).takeIf { it != chosen() })
                             change.consume()
                             break
                         }
+                        // A finger never rests entirely, so moving a little doesn't begin the time again.
+                        restsUntil = viewConfiguration.longPressTimeoutMillis - (change.uptimeMillis - down.uptimeMillis)
                         val moved = change.position - down.position
                         if (!isOurs) {
                             // The page scrolls.
@@ -274,11 +277,11 @@ private fun stepFor(highest: Long): Long {
 
 private fun ceilDiv(value: Long, by: Long) = (value + by - 1) / by
 
-/** In full, or such as "20K" if the axis goes up to [highest] or if that's this number itself. */
+/** In full, or in English, as all texts, such as "20K" if the axis goes up to [highest] or if that's this number itself. */
 internal fun shortCount(count: Long, highest: Long = count, digits: Int = 2): String = if (highest < 10_000) {
     NumberFormat.getIntegerInstance().format(count)
 } else {
-    CompactDecimalFormat.getInstance(Locale.getDefault(), CompactDecimalFormat.CompactStyle.SHORT).apply {
+    CompactDecimalFormat.getInstance(Locale.ENGLISH, CompactDecimalFormat.CompactStyle.SHORT).apply {
         maximumSignificantDigits = digits
     }
         .format(count)

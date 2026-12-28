@@ -79,6 +79,9 @@ class Points(private val days: LongArray, val values: LongArray) {
     val size: Int get() = values.size
 
     fun day(index: Int): LocalDate = LocalDate.ofEpochDay(days[index])
+
+    /** Null if [day] isn't among them. */
+    fun indexOf(day: LocalDate): Int? = days.binarySearch(day.toEpochDay()).takeIf { it >= 0 }
 }
 
 /** How many people used Zulip on a day or in the 15 days up to it, and how many there were. Never bots. */
