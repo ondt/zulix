@@ -103,13 +103,12 @@ its name or a shape of its own beside it.
   splash screen's background has to be the same as page.
 - Masks for fading something out are black, but no black is drawn.
 
-## Two choices in the settings
+## A choice in the settings
 
-`FeedLook` (the backgrounds in feeds) and `CounterLook` (unread numbers) each choose among palette colors. In the look with
-lighter bars, messages on light are page and not row, as nothing is lighter than white.
+`CounterLook` (unread numbers) chooses among palette colors.
 
 Unread numbers, with their @ and time, are by default one step from what they're on: violet on rows with something unread,
 gray elsewhere. In the other look they have unreadFill and unreadMark everywhere.
 The counters on tabs are unreadMark in both looks, as they lie on gray icons.
 
-Both choices are temporary, and the one that stays goes into `ZulixColors`.
+It's temporary, and the look that stays goes into `ZulixColors`.

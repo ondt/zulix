@@ -2084,13 +2084,6 @@
     <string name="settings_differences_note">When off, Zulix behaves like the web app.</string>
     <string name="settings_topics_follow_channel">Mute icon on topics of muted channels</string>
     <string name="settings_topics_follow_channel_summary">The web app shows it only on topics you muted yourself</string>
-    <string name="settings_feed_look">Feed colors</string>
-    <string name="settings_feed_look_messages">Messages stand out</string>
-    <string name="settings_feed_look_messages_summary">Bars darker than messages</string>
-    <string name="settings_feed_look_bars">Bars stand out</string>
-    <string name="settings_feed_look_bars_summary">Bars lighter than messages, no gap above them</string>
-    <string name="settings_feed_look_gaps">Bars with a gap above</string>
-    <string name="settings_feed_look_gaps_summary">A strip of the background between conversations</string>
     <string name="settings_counter_look">Unread counters</string>
     <string name="settings_counter_look_step">Violet and gray</string>
     <string name="settings_counter_look_step_summary">Violet only on rows with something unread</string>

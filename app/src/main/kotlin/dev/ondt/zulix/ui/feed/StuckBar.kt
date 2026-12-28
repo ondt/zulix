@@ -35,9 +35,8 @@ import java.time.LocalDate
 @Stable
 internal class StuckBar(
     private val list: LazyListState,
-    /** The height of a bar, and of the gap above each in its row, in pixels. */
+    /** The height of a bar in pixels. */
     private val height: Int,
-    private val gap: Int,
 ) {
     data class Content(val conversation: Conversation, val date: LocalDate)
 
@@ -84,7 +83,7 @@ internal class StuckBar(
             if (index < 0) continue
             val item = rows.items[index]
             if (item is FeedItem.Recipient) {
-                if (top + gap >= 0) {
+                if (top >= 0) {
                     next = top
                     break
                 }
@@ -130,9 +129,9 @@ internal class StuckBar(
 
 /** The [StuckBar] of [items] in [list], or null for a feed without bars, whose [height] is 0. */
 @Composable
-internal fun rememberStuckBar(list: LazyListState, height: Int, gap: Int, items: List<FeedItem>, before: Int): StuckBar? {
+internal fun rememberStuckBar(list: LazyListState, height: Int, items: List<FeedItem>, before: Int): StuckBar? {
     if (height == 0) return null
-    val bar = remember(list, height, gap) { StuckBar(list, height, gap).also { it.update(items, before) } }
+    val bar = remember(list, height) { StuckBar(list, height).also { it.update(items, before) } }
     SideEffect { bar.update(items, before) }
     return bar
 }

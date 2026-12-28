@@ -59,7 +59,6 @@ enum class ChoiceFile(
     NEW_MESSAGE("new_message"),
     SEARCH_LOOK("search_look"),
     PROFILE_LOOK("profile_look"),
-    FEED_LOOK("feed_look"),
     COUNTER_LOOK("counter_look"),
     BOUNCY_ANIMATIONS("bouncy_animations"),
     DIFFERENCES("web_differences"),

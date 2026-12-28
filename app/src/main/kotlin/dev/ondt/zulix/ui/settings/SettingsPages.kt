@@ -71,8 +71,6 @@ import dev.ondt.zulix.ui.theme.CounterLook
 import dev.ondt.zulix.ui.theme.CounterLookViewModel
 import dev.ondt.zulix.ui.theme.Differences
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
-import dev.ondt.zulix.ui.theme.FeedLook
-import dev.ondt.zulix.ui.theme.FeedLookViewModel
 import dev.ondt.zulix.ui.theme.ThemeChoice
 import dev.ondt.zulix.ui.theme.ThemeViewModel
 
@@ -123,7 +121,6 @@ fun AppSettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     inboxIndent: InboxIndentViewModel = hiltViewModel(),
     themes: ThemeViewModel = hiltViewModel(),
-    feedLooks: FeedLookViewModel = hiltViewModel(),
     counterLooks: CounterLookViewModel = hiltViewModel(),
     switchMotions: SwitchMotionViewModel = hiltViewModel(),
     resolvedChecks: ResolvedCheckViewModel = hiltViewModel(),
@@ -162,7 +159,6 @@ fun AppSettingsScreen(
     val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
     val theme by themes.chosen.collectAsStateWithLifecycle()
     val desktopTheme by viewModel.desktopTheme.collectAsStateWithLifecycle()
-    val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
     val counterLook by counterLooks.chosen.collectAsStateWithLifecycle()
     val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
     val readsOnlyWhole by viewModel.readsOnlyWhole.collectAsStateWithLifecycle()
@@ -175,8 +171,6 @@ fun AppSettingsScreen(
         desktopMarkReadOnScroll,
         isInboxIndented,
         inboxIndent::set,
-        feedLook,
-        feedLooks::choose,
         counterLook,
         counterLooks::choose,
         channelTap ?: ChannelAction.TOPICS,
@@ -234,8 +228,6 @@ fun AppSettingsContent(
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
     isInboxIndented: Boolean = true,
     onSetInboxIndented: (Boolean) -> Unit = {},
-    feedLook: FeedLook = FeedLook.MESSAGES,
-    onChooseFeedLook: (FeedLook) -> Unit = {},
     counterLook: CounterLook = CounterLook.STEP,
     onChooseCounterLook: (CounterLook) -> Unit = {},
     channelTap: ChannelAction = ChannelAction.TOPICS,
@@ -326,7 +318,6 @@ fun AppSettingsContent(
             onSetNameLinks,
             summary = stringResource(R.string.settings_topic_links_summary),
         )
-        FeedLookRow(feedLook, onChooseFeedLook)
         CounterLookRow(counterLook, onChooseCounterLook)
         ChannelTapRow(channelTap, onSetChannelTap)
         SwitchMotionRow(switchMotion, onChooseSwitchMotion)
@@ -563,33 +554,6 @@ private fun ChannelTapRow(selected: ChannelAction, onSelect: (ChannelAction) -> 
     },
     onSelect,
     setting = AppSetting.CHANNEL_TAP,
-)
-
-/** The same for how feeds look. */
-@Composable
-private fun FeedLookRow(selected: FeedLook, onSelect: (FeedLook) -> Unit) = DialogChoiceRow(
-    stringResource(R.string.settings_feed_look),
-    selected,
-    FeedLook.entries,
-    name = {
-        stringResource(
-            when (it) {
-                FeedLook.MESSAGES -> R.string.settings_feed_look_messages
-                FeedLook.BARS -> R.string.settings_feed_look_bars
-                FeedLook.GAPS -> R.string.settings_feed_look_gaps
-            },
-        )
-    },
-    onSelect,
-    summary = {
-        stringResource(
-            when (it) {
-                FeedLook.MESSAGES -> R.string.settings_feed_look_messages_summary
-                FeedLook.BARS -> R.string.settings_feed_look_bars_summary
-                FeedLook.GAPS -> R.string.settings_feed_look_gaps_summary
-            },
-        )
-    },
 )
 
 /** The same for the color of unread counters and of what goes with them. */

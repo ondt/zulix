@@ -24,29 +24,22 @@ import kotlin.math.sin
  * are for messages.
  */
 @Immutable
-class ZulixColors internal constructor(
-    private val palette: Palette,
-    feedLook: FeedLook = FeedLook.MESSAGES,
-    counterLook: CounterLook = CounterLook.STEP,
-) {
+class ZulixColors internal constructor(private val palette: Palette, counterLook: CounterLook = CounterLook.STEP) {
     val isDark = palette.isDark
 
     // Messages, and what's around them in a feed.
 
-    private val backgrounds = feedLook.backgrounds(palette)
-    val messageBackground = backgrounds.message
+    val messageBackground = palette.row
 
-    /** The bar above each conversation's messages in a feed. */
-    val topicBar = backgrounds.bar
+    /** Behind a feed's messages, which are blocks on it. */
+    val feedBackground = palette.page
 
-    /** Behind a feed's messages, so between them and the next [topicBar]. */
-    val feedBackground = backgrounds.gap
+    /** The bar above each conversation's messages in a feed. With nothing else between them, it sets them apart. */
+    val topicBar = feedBackground
 
     /** The card of a note below a feed's newest message, and below a conversation's. It has the color of rows, unless it's on that. */
-    val noteOnFeed = noteOn(feedBackground)
-    val noteOnMessages = noteOn(messageBackground)
-
-    private fun noteOn(background: Color) = if (background == palette.row) palette.raisedOnRow else palette.row
+    val noteOnFeed = palette.row
+    val noteOnMessages = palette.raisedOnRow
     val directMentionBackground = palette.violetTint
     val groupMentionBackground = palette.tealTint
 

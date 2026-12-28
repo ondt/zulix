@@ -1249,13 +1249,12 @@ private fun MessageList(
     val dateIndex = anchorIndex?.takeIf { state.isElsewhere }?.plus(1)
         ?.takeIf { items.getOrNull(it) is FeedItem.Date || items.getOrNull(it) is FeedItem.Recipient }
     val bar = with(LocalDensity.current) { barHeight.roundToPx() }
-    val barGap = with(LocalDensity.current) { RecipientBarGap.roundToPx() }
     val end = with(LocalDensity.current) { height - endRoomNow.roundToPx() }
     // With bars, exactly where the stuck one is, or right below it for a day further on in a conversation.
     val dateTop = when {
         bar == 0 || dateIndex == null -> null
         noticeHeight > 0 -> bar + noticeHeight
-        items[dateIndex] is FeedItem.Recipient -> -barGap
+        items[dateIndex] is FeedItem.Recipient -> 0
         else -> bar
     }
     val newerError = feed.error?.takeIf { feed.isErrorNewer }
@@ -1296,7 +1295,7 @@ private fun MessageList(
 
     // For keeping an edge of a message in place as it grows or shrinks.
     val shape = with(LocalDensity.current) { listOf(room.width, height, density, fontScale) }
-    val stuckBar = rememberStuckBar(list, bar, barGap, items, rowsBefore)
+    val stuckBar = rememberStuckBar(list, bar, items, rowsBefore)
     val covered by rememberUpdatedState(bar + noticeHeight)
     // What the heights of the rows depend on.
     val width = with(LocalDensity.current) { "${room.width} $density $fontScale" }
@@ -1618,8 +1617,7 @@ private fun MessageList(
 
                         is FeedItem.Subscription -> SubscriptionDivider(item.isSubscribed)
 
-                        is FeedItem.Recipient ->
-                            feedBar(item.conversation, item.date, { item.firstMessageId }, Modifier.padding(top = RecipientBarGap))
+                        is FeedItem.Recipient -> feedBar(item.conversation, item.date, { item.firstMessageId }, Modifier)
                     }
                 }
             }
