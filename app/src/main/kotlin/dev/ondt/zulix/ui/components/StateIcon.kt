@@ -56,6 +56,8 @@ fun NameWithState(
     color: Color = Color.Unspecified,
     fontWeight: FontWeight? = null,
     fontStyle: FontStyle? = null,
+    /** What a tap on the icon does, as of [PathText]. */
+    onStateClick: (() -> Unit)? = null,
 ) {
     if (state == null && !name.hasStringAnnotations(NAME_LINK, 0, name.length)) {
         Text(
@@ -79,6 +81,7 @@ fun NameWithState(
             endWeight = fontWeight ?: style.fontWeight ?: FontWeight.Normal,
             endStyle = fontStyle,
             state = state,
+            onStateClick = onStateClick,
         )
     }
 }

@@ -396,11 +396,11 @@ private fun InboxChannelHeader(
 ) = MutedRow(item.channel.isMuted) {
     InboxHeader(
         item.channel.name,
-        // TODO: Make the icon tappable, opening the channel's mute setting as on desktop. Parked until
-        // muting and following are worked on as a feature.
         item.channel.shownVisibility,
         modifier.channelClickable(channelPresses(item.channel, onNavigate, tap, onMenu)).markReadAction(onMarkRead),
         icon = { ChannelIcon(item.channel, size = 22.dp) },
+        // Mute is the first thing in the menu.
+        onStateClick = onMenu,
         arrow = { FoldArrow(isFolded, onFold, onMenu) },
     ) {
         MentionAndCount(item.hasMention, isMuted = item.countsOnlyMuted, onlyMuted = item.mentionsOnlyMuted) {
@@ -422,6 +422,7 @@ private fun InboxHeader(
     state: TopicVisibility?,
     modifier: Modifier,
     icon: @Composable () -> Unit,
+    onStateClick: () -> Unit,
     arrow: @Composable () -> Unit,
     end: @Composable RowScope.() -> Unit,
 ) = Row(
@@ -438,6 +439,7 @@ private fun InboxHeader(
             color = rowNameColor,
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.bodyLarge,
+            onStateClick = onStateClick,
         )
         arrow()
     }
@@ -496,8 +498,6 @@ private fun InboxRow(
 
             is Conversation.Topic -> if (isIndented) Spacer(Modifier.width(InboxPicture + InboxPictureGap))
         }
-        // TODO: Make the icon tappable, opening the topic's visibility menu as on desktop. Parked until
-        // muting and following are worked on as a feature.
         val isBot = (row.conversation as? Conversation.Direct)?.otherUserIds?.singleOrNull()?.let(realm.users::get)?.isBot == true
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             NameWithState(
@@ -506,6 +506,8 @@ private fun InboxRow(
                 Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.bodyLarge,
                 fontStyle = row.conversation.nameStyle,
+                // The menu starts with the choice of it, as the web app's popover.
+                onStateClick = onHold,
             )
             if (isBot) BotMark()
         }
