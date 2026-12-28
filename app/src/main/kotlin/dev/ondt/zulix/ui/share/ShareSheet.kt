@@ -71,6 +71,7 @@ import dev.ondt.zulix.ui.home.LoadingText
 import dev.ondt.zulix.ui.home.loadingErrors
 import dev.ondt.zulix.ui.home.loadingSemantics
 import dev.ondt.zulix.ui.organizations.rememberLoginStores
+import dev.ondt.zulix.ui.ownerOfLink
 import dev.ondt.zulix.ui.person.LocalOwnSheets
 import dev.ondt.zulix.ui.person.OwnSheets
 import dev.ondt.zulix.ui.person.PersonCardViewModel
@@ -97,7 +98,7 @@ fun ShareSheet(viewModel: ShareViewModel, onLogIn: () -> Unit, onOpenInZulix: (L
     var choosesOrganization by rememberSaveable { mutableStateOf(false) }
     ZulixTheme(scheme, isBouncy = isBouncy, differences = differences) {
         val nobody = rememberEnvironment(account, realm)
-        val held = target?.let { rememberHeldParts(it.login, realm, nobody, onOpenInZulix) }
+        val held = target?.let { rememberHeldParts(it.login, realm, nobody, organizations, onOpenInZulix) }
         CompositionLocalProvider(
             LocalContentEnvironment provides (held?.environment ?: nobody),
             LocalOwnSheets provides (held?.sheets ?: LocalOwnSheets.current),
@@ -192,12 +193,14 @@ private fun rememberHeldParts(
     login: SessionState.LoggedIn,
     realm: RealmState?,
     environment: ContentEnvironment,
+    organizations: OrganizationList,
     onOpenInZulix: (LaunchRequest) -> Unit,
 ): HeldParts {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val realmNow by rememberUpdatedState(realm)
     val open by rememberUpdatedState(onOpenInZulix)
+    val all by rememberUpdatedState(organizations)
     val requestOf = { screen: Screen? -> LaunchRequest(screen = screen, owner = ShortcutOwner(login.account)) }
     // The activity's own view models know no login.
     val owner = rememberViewModelStoreOwner(rememberLoginStores(login))
@@ -211,6 +214,11 @@ private fun rememberHeldParts(
             context, scope, login.session.api, login.account.userId, {}, {}, {},
             newTask = true,
             browser = { browsers.chosen.value },
+            openElsewhere = { link ->
+                val other = all.ownerOfLink(link)
+                if (other != null) open(LaunchRequest(link = link, owner = ShortcutOwner(other)))
+                other != null
+            },
         ) { realmNow }
     }
     TellUnseenFailures(login.session)

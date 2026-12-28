@@ -59,6 +59,7 @@ import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.CrashRecorder
 import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.data.SessionState
+import dev.ondt.zulix.InAppRequest
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.bots.BotFormScreen
 import dev.ondt.zulix.ui.bots.BotsScreen
@@ -655,6 +656,7 @@ private fun LoggedInApp(
 
     // From a bubble, the browser and other apps open full screen.
     val browsers = hiltViewModel<LinkBrowserViewModel>()
+    val others = hiltViewModel<OrganizationsViewModel>().list
     val links = remember(state) {
         LinkOpener(
             context, scope, state.session.api, state.account.userId, ::navigate,
@@ -662,6 +664,12 @@ private fun LoggedInApp(
             onOpenSheet = { open(it) },
             newTask = bubble != null,
             browser = { browsers.chosen.value },
+            openElsewhere = { link ->
+                val owner = others.value?.ownerOfLink(link)
+                // It opens as a notification does.
+                if (owner != null) context.startActivity(InAppRequest.intent(context, LaunchRequest(link = link, owner = ShortcutOwner(owner))))
+                owner != null
+            },
             placeOf = { state.session.placeNow(it, state.account.userId) },
             shown = { backStack.lastOrNull() },
         ) { state.session.state.value }

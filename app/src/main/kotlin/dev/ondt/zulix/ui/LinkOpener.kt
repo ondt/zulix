@@ -136,6 +136,8 @@ class LinkOpener(
     private val newTask: Boolean = false,
     /** As chosen when a link is opened. */
     private val browser: () -> LinkBrowser,
+    /** Opens a link that leads into another of your organizations there. False if none has it. */
+    private val openElsewhere: (link: String) -> Boolean = { false },
     /** The conversation that a message is in by now. Null if that can't be told. */
     private val placeOf: suspend (messageId: Long) -> Conversation? = { null },
     /** What's on screen. Once it's something else, a link that still looks for its message opens nothing. */
@@ -246,6 +248,7 @@ class LinkOpener(
             return if (isKnown(it)) onOpenPerson(it) else toast(context.getString(R.string.person_not_found))
         }
         val url = resolveRealmUrl(realmUrl, link)
+        if (!isSameOrigin(url, realmUrl) && openElsewhere(url)) return
         val path = runCatching { URI(url).path }.getOrNull().orEmpty()
         if (isSameOrigin(url, realmUrl) && path.startsWith("/user_uploads/")) openUpload(path) else openInBrowser(url)
     }
@@ -319,9 +322,11 @@ class LinkOpener(
             } else if (browser() == LinkBrowser.APP) {
                 // Without a task of its own, the browser would open as a part of Zulix.
                 val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
-                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).awayFromZulix(context, uri))
             } else {
-                CustomTabsIntent.Builder().setShowTitle(true).build().apply { intent.inTask() }.launchUrl(context, uri)
+                val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+                tab.intent.inTask().awayFromZulix(context, uri)
+                tab.launchUrl(context, uri)
             }
         } catch (_: ActivityNotFoundException) {
             toast(context.getString(R.string.open_failed))

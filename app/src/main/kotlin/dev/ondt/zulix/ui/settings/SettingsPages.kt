@@ -32,6 +32,7 @@ import dev.ondt.zulix.push.PushVersion
 import dev.ondt.zulix.push.ShortcutNamesViewModel
 import dev.ondt.zulix.ui.LinkBrowser
 import dev.ondt.zulix.ui.LinkBrowserViewModel
+import dev.ondt.zulix.ui.OutsideLinksRow
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
@@ -179,6 +180,7 @@ fun AppSettingsScreen(
         hasNameLinks = hasNameLinks,
         onSetNameLinks = nameLinks::set,
         dataTransfer = { DataTransferRows() },
+        outsideLinks = { OutsideLinksRow(LocalOrganizations.current?.list?.all.orEmpty()) },
     )
 }
 
@@ -228,6 +230,7 @@ fun AppSettingsContent(
     hasNameLinks: Boolean = false,
     onSetNameLinks: (Boolean) -> Unit = {},
     dataTransfer: @Composable () -> Unit = {},
+    outsideLinks: @Composable () -> Unit = {},
 ) = SettingsPage(stringResource(R.string.settings_app), onBack, at = at) {
     GroupNote(stringResource(R.string.settings_app_note))
 
@@ -278,6 +281,7 @@ fun AppSettingsContent(
         StartRow(opening, onSetStart)
         if (onSetAfterSwitch != null) AfterSwitchRow(opening.opening.afterSwitch, onSetAfterSwitch)
         LinkBrowserRow(linkBrowser, onChooseLinkBrowser)
+        outsideLinks()
         GroupRow(
             stringResource(R.string.going_on),
             icon = R.drawable.ic_symbol_keyboard_arrow_down,

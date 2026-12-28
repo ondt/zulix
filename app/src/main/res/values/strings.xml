@@ -2111,6 +2111,9 @@
     <string name="settings_links">Open links in</string>
     <string name="settings_links_tab">In-app browser tab</string>
     <string name="settings_links_app">Browser app</string>
+    <string name="outside_links">Links from other apps</string>
+    <string name="outside_links_zulix">Open in Zulix</string>
+    <string name="outside_links_browser">Open in the browser</string>
     <string name="settings_app_icon">App icon</string>
     <string name="settings_app_icon_octopus_peach">Peach octopus</string>
     <string name="settings_app_icon_octopus_dark">Dark octopus</string>

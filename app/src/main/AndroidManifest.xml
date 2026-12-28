@@ -144,6 +144,27 @@
             </intent-filter>
         </activity>
 
+        <!-- Links to organizations that were tapped in other apps. Android needs every host by name, so these are only
+             Zulip's own ones. Nothing can verify them without a file on each server, so people allow them in Android's
+             settings. Only the page at the root is the web app, and what it shows is after the "#", which can't be named here. -->
+        <activity
+            android:name=".LinkActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.App.Share">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="*.zulipchat.com" />
+                <data android:host="chat.zulip.org" />
+                <data android:path="/" />
+            </intent-filter>
+        </activity>
+
         <!-- Replies typed into a notification. Only Zulix's own notifications can reach it. -->
         <receiver
             android:name=".push.NotificationReplyReceiver"

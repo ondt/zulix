@@ -30,7 +30,7 @@ import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.compose.SendToForm
 import dev.ondt.zulix.ui.compose.SendToForms
 import dev.ondt.zulix.ui.compose.uploadLimit
-import dev.ondt.zulix.ui.isZulipLink
+import dev.ondt.zulix.ui.ownerOfLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -180,8 +180,7 @@ class ShareViewModel @Inject constructor(
     /** Which login the shared address leads into, if it's a link that Zulix opens there: the chosen one if several do. */
     fun ownerOfLink(organizations: OrganizationList): Account? {
         val link = shared?.address ?: return null
-        val all = organizations.all.filter { !it.hasEnded && isZulipLink(link, it.realmUrl) }
-        return all.find { it.key == account.value } ?: all.maxByOrNull { it.openedAt }
+        return organizations.ownerOfLink(link, preferred = account.value)
     }
 
     /** Opens the shared link in Zulix instead of sending it. */
