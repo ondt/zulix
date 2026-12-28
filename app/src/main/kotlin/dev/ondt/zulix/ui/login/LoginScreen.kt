@@ -65,6 +65,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.Deactivation
 import dev.ondt.zulix.core.api.ExternalAuthMethod
 import dev.ondt.zulix.core.api.ServerSettings
 import dev.ondt.zulix.core.api.ZulipException
@@ -90,15 +91,22 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class LoginUiState(val server: ServerSettings? = null, val isBusy: Boolean = false, val error: Throwable? = null)
+data class LoginUiState(
+    val server: ServerSettings? = null,
+    val isBusy: Boolean = false,
+    val error: Throwable? = null,
+    /** If nobody can log in to the [server]'s organization any more. */
+    val deactivation: Deactivation? = null,
+)
 
 @HiltViewModel
 class LoginViewModel @Inject constructor(private val logins: LoginRepository) : ViewModel() {
     private var server by mutableStateOf<ServerSettings?>(null)
+    private var deactivation by mutableStateOf<Deactivation?>(null)
 
     /** Leaving this screen without a login gives it up, so there's nothing to tell. */
     private val request = ServerRequest(viewModelScope, onFailedUnseen = {})
-    val uiState: LoginUiState get() = LoginUiState(server, request.isRunning, request.error)
+    val uiState: LoginUiState get() = LoginUiState(server, request.isRunning, request.error, deactivation)
 
     /** A login page to open in the browser, without its existing logins if [isPrivate]. */
     data class LoginPage(val url: Uri, val isPrivate: Boolean)
@@ -120,7 +128,9 @@ class LoginViewModel @Inject constructor(private val logins: LoginRepository) : 
     }
 
     fun findServer(typed: String) = attempt {
-        server = logins.findServer(typed)
+        val found = logins.findServer(typed)
+        deactivation = logins.deactivation(found)
+        server = found
     }
 
     fun logInWithPassword(username: String, password: String) {
@@ -259,7 +269,17 @@ fun LoginContent(
                     OtherWays(options)
                     options.onImport?.let { TextAction(stringResource(R.string.import_data), it) }
                 } else {
-                    MethodStep(state, state.server, canBrowsePrivately, onBrowser, onPassword, onApiKey, onChangeServer, options)
+                    MethodStep(
+                        state,
+                        state.server,
+                        canBrowsePrivately,
+                        onFindServer,
+                        onBrowser,
+                        onPassword,
+                        onApiKey,
+                        onChangeServer,
+                        options,
+                    )
                 }
             }
         }
@@ -340,6 +360,7 @@ private fun MethodStep(
     state: LoginUiState,
     server: ServerSettings,
     canBrowsePrivately: Boolean,
+    onFindServer: (String) -> Unit,
     onBrowser: (ExternalAuthMethod, Boolean) -> Unit,
     onPassword: (String, String) -> Unit,
     onApiKey: (String, String) -> Unit,
@@ -365,6 +386,26 @@ private fun MethodStep(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+    if (state.deactivation != null) {
+        val address = state.deactivation.movedTo
+        Text(
+            if (address == null) stringResource(R.string.login_organization_deactivated) else stringResource(R.string.login_moved, address),
+            textAlign = TextAlign.Center,
+        )
+        if (error != null) RequestError(errorMessage(error))
+        if (address != null) {
+            MainButton(
+                stringResource(R.string.login_continue),
+                { onFindServer(address) },
+                Modifier.fillMaxWidth(),
+                isBusy = state.isBusy,
+                isLarge = true,
+            )
+        }
+        if (options.again == null) TextAction(stringResource(R.string.login_other_server), onChangeServer)
+        OtherWays(options)
+        return
     }
     if (options.again != null && error == null) {
         Text(stringResource(options.again.ending.explanation), textAlign = TextAlign.Center)
@@ -421,19 +462,22 @@ private fun MethodStep(
         }
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val context = LocalContext.current
         if (server.emailAuthEnabled) {
-            val context = LocalContext.current
-            TextAction(stringResource(R.string.login_forgot), { context.openPasswordReset(server.realmUrl) })
+            // The page sends a link for a new password, which is then typed here.
+            TextAction(stringResource(R.string.login_forgot), { context.openPage(server.realmUrl, "accounts/password/reset/") })
         }
+        // The server doesn't say who can, but the page does, such as that one needs an invitation.
+        if (options.again == null) TextAction(stringResource(R.string.login_sign_up), { context.openPage(server.realmUrl, "register/") })
         TextAction(stringResource(R.string.login_with_api_key), { usesApiKey = true })
         if (options.again == null) TextAction(stringResource(R.string.login_other_server), onChangeServer)
     }
     OtherWays(options)
 }
 
-/** The organization's page that sends a link for a new password. The new one is then typed here. */
-private fun Context.openPasswordReset(realmUrl: String) = try {
-    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, "${realmUrl.trimEnd('/')}/accounts/password/reset/".toUri())
+/** Opens the [path] on the organization's website. */
+private fun Context.openPage(realmUrl: String, path: String) = try {
+    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, "${realmUrl.trimEnd('/')}/$path".toUri())
 } catch (_: ActivityNotFoundException) {
     Toast.makeText(this, R.string.open_failed, Toast.LENGTH_LONG).show()
 }

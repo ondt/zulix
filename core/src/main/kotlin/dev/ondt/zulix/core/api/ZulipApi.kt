@@ -255,6 +255,15 @@ sealed interface Anchor {
 class ZulipPublicApi(private val client: HttpClient) {
     suspend fun serverSettings(baseUrl: String): ServerSettings = client.call(HttpMethod.Get, baseUrl, "server_settings")
 
+    /**
+     * Whether the organization was deactivated, and where it moved. No part of the API tells, only the page that the web app
+     * shows in place of the login, which leads an active organization back to that.
+     */
+    suspend fun deactivation(realmUrl: String): Deactivation? {
+        val response = client.get("${realmUrl.trimEnd('/')}/accounts/deactivated/")
+        return if (response.status == HttpStatusCode.OK) deactivationOn(response.bodyAsText()) else null
+    }
+
     suspend fun fetchApiKey(realmUrl: String, username: String, password: String): FetchApiKeyResult =
         client.call(HttpMethod.Post, realmUrl, "fetch_api_key") {
             form("username" to username, "password" to password)

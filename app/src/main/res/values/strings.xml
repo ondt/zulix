@@ -30,6 +30,9 @@
     <string name="login_revoked">The server logged you out. Log in again.</string>
     <string name="login_account_deactivated">Your account was deactivated. Only an administrator can reactivate it.</string>
     <string name="login_organization_deactivated">This organization was deactivated.</string>
+    <!-- The address of its new home -->
+    <string name="login_moved">This organization has moved to <xliff:g id="address">%s</xliff:g>.</string>
+    <string name="login_sign_up">Sign up</string>
     <!-- A shortcut on the home screen was tapped, but its account isn't logged in -->
     <string name="shortcut_logged_out">You\'re logged out of <xliff:g id="organization">%s</xliff:g></string>
     <string name="organizations">Organizations</string>

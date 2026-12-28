@@ -3,6 +3,7 @@ package dev.ondt.zulix.data
 import android.net.Uri
 import androidx.core.net.toUri
 import dev.ondt.zulix.core.api.Credentials
+import dev.ondt.zulix.core.api.Deactivation
 import dev.ondt.zulix.core.api.ExternalAuthMethod
 import dev.ondt.zulix.core.api.ServerSettings
 import dev.ondt.zulix.core.api.ZulipApi
@@ -10,8 +11,11 @@ import dev.ondt.zulix.core.api.ZulipPublicApi
 import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.security.SecureRandom
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
 
 class LoginException(message: String) : Exception(message)
 
@@ -22,6 +26,13 @@ class LoginRepository @Inject constructor(
     private val accounts: AccountStore,
     private val sessions: SessionManager,
 ) {
+    /** Whether nobody can log in there any more. Null also if the server doesn't say, as the login then does. */
+    suspend fun deactivation(server: ServerSettings): Deactivation? = try {
+        withTimeoutOrNull(5.seconds) { api.deactivation(server.realmUrl) }
+    } catch (_: IOException) {
+        null
+    }
+
     suspend fun findServer(typed: String): ServerSettings {
         val settings = api.serverSettings(normalizeUrl(typed))
         if (settings.featureLevel < MIN_FEATURE_LEVEL) {
