@@ -352,6 +352,7 @@ private fun SuggestionRow(
                 takesEnter,
                 held = user.sheet(),
                 below = suggestion.detail?.let { { Line(it.marked(typed)) } },
+                end = suggestion.pronouns?.let { { Text(it.marked(typed), maxLines = 1, style = MaterialTheme.typography.bodyMedium) } },
                 lead = {
                     WithPresence(remember(user) { { presence.value?.of(user) } }, groupRowColor(takesEnter, itemColor())) {
                         UserPicture(user, PictureSize)

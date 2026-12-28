@@ -185,8 +185,9 @@ class MessageNotifications @Inject constructor(
     private fun heading(account: AccountKey): String? =
         manager.notificationChannelGroupsCompat.takeIf { it.size > 1 }?.find { it.id == account.id }?.name?.toString()
 
-    /** Which organization it's from, for the launcher's menu, where there are several. */
-    private fun organizationSuffix(heading: String?) = heading?.let { ", $it" }.orEmpty()
+    /** With the organization it's from, for the launcher's menu, where there are several. */
+    private fun longName(name: String, heading: String?) =
+        if (heading == null) name else context.getString(R.string.shortcut_in_organization, name, heading)
 
     /**
      * The long name of a shortcut, which launchers have in their menu, and Android as the title of its notification,
@@ -195,17 +196,17 @@ class MessageNotifications @Inject constructor(
      * later, but not take it away.
      */
     private fun longLabel(account: AccountKey, title: Title, isNeeded: Boolean): String? {
-        val suffix = organizationSuffix(heading(account))
-        return if (suffix.isEmpty() && !isNeeded) null else title.full + suffix
+        val heading = heading(account)
+        return if (heading == null && !isNeeded) null else longName(title.full, heading)
     }
 
     /** Brings the organization's name in the shortcuts' long names up to date. */
     private fun relabel(account: AccountKey) {
-        val suffix = organizationSuffix(heading(account))
+        val heading = heading(account)
         val changed = shortcuts(account).filterNot { it.id.startsWith(GROUP_SHORTCUT) }.mapNotNull {
             // The label may have a name in it that nothing tells any more: one pinned stays as it is while you're logged out.
-            val label = (it.extras?.getString(EXTRA_NAME) ?: return@mapNotNull null) + suffix
-            if (label == (it.longLabel ?: it.shortLabel).toString() || (suffix.isEmpty() && it.longLabel == null)) return@mapNotNull null
+            val label = longName(it.extras?.getString(EXTRA_NAME) ?: return@mapNotNull null, heading)
+            if (label == (it.longLabel ?: it.shortLabel).toString() || (heading == null && it.longLabel == null)) return@mapNotNull null
             ShortcutInfo.Builder(context, it.id).setLongLabel(label).build()
         }
         if (changed.isEmpty()) return

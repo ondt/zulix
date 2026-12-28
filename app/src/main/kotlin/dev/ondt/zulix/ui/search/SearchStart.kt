@@ -127,11 +127,17 @@ private fun RecentRow(search: Search, scope: List<SearchTerm>, realm: RealmState
         Modifier.heightIn(min = 56.dp),
         onClick = onSearch,
         lead = { SearchIcon(words.main, realm) },
-        below = words.rest?.let { { TextWithNames(AnnotatedString(it), words.restNames) } },
+        below = words.rest?.let { { TextWithNames(AnnotatedString(it), words.restNames, Modifier.padding(bottom = 6.dp)) } },
         buttons = {
             AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.search_recent_remove, words.whole), onForget)
         },
-    ) { TextWithNames(AnnotatedString(words.title), words.titleNames, Modifier.padding(vertical = 6.dp)) }
+    ) {
+        TextWithNames(
+            AnnotatedString(words.title),
+            words.titleNames,
+            Modifier.padding(top = 6.dp, bottom = if (words.rest == null) 6.dp else 0.dp),
+        )
+    }
 }
 
 /** Ways to narrow a search, as the web app's search suggestions offer. */

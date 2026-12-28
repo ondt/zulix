@@ -112,7 +112,8 @@ fun StartTimesContent(entries: List<StartEntry>?, onBack: () -> Unit, onClear: (
     val resources = LocalResources.current
     val copy = entries?.takeIf { it.isNotEmpty() }?.let { all ->
         { resources: Resources ->
-            val medians = resources.medians(all).joinToString("\n") { (name, value, note) -> "$name: $value ($note)" }
+            val medians =
+                resources.medians(all).joinToString("\n") { (name, value, note) -> "$name: $value\n$note".replace("\n", "\n    ") }
             medians + "\n\n" + logText(all, { it.at }, resources::title, resources::details)
         }
     }
@@ -151,7 +152,7 @@ private fun Resources.medians(entries: List<StartEntry>): List<Triple<String, St
     val content = starts.mapNotNull { it.content }.median() ?: return@mapNotNull null
     val count = getQuantityString(R.plurals.start_count, starts.size, starts.size)
     val server = starts.mapNotNull { it.server }.median()?.let { getString(R.string.start_server, duration(it)) }
-    Triple(getString(group.title), duration(content), listOfNotNull(server, count).joinToString(", "))
+    Triple(getString(group.title), duration(content), listOfNotNull(server, count).joinToString("\n") { it.capitalized() })
 }
 
 private fun Resources.title(entry: StartEntry): String {
@@ -166,6 +167,8 @@ private fun Resources.points(entry: StartEntry): List<String> = listOfNotNull(
 )
 
 private fun Resources.simulated(entry: StartEntry) = listOfNotNull(getString(R.string.start_simulated).takeIf { entry.isSimulated })
+
+private fun String.capitalized() = replaceFirstChar { it.uppercase() }
 
 /** All of it in words, for copying. */
 private fun Resources.details(entry: StartEntry): List<String> =
@@ -211,8 +214,7 @@ private fun Start(entry: StartEntry, scale: Long, columns: PartColumns) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            val summary = (resources.points(entry) + resources.simulated(entry)).joinToString(", ")
-            if (summary.isNotEmpty()) Muted(summary.replaceFirstChar { it.uppercase() }.withUnbrokenTimes())
+            for (fact in resources.points(entry) + resources.simulated(entry)) Muted(fact.capitalized().withUnbrokenTimes())
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(if (isBeside) 4.dp else 8.dp)) {
                 var begin = 0L

@@ -441,7 +441,7 @@ private fun LinkCard(link: InviteViewModel.Link, realm: RealmState) {
     }
 }
 
-/** Such as "Member, expires on Jan 5", with the time if that's today. */
+/** Such as "Member" and "Expires on Jan 5" below, with the time if that's today. */
 @Composable
 internal fun termsText(role: Int, expiresAt: Instant?, realm: RealmState): String {
     val name = stringResource(roleName(role))

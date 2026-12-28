@@ -210,12 +210,10 @@ fun StorageDetailsContent(
         return@SettingsPage
     }
     Group {
-        GroupRow(below = partSummary(usage)?.let { { Text(it) } }) {
-            Text(
-                stringResource(R.string.storage_size_and_share, size(usage.bytes), share(usage.bytes, report.total)),
-                style = MaterialTheme.typography.titleLarge,
-            )
-        }
+        GroupRow(
+            below = partSummary(usage)?.let { { Text(it) } },
+            end = { Muted(stringResource(R.string.storage_share, share(usage.bytes, report.total))) },
+        ) { Text(size(usage.bytes), style = MaterialTheme.typography.titleLarge) }
     }
 
     // First what's in it, once that's read, so that the files below don't move under your finger.
@@ -239,10 +237,12 @@ fun StorageDetailsContent(
     if (usage.count == 0) return@SettingsPage
     val more = usage.count - usage.largest.size
     GroupHeading(stringResource(if (more > 0) R.string.storage_largest_files else R.string.storage_files))
-    Group { for (file in usage.largest) SizeRow(file.path, size(file.bytes), isPath = true) }
-    if (more > 0) {
-        val rest = usage.bytes - usage.largest.sumOf { it.bytes }
-        GroupNote(pluralStringResource(R.plurals.storage_more_files, more, number(more.toLong()), size(rest)))
+    Group {
+        for (file in usage.largest) SizeRow(file.path, size(file.bytes), isPath = true)
+        if (more > 0) {
+            val rest = usage.bytes - usage.largest.sumOf { it.bytes }
+            SizeRow(pluralStringResource(R.plurals.storage_more_files, more, number(more.toLong())), size(rest), isPath = true)
+        }
     }
 }
 
@@ -294,7 +294,7 @@ internal fun SizeRow(
 
 /** The size in a row is as important as its name, and not a small note as Material's text at the end of a row. */
 @Composable
-private fun Value(text: String, style: TextStyle) = Text(text, color = MaterialTheme.colorScheme.onSurface, style = style)
+internal fun Value(text: String, style: TextStyle) = Text(text, color = MaterialTheme.colorScheme.onSurface, style = style)
 
 @Composable
 internal fun Muted(text: String) =

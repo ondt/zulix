@@ -423,7 +423,7 @@
     <string name="invite_never">Never expires</string>
     <string name="invite_expiry_custom">Custom</string>
     <!-- Such as "10 days, on Jan 5 at 14:05". -->
-    <string name="invite_expires_after"><xliff:g id="time">%1$s</xliff:g>, on <xliff:g id="date">%2$s</xliff:g></string>
+    <string name="invite_expires_after"><xliff:g id="time">%1$s</xliff:g>\nExpires on <xliff:g id="date">%2$s</xliff:g></string>
     <string name="invite_date_at"><xliff:g id="date">%1$s</xliff:g> at <xliff:g id="time">%2$s</xliff:g></string>
     <string name="invite_custom_time">Custom time</string>
     <string name="invite_custom_unit">Unit</string>
@@ -460,8 +460,8 @@
     <string name="invite_share">Share</string>
     <string name="invite_discard">Discard this invitation?</string>
     <!-- A role, and when an invitation to it ends: "Member, expires on Jan 5". -->
-    <string name="invite_row"><xliff:g id="role">%1$s</xliff:g>, expires on <xliff:g id="date">%2$s</xliff:g></string>
-    <string name="invite_row_never"><xliff:g id="role">%s</xliff:g>, never expires</string>
+    <string name="invite_row"><xliff:g id="role">%1$s</xliff:g>\nExpires on <xliff:g id="date">%2$s</xliff:g></string>
+    <string name="invite_row_never"><xliff:g id="role">%s</xliff:g>\nNever expires</string>
     <string name="unseen_invite">Couldn\'t send the invitations: <xliff:g id="reason">%s</xliff:g></string>
     <string name="unseen_invite_link">Couldn\'t create the invite link: <xliff:g id="reason">%s</xliff:g></string>
 
@@ -1471,14 +1471,14 @@
     <string name="tool_schedule">Schedule</string>
     <string name="tool_send_to">Send to…</string>
     <string name="tool_new_message">Save draft, start new</string>
-    <string name="tool_drafts">Drafts: <xliff:g id="count">%d</xliff:g></string>
+    <string name="tool_drafts">Drafts (<xliff:g id="count">%d</xliff:g>)</string>
     <string name="tool_drafts_full">View drafts</string>
     <string name="tool_scheduled">Scheduled</string>
     <string name="tool_scheduled_full">View scheduled</string>
-    <string name="tool_scheduled_count">Scheduled: <xliff:g id="count">%d</xliff:g></string>
+    <string name="tool_scheduled_count">Scheduled (<xliff:g id="count">%d</xliff:g>)</string>
     <string name="tool_enter_sends">Enter sends</string>
-    <string name="tool_enter_sends_on">Enter sends: on</string>
-    <string name="tool_enter_sends_off">Enter sends: off</string>
+    <string name="tool_enter_sends_on">Enter sends\nOn</string>
+    <string name="tool_enter_sends_off">Enter sends\nOff</string>
     <string name="tool_help">Formatting</string>
     <string name="tool_move_back">Move back</string>
     <string name="tool_move_forward">Move forward</string>
@@ -1901,7 +1901,7 @@
     <string name="crash_kind_java">Crash</string>
     <string name="crash_kind_native">Native crash</string>
     <string name="crash_kind_anr">Stopped responding (ANR)</string>
-    <string name="crash_kind_crash">Crash, without details</string>
+    <string name="crash_kind_crash">Crash without details</string>
     <string name="settings_connecting">Connecting to your Zulip server…</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_push_title">Notifications don\'t work</string>
@@ -1937,7 +1937,7 @@
     <string name="settings_mark_read_conversations">Only in conversation views</string>
     <string name="settings_mark_read_never">Never</string>
     <string name="settings_mark_read_desktop">Same as desktop</string>
-    <string name="settings_mark_read_desktop_now">Follows your Zulip account, now: <xliff:g id="choice">%s</xliff:g></string>
+    <string name="settings_mark_read_desktop_now">Now “<xliff:g id="choice">%s</xliff:g>” in your Zulip account</string>
     <string name="settings_mark_read_desktop_unknown">Follows your Zulip account</string>
     <string name="settings_read_whole">Only after the whole message was visible</string>
     <string name="settings_read_whole_summary">When off, the first or last lines are enough</string>
@@ -1962,9 +1962,9 @@
     <string name="settings_links_tab">In-app browser tab</string>
     <string name="settings_links_app">Browser app</string>
     <string name="settings_app_icon">App icon</string>
-    <string name="settings_app_icon_octopus_peach">Octopus, peach</string>
-    <string name="settings_app_icon_octopus_dark">Octopus, dark</string>
-    <string name="settings_app_icon_octopus_violet">Octopus, violet</string>
+    <string name="settings_app_icon_octopus_peach">Peach octopus</string>
+    <string name="settings_app_icon_octopus_dark">Dark octopus</string>
+    <string name="settings_app_icon_octopus_violet">Violet octopus</string>
     <string name="settings_app_icon_note">Changing the icon may remove Zulix from your home screen. You can add it again from the app list.</string>
     <string name="settings_short_names">Short names in shortcuts</string>
     <string name="settings_short_names_summary">“Alice N.” instead of “Alice Novak”, for group conversations</string>
@@ -2025,7 +2025,7 @@
     <string name="settings_after_switch_last">Last open screen</string>
     <string name="settings_channel_tap">Tapping a channel</string>
     <string name="settings_emojiset">Emoji theme</string>
-    <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>
+    <string name="settings_server">Zulip server feature level <xliff:g id="level">%d</xliff:g></string>
     <string name="settings_log_out">Log out</string>
     <plurals name="settings_log_out_drafts">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> draft on this phone will be deleted.</item>
@@ -2103,7 +2103,7 @@
     <string name="connection_opened_without_saved">Opened without saved data</string>
     <string name="connection_registered">Fetched the current account state</string>
     <string name="connection_connected">Connected</string>
-    <string name="connection_resumed">Reconnected, event queue resumed</string>
+    <string name="connection_resumed">Reconnected and resumed the event queue</string>
     <string name="connection_failed">Couldn\'t connect: <xliff:g id="reason">%s</xliff:g></string>
     <string name="connection_lost">Connection lost: <xliff:g id="reason">%s</xliff:g></string>
     <string name="connection_request_open">the request was open for <xliff:g id="time">%s</xliff:g></string>
@@ -2133,7 +2133,7 @@
     <string name="connection_other_network">On another kind of network</string>
     <string name="connection_no_network">No network</string>
     <string name="connection_blocked">Android blocks network access in the background</string>
-    <string name="connection_simulating">Network simulation: <xliff:g id="choice">%s</xliff:g></string>
+    <string name="connection_simulating">Network simulation</string>
     <string name="push_log">Push notifications</string>
     <string name="push_log_note">Newest first. Saved only on this phone and deleted when you log out. Contains message and channel IDs, but no text, names or topics.</string>
     <string name="push_registered">Registered with the server</string>
@@ -2192,7 +2192,7 @@
     <string name="push_message_at">sent <xliff:g id="time">%s</xliff:g></string>
     <string name="push_google_at">at Google <xliff:g id="time">%s</xliff:g></string>
     <string name="push_on_the_way">delivered in <xliff:g id="time">%s</xliff:g></string>
-    <string name="push_lowered">priority lowered by Google, may be delayed</string>
+    <string name="push_lowered">Priority lowered by Google, so it may be delayed</string>
     <string name="start_times">Start times</string>
     <string name="start_times_note">The last 20 cold and warm starts, newest first. Hot starts aren\'t recorded.</string>
     <string name="start_times_empty">No starts recorded</string>
@@ -2204,7 +2204,7 @@
     <string name="start_cold">Cold start</string>
     <string name="start_cold_without_saved">Cold start without saved data</string>
     <string name="start_warm">Warm start</string>
-    <string name="start_title"><xliff:g id="kind">%1$s</xliff:g>, <xliff:g id="time">%2$s</xliff:g></string>
+    <string name="start_title"><xliff:g id="kind">%1$s</xliff:g> in <xliff:g id="time">%2$s</xliff:g></string>
     <string name="start_first_frame">first frame after <xliff:g id="time">%s</xliff:g></string>
     <string name="start_server">up to date after <xliff:g id="time">%s</xliff:g></string>
     <string name="start_part"><xliff:g id="part">%1$s</xliff:g> <xliff:g id="time">%2$s</xliff:g></string>
@@ -2212,7 +2212,7 @@
     <string name="start_part_reading">Reading saved data</string>
     <string name="start_part_drawing">Drawing</string>
     <string name="start_part_waiting">Waiting for the server</string>
-    <string name="start_simulated">network simulation, not in the median</string>
+    <string name="start_simulated">Not in the median because of network simulation</string>
     <string name="animation_speed">Animation speed</string>
     <string name="animation_speed_value"><xliff:g id="speed">%s</xliff:g>×</string>
     <string name="animation_speed_note">Below 1× is slower. Only in Zulix. Doesn\'t affect scrolling, the keyboard, or other system animations.</string>
@@ -2221,9 +2221,9 @@
     <string name="simulation_normal">Normal</string>
     <string name="simulation_offline">Offline</string>
     <string name="simulation_unreachable">Server unreachable</string>
-    <string name="simulation_slow_1500">Slow server, 1.5 seconds</string>
-    <string name="simulation_slow_5000">Slow server, 5 seconds</string>
-    <string name="simulation_slow_10000">Slow server, 10 seconds</string>
+    <string name="simulation_slow_1500">Response delay of 1.5 seconds</string>
+    <string name="simulation_slow_5000">Response delay of 5 seconds</string>
+    <string name="simulation_slow_10000">Response delay of 10 seconds</string>
     <string name="simulation_end">End simulation</string>
     <string name="simulation_next_start">Keep for the next cold start</string>
     <string name="simulation_next_start_summary">Only once</string>
@@ -2232,7 +2232,7 @@
     <string name="storage">Storage</string>
     <string name="storage_counting">Calculating…</string>
     <string name="storage_total">Total on this phone</string>
-    <string name="storage_size_and_share"><xliff:g id="size">%1$s</xliff:g>, <xliff:g id="share">%2$s</xliff:g> of the total</string>
+    <string name="storage_share"><xliff:g id="share">%s</xliff:g> of the total</string>
     <string name="storage_messages">Messages</string>
     <string name="storage_messages_limit">Up to <xliff:g id="count">%1$s</xliff:g> messages, mostly from the last <xliff:g id="days">%2$s</xliff:g> days.</string>
     <string name="storage_pictures">Images and avatars</string>
@@ -2282,8 +2282,8 @@
     <string name="storage_files">Files</string>
     <string name="storage_largest_files">Largest files</string>
     <plurals name="storage_more_files">
-        <item quantity="one">And <xliff:g id="count">%1$s</xliff:g> more, <xliff:g id="size">%2$s</xliff:g></item>
-        <item quantity="other">And <xliff:g id="count">%1$s</xliff:g> more, <xliff:g id="size">%2$s</xliff:g></item>
+        <item quantity="one"><xliff:g id="count">%s</xliff:g> more file</item>
+        <item quantity="other"><xliff:g id="count">%s</xliff:g> more files</item>
     </plurals>
 
     <!-- Notifications -->
@@ -2311,6 +2311,8 @@
         <item quantity="other"><xliff:g id="names">%1$s</xliff:g> and %2$d others</item>
     </plurals>
     <!-- The same where there's little room: the first names, and how many more people there are. -->
+    <!-- The name of a conversation's shortcut, with the organization it's in -->
+    <string name="shortcut_in_organization"><xliff:g id="name">%1$s</xliff:g> in <xliff:g id="organization">%2$s</xliff:g></string>
     <string name="notification_group_short"><xliff:g id="names">%1$s</xliff:g> +%2$d</string>
     <!-- A group conversation, if nobody's name is known. -->
     <string name="notification_group_dm">Group DM</string>
@@ -2368,11 +2370,11 @@
     <string name="image_preview_gone">Showing a small preview.\nThe full image is no longer on the server.</string>
     <string name="image_gone">This image is no longer on the server.</string>
     <string name="image_loading">Loading the image</string>
-    <string name="image_loading_received">Loading the image, <xliff:g id="size">%s</xliff:g></string>
-    <string name="image_loading_of">Loading the image, <xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
+    <string name="image_loading_received">Loading the image\n<xliff:g id="size">%s</xliff:g></string>
+    <string name="image_loading_of">Loading the image\n<xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
     <string name="image_loading_full">Loading the full image</string>
-    <string name="image_loading_full_received">Loading the full image, <xliff:g id="size">%s</xliff:g></string>
-    <string name="image_loading_full_of">Loading the full image, <xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
+    <string name="image_loading_full_received">Loading the full image\n<xliff:g id="size">%s</xliff:g></string>
+    <string name="image_loading_full_of">Loading the full image\n<xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
     <string name="image_waiting_network">Waiting for the network</string>
     <!-- Past the end of the media viewer's images and videos while more load. -->
     <string name="loading_older_media">Loading older media…</string>

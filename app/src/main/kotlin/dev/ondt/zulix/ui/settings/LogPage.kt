@@ -101,7 +101,7 @@ internal fun LogPage(
     }
 }
 
-private fun header(context: Context, title: String) = "$title, Zulix ${BuildCommit.version(context)}, Android ${Build.VERSION.RELEASE}"
+private fun header(context: Context, title: String) = "$title\nZulix ${BuildCommit.version(context)}\nAndroid ${Build.VERSION.RELEASE}"
 
 /** [entries], newest last, as rows with the newest first, under the day each group of them is from. */
 internal fun <T> LazyListScope.logRows(entries: List<T>, at: (T) -> Long, row: @Composable (T, ListItemShapes) -> Unit) {
@@ -112,10 +112,14 @@ internal fun <T> LazyListScope.logRows(entries: List<T>, at: (T) -> Long, row: @
     }
 }
 
-/** One entry: what happened, then when, with [details] on it. TalkBack reads it as one. */
+/** One entry: what happened and when, with each of the [details] on a line of its own. TalkBack reads it as one. */
 @Composable
-internal fun LogRow(at: Long, title: String, details: List<String>, shapes: ListItemShapes) =
-    GroupRow(title, summary = (listOf(clock(at)) + details).joinToString(", "), shapes = shapes)
+internal fun LogRow(at: Long, title: String, details: List<String>, shapes: ListItemShapes) = GroupRow(
+    title,
+    summary = details.joinToString("\n") { detail -> detail.replaceFirstChar { it.uppercase() } }.ifEmpty { null },
+    shapes = shapes,
+    end = { Muted(clock(at)) },
+)
 
 @Composable
 internal fun clock(at: Long): String = Times.timeWithSeconds(Instant.ofEpochMilli(at), DateFormat.is24HourFormat(LocalContext.current))
@@ -125,9 +129,9 @@ internal fun exactTime(at: Long): String = ExactTime.format(Instant.ofEpochMilli
 
 private val ExactTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS", Locale.ROOT)
 
-/** Entries as copied: a line each, newest first. */
+/** Entries as copied, newest first: a line each, with the details on indented ones below. */
 internal fun <T> logText(entries: List<T>, at: (T) -> Long, title: (T) -> String, details: (T) -> List<String>) =
-    entries.asReversed().joinToString("\n") { exactTime(at(it)) + "  " + (listOf(title(it)) + details(it)).joinToString(", ") }
+    entries.asReversed().joinToString("\n") { exactTime(at(it)) + "  " + (listOf(title(it)) + details(it)).joinToString("\n    ") }
 
 /** "0.12 s", "3.4 s", "42 s", "3 min 5 s" or "2 h 10 min". */
 internal fun Resources.duration(millis: Long): String {

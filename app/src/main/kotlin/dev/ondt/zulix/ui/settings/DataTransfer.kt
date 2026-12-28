@@ -509,14 +509,14 @@ private fun ReplaceDialog(replacing: DataImportViewModel.Replacing, viewModel: D
     val list = OrganizationList(file.accounts, open = null)
     Text(stringResource(R.string.import_file, Times.longDate(Times.day(file.exportedAt))))
     // With the addresses, as a file can give any server any name.
-    Text(
-        file.accounts.joinToString("\n") { account ->
-            val name = organizationName(account.realmName.onOneLine(), account.realmUrl)
-            val email = account.email.onOneLine().takeIf { list.needsEmail(account) }
-            val details = listOfNotNull(account.serverAddress.takeIf { name != null }, email)
-            (name ?: account.serverAddress) + if (details.isEmpty()) "" else details.joinToString(prefix = " (", postfix = ")")
-        },
-    )
+    for (account in file.accounts) {
+        val name = organizationName(account.realmName.onOneLine(), account.realmUrl)
+        val email = account.email.onOneLine().takeIf { list.needsEmail(account) }
+        Column {
+            Text(name ?: account.serverAddress, color = MaterialTheme.colorScheme.onSurface)
+            for (detail in listOfNotNull(account.serverAddress.takeIf { name != null }, email)) Text(detail)
+        }
+    }
     val drafts = replacing.drafts
     if (replacing.isReplacing) {
         Text(

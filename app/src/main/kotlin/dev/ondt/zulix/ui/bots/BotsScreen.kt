@@ -226,7 +226,8 @@ private fun LazyListScope.bots(
                 val owner = bot.botOwnerId?.takeIf { showsOwners }
                 // The row is the bot's, so holding it opens that.
                 val names = listOfNotNull(owner?.let { personInText(it, realm).copy(held = null) })
-                TextWithNames(if (owner == null) type else stringResource(R.string.bots_type_and_owner, type, NAME), names)
+                Text(type)
+                if (owner != null) TextWithNames(stringResource(R.string.bots_owner, NAME), names)
                 if (showsRoles || bot.role != User.ROLE_MEMBER) Text(stringResource(R.string.bots_role, stringResource(roleName(bot))))
             }
         },

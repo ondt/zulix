@@ -75,11 +75,12 @@ private fun Resources.title(entry: ConnectionEntry): String = when (entry.what) 
     What.ON_OTHER_NETWORK -> getString(R.string.connection_other_network)
     What.NO_NETWORK -> getString(R.string.connection_no_network)
     What.NETWORK_BLOCKED -> getString(R.string.connection_blocked)
-    What.SIMULATING -> getString(R.string.connection_simulating, getString((entry.simulation ?: Simulation.NORMAL).title))
+    What.SIMULATING -> getString(R.string.connection_simulating)
     What.NOT_RECORDED -> getString(R.string.log_not_recorded)
 }
 
 private fun Resources.details(entry: ConnectionEntry): List<String> = listOfNotNull(
+    if (entry.what == What.SIMULATING) getString((entry.simulation ?: Simulation.NORMAL).title) else null,
     entry.took?.let {
         val text = when (entry.what) {
             What.CONNECTED, What.RESUMED -> R.string.log_after

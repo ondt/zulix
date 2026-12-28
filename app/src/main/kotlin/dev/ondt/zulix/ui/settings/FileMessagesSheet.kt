@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -192,8 +193,8 @@ private fun PlaceRow(place: MessagePlace, realm: RealmState, shapes: ListItemSha
         val date = Times.shortDate(Times.day(place.sentAt))
         val time = Times.time(place.sentAt, use24HourTime(realm.settings))
         // A long name is cut, never the time.
-        Row {
-            val sender = Modifier.weight(1f, fill = false)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val sender = Modifier.weight(1f)
             if (place.senderId in realm.mutedUserIds || place.senderId !in realm.users) {
                 val name = if (place.senderId in realm.users) stringResource(R.string.widget_muted_user) else place.senderName
                 Text(name, sender, maxLines = 1, overflow = TextOverflow.Ellipsis)

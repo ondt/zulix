@@ -258,9 +258,13 @@ private fun Resources.title(entry: PushEntry): String = when (entry.what) {
 
 private fun Resources.details(entry: PushEntry, time: (Long) -> String): List<String> = listOfNotNull(
     when (entry.kind) {
-        PushEntry.Kind.MESSAGE -> getString(R.string.push_kind_message)
+        // Its ID says so too.
+        PushEntry.Kind.MESSAGE -> if (entry.messageId == null) getString(R.string.push_kind_message) else null
+
         PushEntry.Kind.REMOVE -> getString(R.string.push_kind_remove)
+
         PushEntry.Kind.TEST -> getString(R.string.push_kind_test)
+
         PushEntry.Kind.UNKNOWN, null -> null
     },
     // Without grouping: IDs, not amounts.

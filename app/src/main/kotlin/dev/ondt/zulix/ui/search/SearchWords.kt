@@ -35,7 +35,7 @@ import dev.ondt.zulix.ui.components.topicInText
 internal class Phrase(val term: SearchTerm, val text: String, val name: NameInText? = null)
 
 /**
- * What a search mainly looks for, and the [rest], or null. [main] has the picture that goes with it ([SearchIcon]). A
+ * What a search mainly looks for, and the [rest], a line each, or null. [main] has the picture that goes with it ([SearchIcon]). A
  * [NAME] stands for each channel, alone or with its topic: those in the title and those in the rest.
  */
 internal class SearchInWords(
@@ -47,22 +47,19 @@ internal class SearchInWords(
 ) {
     /** For TalkBack. */
     val whole: String
-        get() = (titleNames + restNames).fold(listOfNotNull(title, rest).joinToString(", ")) { text, name ->
+        get() = (titleNames + restNames).fold(listOfNotNull(title, rest?.replace("\n", ", ")).joinToString(", ")) { text, name ->
             text.replaceFirst(NAME, name.text.text)
         }
 }
 
-/** "restart" with "In mobile, from Marta Ruiz", or "From Jonas Weber" with "Has a picture". */
+/** "restart" with "In mobile" and "From Marta Ruiz", or "From Jonas Weber" with "Has a picture". */
 internal fun List<SearchTerm>.inWords(resources: Resources, realm: RealmState, topicsFollowChannel: Boolean = true): SearchInWords {
     val phrases = phrases(resources, realm, topicsFollowChannel).sortedBy { it.term.rank }
     val first = phrases.firstOrNull() ?: return SearchInWords(null, "", null)
-    val rest = phrases.drop(1).mapIndexed { index, phrase ->
-        if (index == 0 || phrase.term is SearchTerm.Words) phrase.text else phrase.text.replaceFirstChar { it.lowercase() }
-    }
     return SearchInWords(
         first.term,
         first.text,
-        rest.joinToString(", ").ifEmpty { null },
+        phrases.drop(1).joinToString("\n") { it.text }.ifEmpty { null },
         listOfNotNull(first.name),
         phrases.drop(1).mapNotNull { it.name },
     )

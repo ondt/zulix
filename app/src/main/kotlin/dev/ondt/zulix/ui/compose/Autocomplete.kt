@@ -36,7 +36,7 @@ sealed interface Suggestion {
     /** Goes after the cursor. */
     val closing: String get() = ""
 
-    data class Person(val user: User, val detail: String?, override val insertion: String) : Suggestion
+    data class Person(val user: User, val detail: String?, val pronouns: String?, override val insertion: String) : Suggestion
     data class Group(val group: UserGroup, val name: String, val size: Int, override val insertion: String) : Suggestion
 
     /** Everyone in the conversation, by one of the words for them. */
@@ -316,11 +316,11 @@ private fun RealmState.suggestMentions(typed: String, isSilent: Boolean, source:
         }
         found += Found(tier, connection, senderOrder[user.id] ?: (senderOrder.size + (directOrder[user.id] ?: directOrder.size)), name) {
             val pronouns = profileFields.firstOrNull { it.type == ProfileField.PRONOUNS }?.let { user.profile[it.id]?.value }
-            val address = user.deliveryEmail?.takeIf { field == null || hasAddress }
-            val detail = listOfNotNull(pronouns, address, field.takeIf { it != pronouns }).filter { it.isNotBlank() }.joinToString()
+            // Only one of them has room: what was found, or else the address.
+            val detail = field?.takeIf { it != pronouns && !hasAddress } ?: user.deliveryEmail
             // Nobody needs a notification of a message that's to them alone, except bots, which often act on mentions.
             val mention = mention(user.id, isSilent || (user.id == other && !user.isBot), isShared = names.getValue(user.name) > 1)
-            Suggestion.Person(user, detail.ifEmpty { null }, "$mention ")
+            Suggestion.Person(user, detail?.ifBlank { null }, pronouns?.ifBlank { null }, "$mention ")
         }
     }
     for (user in users.values) if (user.isActive && user.isOffered) find(user)

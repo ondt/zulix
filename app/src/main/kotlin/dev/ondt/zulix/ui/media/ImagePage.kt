@@ -271,7 +271,9 @@ internal fun ImagePage(
                             color = OnPicture.quietText,
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
-                            maxLines = 1,
+                            // The second one is empty until something arrives, so that the first stays in place.
+                            minLines = 2,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -361,7 +363,7 @@ private fun Place.visible(zoom: Zoom, size: Size): RectF {
     }
 }
 
-/** What's loading, and how much of it has arrived, with no middle dots. */
+/** What's loading, and how much of it has arrived, on a line below. */
 @Composable
 private fun loadingText(bytes: DownloadProgress.Bytes?, isWaiting: Boolean, full: Boolean): String {
     if (isWaiting) return stringResource(R.string.image_waiting_network)

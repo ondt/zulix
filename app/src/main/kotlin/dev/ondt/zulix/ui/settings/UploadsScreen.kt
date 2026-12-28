@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -218,7 +219,13 @@ private fun LazyListScope.files(
             onLongClickLabel = stringResource(R.string.more_options),
             shapes = shapes,
             lead = { AppIcon(file.icon) },
-            below = { Text(factsOf(file)) },
+            below = { Text(dateOf(file)) },
+            end = {
+                Column(horizontalAlignment = Alignment.End) {
+                    Value(sizeOf(file.size), MaterialTheme.typography.bodyLarge)
+                    unused(file)?.let { Muted(it) }
+                }
+            },
         ) { Text(file.name) }
     }
     if (shown.isEmpty()) emptyItem(isAtTop = true) { NoMatches() }
@@ -244,11 +251,10 @@ private val ApiAttachment.icon: Int
 private fun sizeOf(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
 
 @Composable
-private fun factsOf(file: ApiAttachment): String {
-    val date = Times.recentDate(Times.day(Instant.ofEpochSecond(file.createdAt)), withYear = true)
-    val text = if (file.messageIds.isEmpty()) R.string.uploads_unused else R.string.uploads_size_and_date
-    return stringResource(text, sizeOf(file.size), date)
-}
+private fun dateOf(file: ApiAttachment) = Times.recentDate(Times.day(Instant.ofEpochSecond(file.createdAt)), withYear = true)
+
+@Composable
+private fun unused(file: ApiAttachment) = if (file.messageIds.isEmpty()) stringResource(R.string.uploads_unused) else null
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -270,7 +276,8 @@ private fun FileSheet(
     val link = "/user_uploads/${file.path}"
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 4.dp)) {
         SheetTitle(file.name)
-        Text(factsOf(file), Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp))
+        val facts = listOfNotNull(sizeOf(file.size), dateOf(file), unused(file))
+        Text(facts.joinToString("\n"), Modifier.padding(horizontal = SheetMargin).padding(bottom = 12.dp))
         Group {
             GroupRow(
                 stringResource(R.string.uploads_open),
