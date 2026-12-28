@@ -7,8 +7,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.ondt.zulix.core.api.GifApi
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.messageLink
 import dev.ondt.zulix.core.content.parseMessageContent
+import dev.ondt.zulix.core.content.unfinishedPictures
 import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
@@ -206,10 +208,27 @@ class FeedWriting(
     /** The text is sent, or another one takes its place. */
     fun stopTyping() = typing.stop()
 
-    /** As the server formats it. The web app does most of it itself; Zulix has no Markdown of its own. */
-    private fun preview(text: String) = ServerContent(scope, session.status, drafts.rendered[text]) {
-        val html = session.api.render(text)
-        withContext(Dispatchers.Default) { parseMessageContent(html) }
+    /** As the server formats it. Pictures just uploaded show once it has made their small ones. */
+    private fun preview(text: String): ServerContent<MessageContent> {
+        var unfinished = emptyList<String>()
+        suspend fun render(): MessageContent {
+            val html = session.api.render(text)
+            return withContext(Dispatchers.Default) {
+                unfinished = unfinishedPictures(html)
+                parseMessageContent(html)
+            }
+        }
+        return ServerContent(
+            scope,
+            session.status,
+            drafts.rendered[text],
+            finish = {
+                val pictures = unfinished.ifEmpty { return@ServerContent null }
+                pictures.forEach { session.api.makeThumbnail(it) }
+                render()
+            },
+            request = ::render,
+        )
     }
 
     /** The draft of the text, once there's enough of it for one. */

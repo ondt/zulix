@@ -35,6 +35,7 @@ import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
@@ -1173,6 +1174,18 @@ class ZulipApi(
     }
 
     /**
+     * Returns once the small picture of the upload at [uploadPath] is made: when asked for one that isn't, the server makes
+     * it before it answers (upload.py serve_file). It tells of one that's made only for pictures in messages.
+     */
+    suspend fun makeThumbnail(uploadPath: String) {
+        val path = "/user_uploads/thumbnail/" + uploadPath.removePrefix("/user_uploads/") + "/" + THUMBNAIL
+        client.prepareGet {
+            url.takeFrom(credentials.realmUrl.trimEnd('/') + path)
+            basicAuth(credentials.email, credentials.apiKey)
+        }.execute { if (!it.status.isSuccess()) throw zulipError(it) }
+    }
+
+    /**
      * Starts uploading a file of [size] bytes, and returns where, for [continueUpload]. Uploads follow the tus protocol
      * (https://tus.io/protocols/resumable-upload), as the web app's do, so one that broke off can go on.
      */
@@ -1346,6 +1359,9 @@ class ZulipApi(
         private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
 
         private fun jsonList(values: List<String>) = JsonArray(values.map(::JsonPrimitive)).toString()
+
+        /** One of the server's formats (thumbnail.py THUMBNAIL_OUTPUT_FORMATS). With one, it makes all of them. */
+        private const val THUMBNAIL = "840x560.webp"
 
         private val EVENT_TYPES = listOf(
             "message", "update_message", "update_message_flags", "delete_message",

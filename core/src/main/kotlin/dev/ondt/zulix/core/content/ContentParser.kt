@@ -224,7 +224,7 @@ private fun parseImage(img: Element, link: String?, title: String, kind: MediaKi
     // newer ones its sharper 320x180 one.
     if (kind == MediaKind.YOUTUBE) src = src.replace(YOUTUBE_SMALL, "/mqdefault.jpg")
     val original = link ?: img.attr("data-original-src").ifEmpty { img.attr("src") }
-    val isLoading = img.hasClass("image-loading-placeholder")
+    val isLoading = img.hasClass(LOADING)
     // As lightbox.ts picks the picture: the server's WebP copy of an original that browsers can't
     // show, the original of an upload, and another site's image through the server's image proxy,
     // as the src has it.
@@ -504,3 +504,13 @@ private fun parseMention(element: Element, classes: Set<String>): Inline.Mention
         isTopicWildcard = "topic-mention" in classes,
     )
 }
+
+/** The uploads whose small pictures the server hadn't made yet when it wrote [html], each by its path, `/user_uploads/…`. */
+fun unfinishedPictures(html: String): List<String> {
+    if (LOADING !in html) return emptyList()
+    return Jsoup.parseBodyFragment(html).select("img.$LOADING").map { img ->
+        img.closest("a")?.attr("href").orEmpty().ifEmpty { img.attr("data-original-src") }
+    }.filter { it.startsWith("/user_uploads/") }.distinct()
+}
+
+private const val LOADING = "image-loading-placeholder"

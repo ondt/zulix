@@ -52,6 +52,8 @@ class ServerContent<T : Any>(
     private val scope: CoroutineScope,
     private val status: StateFlow<ConnectionStatus>,
     initial: T? = null,
+    /** Gives what shows a moment later, once the server is done with all of it, or null if it was already. */
+    private val finish: suspend (T) -> T? = { null },
     private val request: suspend () -> T,
 ) {
     /** What the server sent last, or null until it has. */
@@ -87,9 +89,15 @@ class ServerContent<T : Any>(
                 error = null
                 isLoading = false
             } catch (e: IOException) {
-                fail(e)
+                return@launch fail(e)
             } catch (e: ZulipException) {
-                fail(e)
+                return@launch fail(e)
+            }
+            try {
+                value?.let { finish(it) }?.let { value = it }
+            } catch (_: IOException) {
+                // What there is stays.
+            } catch (_: ZulipException) {
             }
         }
     }
