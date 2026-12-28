@@ -1050,6 +1050,8 @@ private fun MessageRules.with(name: String, value: JsonElement): MessageRules = 
 
     "can_mention_many_users_group" -> copy(canMentionMany = GroupSetting.of(value))
 
+    "can_summarize_topics_group" -> copy(canSummarize = canSummarize?.let { GroupSetting.of(value) })
+
     "can_resolve_topics_group" -> copy(canResolveTopics = GroupSetting.of(value))
 
     "direct_message_permission_group" -> copy(directMessagePermission = GroupSetting.of(value))

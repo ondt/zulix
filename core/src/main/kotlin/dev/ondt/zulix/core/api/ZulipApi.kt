@@ -91,6 +91,7 @@ import java.time.Instant
 import java.util.Base64
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -468,6 +469,16 @@ class ZulipApi(
         @Serializable
         class Result(val rendered: String)
         return call<Result>(HttpMethod.Post, "messages/render") { form("content" to content) }.rendered
+    }
+
+    /** What the server's language model makes of the last messages in [topic], in HTML like a message's. */
+    suspend fun summary(topic: Conversation.Topic, selfUserId: Int): String {
+        @Serializable
+        class Result(val summary: String)
+        return call<Result>(HttpMethod.Get, "messages/summary") {
+            parameter("narrow", Narrow.InConversation(topic).toApi(selfUserId))
+            timeout { requestTimeoutMillis = 3.minutes.inWholeMilliseconds }
+        }.summary
     }
 
     suspend fun sendMessage(

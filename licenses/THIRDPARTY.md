@@ -209,7 +209,7 @@ Copyright: Google LLC
 License: Apache-2.0 (Apache-2.0.txt)
 Comment: Paths unchanged. The file is named after the symbol: add, add_circle, add_reaction,
  add_to_home_screen, alarm, alternate_email, arrow_back, arrow_downward, arrow_drop_down, arrow_forward, arrow_upward,
- attach_file, backspace, bar_chart, bug_report, calendar_clock, calendar_month, calendar_today, call, campaign, cancel,
+ attach_file, auto_awesome, backspace, bar_chart, bug_report, calendar_clock, calendar_month, calendar_today, call, campaign, cancel,
  chat, chat_bubble, chat_paste_go, check, checklist, chevron_right, close, close_fullscreen,
  cloud_off, code, colorize, content_copy, contract, dark_mode, database, dataset_linked, delete, description,
  directions_car, dns, do_not_disturb_on, done_all, download, drag_indicator, drive_file_move, eco, edit, edit_calendar,

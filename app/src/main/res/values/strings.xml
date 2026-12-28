@@ -262,6 +262,10 @@
     <string name="topic_visibility_follow">Follow</string>
     <string name="copy_link_to_topic">Copy link to topic</string>
     <string name="copy_link_to_conversation">Copy link to conversation</string>
+    <string name="topic_summarize">Summarize recent messages</string>
+    <string name="topic_summary">Summary</string>
+    <string name="topic_summary_note">AI summaries may have errors.</string>
+    <string name="hides_ai">Hide AI features</string>
     <string name="topic_resolve">Mark as resolved</string>
     <string name="topic_unresolve">Mark as unresolved</string>
     <string name="topic_resolve_explained">Adds a <xliff:g id="check">%s</xliff:g> to the topic\'s name for everyone.</string>

@@ -80,6 +80,7 @@ object AccountSettings {
     val EMOJISET = text("emojiset")
     val CONVERTS_EMOTICONS = flag("translate_emoticons")
     val REACTION_NAMES = flag("display_emoji_reaction_users")
+    val HIDES_AI = flag("hide_ai_features")
     val ANIMATES_IMAGES = text("web_animate_image_previews")
 
     /** Whether you see that others are typing. */

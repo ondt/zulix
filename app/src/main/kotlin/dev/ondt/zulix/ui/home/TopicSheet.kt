@@ -31,6 +31,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.RESOLVED_TOPIC_PREFIX
@@ -41,6 +43,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canMoveOutOf
 import dev.ondt.zulix.core.session.canMoveWithin
 import dev.ondt.zulix.core.session.canResolveTopics
+import dev.ondt.zulix.core.session.canSummarizeTopics
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.LinkTarget
 import dev.ondt.zulix.ui.Screen
@@ -51,6 +54,7 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.HalfOpenSheet
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
+import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.rememberCopyLink
 import dev.ondt.zulix.ui.components.rememberSheetCloser
@@ -60,7 +64,9 @@ import dev.ondt.zulix.ui.components.rememberTopicLinks
 import dev.ondt.zulix.ui.components.topicNameText
 import dev.ondt.zulix.ui.components.withTopicCheck
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
 
@@ -89,6 +95,7 @@ internal fun TopicSheet(
     // As collected by then. After a start, that may be too little for a moment, but the row never leads to nothing.
     val linked = remember(topic) { viewModel.linkedConversations(topic, realm) }
     var showsLinked by rememberSaveable(topic) { mutableStateOf(false) }
+    var showsSummary by rememberSaveable(topic) { mutableStateOf(false) }
     HalfOpenSheet(onDismiss, sheet) {
         val leave = rememberStepCloser()
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
@@ -124,13 +131,19 @@ internal fun TopicSheet(
                 // The server keeps no unread messages in channels you aren't subscribed to.
                 val canMarkUnread = !hasUnread && isOpen && topic.channelId in realm.channels
                 val onShowLinked = { showsLinked = true }.takeUnless { linked.isEmpty() }
-                TopicActions(topic, realm, link, canMarkUnread, viewModel, onNavigate, onShowLinked) {
+                TopicActions(topic, realm, link, canMarkUnread, viewModel, onNavigate, onShowLinked, {
+                    viewModel.forgetSummary()
+                    showsSummary = true
+                }) {
                     copy(it)
                     leave {}
                 }
             }
         }
         if (showsLinked && !linked.isEmpty()) LinkedConversationsSheet(linked, realm, onNavigate) { showsLinked = false }
+        if (showsSummary) {
+            TopicSummarySheet(topic, realm, viewModel.summary(topic), onMarkRead.takeIf { hasUnread }) { showsSummary = false }
+        }
     }
 }
 
@@ -164,6 +177,7 @@ private fun TopicActions(
     onNavigate: (Screen) -> Unit,
     /** Null if no other topic is linked. */
     onShowLinked: (() -> Unit)?,
+    onSummarize: () -> Unit,
     onCopy: (String) -> Unit,
 ) {
     val close = rememberSheetCloser()
@@ -213,6 +227,9 @@ private fun TopicActions(
             onClick = { goTo { onNavigate(Screen.MoveMessages(topic, isRename = isRename)) } },
             icon = if (isRename) R.drawable.ic_symbol_edit else R.drawable.ic_symbol_sync_alt,
         )
+    }
+    if (realm.canSummarizeTopics) {
+        GroupRow(stringResource(R.string.topic_summarize), onClick = onSummarize, icon = R.drawable.ic_symbol_auto_awesome)
     }
     if (link != null) {
         GroupRow(
@@ -264,6 +281,24 @@ internal class TopicSheetViewModel @Inject constructor(shown: ShownLogin, privat
     private val session = shown.get().session
 
     fun linkedConversations(topic: Conversation.Topic, realm: RealmState) = session.store.links.of(topic, realm)
+
+    private var summary: Pair<Conversation.Topic, ServerContent<MessageContent>>? = null
+
+    /** Asked for once until [forgetSummary], as the server may allow only so many. */
+    fun summary(topic: Conversation.Topic): ServerContent<MessageContent> {
+        summary?.let { (of, content) -> if (of == topic) return content }
+        val content = ServerContent(viewModelScope, session.status) {
+            val html = session.api.summary(topic, checkNotNull(session.state.value).selfUserId)
+            withContext(Dispatchers.Default) { parseMessageContent(html) }
+        }
+        summary = topic to content
+        return content
+    }
+
+    fun forgetSummary() {
+        summary?.second?.close()
+        summary = null
+    }
 
     fun setResolved(topic: Conversation.Topic, resolved: Boolean) {
         val failure = if (resolved) R.string.unseen_resolve else R.string.unseen_unresolve

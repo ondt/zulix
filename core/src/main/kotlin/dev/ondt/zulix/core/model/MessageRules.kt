@@ -112,6 +112,8 @@ data class MessageRules(
     val canMentionMany: GroupSetting = GroupSetting.NOBODY,
     /** Who may mark topics as resolved, and take that back. */
     val canResolveTopics: GroupSetting = GroupSetting.NOBODY,
+    /** Who may have the server summarize a topic, or null if it can't. */
+    val canSummarize: GroupSetting? = null,
     /** A direct message needs someone of these in the conversation. Null, on servers without the setting, is no limit. */
     val directMessagePermission: GroupSetting? = null,
     /** Who may start direct message conversations. Null is no limit here too. */
@@ -134,6 +136,7 @@ data class MessageRules(
         canAddSubscribers = canAddSubscribers.without(userId),
         canManageAllGroups = canManageAllGroups.without(userId),
         canMentionMany = canMentionMany.without(userId),
+        canSummarize = canSummarize?.without(userId),
         canResolveTopics = canResolveTopics.without(userId),
         directMessagePermission = directMessagePermission?.without(userId),
         directMessageInitiators = directMessageInitiators?.without(userId),

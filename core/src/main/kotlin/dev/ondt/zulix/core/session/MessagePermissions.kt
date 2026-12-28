@@ -1,6 +1,7 @@
 package dev.ondt.zulix.core.session
 
 import dev.ondt.zulix.core.content.hasLinkPreview
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.BotType
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelKind
@@ -326,6 +327,10 @@ fun RealmState.canMention(group: UserGroup): Boolean = allows(group.canMention)
 
 /** Whether you may mention everyone even where that's many people (compose_validate.ts user_can_mention_many_users). */
 val RealmState.canMentionMany: Boolean get() = allows(messageRules.canMentionMany)
+
+/** Whether topics have a summary to ask for (settings_data.ts user_can_summarize_topics), and you don't hide such features. */
+val RealmState.canSummarizeTopics: Boolean
+    get() = settings[AccountSettings.HIDES_AI] != true && messageRules.canSummarize?.let { allows(it) } == true
 
 /**
  * The kinds of channels you may create, first the one a new channel is unless you choose (settings_data.ts

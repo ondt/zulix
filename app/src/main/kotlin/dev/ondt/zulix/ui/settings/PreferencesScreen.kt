@@ -76,7 +76,7 @@ fun PreferencesContent(realm: RealmState?, editor: AccountEditor?, onBack: () ->
             return@SettingsPage
         }
         with(editor) {
-            Look()
+            Look(realm)
             Emoji(realm)
             Navigation(onNavigate)
             Lists()
@@ -84,8 +84,9 @@ fun PreferencesContent(realm: RealmState?, editor: AccountEditor?, onBack: () ->
     }
 
 @Composable
-private fun AccountEditor.Look() {
+private fun AccountEditor.Look(realm: RealmState) {
     val theme = AccountSettings.COLOR_SCHEME
+    val ai = AccountSettings.HIDES_AI
     val time = AccountSettings.TWENTY_FOUR_HOURS
     val images = AccountSettings.ANIMATES_IMAGES
     val names = AccountSettings.REACTION_NAMES
@@ -97,8 +98,9 @@ private fun AccountEditor.Look() {
         Choice(images, stringResource(R.string.animated_images), ANIMATIONS)
         Switch(names, stringResource(R.string.reaction_names), stringResource(R.string.reaction_names_summary))
         Switch(typing, stringResource(R.string.shows_typing))
+        if (realm.messageRules.canSummarize != null) Switch(ai, stringResource(R.string.hides_ai))
     }
-    Errors(theme, time, images, names, typing)
+    Errors(theme, time, images, names, typing, ai)
 }
 
 @Composable
