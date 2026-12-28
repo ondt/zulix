@@ -102,7 +102,12 @@ internal fun MembersPage(
                 GroupRow(onClick = onAdd, shapes = shapes, lead = { IconInPlace(R.drawable.ic_symbol_add, ListedPicture) }) { Text(label) }
             }
         }
-        if (shown.isNotEmpty() || query.isEmpty()) item(key = "count", contentType = "heading") { GroupHeading(count(shown.size)) }
+        if (shown.isNotEmpty() || query.isEmpty()) {
+            item(key = "count", contentType = "heading") {
+                val all = count(members.orEmpty().size)
+                GroupHeading(if (query.isEmpty()) all else stringResource(R.string.members_matching, shown.size, all))
+            }
+        }
         groupItems(shown, key = { it.key }, contentType = { it::class }, modifier = { animatedRow() }) { member, shapes ->
             val name = when (member) {
                 is Member.Person -> member.user.name

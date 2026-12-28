@@ -53,7 +53,8 @@ internal fun FilteredPage(
             EmptyAwareColumn(
                 Modifier.fillMaxSize().sliced(rememberSlices(list)),
                 list,
-                PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
+                // A title with a name may take two lines, which reach further down in the bar.
+                PaddingValues(top = if (titleNames.isEmpty()) 4.dp else 12.dp, bottom = padding.bottomBehind(bars) + 4.dp),
                 content = content,
             )
         }

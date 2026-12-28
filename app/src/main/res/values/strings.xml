@@ -887,6 +887,8 @@
     <string name="channel_subscribers_of">Subscribers of <xliff:g id="channel">%s</xliff:g></string>
     <string name="channel_subscribers_failed">Couldn\'t load the subscribers</string>
     <string name="channel_filter_subscribers">Filter subscribers</string>
+    <!-- "3 of 24 subscribers", while they're filtered. -->
+    <string name="members_matching"><xliff:g id="shown">%1$d</xliff:g> of <xliff:g id="all">%2$s</xliff:g></string>
     <string name="channel_add_subscribers">Add subscribers</string>
     <string name="channel_add_subscribers_action">Add</string>
     <string name="channel_tell_new_subscribers">Send notification message to newly subscribed users</string>
