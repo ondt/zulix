@@ -29,18 +29,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -76,6 +83,22 @@ internal val LocalKeyboardTurn = staticCompositionLocalOf { KeyboardTurn() }
 internal class SheetKeyboard(isOpen: Boolean) {
     /** The keyboard that's open stays, for a field in the sheet. */
     var isKept = false
+
+    /** One comes up together with the sheet. */
+    var opens = false
+
+    /** The sheet is ready to come up, so that one may too. */
+    var isAwaited by mutableStateOf(false)
+        private set
+    private var awaitedAt = 0L
+
+    /** Whether the sheet may come up, once it's ready: the keyboard of the height [target] is on its way, or doesn't seem to come. */
+    fun mayCome(target: Int): Boolean {
+        if (!opens || target > 0) return true
+        if (!isAwaited) awaitedAt = System.nanoTime()
+        isAwaited = true
+        return System.nanoTime() - awaitedAt > KEYBOARD_WITHIN.inWholeNanoseconds
+    }
 
     /** There was one below the sheet as it opened. Android brings it back with the focus. */
     var wasOpen = false
@@ -164,6 +187,42 @@ internal fun sheetInsets(steps: SheetSteps, all: Boolean = false): WindowInsets 
     }
 }
 
+/** See [SheetKeyboard.mayCome]. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun rememberKeyboardWait(steps: SheetSteps): () -> Boolean {
+    val density = LocalDensity.current
+    val target = WindowInsets.imeAnimationTarget
+    return remember(steps, density, target) { { steps.keyboard.mayCome(target.getBottom(density)) } }
+}
+
+/**
+ * As tall as a sheet's content can be, but for a fifth of the screen that stays free above the sheet. The sheet's top edge stays where
+ * it is as the keyboard comes and goes, and only the content's end moves. Where the keyboard would leave the content less than
+ * [least], the sheet is taller from the start.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Modifier.besideKeyboard(least: Dp): Modifier {
+    val steps = checkNotNull(LocalSheetSteps.current) { "Not in a sheet" }
+    val insets = sheetInsets(steps)
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val target = WindowInsets.imeAnimationTarget
+    val size = LocalWindowInfo.current.containerSize
+    // Only ever gets smaller.
+    val free = remember(steps, size) { intArrayOf(Int.MAX_VALUE) }
+    return layout { measurable, constraints ->
+        val bar = bars.getBottom(this)
+        val whole = constraints.maxHeight + insets.getBottom(this) - bar
+        val keyboard = target.getBottom(this).let { steps.keyboard.height(it, it) }
+        val besideIt = whole - (keyboard - bar).coerceAtLeast(0)
+        free[0] = minOf(free[0], (whole * FREE_ABOVE).roundToInt(), besideIt - least.roundToPx()).coerceAtLeast(0)
+        val height = (constraints.maxHeight - free[0]).coerceAtLeast(0)
+        val content = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+        layout(content.width, height) { content.place(0, 0) }
+    }
+}
+
 /** Follows the keyboard and the sheet for [SheetSteps.keyboard], in the sheet's own window. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -187,11 +246,20 @@ internal fun FollowKeyboard(steps: SheetSteps) {
 
 /**
  * Keeps a keyboard that's open while the sheet's window takes over, until a field in it has the focus. Android closes it for a
- * window that has nothing to write in, and the fields come a few frames later.
+ * window that has nothing to write in, and the fields come a few frames later. For a sheet that [opens] one, that comes as
+ * soon as the sheet is ready.
  */
 @Composable
-internal fun KeepKeyboard() {
+internal fun KeepKeyboard(opens: SheetKeyboard? = null) {
     val view = LocalView.current
+    val focused = LocalWindowInfo.current
+    LaunchedEffect(view) {
+        if (opens == null) return@LaunchedEffect
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
+        // Before that, Android doesn't listen to this window.
+        snapshotFlow { focused.isWindowFocused && opens.isAwaited }.first { it }
+        WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.ime())
+    }
     LaunchedEffect(view) {
         // Material sets its own as the window opens, right before this.
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
@@ -202,7 +270,8 @@ internal fun KeepKeyboard() {
         val writer = PlaceOfField(view.context)
         root?.addView(writer, 1, 1)
         writer.requestFocus()
-        onDispose { root?.removeView(writer) }
+        // It goes with the window. Removed while that is taken apart, Android would trip over it.
+        onDispose {}
     }
 }
 
@@ -211,6 +280,8 @@ private class PlaceOfField(context: Context) : View(context) {
     init {
         isFocusableInTouchMode = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        // Once a field has the focus, it never comes back here.
+        setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) isFocusable = false }
     }
 
     override fun onCheckIsTextEditor() = true
@@ -222,3 +293,9 @@ private class PlaceOfField(context: Context) : View(context) {
 }
 
 private const val FRAMES_TO_ASK = 2
+
+/** How long a sheet waits for the keyboard that comes up with it. With a hardware one, or a floating one, there's none to wait for. */
+private val KEYBOARD_WITHIN = 300.milliseconds
+
+/** How much of the screen a tall sheet leaves free above it. */
+private const val FREE_ABOVE = 0.2f

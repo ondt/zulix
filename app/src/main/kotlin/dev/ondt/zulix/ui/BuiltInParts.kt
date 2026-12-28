@@ -101,13 +101,13 @@ internal class BuiltInParts(isShown: Boolean = false) : BuiltAhead {
         isGone = true
     }
 
-    /** For what someone waits for, with nothing moving meanwhile: builds it in the next frames, and shows it. */
-    suspend fun buildAndShow() {
+    /** For what someone waits for, with nothing moving meanwhile: builds it in the next frames, and shows it once that [mayShow]. */
+    suspend fun buildAndShow(mayShow: () -> Boolean = { true }) {
         while (!isShown) {
             withFrameNanos {
                 val end = System.nanoTime() + HURRIED_NANOS
                 // Drawing it for the first time is in the same frame.
-                if (build(end, HURRIED_NANOS / 2) && System.nanoTime() < end - HURRIED_NANOS / 2) show()
+                if (build(end, HURRIED_NANOS / 2) && mayShow() && System.nanoTime() < end - HURRIED_NANOS / 2) show()
             }
         }
     }

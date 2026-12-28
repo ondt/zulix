@@ -118,6 +118,7 @@ fun MessageMenuScreen(onBack: () -> Unit, viewModel: MessageMenuViewModel = hilt
                 picking.choices,
                 { viewModel.chooseCustom(custom.with(it, picking.index)) },
                 { viewModel.picking = null },
+                startsInField = true,
             )
         }
     }

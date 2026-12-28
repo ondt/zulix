@@ -5,12 +5,14 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -215,18 +218,23 @@ internal fun <T> FoundList(
     isAboveField: Boolean,
     modifier: Modifier = Modifier,
     key: ((T) -> Any)? = null,
+    /** Lets a finger that scrolls the list close the keyboard. */
+    ending: TypingEnd? = null,
     row: @Composable (T, takesEnter: Boolean) -> Unit,
 ) {
     // A new one starts at the best result. The old one would stay with the row that was there.
     val list = remember(typed) { LazyListState() }
     ShowMarked(mark, list)
+    if (ending != null) EndsTyping(ending, list)
+    val corners = MaterialTheme.shapes.large
     LazyColumn(
-        modifier.slicedToRows(rememberSlices(Unit, LocalBuiltInParts.current)).fillMaxWidth().clip(MaterialTheme.shapes.large).semantics {
+        modifier.slicedToRows(rememberSlices(Unit, LocalBuiltInParts.current)).fillMaxWidth().clip(corners).semantics {
             liveRegion = LiveRegionMode.Polite
             contentDescription = said
             isTraversalGroup = true
         },
         list,
+        PaddingValues(bottom = ending?.room ?: 0.dp),
         reverseLayout = isAboveField,
         verticalArrangement = Arrangement.spacedBy(
             ListItemDefaults.SegmentedGap,
@@ -234,11 +242,14 @@ internal fun <T> FoundList(
         ),
     ) {
         itemsIndexed(found, key?.let { { _, item -> it(item) } }) { index, item ->
+            // Above room, the list's own corners aren't at its last row.
+            val isAboveRoom = index == found.lastIndex && ending?.hasRoom == true
             Box(
-                Modifier.semantics {
-                    isTraversalGroup = true
-                    traversalIndex = index.toFloat()
-                },
+                Modifier.clip(if (isAboveRoom) corners.copy(topStart = CornerSize(0.dp), topEnd = CornerSize(0.dp)) else RectangleShape)
+                    .semantics {
+                        isTraversalGroup = true
+                        traversalIndex = index.toFloat()
+                    },
             ) { row(item, index == mark.index) }
         }
     }

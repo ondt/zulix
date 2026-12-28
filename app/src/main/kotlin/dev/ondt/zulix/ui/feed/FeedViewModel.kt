@@ -830,7 +830,7 @@ class FeedViewModel @AssistedInject constructor(
     fun emojiPicker(message: Message, realm: RealmState): @Composable (dismiss: () -> Unit) -> Unit {
         val choices = EmojiChoices(session, viewModelScope)
         val yours = message.reactions.filter { it.userId == realm.selfUserId }.mapTo(HashSet()) { it.emoji }
-        return { dismiss -> EmojiPickerSheet(realm, yours, choices, { toggleReaction(message, it) }, dismiss) }
+        return { dismiss -> EmojiPickerSheet(realm, yours, choices, { toggleReaction(message, it) }, dismiss, startsInField = true) }
     }
 
     /** [emojiPicker] on its own, without the message's menu. */

@@ -48,12 +48,19 @@ private val TOUCH_WIDTH = 24.dp
  * its bar fits in the grid's right padding. While dragged, [label] says where you are.
  */
 @Composable
-fun FastScrollbar(state: LazyGridState, label: (firstVisibleIndex: Int) -> String, modifier: Modifier = Modifier) {
+fun FastScrollbar(
+    state: LazyGridState,
+    label: (firstVisibleIndex: Int) -> String,
+    modifier: Modifier = Modifier,
+    onDragStart: () -> Unit = {},
+) {
     var height by remember { mutableIntStateOf(0) }
     Box(modifier.fillMaxSize().onSizeChanged { height = it.height }) {
         val scope = rememberCoroutineScope()
         val haptics = LocalHapticFeedback.current
-        val track = (height - with(LocalDensity.current) { THUMB_HEIGHT.toPx() }).coerceAtLeast(1f)
+        // A finger keeps the one it started on: with the keyboard gone, the grid is taller, and would be somewhere else.
+        var heldTrack by remember { mutableStateOf<Float?>(null) }
+        val track = heldTrack ?: (height - with(LocalDensity.current) { THUMB_HEIGHT.toPx() }).coerceAtLeast(1f)
         val scrollable by remember { derivedStateOf { state.canScrollForward || state.canScrollBackward } }
         val progress by remember {
             derivedStateOf {
@@ -85,11 +92,19 @@ fun FastScrollbar(state: LazyGridState, label: (firstVisibleIndex: Int) -> Strin
                         detectVerticalDragGestures(
                             onDragStart = {
                                 dragY = progress * track
+                                heldTrack = track
                                 dragging = true
+                                onDragStart()
                                 haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                             },
-                            onDragEnd = { dragging = false },
-                            onDragCancel = { dragging = false },
+                            onDragEnd = {
+                                dragging = false
+                                heldTrack = null
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                heldTrack = null
+                            },
                         ) { change, dy ->
                             change.consume()
                             dragY = (dragY + dy).coerceIn(0f, track)

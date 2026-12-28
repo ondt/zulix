@@ -9,8 +9,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -30,6 +32,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.currentCompositeKeyHashCode
 import androidx.compose.runtime.currentCompositionLocalContext
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -133,6 +136,9 @@ internal open class SheetSteps(
         /** It's laid out, but the sheet doesn't go to it yet. */
         var isWaiting by mutableStateOf(isWaiting)
         var isLeaving by mutableStateOf(false)
+
+        /** A field in it has the focus before the sheet goes to it. */
+        var opensKeyboard = false
         var onDismiss: () -> Unit = {}
 
         /** As last laid out, or -1 before that. */
@@ -627,34 +633,47 @@ internal fun rememberStepReturn(): suspend () -> Unit {
 @Composable
 fun Modifier.growingLater(): Modifier = if (isSheetStepOpen()) animateContentSize(SteadyMotion.defaultSpatialSpec()) else this
 
-/** Puts [content] in the open sheet [steps] is of. It waits until it [isReady], if that doesn't take long. */
+/**
+ * Puts [content] in the open sheet [steps] is of. It waits until it [isReady], and for the keyboard if it [opensKeyboard], if that
+ * doesn't take long.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SheetStep(
     steps: SheetSteps,
     onDismiss: () -> Unit,
     title: String?,
     isReady: Boolean,
+    opensKeyboard: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val isPrepared = LocalStepWaits.current
+    val density = LocalDensity.current
+    val keyboard = WindowInsets.imeAnimationTarget
+    val hasKeyboard by remember(density, keyboard) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+    val isAllReady = isReady && (!opensKeyboard || hasKeyboard)
     val id = currentCompositeKeyHashCode.hashCode()
     val locals = currentCompositionLocalContext
     var isLate by remember { mutableStateOf(false) }
-    if (!isReady && !isLate) {
-        LaunchedEffect(Unit) {
+    // Once it's there, it stays.
+    var wasReady by remember { mutableStateOf(isAllReady || steps.isRestoring) }
+    if (isAllReady && !wasReady) SideEffect { wasReady = true }
+    val waits = isPrepared || !(wasReady || isLate)
+    val step = remember(steps) { SheetSteps.Step(id, waits, isBuilt = steps.isRestoring, content) }
+    if (!isAllReady && !isLate && !isPrepared) {
+        LaunchedEffect(step) {
+            // The keyboard only opens then.
+            if (opensKeyboard) step.built.awaitShown()
             delay(READY_WITHIN)
             isLate = true
         }
     }
-    // Once it's there, it stays.
-    var wasReady by remember { mutableStateOf(isReady || steps.isRestoring) }
-    if (isReady && !wasReady) SideEffect { wasReady = true }
-    val waits = LocalStepWaits.current || !(wasReady || isLate)
-    val step = remember(steps) { SheetSteps.Step(id, waits, isBuilt = steps.isRestoring, content) }
     SideEffect {
         step.content = content
         step.locals = locals
         step.title = title
         step.onDismiss = onDismiss
+        step.opensKeyboard = opensKeyboard
         step.isWaiting = waits
     }
     DisposableEffect(steps, step) {
@@ -701,6 +720,7 @@ internal fun SheetContent(
         snapshotFlow { steps.top !== steps.first || !steps.state.isVisible }.collect { steps.back.isBackEnabled = it }
     }
 
+    val mayCome = rememberKeyboardWait(steps)
     val statusBar = WindowInsets.safeDrawing
     val isStepped = steps.isStepped
     Layout(
@@ -732,11 +752,11 @@ internal fun SheetContent(
                                 } else {
                                     Modifier.windowInsetsPadding(sheetInsets(steps))
                                 }
-                                if (!step.isWaiting && step !== steps.first) LeaveFields()
+                                if (!step.isWaiting && step !== steps.first && !step.opensKeyboard) LeaveFields()
                                 SheetPeople(steps, outside) { Column(it.fillMaxWidth().then(insets), content = content) }
                             }
                         }
-                        LaunchedEffect(step) { step.built.buildAndShow() }
+                        LaunchedEffect(step) { step.built.buildAndShow(if (step === steps.first) mayCome else ({ true })) }
                         BuiltInParts(step.built) { step.locals?.let { CompositionLocalProvider(it, shown) } ?: shown() }
                     }
                 }

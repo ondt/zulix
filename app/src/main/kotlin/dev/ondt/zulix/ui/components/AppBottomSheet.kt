@@ -69,14 +69,17 @@ fun AppBottomSheet(
     isReady: Boolean = true,
     /** A field in it has the focus at once, so a keyboard that's open stays. */
     keepsKeyboard: Boolean = false,
+    /** The same if there's no keyboard yet: it opens, and the sheet waits a moment for it, so that both come up together. */
+    opensKeyboard: Boolean = false,
     /** Keeps it out of screenshots and the list of recent apps. */
     isSecret: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    LocalSheetSteps.current?.let { return SheetStep(it, onDismissRequest, title, isReady, content) }
+    LocalSheetSteps.current?.let { return SheetStep(it, onDismissRequest, title, isReady, opensKeyboard, content) }
     val steps = rememberSheetSteps(sheetState)
     if (steps.hasLeft) return SideEffect(onDismissRequest)
-    steps.keyboard.isKept = keepsKeyboard
+    steps.keyboard.isKept = keepsKeyboard || opensKeyboard
+    steps.keyboard.opens = opensKeyboard
     val back = rememberWindowBack()
     // Before the sheet, so that it's disposed after the sheet's own handler has left it.
     DisposableEffect(back) { onDispose { back.dispose() } }
@@ -105,7 +108,7 @@ fun AppBottomSheet(
                         onDispose { back.detach() }
                     }
                     GivesWay(steps)
-                    if (keepsKeyboard) KeepKeyboard()
+                    if (keepsKeyboard || opensKeyboard) KeepKeyboard(steps.keyboard.takeIf { opensKeyboard })
                     MotionTheme(motion) { SheetContent(steps, onDismissRequest, below = sheetInsets(steps), first = content) }
                 }
             }
