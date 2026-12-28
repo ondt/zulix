@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Conversations in the system's share sheet: those with a shortcut of this category (MessageNotifications.CONVERSATION_CATEGORY). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="dev.ondt.zulix.ShareActivity">
+        <data android:mimeType="*/*" />
+        <category android:name="dev.ondt.zulix.category.CONVERSATION" />
+    </share-target>
+</shortcuts>

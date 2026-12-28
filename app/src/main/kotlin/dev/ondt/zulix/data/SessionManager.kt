@@ -18,6 +18,7 @@ import dev.ondt.zulix.push.ChannelLooks
 import dev.ondt.zulix.push.MessageNotifications
 import dev.ondt.zulix.push.PeopleNames
 import dev.ondt.zulix.push.PushRegistrar
+import dev.ondt.zulix.push.ShareTargets
 import dev.ondt.zulix.ui.feed.LeftUnread
 import dev.ondt.zulix.ui.feed.MessageMenu
 import dev.ondt.zulix.ui.feed.ReactionRow
@@ -101,6 +102,7 @@ class SessionManager @Inject constructor(
     private val channelLooks: ChannelLooks,
     private val peopleNames: PeopleNames,
     private val notifications: MessageNotifications,
+    private val shareTargets: ShareTargets,
     private val okHttpClient: OkHttpClient,
     private val debugLogs: DebugLogs,
     private val connectionLog: ConnectionLog,
@@ -296,6 +298,7 @@ class SessionManager @Inject constructor(
         launch { channelLooks.keep(account.key, session) }
         launch { peopleNames.keep(account.key, session) { notifications.renameShortcuts(account.key) } }
         launch(Dispatchers.IO) { notifications.refreshShortcuts(session, account) }
+        launch { shareTargets.keep(session, account, isVisible) }
         launch {
             // The server's first answer has them, so nothing of this holds up the start.
             val known = session.state

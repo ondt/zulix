@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,7 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.Writing
 import dev.ondt.zulix.core.compose.insertLines
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.data.Account
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.FileSource
@@ -32,6 +34,8 @@ import dev.ondt.zulix.ui.isZulipLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -46,6 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 /** What another app shared, until it's a draft in the conversation chosen for it. */
 @HiltViewModel
@@ -75,8 +80,17 @@ class ShareViewModel @Inject constructor(
     var opening by mutableStateOf<Intent?>(null)
         private set
 
+    /** The one chosen in Android's share sheet already, until it opens or turns out not to take this. */
+    var chosen by mutableStateOf<Conversation?>(null)
+        private set
+
+    /** Whether there's something to ask or to wait for. A chosen conversation usually opens before that. */
+    var isShown by mutableStateOf(false)
+        private set
+
     private var intent: Intent? = null
     private var reading: Job? = null
+    private var aiming: Job? = null
 
     /**
      * The organization it goes to: the open one unless another was chosen. Null if none is logged in. While that isn't known
@@ -124,10 +138,40 @@ class ShareViewModel @Inject constructor(
         target?.login?.let(::show)
         reading?.cancel()
         reading = viewModelScope.launch { shared = withContext(Dispatchers.IO) { Shared.read(context, intent) } }
+        aiming?.cancel()
+        chosen = null
+        val shortcut = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
+        isShown = shortcut == null
+        aiming = shortcut?.let { viewModelScope.launch { openTarget(it) } }
+    }
+
+    /** Opens the conversation of [shortcut] with it. The sheet asks instead if it can't go there. */
+    private suspend fun openTarget(shortcut: String) = coroutineScope {
+        val patience = launch {
+            delay(PATIENCE)
+            isShown = true
+        }
+        val (account, conversation) = withContext(Dispatchers.IO) { notifications.shareTarget(shortcut) } ?: (null to null)
+        val isUsable = organizations.filterNotNull().first().all.any { it.key == account && !it.hasEnded }
+        if (account != null && conversation != null && isUsable) {
+            chosen = conversation
+            saved[ACCOUNT] = account.id
+            val login = snapshotFlow { target?.login }.filterNotNull().first { it.account.key == account }
+            val realm = login.session.state.filterNotNull().first()
+            val shared = snapshotFlow { shared }.filterNotNull().first()
+            login.drafts.drafts.first { it.account != null }
+            val takesIt = !shared.isEmpty && shared.leftOut == 0 && (shared.files.isEmpty() || realm.uploadLimit > 0)
+            if (takesIt && realm.canWriteIn(conversation)) deliver(login, conversation)
+        }
+        patience.cancel()
+        chosen = null
+        isShown = isShown || opening == null
     }
 
     fun choose(account: AccountKey) {
         if (account == this.account.value) return
+        aiming?.cancel()
+        chosen = null
         // Nothing can be chosen in the one before any more.
         show(null)
         saved[ACCOUNT] = account.id
@@ -192,5 +236,8 @@ class ShareViewModel @Inject constructor(
     private companion object {
         const val ACCOUNT = "account"
         const val SHARE = "share"
+
+        /** How long a chosen conversation may take to open before the sheet says so. */
+        val PATIENCE = 700.milliseconds
     }
 }

@@ -85,6 +85,7 @@ import dev.ondt.zulix.ui.use24HourTime
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareSheet(viewModel: ShareViewModel, onLogIn: () -> Unit, onOpenInZulix: (LaunchRequest) -> Unit, onDismiss: () -> Unit) {
+    if (!viewModel.isShown) return
     // Until it's known, there's nothing to say.
     val organizations = viewModel.organizations.collectAsStateWithLifecycle().value ?: return
     val account by viewModel.account.collectAsStateWithLifecycle()
@@ -128,7 +129,9 @@ fun ShareSheet(viewModel: ShareViewModel, onLogIn: () -> Unit, onOpenInZulix: (L
                         EmptyState(R.drawable.ic_symbol_error, stringResource(R.string.file_uploads_off))
                     }
 
-                    shared == null || target == null || realm == null -> Instead(title, row) { Loading(target?.login) }
+                    shared == null || target == null || realm == null || viewModel.chosen != null -> Instead(title, row) {
+                        Loading(target?.login)
+                    }
 
                     else -> {
                         val note = when {

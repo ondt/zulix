@@ -29,7 +29,6 @@ import android.text.style.StyleSpan
 import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
-import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationChannelCompat
@@ -50,6 +49,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
@@ -78,11 +78,6 @@ import dev.ondt.zulix.ui.components.channelSymbol
 import dev.ondt.zulix.ui.content.systemGroupNames
 import dev.ondt.zulix.ui.theme.DarkColors
 import dev.ondt.zulix.ui.theme.LightColors
-import javax.inject.Inject
-import javax.inject.Singleton
-import kotlin.math.roundToInt
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -91,6 +86,12 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import androidx.compose.ui.graphics.Color as ComposeColor
 
 /**
  * Why Zulip notified you, which picks the Android channel, so Android's settings set the sound
@@ -356,8 +357,10 @@ class MessageNotifications @Inject constructor(
     private suspend fun sender(account: Account, payload: PushPayload) =
         sender(payload.senderId, payload.senderName, account.realmUrl, payload.senderAvatarUrl)
 
-    private suspend fun sender(userId: Int, name: String, realmUrl: String, avatarUrl: String?): Sender {
-        val picture = avatar(realmUrl, avatarUrl)
+    private suspend fun sender(userId: Int, name: String, realmUrl: String, avatarUrl: String?): Sender =
+        sender(userId, name, avatar(realmUrl, avatarUrl))
+
+    private fun sender(userId: Int, name: String, picture: Bitmap?): Sender {
         val person = Person.Builder()
             .setName(name)
             .setKey(userId.toString())
@@ -411,6 +414,17 @@ class MessageNotifications @Inject constructor(
      * else, as the title of the topic's notification too, except where it doesn't fit in the launcher's menu.
      */
     private fun topicTitle(topic: Conversation.Topic, channelName: String?) = Title(title(topic, channelName), shownTopic(topic.topic))
+
+    private fun title(account: AccountKey, conversation: Conversation, realm: RealmState, areNamesShort: Boolean): Title =
+        when (conversation) {
+            is Conversation.Topic -> topicTitle(conversation, realm.channel(conversation.channelId)?.name)
+
+            is Conversation.Direct -> if (conversation.otherUserIds.isEmpty()) {
+                titleWithYourself(realm.userName(realm.selfUserId))
+            } else {
+                title(account, conversation, areNamesShort) ?: Title(realm.directName(conversation))
+            }
+        }
 
     /** Messages with yourself, which no push is about, are called as in the Direct tab. */
     private fun titleWithYourself(name: String) = Title("$name ${context.getString(R.string.you_marker)}")
@@ -793,6 +807,7 @@ class MessageNotifications @Inject constructor(
             // Always set for a group or topic.
             .apply { longLabel(owner.account, title, conversation.isGroup || conversation is Conversation.Topic)?.let(::setLongLabel) }
             .setLongLived(true)
+            .setCategories(setOf(CONVERSATION_CATEGORY))
             .setLocusId(locusId(owner.account, conversation))
             .setIntent(openIntent(owner, conversation))
             .apply {
@@ -870,15 +885,7 @@ class MessageNotifications @Inject constructor(
         val areNamesShort = shortcutNames.areShort.first()
         val user = (conversation as? Conversation.Direct)?.recipientIds(realm.selfUserId)?.singleOrNull()?.let { realm.users[it] }
         val person = user?.let { sender(it.id, it.name, account.realmUrl, it.avatarUrl) }
-        val title = when (conversation) {
-            is Conversation.Topic -> topicTitle(conversation, realm.channel(conversation.channelId)?.name)
-
-            is Conversation.Direct -> if (conversation.otherUserIds.isEmpty()) {
-                titleWithYourself(realm.userName(realm.selfUserId))
-            } else {
-                title(account.key, conversation, areNamesShort) ?: Title(realm.directName(conversation))
-            }
-        }
+        val title = title(account.key, conversation, realm, areNamesShort)
         // A picture the shortcut may have already isn't given up for none.
         return askToPin(owner.account, isDrawn = symbol(owner.account, conversation) != null || person?.picture != null) {
             launcherShortcut(owner, conversation, title, person)
@@ -895,6 +902,60 @@ class MessageNotifications @Inject constructor(
             .setIcon(IconCompat.createWithAdaptiveBitmap(filling(symbol(channel.look()))))
             .setExtras(drawnExtras(channel.look()).withName(Title(channel.name)))
     }
+
+    /**
+     * Has Android's share sheet offer [conversations] of [account], the first ones first, and none of its others. Those of other
+     * organizations come after them, as far as there's room. Pictures that aren't on the phone are left out.
+     */
+    suspend fun setShareTargets(account: Account, conversations: List<Conversation>, realm: RealmState) {
+        val owner = ShortcutOwner(account.key, realm.realmName)
+        val areNamesShort = shortcutNames.areShort.first()
+        val people = conversations.filter { symbol(account.key, it) == null }.associateWith { conversation ->
+            val user = realm.users[(conversation as Conversation.Direct).otherUserIds.firstOrNull() ?: realm.selfUserId]
+            user?.let { sender(it.id, it.name, storedAvatar(account.realmUrl, it.avatarUrl)) }
+        }
+        synchronized(this) {
+            if (isLoggedOut(account.key)) return
+            runCatching {
+                val most = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)
+                val wanted = conversations.take(most).map { launcherId(account.key, it) to it }
+                val ids = wanted.map { it.first }
+                val old =
+                    ShortcutManagerCompat.getDynamicShortcuts(context).filterNot { it.id.startsWith(GROUP_SHORTCUT) }.sortedBy { it.rank }
+                val others = old.filter { !it.isOf(account.key) }
+                val gone = old.filter { it.isOf(account.key) && it.id !in ids } + others.drop(most - wanted.size)
+                if (gone.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, gone.map { it.id })
+                val ready = old.filter { CONVERSATION_CATEGORY in it.categories.orEmpty() }.associateBy { it.id }
+                val ranked = (ids.filter { it in ready } + others.take(most - wanted.size).map { it.id })
+                    .associateWith { id -> ids.indexOf(id).takeIf { it >= 0 } ?: (wanted.size + others.indexOfFirst { it.id == id }) }
+                    .filter { (id, rank) -> ready[id]?.rank != rank }
+                    .map { (id, rank) -> ShortcutInfo.Builder(context, id).setRank(rank).build() }
+                if (ranked.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(ranked)
+                val new = wanted.withIndex().filter { it.value.first !in ready }.map { (rank, target) ->
+                    val conversation = target.second
+                    val title = title(account.key, conversation, realm, areNamesShort)
+                    launcherShortcut(owner, conversation, title, people[conversation]).setRank(rank).build()
+                }
+                if (new.isNotEmpty()) ShortcutManagerCompat.addDynamicShortcuts(context, new)
+            }.onFailure { Log.w("MessageNotifications", "Couldn't set the share targets: ${it::class.simpleName}") }
+        }
+    }
+
+    /** Tells Android that you wrote in [conversation], by which it orders the share sheet. */
+    fun reportUsed(account: AccountKey, conversation: Conversation) {
+        runCatching {
+            val shortcut = ShortcutManagerCompat.getDynamicShortcuts(context)
+                .find { it.isOf(account) && !it.id.startsWith(GROUP_SHORTCUT) && conversation(it.intent) == conversation } ?: return
+            ShortcutManagerCompat.reportShortcutUsed(context, shortcut.id)
+        }.onFailure { Log.w("MessageNotifications", "Couldn't report a shortcut's use: ${it::class.simpleName}") }
+    }
+
+    /** What was chosen in Android's share sheet: the conversation of this app's own shortcut with [id]. */
+    fun shareTarget(id: String): Pair<AccountKey, Conversation>? = runCatching {
+        val shortcut = allShortcuts().find { it.id == id } ?: return null
+        val account = ShortcutOwner.of(shortcut.intent)?.account ?: return null
+        conversation(shortcut.intent)?.let { account to it }
+    }.getOrNull()
 
     private fun askToPin(account: AccountKey, isDrawn: Boolean, create: () -> ShortcutInfoCompat.Builder): Boolean = synchronized(this) {
         runCatching {
@@ -1298,6 +1359,14 @@ class MessageNotifications @Inject constructor(
         return withTimeoutOrNull(2.seconds) { picture(url, SingletonImageLoader.get(context)) }
     }
 
+    /** The best one that's on the phone. */
+    private suspend fun storedAvatar(realmUrl: String, avatarUrl: String?): Bitmap? {
+        val url = avatarUrl?.let { resolveRealmUrl(realmUrl, it) } ?: return null
+        val avatars = AvatarStore.get(context)
+        val sharp = avatars.sharp(url, shortcutPixels)?.takeIf { avatars.isStored(it) }
+        return sharp?.let { picture(it, avatars.loader) } ?: picture(url, SingletonImageLoader.get(context), CachePolicy.DISABLED)
+    }
+
     /** Gives the sharp one time to be fetched, where data is free. Nobody waits for a shortcut's icon to be redrawn. */
     private suspend fun awaitSharpAvatar(realmUrl: String, avatarUrl: String?) {
         val avatars = AvatarStore.get(context)
@@ -1308,8 +1377,8 @@ class MessageNotifications @Inject constructor(
         }
     }
 
-    private suspend fun picture(data: Any, loader: ImageLoader): Bitmap? {
-        val request = ImageRequest.Builder(context).data(data).size(shortcutPixels).allowHardware(false)
+    private suspend fun picture(data: Any, loader: ImageLoader, network: CachePolicy = CachePolicy.ENABLED): Bitmap? {
+        val request = ImageRequest.Builder(context).data(data).size(shortcutPixels).allowHardware(false).networkCachePolicy(network)
             // Not held up by a network the debug page only simulates.
             .httpHeaders(NetworkHeaders.Builder().set(NetworkSimulation.EXEMPT, "1").build())
             .build()
@@ -1332,6 +1401,9 @@ class MessageNotifications @Inject constructor(
 
         /** The [ChannelLooks.Look] a topic's or channel's icon was drawn with. */
         private const val EXTRA_CHANNEL_LOOK = "channel_look"
+
+        /** The same as in res/xml/shortcuts.xml. */
+        private const val CONVERSATION_CATEGORY = "dev.ondt.zulix.category.CONVERSATION"
 
         private const val GROUP_SHORTCUT = "group:"
 
