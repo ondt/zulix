@@ -1,6 +1,6 @@
 # Colors
 
-Zulix has one palette: 35 colors for each theme, and one see-through neutral in three strengths. They're neutrals with a
+Zulix has one palette: 38 colors for each theme, and one see-through neutral in three strengths. They're neutrals with a
 trace of violet, one violet in a few strengths, and a few other hues with a fixed meaning. The hues are from the same family
 as the colors Zulip gives channels: medium light, a little soft, warm.
 
@@ -39,6 +39,7 @@ The values are in OKLCH steps, so change one only together with its neighbors.
 | green, greenMark, greenTint | what was added; active; behind what was added |
 | teal, tealTint, tealFill | groups and votes; a message that mentions a group; a group's pill and your vote |
 | blue | links in messages, and in topic names where those are links (topic bars and a topic's top bar) |
+| chartBlue, chartYellow, chartRed | lines and bars in charts: everyone or all people, bots, you. Apart also for the color-blind, and never for text |
 | faint, soft, strong | text at 5, 7 and 14 percent, for shapes in messages: large ones, small ones, your own reaction |
 
 ## Material's roles

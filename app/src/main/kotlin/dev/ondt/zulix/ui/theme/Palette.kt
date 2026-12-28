@@ -80,6 +80,12 @@ internal class Palette(
     val tealFill: Color,
     /** Links, in messages and in topic names. */
     val blue: Color,
+    /** In charts, everyone or all people. */
+    val chartBlue: Color,
+    /** In charts, bots. */
+    val chartYellow: Color,
+    /** In charts, you. */
+    val chartRed: Color,
 ) {
     // One see-through neutral in three strengths, for shapes in messages, whose backgrounds differ.
 
@@ -136,6 +142,9 @@ internal val DarkPalette = Palette(
     tealTint = Color(0xFF1B3131),
     tealFill = Color(0xFF1B494B),
     blue = Color(0xFF68B5F5),
+    chartBlue = Color(0xFF5A9AEA),
+    chartYellow = Color(0xFFC39620),
+    chartRed = Color(0xFFD4513C),
 )
 
 internal val LightPalette = Palette(
@@ -175,6 +184,9 @@ internal val LightPalette = Palette(
     tealTint = Color(0xFFD0EFEE),
     tealFill = Color(0xFFB0E3E3),
     blue = Color(0xFF1064A3),
+    chartBlue = Color(0xFF2F78C4),
+    chartYellow = Color(0xFFB58105),
+    chartRed = Color(0xFFC2412E),
 )
 
 /** Over the app, behind a sheet, a dialog or a screen on its way. */

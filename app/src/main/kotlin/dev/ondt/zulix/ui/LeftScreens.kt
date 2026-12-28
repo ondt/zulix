@@ -98,7 +98,7 @@ class LeftScreens private constructor(private val left: List<Left>) {
                 is Screen.AppSettings, Screen.CustomizeTabs, Screen.MessageMenuSettings, Screen.GoingOnSettings, Screen.FormattingHelp,
                 Screen.About, Screen.Licenses, is Screen.Profile, is Screen.ProfileList, Screen.Invitations,
                 is Screen.ChannelSubscribers, Screen.UserGroups, Screen.Roles, Screen.DeactivatedGroups,
-                is Screen.GroupMembers, is Screen.AssignedPermissions, Screen.CustomEmoji,
+                is Screen.GroupMembers, is Screen.AssignedPermissions, Screen.CustomEmoji, Screen.Statistics,
                 -> true
 
                 is Screen.BotForm, is Screen.IntegrationUrl, Screen.CreateChannel, Screen.NewChannelSubscribers,

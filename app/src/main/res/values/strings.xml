@@ -369,6 +369,50 @@
     <string name="new_channel_no_topic_not">Not allowed</string>
     <string name="new_channel_no_topic_only">Only “<xliff:g id="topic">%s</xliff:g>” topic allowed</string>
 
+    <!-- Usage statistics of the organization. -->
+    <string name="statistics">Usage statistics</string>
+    <string name="statistics_failed">Couldn\'t load the usage statistics</string>
+    <string name="statistics_not_ready">No usage statistics yet</string>
+    <string name="statistics_not_ready_text">They are fully available 24 hours after the organization is created.</string>
+    <string name="statistics_partly_ready">Statistics are fully available 24 hours after the organization is created.</string>
+    <string name="statistics_no_data">The server has no data for this chart.</string>
+    <string name="statistics_unknown">Unknown</string>
+    <string name="statistics_users">Users</string>
+    <string name="statistics_users_active">Active in the last 15 days</string>
+    <string name="statistics_guests">Guests</string>
+    <string name="statistics_messages">Messages</string>
+    <string name="statistics_messages_month">In the last 30 days</string>
+    <string name="statistics_storage">File storage in use</string>
+    <string name="statistics_week">Week</string>
+    <string name="statistics_month">Month</string>
+    <string name="statistics_year">Year</string>
+    <string name="statistics_all_time">All time</string>
+    <string name="statistics_active_users">Active users</string>
+    <string name="statistics_active_daily">Daily</string>
+    <string name="statistics_active_fifteen_days">15 days</string>
+    <string name="statistics_active_total">Total users</string>
+    <string name="statistics_sent">Messages sent over time</string>
+    <string name="statistics_read">Messages read over time</string>
+    <string name="statistics_by_recipient">Messages sent by recipient type</string>
+    <string name="statistics_by_client">Messages sent by client</string>
+    <string name="statistics_daily">Daily</string>
+    <string name="statistics_weekly">Weekly</string>
+    <string name="statistics_cumulative">Cumulative</string>
+    <string name="statistics_humans">Humans</string>
+    <string name="statistics_bots">Bots</string>
+    <string name="statistics_me">Me</string>
+    <string name="statistics_everyone">Everyone</string>
+    <string name="statistics_other">Other</string>
+    <plurals name="statistics_total">
+        <item quantity="one"><xliff:g id="count">%s</xliff:g> message</item>
+        <item quantity="other"><xliff:g id="count">%s</xliff:g> messages</item>
+    </plurals>
+    <string name="statistics_dates"><xliff:g id="first">%1$s</xliff:g> to <xliff:g id="last">%2$s</xliff:g></string>
+    <string name="statistics_week_of">Week of <xliff:g id="date">%s</xliff:g></string>
+    <string name="statistics_so_far"><xliff:g id="date">%s</xliff:g> (so far)</string>
+    <string name="statistics_chart_highest"><xliff:g id="name">%1$s</xliff:g>: highest <xliff:g id="count">%2$s</xliff:g>, <xliff:g id="date">%3$s</xliff:g></string>
+    <string name="statistics_updated">Last update: <xliff:g id="date">%1$s</xliff:g> at <xliff:g id="time">%2$s</xliff:g>. Messages sent and read over time are updated once an hour, everything else once a day.</string>
+
     <!-- Inviting people to the organization. -->
     <string name="invite_users">Invite users</string>
     <string name="invite_users_summary">By email or link</string>

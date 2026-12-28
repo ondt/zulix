@@ -47,6 +47,9 @@ class SavedAccounts @Inject constructor(@ApplicationContext private val context:
         null
     }
 
+    /** The organization's usage statistics, as they were last. */
+    internal fun statistics(account: Account) = File(folder, "${account.key.id}.statistics")
+
     /** Deletes what [account] looked like, but not what it hasn't told the server yet. */
     fun deleteState(account: Account) = open(account).write(SavedParts.Part.STATE, null)
 

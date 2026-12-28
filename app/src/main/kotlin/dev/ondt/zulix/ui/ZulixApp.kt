@@ -187,6 +187,7 @@ import dev.ondt.zulix.ui.settings.StorageDetailsScreen
 import dev.ondt.zulix.ui.settings.StorageScreen
 import dev.ondt.zulix.ui.settings.UploadsScreen
 import dev.ondt.zulix.ui.settings.rememberDataImport
+import dev.ondt.zulix.ui.statistics.StatisticsScreen
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
 import dev.ondt.zulix.ui.theme.CounterLookViewModel
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
@@ -1002,6 +1003,7 @@ private fun LoggedInApp(
                             entry<Screen.InviteGroups> { InviteGroupsScreen(it.way, ::back) }
                             entry<Screen.Invitations> { InvitationsScreen(::back) }
                             entry<Screen.Settings>(metadata = Kept.metadata) { SettingsScreen(::back, ::navigate) }
+                            entry<Screen.Statistics> { StatisticsScreen(::back) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back, ::navigate) }
                             entry<Screen.EditProfile> { EditProfileScreen(::back) }
                             entry<Screen.LoginSettings> { LoginSettingsScreen(::back) }

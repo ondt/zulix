@@ -199,6 +199,12 @@ class ZulixColors internal constructor(
     /** Around a box to tick, and a field to add something. */
     val widgetEdge = palette.outline
 
+    // Charts. Text beside them never has these colors.
+
+    val chartEveryone = palette.chartBlue
+    val chartBots = palette.chartYellow
+    val chartYou = palette.chartRed
+
     // Everything else.
 
     /** The group icon in a notification. */

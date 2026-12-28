@@ -17,6 +17,8 @@ import dev.ondt.zulix.core.model.NewChannel
 import dev.ondt.zulix.core.model.NewGroup
 import dev.ondt.zulix.core.model.RefusedInvitee
 import dev.ondt.zulix.core.model.WebhookFormat
+import dev.ondt.zulix.core.statistics.ApiChart
+import dev.ondt.zulix.core.statistics.ChartName
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
@@ -670,6 +672,12 @@ class ZulipApi(
     /** Deletes a message for everyone. */
     suspend fun deleteMessage(messageId: Long) {
         call<JsonObject>(HttpMethod.Delete, "messages/$messageId")
+    }
+
+    /** The numbers of one of the organization's usage statistics, for at least the last ten hours or days. Not for guests. */
+    suspend fun chart(name: ChartName): ApiChart = call(HttpMethod.Get, "analytics/chart_data") {
+        parameter("chart_name", name.id)
+        parameter("min_length", 10)
     }
 
     /** Every file you uploaded. */

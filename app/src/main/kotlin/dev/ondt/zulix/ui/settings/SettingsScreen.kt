@@ -210,6 +210,14 @@ fun SettingsContent(
                 icon = R.drawable.ic_symbol_sentiment_satisfied,
                 onClick = { onNavigate(Screen.CustomEmoji) },
             )
+            // The server refuses guests.
+            if (realm?.users?.get(realm.selfUserId)?.isGuest == false) {
+                GroupRow(
+                    stringResource(R.string.statistics),
+                    icon = R.drawable.ic_symbol_bar_chart,
+                    onClick = { onNavigate(Screen.Statistics) },
+                )
+            }
             LogOutRow(organization) { isConfirming = true }
         }
         GroupHeading(stringResource(R.string.settings_section_app))

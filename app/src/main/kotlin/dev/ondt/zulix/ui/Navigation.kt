@@ -204,6 +204,9 @@ sealed interface Screen : NavKey {
     /** Settings' first page, which opens the ones below. */
     @Serializable data object Settings : Screen
 
+    /** How much the organization uses Zulip. */
+    @Serializable data object Statistics : Screen
+
     /** Settings saved in the Zulip account, which other Zulip apps share. */
     @Serializable data object AccountSettings : Screen
 
