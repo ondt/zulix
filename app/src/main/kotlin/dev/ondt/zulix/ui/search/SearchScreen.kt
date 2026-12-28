@@ -115,21 +115,14 @@ private val TYPING_PAUSE = 400.milliseconds
 
 /**
  * Message search. Under the field is a row of ways to narrow the search, and while you type, suggestions how to go on
- * in its place. Below it is what the text finds, or with nothing typed what you last searched for. As a tab it has no
+ * in its place. Below it is what the text finds, or with nothing typed the [StartPage]. As a tab it has no
  * [onBack], and the arrow in the field only leaves the field.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SearchContent(
-    screen: Screen.Search,
-    viewModel: SearchViewModel,
-    onNavigate: (Screen) -> Unit,
-    onBack: (() -> Unit)?,
-    looks: SearchLookViewModel = hiltViewModel(),
-) {
+private fun SearchContent(screen: Screen.Search, viewModel: SearchViewModel, onNavigate: (Screen) -> Unit, onBack: (() -> Unit)?) {
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
     val recent by viewModel.recent.collectAsStateWithLifecycle()
-    val startLook by looks.start.collectAsStateWithLifecycle()
     // A search from a conversation or a channel starts with its operators.
     val scope = remember(screen, realm.selfUserId) { screen.scope?.toSearch(realm.selfUserId)?.terms.orEmpty() }
     val field = rememberSearchFieldState(remember { screen.search ?: Search(scope) }, realm)
@@ -248,8 +241,7 @@ private fun SearchContent(
                         val newText = (words.map { "${it.toText(realm)} " } + listOfNotNull(open)).joinToString("")
                         field.set(newPills, newText)
                     })
-                } else if (hasSearch || startLook == SearchStart.CHIPS) {
-                    // At the start of ROWS the ways to narrow are among the rows.
+                } else {
                     FilterChips(onChoose = { way = it }, Modifier.goneBehindBox(bars))
                 }
                 if (hasSearch) {
@@ -265,7 +257,6 @@ private fun SearchContent(
                     )
                 } else {
                     StartPage(
-                        startLook,
                         recent,
                         scope = pills,
                         realm,

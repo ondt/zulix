@@ -56,7 +56,6 @@ enum class ChoiceFile(
     CHANNEL_TAPS("channel_touch", isOfPhone = { it == "inbox" }),
     SWITCH_MOTION("topics_feed_motion"),
     NEW_MESSAGE("new_message"),
-    SEARCH_LOOK("search_look"),
     PROFILE_LOOK("profile_look"),
     BOUNCY_ANIMATIONS("bouncy_animations"),
     DIFFERENCES("web_differences"),

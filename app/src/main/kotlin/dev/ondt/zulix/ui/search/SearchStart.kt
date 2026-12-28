@@ -32,10 +32,9 @@ import dev.ondt.zulix.ui.components.TextWithNames
 import dev.ondt.zulix.ui.components.verticalScrollBehindGestureBar
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
-/** What's below the field while nothing is typed: what you last searched for, in [SearchStart.ROWS] ways to narrow the search, and help. */
+/** What's below the chips while nothing is typed: what you last searched for, the ways to narrow the search with what each has, and help. */
 @Composable
 internal fun StartPage(
-    look: SearchStart,
     /** Null until read. */
     recent: List<Search>?,
     /** Where the search looks already. */
@@ -58,11 +57,10 @@ internal fun StartPage(
             }
         }
     }
-    val most = if (look == SearchStart.ROWS) FEW else Int.MAX_VALUE
     // The heading says where the first ones looked.
-    Recent(R.string.search_recent_here, here, scope, most, realm, onSearch, onForget, onClear)
-    Recent(R.string.search_recent, others, emptyList(), most, realm, onSearch, onForget, onClear)
-    if (look == SearchStart.ROWS) NarrowBy(onNarrow)
+    Recent(R.string.search_recent_here, here, scope, realm, onSearch, onForget, onClear)
+    Recent(R.string.search_recent, others, emptyList(), realm, onSearch, onForget, onClear)
+    NarrowBy(onNarrow)
     var showsHelp by rememberSaveable { mutableStateOf(false) }
     Group {
         GroupRow(stringResource(R.string.filter_help), icon = R.drawable.ic_symbol_question_mark, onClick = { showsHelp = true })
@@ -78,7 +76,6 @@ private fun Recent(
     @StringRes heading: Int,
     recent: List<Search>,
     scope: List<SearchTerm>,
-    most: Int,
     realm: RealmState,
     onSearch: (Search) -> Unit,
     onForget: (Search) -> Unit,
@@ -103,7 +100,7 @@ private fun Recent(
         )
     }
     // A row that says there's one more would take as much room as that one.
-    val shown = if (showsAll || recent.size <= most + 1) recent else recent.take(most)
+    val shown = if (showsAll || recent.size <= FEW + 1) recent else recent.take(FEW)
     Group {
         for (search in shown) RecentRow(search, scope, realm, { onSearch(search) }, { onForget(search) })
         if (shown.size < recent.size) {
@@ -146,14 +143,14 @@ private fun NarrowBy(onChoose: (NarrowWay) -> Unit) {
     GroupHeading(stringResource(R.string.search_narrow_by))
     Group {
         for (way in NarrowWay.entries) {
-            val (name, summary, icon) = when (way) {
-                NarrowWay.PERSON -> Triple(R.string.search_person, R.string.search_person_summary, R.drawable.ic_symbol_person)
-                NarrowWay.CHANNEL -> Triple(R.string.search_channel_or_topic, null, R.drawable.ic_symbol_tag)
-                NarrowWay.HAS -> Triple(R.string.search_has_summary, null, R.drawable.ic_symbol_attach_file)
-                NarrowWay.DATE -> Triple(R.string.search_date, null, R.drawable.ic_symbol_calendar_today)
-                NarrowWay.MORE -> Triple(R.string.search_more, R.string.search_more_summary, R.drawable.ic_symbol_tune)
+            val summary = when (way) {
+                NarrowWay.PERSON -> R.string.search_person_summary
+                NarrowWay.CHANNEL -> R.string.search_channel_summary
+                NarrowWay.HAS -> R.string.search_has_summary
+                NarrowWay.DATE -> R.string.search_date_summary
+                NarrowWay.MORE -> R.string.search_more_summary
             }
-            GroupRow(stringResource(name), icon = icon, summary = summary?.let { stringResource(it) }, onClick = { onChoose(way) })
+            GroupRow(stringResource(way.label), icon = way.icon, summary = stringResource(summary), onClick = { onChoose(way) })
         }
     }
 }

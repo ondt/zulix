@@ -62,8 +62,6 @@ import dev.ondt.zulix.ui.newconversation.NewMessageLayoutViewModel
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.person.ProfileLook
 import dev.ondt.zulix.ui.person.ProfileLookViewModel
-import dev.ondt.zulix.ui.search.SearchLookViewModel
-import dev.ondt.zulix.ui.search.SearchStart
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
 import dev.ondt.zulix.ui.theme.Differences
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
@@ -119,7 +117,6 @@ fun AppSettingsScreen(
     themes: ThemeViewModel = hiltViewModel(),
     switchMotions: SwitchMotionViewModel = hiltViewModel(),
     newMessageLayouts: NewMessageLayoutViewModel = hiltViewModel(),
-    searchLooks: SearchLookViewModel = hiltViewModel(),
     profileLooks: ProfileLookViewModel = hiltViewModel(),
     launcherIcons: LauncherIconViewModel = hiltViewModel(),
     messageBox: MessageBoxSettingsViewModel = hiltViewModel(),
@@ -143,7 +140,6 @@ fun AppSettingsScreen(
     val hasShortNames by shortcutNames.areShort.collectAsStateWithLifecycle()
     val tools by messageBox.tools.collectAsStateWithLifecycle()
     val entersSend by messageBox.enterSends.collectAsStateWithLifecycle()
-    val searchStart by searchLooks.start.collectAsStateWithLifecycle()
     val profileLook by profileLooks.chosen.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val channelTap by viewModel.channelTap.collectAsStateWithLifecycle()
@@ -167,8 +163,6 @@ fun AppSettingsScreen(
         viewModel::setChannelTap,
         switchMotion,
         switchMotions::choose,
-        searchStart,
-        searchLooks::choose,
         launcherIcon,
         launcherIcons::choose,
         hasShortNames,
@@ -220,8 +214,6 @@ fun AppSettingsContent(
     onSetChannelTap: (ChannelAction) -> Unit = {},
     switchMotion: SwitchMotion = SwitchMotion.SLIDE,
     onChooseSwitchMotion: (SwitchMotion) -> Unit = {},
-    searchStart: SearchStart = SearchStart.CHIPS,
-    onChooseSearchStart: (SearchStart) -> Unit = {},
     launcherIcon: LauncherIcon? = LauncherIcon.ZULIX,
     onChooseLauncherIcon: (LauncherIcon) -> Unit = {},
     hasShortNames: Boolean = true,
@@ -305,7 +297,6 @@ fun AppSettingsContent(
         ChannelTapRow(channelTap, onSetChannelTap)
         SwitchMotionRow(switchMotion, onChooseSwitchMotion)
         NewMessageLayoutRow(newMessageLayout, onChooseNewMessageLayout)
-        SearchStartRow(searchStart, onChooseSearchStart)
         ProfileLookRow(profileLook, onChooseProfileLook)
     }
 
@@ -612,31 +603,6 @@ private fun ProfileLookRow(selected: ProfileLook, onSelect: (ProfileLook) -> Uni
             when (it) {
                 ProfileLook.PAGE -> R.string.settings_profile_look_page_summary
                 ProfileLook.CARD -> R.string.settings_profile_look_card_summary
-            },
-        )
-    },
-)
-
-/** The same for what search opens with. */
-@Composable
-private fun SearchStartRow(selected: SearchStart, onSelect: (SearchStart) -> Unit) = DialogChoiceRow(
-    stringResource(R.string.settings_search_start),
-    selected,
-    SearchStart.entries,
-    name = {
-        stringResource(
-            when (it) {
-                SearchStart.ROWS -> R.string.settings_search_start_rows
-                SearchStart.CHIPS -> R.string.settings_search_start_chips
-            },
-        )
-    },
-    onSelect,
-    summary = {
-        stringResource(
-            when (it) {
-                SearchStart.ROWS -> R.string.settings_search_start_rows_summary
-                SearchStart.CHIPS -> R.string.settings_search_start_chips_summary
             },
         )
     },

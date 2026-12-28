@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.search
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -82,17 +83,26 @@ private val MostWidth = 280.dp
 @Composable
 internal fun FilterChips(onChoose: (NarrowWay) -> Unit, modifier: Modifier = Modifier) = ChipRow(modifier) {
     items(NarrowWay.entries, key = { it.name }) { way ->
-        AppFilterChip(stringResource(way.label), isOn = false, { onChoose(way) }, opensMore = true)
+        AppFilterChip(stringResource(way.label), isOn = false, { onChoose(way) }, icon = way.icon, opensMore = true)
     }
 }
 
-private val NarrowWay.label: Int
+internal val NarrowWay.label: Int
     @StringRes get() = when (this) {
         NarrowWay.PERSON -> R.string.search_person
         NarrowWay.CHANNEL -> R.string.search_channel
         NarrowWay.HAS -> R.string.search_has
         NarrowWay.DATE -> R.string.search_date
         NarrowWay.MORE -> R.string.search_more
+    }
+
+internal val NarrowWay.icon: Int
+    @DrawableRes get() = when (this) {
+        NarrowWay.PERSON -> R.drawable.ic_symbol_person
+        NarrowWay.CHANNEL -> R.drawable.ic_symbol_tag
+        NarrowWay.HAS -> R.drawable.ic_symbol_attach_file
+        NarrowWay.DATE -> R.drawable.ic_symbol_calendar_today
+        NarrowWay.MORE -> R.drawable.ic_symbol_tune
     }
 
 /** What to go on with, for the text in the field. Null until worked out, which is the last text's meanwhile. */

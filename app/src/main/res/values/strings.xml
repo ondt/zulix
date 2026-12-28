@@ -752,10 +752,11 @@
     <string name="search_person">Person</string>
     <string name="search_person_summary">Sent by, direct messages, mentions</string>
     <string name="search_channel">Channel</string>
-    <string name="search_channel_or_topic">Channel or topic</string>
+    <string name="search_channel_summary">A whole channel or one topic</string>
     <string name="search_has">Has</string>
-    <string name="search_has_summary">Has a link, image or file</string>
+    <string name="search_has_summary">Links, images, files, reactions</string>
     <string name="search_date">Date</string>
+    <string name="search_date_summary">Messages around a day</string>
     <string name="search_more">More</string>
     <string name="search_more_summary">Unread, starred, mentions, resolved</string>
     <string name="search_more_title">More filters</string>
@@ -2098,11 +2099,6 @@
     <string name="settings_new_message_list_summary">People and channels together, the last used first</string>
     <string name="settings_new_message_sections">Sections</string>
     <string name="settings_new_message_sections_summary">Channels and people apart, by name</string>
-    <string name="settings_search_start">Search start page</string>
-    <string name="settings_search_start_rows">Rows</string>
-    <string name="settings_search_start_rows_summary">Recent searches, with the filters in a list below them</string>
-    <string name="settings_search_start_chips">Chips</string>
-    <string name="settings_search_start_chips_summary">The filters in one row under the field, then recent searches</string>
     <string name="settings_profile_look">User profiles</string>
     <string name="settings_profile_look_page">On a page</string>
     <string name="settings_profile_look_page_summary">A short card that links to the full profile</string>
