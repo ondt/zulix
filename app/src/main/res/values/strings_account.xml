@@ -78,6 +78,8 @@
     <string name="muted_people">Muted users</string>
     <string name="muted_people_filter">Filter users</string>
     <string name="muted_people_none">No muted users</string>
+    <string name="muted_people_sort_date">Most recently muted</string>
+    <string name="muted_people_since">Muted on <xliff:g id="date" example="Dec 4, 2026">%s</xliff:g></string>
     <string name="muted_people_unmute">Unmute</string>
     <string name="alert_words">Alert words</string>
     <string name="alert_words_note">Words or phrases that notify you like a mention. Not case-sensitive.</string>

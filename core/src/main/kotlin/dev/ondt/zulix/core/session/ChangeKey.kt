@@ -190,9 +190,9 @@ internal fun Event.without(keys: Set<ChangeKey>): Event? = when (this) {
 
     // The others as it says, and these the other way round, as you left them.
     is Event.MutedUsers -> {
-        val changed = keys.mapNotNull { (it as? ChangeKey.User)?.userId }
-        val said = users.map { it.id }
-        copy(users = (said - changed.toSet() + (changed - said.toSet())).map(::ApiMutedUser))
+        val changed = keys.mapNotNullTo(LinkedHashSet()) { (it as? ChangeKey.User)?.userId }
+        val said = users.mapTo(HashSet()) { it.id }
+        copy(users = users.filter { it.id !in changed } + (changed - said).map { ApiMutedUser(it) })
     }
 
     else -> null

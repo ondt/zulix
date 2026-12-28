@@ -1,5 +1,6 @@
 package dev.ondt.zulix.core.session
 
+import dev.ondt.zulix.core.api.ApiMutedUser
 import dev.ondt.zulix.core.api.ApiUserTopic
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.InitialSnapshot
@@ -154,6 +155,8 @@ data class RealmState(
     val typingTimes: TypingTimes = TypingTimes(),
     /** What you may do with your own account. */
     val accountRules: AccountRules = AccountRules(),
+    /** When you muted each of [mutedUserIds], in seconds. One muted here has no time until the server tells it. */
+    val mutedAt: Map<Int, Long> = emptyMap(),
     val botRules: BotRules = BotRules(),
     val newChannelRules: NewChannelRules = NewChannelRules(),
     val inviteRules: InviteRules = InviteRules(),
@@ -377,6 +380,7 @@ data class RealmState(
                     typingExpiryMilliseconds.milliseconds,
                 ),
                 accountRules = accountRules(),
+                mutedAt = mutedUsers.times(),
                 botRules = botRules(),
                 newChannelRules = newChannelRules(),
                 inviteRules = inviteRules(),
@@ -581,9 +585,12 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         copy(userStatus = if (status.isEmpty) userStatus.remove(event.userId) else userStatus.put(event.userId, status))
     }
 
-    is Event.MutedUsers -> copy(mutedUserIds = event.users.mapTo(HashSet()) { it.id })
+    is Event.MutedUsers -> copy(mutedUserIds = event.users.mapTo(HashSet()) { it.id }, mutedAt = event.users.times())
 
-    is Event.UserMuted -> copy(mutedUserIds = if (event.isMuted) mutedUserIds + event.userId else mutedUserIds - event.userId)
+    is Event.UserMuted -> copy(
+        mutedUserIds = if (event.isMuted) mutedUserIds + event.userId else mutedUserIds - event.userId,
+        mutedAt = mutedAt - event.userId,
+    )
 
     is Event.UserSettingUpdated -> copy(settings = settings.with(event.property, event.value))
 
@@ -1074,3 +1081,6 @@ private fun UserSettings.withKnown(name: String, value: JsonElement): UserSettin
 private val JsonElement?.string get() = (this as? JsonPrimitive)?.contentOrNull
 private val JsonElement?.boolean get() = (this as? JsonPrimitive)?.booleanOrNull
 private val JsonElement?.int get() = (this as? JsonPrimitive)?.intOrNull
+
+/** When each of them was muted, where that's known. */
+private fun List<ApiMutedUser>.times(): Map<Int, Long> = filter { it.timestamp > 0 }.associate { it.id to it.timestamp }

@@ -632,7 +632,11 @@ data class ApiUserTopic(
 )
 
 @Serializable
-data class ApiMutedUser(val id: Int)
+data class ApiMutedUser(
+    val id: Int,
+    /** When you muted them, in seconds. 0 if it isn't known yet. */
+    val timestamp: Long = 0,
+)
 
 @Serializable
 data class ApiRecentDirect(@SerialName("user_ids") val userIds: List<Int>, @SerialName("max_message_id") val maxMessageId: Long)

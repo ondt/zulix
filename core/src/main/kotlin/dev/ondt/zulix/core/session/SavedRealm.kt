@@ -105,6 +105,7 @@ internal class SavedRealm(
     private val folders: List<ChannelFolder>,
     private val topicVisibility: List<SavedVisibility>,
     private val mutedUserIds: Set<Int>,
+    private val mutedAt: Map<Int, Long>,
     private val unreads: List<SavedUnread>,
     private val unreadMentions: List<Long>,
     private val oldUnreadsMissing: Boolean,
@@ -177,6 +178,7 @@ internal class SavedRealm(
             topicVisibility = topicVisibility.associate { Conversation.Topic(it.channelId, it.topic) to it.visibility }
                 .toPersistentHashMap(),
             mutedUserIds = mutedUserIds,
+            mutedAt = mutedAt,
             unreads = Unreads.of(unread, unreadMentions),
             oldUnreadsMissing = oldUnreadsMissing,
             starred = starred.toPersistentHashSet(),
@@ -341,6 +343,7 @@ internal class SavedRealm(
                 folders = folders.values.toList(),
                 topicVisibility = topicVisibility.map { (topic, visibility) -> SavedVisibility(topic.channelId, topic.topic, visibility) },
                 mutedUserIds = mutedUserIds,
+                mutedAt = mutedAt,
                 unreads = unreads.byConversation.map { (conversation, ids) ->
                     when (conversation) {
                         is Conversation.Topic -> SavedUnread(conversation.channelId, conversation.topic, ids = ids.toList())
