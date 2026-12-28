@@ -323,11 +323,12 @@ fun MessageActionsSheet(
     val scope = rememberCoroutineScope()
     val picker = pressed.picker
     val fieldUse = rememberFieldUse(startsInField = picker != null)
-    val sheet = rememberMenuSteps(if (picker == null) rememberHalfSheetState() else rememberFullSheetState(), opensInFull = picker != null) {
-        this.first.showsMessage = picker == null
-        keyboard.isKept = fieldUse.opensKeyboard
-        keyboard.opens = fieldUse.opensKeyboard
-    }
+    val sheet =
+        rememberMenuSteps(if (picker == null) rememberHalfSheetState() else rememberFullSheetState(), opensInFull = picker != null) {
+            this.first.showsMessage = picker == null
+            keyboard.isKept = fieldUse.opensKeyboard
+            keyboard.opens = fieldUse.opensKeyboard
+        }
     val screen = LocalEntryTransition.current
 
     /** Waits until the feed has drawn the row again, under the message that's back over it. */
