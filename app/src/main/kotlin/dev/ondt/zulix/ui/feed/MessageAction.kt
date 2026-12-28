@@ -26,6 +26,7 @@ import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.ui.Screen
+import dev.ondt.zulix.ui.components.linkClip
 import dev.ondt.zulix.ui.compose.SendToForm
 import dev.ondt.zulix.ui.compose.SendToSheet
 import dev.ondt.zulix.ui.content.MessageLength
@@ -269,7 +270,7 @@ enum class MessageAction(
         "copy_link",
         Group.DETAILS,
         Look(R.string.action_copy_link, R.drawable.ic_symbol_link, R.string.action_copy_link_short),
-        run = { copy(viewModel.link(message)) },
+        run = { copyLink(viewModel.link(message)) },
     ),
 
     COPY_TEXT(
@@ -438,6 +439,9 @@ class MessageActionScope(
 ) {
     /** How much of it the feed shows. */
     val length: MessageLength get() = pressed.length
+
+    suspend fun copyLink(link: String) =
+        clipboard.setClipEntry(ClipEntry(linkClip(link, viewModel.realmUrl, realm.selfUserId, realm.emptyTopicName, realm::channel)))
 
     suspend fun copy(text: String) = clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text)))
 

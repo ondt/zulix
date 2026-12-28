@@ -52,7 +52,7 @@ import dev.ondt.zulix.ui.components.HalfOpenSheet
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetTitle
-import dev.ondt.zulix.ui.components.rememberCopy
+import dev.ondt.zulix.ui.components.rememberCopyLink
 import dev.ondt.zulix.ui.components.rememberSheetCloser
 import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.components.rememberStepCloser
@@ -81,7 +81,7 @@ internal fun TopicSheet(
     onDismiss: () -> Unit,
     viewModel: TopicSheetViewModel = hiltViewModel(),
 ) {
-    val copy = rememberCopy(R.string.link_copied)
+    val copy = rememberCopyLink()
     val channel = realm.channel(topic.channelId)
     val isOpen = channel?.isArchived == false
     // As it opened. The rows below would move as you go to touch them.

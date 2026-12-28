@@ -24,7 +24,7 @@ private val TitleOverhang = 4.dp
  */
 @Composable
 internal fun Modifier.barTitle(label: String, link: () -> String?, links: NameLinks? = null, onOpen: () -> Unit): Modifier {
-    val copy = rememberCopy(R.string.link_copied)
+    val copy = rememberCopyLink()
     return layout { measurable, constraints ->
         // The text stays where it is without this.
         val overhang = TitleOverhang.roundToPx()

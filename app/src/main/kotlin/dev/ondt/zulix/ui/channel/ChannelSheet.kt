@@ -66,7 +66,7 @@ import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.connectedButtonColors
-import dev.ondt.zulix.ui.components.rememberCopy
+import dev.ondt.zulix.ui.components.rememberCopyLink
 import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.home.ChannelAction
@@ -177,7 +177,7 @@ private fun ChannelActions(
     // The sheet goes first: what's done to a channel may move its row, which you'd miss behind the sheet.
     val goTo = rememberSheetLeaver()
     val leave = rememberStepCloser()
-    val copy = rememberCopy(R.string.link_copied)
+    val copy = rememberCopyLink()
     val id = channel.id
     // Only looked up in a tap, or the rows would all be composed again with each color you try.
     val current by rememberUpdatedState(channel)

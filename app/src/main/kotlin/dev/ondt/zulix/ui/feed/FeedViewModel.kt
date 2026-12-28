@@ -908,6 +908,8 @@ class FeedViewModel @AssistedInject constructor(
         null // the saved messages can't be read
     }
 
+    val realmUrl get() = account.realmUrl
+
     fun link(message: Message): String = messageLink(account.realmUrl, message.conversation, message.id, account.userId)
 
     /** To what the feed is about. A topic's follows it when it moves. */

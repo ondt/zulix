@@ -39,7 +39,7 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.HalfOpenSheet
 import dev.ondt.zulix.ui.components.SheetTitle
-import dev.ondt.zulix.ui.components.rememberCopy
+import dev.ondt.zulix.ui.components.rememberCopyLink
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberSheetLeaver
 import dev.ondt.zulix.ui.components.rememberStepCloser
@@ -108,7 +108,7 @@ internal fun DirectSheet(
     viewModel: ConversationSheetViewModel = hiltViewModel(),
 ) = HalfOpenSheet(onDismiss) {
     val leave = rememberStepCloser()
-    val copy = rememberCopy(R.string.link_copied)
+    val copy = rememberCopyLink()
     val isGroup = conversation.otherUserIds.size > 1
     // As it opened. The rows below would move as you go to touch them.
     val hasUnread = remember(conversation) { realm.unreads.count(conversation) > 0 }
