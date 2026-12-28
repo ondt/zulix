@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.LocusIdCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -96,6 +97,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -131,6 +133,9 @@ enum class UnreadReason {
 
     /** Some of them were just marked unread. */
     PAUSED,
+
+    /** A link led past the first unread message. */
+    OLDER_UNREAD,
 }
 
 /** The question before [count] messages from [messageId] on are marked unread. The count is null if it's not known to be many. */
@@ -328,12 +333,54 @@ class FeedViewModel @AssistedInject constructor(
     /** After "mark as unread", looking at the messages must not mark them read again, until you come back from another screen. */
     private val isReadingPaused = MutableStateFlow(false)
 
+    /**
+     * The first unread message of a conversation that a link opened at one of its messages. Until it's reached, what's on
+     * screen stays unread, as you'd lose where you left off. Unknown is [Long.MIN_VALUE], and null once nothing is held back
+     * (unread_ops.ts, message_view.ts: reading is prevented in a view with "near").
+     */
+    var firstToReach: Long? by mutableStateOf(
+        // From a feed, whose place is kept, you go on reading.
+        Long.MIN_VALUE.takeIf { screen.pulses && screen.messageId != null && screen.place == null && openedConversation != null },
+    )
+        private set
+
+    /** Whether an unread message above the link's has to be reached first. With one below it, what's on screen is read anyway. */
+    private fun isHeldBack() = firstToReach.let { it != null && it != Long.MIN_VALUE && it < (screen.messageId ?: 0) }
+
+    /** Whether [firstToReach] is on the screen from the start, as in a short conversation. Null until the messages are laid out. */
+    var isFirstInView: Boolean? by mutableStateOf(null)
+        private set
+
+    fun onFirstLaidOut(isInView: Boolean) {
+        isFirstInView = isInView
+    }
+
+    /** The first unread message is on the screen, or was passed by. */
+    fun onFirstReached() {
+        firstToReach = null
+    }
+
+    init {
+        if (firstToReach != null) {
+            viewModelScope.launch {
+                session.state.filterNotNull().map { it.unreads.ids(conversation ?: return@map emptySet()) }.distinctUntilChanged()
+                    .takeWhile { firstToReach != null }.collect { firstToReach = it.minOrNull() }
+            }
+        }
+    }
+
     /** What paused it, if that was asked for outside the messages, such as in the topic's sheet. */
     private var pausedFor: ZulipSession.MadeUnread? = null
 
     private var isOnScreen = false
 
-    private fun unreadReason(chosen: MarkReadOnScroll, realm: RealmState?, isPaused: Boolean, isShown: Boolean): UnreadReason? {
+    private fun unreadReason(
+        chosen: MarkReadOnScroll,
+        realm: RealmState?,
+        isPaused: Boolean,
+        isShown: Boolean,
+        isHeld: Boolean,
+    ): UnreadReason? {
         if (screen.isFound || !isShown) return null
         val desktop = realm?.settings?.desktopMarkReadOnScroll ?: MarkReadOnScroll.ofDesktop(null)
         val policy = if (chosen == MarkReadOnScroll.SAME_AS_DESKTOP) desktop else chosen
@@ -341,6 +388,7 @@ class FeedViewModel @AssistedInject constructor(
             policy == MarkReadOnScroll.NEVER -> UnreadReason.NEVER
             !policy.marksSeen(narrow, desktop) -> UnreadReason.NO_CONVERSATION
             isPaused -> UnreadReason.PAUSED
+            isHeld -> UnreadReason.OLDER_UNREAD
             else -> null
         }
     }
@@ -363,7 +411,7 @@ class FeedViewModel @AssistedInject constructor(
             session.outgoing.value,
             typingHere(session.typing.value),
             savingIds(session.edits.all.value),
-            unreadReason(session.markReadOnScroll.value, realm, isReadingPaused.value, unreadNote.isOn.value),
+            unreadReason(session.markReadOnScroll.value, realm, isReadingPaused.value, unreadNote.isOn.value, isHeldBack()),
             session.beingEdited.value,
         )
     }
@@ -376,7 +424,14 @@ class FeedViewModel @AssistedInject constructor(
         session.typing.map(::typingHere),
         combine(
             session.edits.all.map(::savingIds).distinctUntilChanged(),
-            combine(session.markReadOnScroll, session.state, isReadingPaused, unreadNote.isOn, ::unreadReason).distinctUntilChanged(),
+            combine(
+                session.markReadOnScroll,
+                session.state,
+                isReadingPaused,
+                unreadNote.isOn,
+                snapshotFlow(::isHeldBack),
+                ::unreadReason,
+            ).distinctUntilChanged(),
             timesRead,
             session.beingEdited,
         ) { saving, reason, _, beingEdited -> Triple(saving, reason, beingEdited) },
@@ -703,6 +758,7 @@ class FeedViewModel @AssistedInject constructor(
     fun markRead() = attempt {
         session.markAllRead(narrow)
         resumeReading()
+        onFirstReached()
         timesRead.update { it + 1 }
     }
 

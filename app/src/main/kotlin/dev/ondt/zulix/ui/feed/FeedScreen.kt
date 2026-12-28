@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -225,6 +226,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -540,6 +542,10 @@ fun FeedScreen(
                         viewModel.reactorsOf = message.id to emoji
                     },
                     needsWhole = viewModel::needsWhole,
+                    firstToReach = { viewModel.firstToReach },
+                    onFirstReached = viewModel::onFirstReached,
+                    isFirstInView = { viewModel.isFirstInView },
+                    onFirstLaidOut = viewModel::onFirstLaidOut,
                     openAt = viewModel::reopenAt,
                     takeFocus = viewModel::takeFocus,
                     onList = { shownList.value = it },
@@ -726,6 +732,11 @@ class FeedActions(
     val onHoldBar: (Conversation, messageId: Long?) -> Unit = { _, _ -> },
     /** Whether a message counts as seen only once all of it was on the screen. */
     val needsWhole: () -> Boolean = { true },
+    /** What's on screen isn't marked read before this message is reached. Null if nothing is held back. */
+    val firstToReach: () -> Long? = { null },
+    val onFirstReached: () -> Unit = {},
+    val isFirstInView: () -> Boolean? = { false },
+    val onFirstLaidOut: (isInView: Boolean) -> Unit = {},
     /** Opens the feed again at a message that isn't loaded. */
     val openAt: (Long) -> Unit = {},
 )
@@ -1152,6 +1163,7 @@ private fun MessageList(
     val channel = narrow.channelId?.let(realm::channel)
     val isUnsubscribed = channel != null && channel.id !in realm.channels
     val isAtEnd = feed.hasNewest || (isUnsubscribed && feed.foundNewest)
+    val isFirstInView = actions.isFirstInView()
     val note = when {
         channel?.isArchived == true -> ARCHIVED_NOTE.takeIf { isAtEnd }
 
@@ -1162,13 +1174,15 @@ private fun MessageList(
 
         !isAtEnd -> null
 
+        state.unreadReason == UnreadReason.OLDER_UNREAD && isFirstInView == true -> null
+
         state.unreadReason != null -> UNREAD_NOTE
 
         else -> null
     }
     // The height of the highest one so far. Its room stays until the next message, so that nothing moves when it goes or changes.
     val density = LocalDensity.current
-    val noteHeight = remember(items.firstOrNull()?.key, room.width, density) { intArrayOf(0) }
+    val noteHeight = remember(items.firstOrNull()?.key, room.width, density, isFirstInView == true) { intArrayOf(0) }
     val hasNoteRoom = note == null && noteHeight[0] > 0
     val noteRows = if (note == null && !hasNoteRoom) 0 else 1
 
@@ -1521,7 +1535,9 @@ private fun MessageList(
                     }
                     val color = if (isConversation) ZulixTheme.colors.noteOnMessages else ZulixTheme.colors.noteOnFeed
                     // In a layer of its own, as text isn't drawn in the row's while that has no height.
-                    Box(placed.graphicsLayer()) {
+                    // Its room is there at once, but it shows only when it's sure to stay.
+                    val isUnsure = note == UNREAD_NOTE && state.unreadReason == UnreadReason.OLDER_UNREAD && isFirstInView == null
+                    Box(placed.graphicsLayer { alpha = if (isUnsure) 0f else 1f }) {
                         when (note) {
                             ARCHIVED_NOTE -> ArchivedNote()
 
@@ -2170,6 +2186,20 @@ private fun MarkSeen(
     val enough = with(density) { SeenHeight.roundToPx() }
     val latestNoticeHeight by rememberUpdatedState(noticeHeight)
     val latestActions by rememberUpdatedState(actions)
+    // While the screen still comes in, so that the room for the note about it goes unseen. The first layout may hold only the
+    // link's message, so that it's out of view is known only below, once the screen is in place.
+    LaunchedEffect(list, stuckBar) {
+        snapshotFlow {
+            val first = latestActions.firstToReach()?.takeIf { it != Long.MIN_VALUE }
+            val layout = list.layoutInfo
+            when {
+                latestActions.isFirstInView() != null -> false
+                first == null -> null
+                layout.reaches(first, latestMessages, layout.viewportEndOffset - (stuckBar?.bottom ?: 0) - latestNoticeHeight) -> true
+                else -> null
+            }
+        }.filterNotNull().first().let { if (it) latestActions.onFirstLaidOut(true) }
+    }
     LaunchedEffect(list, viewport, stuckBar, page, owner, density, parts, layoutKey, bottomPadding) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
@@ -2183,7 +2213,13 @@ private fun MarkSeen(
                 val top = layout.viewportEndOffset - (stuckBar?.bottom ?: 0)
                 val wholeTop = top - latestNoticeHeight
                 val bottom = layout.viewportStartOffset + with(density) { bottomPadding().roundToPx() }
-                layout.visibleItemsInfo.mapNotNull { row ->
+                val first = latestActions.firstToReach()
+                if (first != null) {
+                    if (!layout.reaches(first, byKey, wholeTop)) {
+                        return@snapshotFlow Seen(missesFirst = first != Long.MIN_VALUE && layout.visibleItemsInfo.any { it.key in byKey })
+                    }
+                }
+                val seen = layout.visibleItemsInfo.mapNotNull { row ->
                     val message = byKey[row.key]?.takeIf { row.size > 0 } ?: return@mapNotNull null
                     if (message.isRead) {
                         // Marked as unread later, it has to be seen again. Until then the button may still go through its parts.
@@ -2200,13 +2236,30 @@ private fun MarkSeen(
                     }
                     message.id.takeIf { isSeen }
                 }
-            }.distinctUntilChanged().filter { it.isNotEmpty() }.collect {
-                reading.onMarked(it)
-                latestActions.onSeen(it)
+                Seen(seen, reachesFirst = first != null)
+            }.distinctUntilChanged().collect { (ids, reachesFirst, missesFirst) ->
+                if (missesFirst && latestActions.isFirstInView() == null) {
+                    // Two frames later the feed is where it stays, and the effect above has seen it.
+                    repeat(2) { withFrameNanos {} }
+                    if (latestActions.isFirstInView() == null) latestActions.onFirstLaidOut(false)
+                }
+                if (reachesFirst) latestActions.onFirstReached()
+                if (ids.isEmpty()) return@collect
+                reading.onMarked(ids)
+                latestActions.onSeen(ids)
             }
         }
     }
 }
+
+/** Whether the top of the message [first] is on the screen, or below it. */
+private fun LazyListLayoutInfo.reaches(first: Long, messages: Map<Any, Message>, top: Int) = visibleItemsInfo.any { row ->
+    val id = messages[row.key]?.id ?: return@any false
+    id < first || (id == first && row.offset + row.size <= top)
+}
+
+/** Messages that were seen, and whether [FeedActions.firstToReach] is on the screen or passed by. */
+private data class Seen(val ids: List<Long> = emptyList(), val reachesFirst: Boolean = false, val missesFirst: Boolean = false)
 
 /** Once you subscribe to the channel, new messages come by themselves, after one more look for those that came until then. */
 @Composable
