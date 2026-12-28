@@ -93,6 +93,7 @@ import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.feed.rememberRealmWithoutChannels
 import dev.ondt.zulix.ui.feed.rememberWhileSame
+import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.flow.StateFlow
 
@@ -251,7 +252,7 @@ private fun LazyListScope.inboxRows(
         }
     }
 
-    fun heading(key: String, shown: List<ConversationRow>, unread: Int, name: @Composable () -> String) =
+    fun heading(key: String, shown: List<ConversationRow>, unread: Int, held: HasSheet? = null, name: @Composable () -> String) =
         item(key = key, contentType = "section") {
             val isFolded = key in folded
             SectionHeading(
@@ -263,6 +264,7 @@ private fun LazyListScope.inboxRows(
                 mentionsOnlyMuted = shown.none { it.hasMention && !it.isMuted },
                 mutedUnread = shown.filter { it.isMuted }.sumOf { it.unread },
                 animatedRow(),
+                held = held,
             ) { rows.lists.onFold(setOf(key), !isFolded) }
         }
     if (inbox.direct.isNotEmpty()) {
@@ -281,7 +283,7 @@ private fun LazyListScope.inboxRows(
         if (hasSections) {
             // Only what's muted doesn't count, as in the list of channels.
             val unread = channels.filterNot { it.countsOnlyMuted }.sumOf { channel -> channel.counted.sumOf { it.unread } }
-            heading(section.foldKey, channels.flatMap { it.topics }, unread) { sectionName(section) }
+            heading(section.foldKey, channels.flatMap { it.topics }, unread, section.held) { sectionName(section) }
         }
         if (section.foldKey in folded) continue
         for (next in channels) {

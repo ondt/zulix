@@ -119,9 +119,10 @@ data class ChannelGroup(val section: ChannelSection, val active: List<ChannelRow
     val isDemoted = section is ChannelSection.Folder && active.all { it.channel.isMuted }
 }
 
-fun RealmState.channelGroups(): List<ChannelGroup> {
+/** A row for each of the [shown] channels, with what it counts. */
+private fun RealmState.channelRows(shown: List<Channel>): List<ChannelRow> {
     val unreadTopics = unreads.byConversation.keys.filterIsInstance<Conversation.Topic>().groupBy { it.channelId }
-    val rows = channels.values.filterNot { it.isArchived }.map { channel ->
+    return shown.map { channel ->
         val topics = unreadTopics[channel.id].orEmpty()
         // Muted topics don't count. With nothing else unread, a muted channel counts them quietly, and so does any other
         // with a mention in them, as in the web app: its @ isn't shown without a count.
@@ -139,6 +140,18 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
             mentionsOnlyMuted = mentioned.all(::isMuted),
         )
     }
+}
+
+/** The channels of a folder, first those you're subscribed to, the muted ones last, then the others that you can see. */
+fun RealmState.channelsIn(folderId: Int): Pair<List<ChannelRow>, List<Channel>> {
+    val byName = compareBy(String.CASE_INSENSITIVE_ORDER, Channel::name)
+    fun Collection<Channel>.inFolder() = filter { it.folderId == folderId && !it.isArchived }
+    return channelRows(channels.values.inFolder().sortedWith(compareBy(Channel::isMuted).then(byName))) to
+        otherChannels.values.inFolder().sortedWith(byName)
+}
+
+fun RealmState.channelGroups(): List<ChannelGroup> {
+    val rows = channelRows(channels.values.filterNot { it.isArchived })
     val hidesInactive = when (settings.demoteInactiveChannels) {
         // "automatic", with the web app's threshold
         1 -> rows.size >= 20

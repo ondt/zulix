@@ -72,6 +72,12 @@ internal class CountReader @Inject constructor(shown: ShownLogin) : ViewModel() 
         counted = Counted(channel, conversations, realm).takeIf { it.messages.isNotEmpty() }
     }
 
+    /** Without a question of its own. */
+    fun readNow(conversations: Collection<Conversation>) {
+        val unreads = session.state.value?.unreads ?: return
+        session.markRead(conversations.flatMap(unreads::ids))
+    }
+
     fun confirm() {
         counted?.let { session.markRead(it.messages) }
         dismiss()

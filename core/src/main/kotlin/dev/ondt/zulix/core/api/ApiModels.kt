@@ -578,8 +578,10 @@ data class ApiChannelFolder(
     val name: String,
     val order: Int = 0,
     @SerialName("is_archived") val isArchived: Boolean = false,
+    val description: String = "",
+    @SerialName("rendered_description") val renderedDescription: String = "",
 ) {
-    fun toFolder() = ChannelFolder(id, name, order, isArchived)
+    fun toFolder() = ChannelFolder(id, name, order, isArchived, description, renderedDescription)
 }
 
 /** A user group (https://zulip.com/api/get-user-groups), with only what Zulix uses. */

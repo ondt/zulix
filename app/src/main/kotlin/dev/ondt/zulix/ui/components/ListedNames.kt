@@ -10,6 +10,9 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.core.model.Channel
@@ -35,6 +38,7 @@ fun ListedChannel(
     onClick: (() -> Unit)? = null,
     takesEnter: Boolean = false,
     iconRoom: Dp = CHANNEL_ICON,
+    isUnread: Boolean = false,
     below: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     buttons: (@Composable RowScope.() -> Unit)? = null,
@@ -51,7 +55,10 @@ fun ListedChannel(
         end = end,
         buttons = buttons,
         // As tall as a row whose title has buttons beside it.
-    ) { ChannelName(channel, if (buttons == null || below != null) Modifier else Modifier.padding(ButtonsContentPadding)) }
+    ) {
+        val name = AnnotatedString(channel.name, if (isUnread) SpanStyle(fontWeight = FontWeight.Bold) else SpanStyle())
+        ChannelName(channel, if (buttons == null || below != null) Modifier else Modifier.padding(ButtonsContentPadding), name)
+    }
 }
 
 private val CHANNEL_ICON = 20.dp

@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.home
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -23,10 +22,13 @@ import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.foldLabel
 import dev.ondt.zulix.ui.components.foldState
+import dev.ondt.zulix.ui.components.holdable
+import dev.ondt.zulix.ui.person.HasSheet
+import dev.ondt.zulix.ui.person.rememberHold
 
 /**
  * A section's name in the Inbox or the list of channels, and a chevron right after it: the whole line folds the section. As in
- * the web app, what's unread in it shows only while it's folded.
+ * the web app, what's unread in it shows only while it's folded. Held, it opens the sheet of what it [held] names, if that has one.
  */
 @Composable
 internal fun SectionHeading(
@@ -41,12 +43,18 @@ internal fun SectionHeading(
     modifier: Modifier,
     /** Whether its count is only a dot. */
     hidesCount: Boolean = false,
+    held: HasSheet? = null,
     onFold: () -> Unit,
 ) {
-    val touch = if (canFold) {
-        Modifier.foldState(isFolded).clickable(onClickLabel = foldLabel(isFolded), role = Role.Button, onClick = onFold)
-    } else {
-        Modifier
+    val hold = rememberHold(held)
+    val touch = when {
+        canFold -> Modifier.foldState(isFolded)
+            .holdable(hold?.label, hold?.onHold, onClickLabel = foldLabel(isFolded), role = Role.Button, onClick = onFold)
+
+        // Where a tap has nothing to fold, it does the same, as in other rows.
+        hold != null -> Modifier.holdable(hold.label, hold.onHold, onClickLabel = hold.label, role = Role.Button, onClick = hold.onHold)
+
+        else -> Modifier
     }
     Row(
         modifier.fillMaxWidth().then(touch).heightIn(min = 48.dp).padding(horizontal = 16.dp),

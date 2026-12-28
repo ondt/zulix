@@ -158,7 +158,15 @@ data class Channel(
 }
 
 @Serializable
-data class ChannelFolder(val id: Int, val name: String, val order: Int, val isArchived: Boolean)
+data class ChannelFolder(
+    val id: Int,
+    val name: String,
+    val order: Int,
+    val isArchived: Boolean,
+    val description: String = "",
+    /** The [description] as HTML. */
+    val renderedDescription: String = "",
+)
 
 enum class TopicVisibility(val apiValue: Int) {
     INHERIT(0),

@@ -509,6 +509,8 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
                 it.copy(
                     name = event.data["name"].string ?: it.name,
                     isArchived = event.data["is_archived"].boolean ?: it.isArchived,
+                    description = event.data["description"].string ?: it.description,
+                    renderedDescription = event.data["rendered_description"].string ?: it.renderedDescription,
                 ),
             ),
         )

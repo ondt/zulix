@@ -154,7 +154,8 @@ internal val LocalIsOnSheet = compositionLocalOf { false }
 
 @Composable
 private fun groupContainer(): Color {
-    if (isInMutedRow) return ZulixTheme.colors.muted.row
+    // A muted row has the color of what's behind the group.
+    if (isInMutedRow) return if (LocalIsOnSheet.current) MaterialTheme.colorScheme.surfaceContainerLow else ZulixTheme.colors.muted.row
     return with(MaterialTheme.colorScheme) { if (LocalIsOnSheet.current) surfaceContainerHigh else surfaceContainer }
 }
 

@@ -277,6 +277,7 @@
     <!-- Above the found channels. -->
     <string name="channels_not_subscribed">Not subscribed</string>
     <!-- Above all the channels you aren't subscribed to. -->
+    <string name="channels_subscribed_count">Subscribed (<xliff:g id="count">%d</xliff:g>)</string>
     <string name="channels_not_subscribed_count">Not subscribed (<xliff:g id="count">%d</xliff:g>)</string>
     <string name="channels_group_by_folder">Group by folder</string>
     <string name="channels_archived">Archived</string>
@@ -873,6 +874,8 @@
     <string name="channel_info">Channel info</string>
     <!-- Its menu, from a long press in a list -->
     <string name="channel_menu">Channel actions menu</string>
+    <string name="folder_menu">Folder details</string>
+    <string name="folder_empty">No channels in this folder</string>
     <string name="channel_mute">Mute</string>
     <string name="channel_muted">Muted</string>
     <string name="channel_pin">Pin to top</string>

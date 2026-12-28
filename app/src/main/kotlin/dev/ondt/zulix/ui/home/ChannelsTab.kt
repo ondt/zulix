@@ -266,6 +266,7 @@ internal fun ChannelsTab(
                             mutedUnread = rows.filter { it.countsOnlyMuted }.sumOf { it.unread },
                             modifier = animatedRow().padding(horizontal = GroupMargin).clip(MaterialTheme.shapes.small),
                             hidesCount = hidesCounts,
+                            held = group.section.held,
                         ) { viewModel.setFolded(listOf(whole), !isFolded) }
                     }
                 }

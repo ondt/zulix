@@ -39,6 +39,10 @@ sealed interface HasSheet {
     @Serializable
     data class InChannel(val channelId: Int) : HasSheet
 
+    /** A folder of channels. */
+    @Serializable
+    data class Folder(val folderId: Int) : HasSheet
+
     /** A topic or a direct conversation. */
     @Serializable
     data class Talk(val conversation: Conversation) : HasSheet
@@ -62,6 +66,7 @@ internal fun rememberHold(held: HasSheet?): Hold? {
         is HasSheet.Person -> R.string.person_open_short
         is HasSheet.Group -> R.string.group_people
         is HasSheet.InChannel -> R.string.channel_menu
+        is HasSheet.Folder -> R.string.folder_menu
         is HasSheet.Talk -> held.conversation.menuLabel
     }
     return rememberHold(label) { open(held, keyboard.getBottom(density) > 0) }

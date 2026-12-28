@@ -129,6 +129,7 @@ import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.newconversation.WithComposeMenu
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.OrganizationsUi
+import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberMorphSpot
@@ -801,6 +802,9 @@ internal fun sectionName(section: ChannelSection) = when (section) {
     is ChannelSection.Folder -> section.name
     is ChannelSection.Rest -> stringResource(if (section.hasOthers) R.string.section_other else R.string.section_channels)
 }
+
+/** Holding its heading opens the sheet of a folder. The other sections aren't things of their own. */
+internal val ChannelSection.held get() = (this as? ChannelSection.Folder)?.let { HasSheet.Folder(it.id) }
 
 // endregion
 

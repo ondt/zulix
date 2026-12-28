@@ -166,18 +166,24 @@ private fun DescriptionSheet(channel: Channel, content: MessageContent?, onDismi
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth()
                 .padding(horizontal = SheetMargin).padding(bottom = 12.dp),
         ) {
-            val style = MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface)
-            if (content == null) {
-                Text(channel.description, style = style)
-            } else {
-                CompositionLocalProvider(
-                    LocalTextStyle provides style,
-                    // Its pictures have no place on the screen below.
-                    LocalContainerTransform provides remember { ContainerTransform() },
-                ) { MessageContentView(content) }
-            }
+            DescriptionText(channel.description, content)
         }
     }
+
+/** A description in a sheet, with what's in it, or the plain [text] of it without that. */
+@Composable
+internal fun DescriptionText(text: String, content: MessageContent?) {
+    val style = MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface)
+    if (content == null) {
+        Text(text, style = style)
+    } else {
+        CompositionLocalProvider(
+            LocalTextStyle provides style,
+            // Its pictures have no place on the screen below.
+            LocalContainerTransform provides remember { ContainerTransform() },
+        ) { MessageContentView(content) }
+    }
+}
 
 private val Channel.kind get() = when {
     isWebPublic -> R.string.channel_web_public

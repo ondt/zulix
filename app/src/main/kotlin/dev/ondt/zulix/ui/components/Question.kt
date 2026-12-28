@@ -51,6 +51,9 @@ enum class Question(
     /** From the unread count of a whole channel, in any list, and from below its feed. */
     MARK_CHANNEL_READ(isOffAtFirst = true),
 
+    /** From the sheet of a folder of channels. */
+    MARK_FOLDER_READ(isOffAtFirst = true),
+
     /** From the Inbox tab, also what's muted. */
     MARK_ALL_READ(isOffAtFirst = true),
     MARK_MUTED_READ(isOffAtFirst = true),
