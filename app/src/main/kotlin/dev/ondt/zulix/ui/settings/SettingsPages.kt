@@ -58,8 +58,6 @@ import dev.ondt.zulix.ui.home.StartOn
 import dev.ondt.zulix.ui.newconversation.NewMessageLayout
 import dev.ondt.zulix.ui.newconversation.NewMessageLayoutViewModel
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
-import dev.ondt.zulix.ui.person.ProfileLook
-import dev.ondt.zulix.ui.person.ProfileLookViewModel
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
 import dev.ondt.zulix.ui.theme.Differences
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
@@ -114,7 +112,6 @@ fun AppSettingsScreen(
     inboxIndent: InboxIndentViewModel = hiltViewModel(),
     themes: ThemeViewModel = hiltViewModel(),
     newMessageLayouts: NewMessageLayoutViewModel = hiltViewModel(),
-    profileLooks: ProfileLookViewModel = hiltViewModel(),
     launcherIcons: LauncherIconViewModel = hiltViewModel(),
     messageBox: MessageBoxSettingsViewModel = hiltViewModel(),
     shortcutNames: ShortcutNamesViewModel = hiltViewModel(),
@@ -137,7 +134,6 @@ fun AppSettingsScreen(
     val hasShortNames by shortcutNames.areShort.collectAsStateWithLifecycle()
     val tools by messageBox.tools.collectAsStateWithLifecycle()
     val entersSend by messageBox.enterSends.collectAsStateWithLifecycle()
-    val profileLook by profileLooks.chosen.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val channelTap by viewModel.channelTap.collectAsStateWithLifecycle()
     val newMessageLayout by newMessageLayouts.chosen.collectAsStateWithLifecycle()
@@ -171,8 +167,6 @@ fun AppSettingsScreen(
         entersSend = entersSend,
         onSetEnterSends = messageBox::setEnterSends,
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
-        profileLook = profileLook,
-        onChooseProfileLook = profileLooks::choose,
         newMessageLayout = newMessageLayout,
         onChooseNewMessageLayout = newMessageLayouts::choose,
         differences = differences,
@@ -225,8 +219,6 @@ fun AppSettingsContent(
     onResetTools: (() -> Unit)? = null,
     newMessageLayout: NewMessageLayout = NewMessageLayout.ONE_LIST,
     onChooseNewMessageLayout: (NewMessageLayout) -> Unit = {},
-    profileLook: ProfileLook = ProfileLook.PAGE,
-    onChooseProfileLook: (ProfileLook) -> Unit = {},
     differences: Differences = Differences(),
     onChooseDifferences: (Differences) -> Unit = {},
     readsOnlyWhole: Boolean = true,
@@ -288,7 +280,6 @@ fun AppSettingsContent(
         )
         ChannelTapRow(channelTap, onSetChannelTap)
         NewMessageLayoutRow(newMessageLayout, onChooseNewMessageLayout)
-        ProfileLookRow(profileLook, onChooseProfileLook)
     }
 
     GroupHeading(stringResource(R.string.settings_navigation))
@@ -540,31 +531,6 @@ private fun NewMessageLayoutRow(selected: NewMessageLayout, onSelect: (NewMessag
             when (it) {
                 NewMessageLayout.ONE_LIST -> R.string.settings_new_message_list_summary
                 NewMessageLayout.SECTIONS -> R.string.settings_new_message_sections_summary
-            },
-        )
-    },
-)
-
-/** The same for where everything about a person is. */
-@Composable
-private fun ProfileLookRow(selected: ProfileLook, onSelect: (ProfileLook) -> Unit) = DialogChoiceRow(
-    stringResource(R.string.settings_profile_look),
-    selected,
-    ProfileLook.entries,
-    name = {
-        stringResource(
-            when (it) {
-                ProfileLook.PAGE -> R.string.settings_profile_look_page
-                ProfileLook.CARD -> R.string.settings_profile_look_card
-            },
-        )
-    },
-    onSelect,
-    summary = {
-        stringResource(
-            when (it) {
-                ProfileLook.PAGE -> R.string.settings_profile_look_page_summary
-                ProfileLook.CARD -> R.string.settings_profile_look_card_summary
             },
         )
     },

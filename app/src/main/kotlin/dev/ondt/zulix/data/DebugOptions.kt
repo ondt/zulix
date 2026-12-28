@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.ondt.zulix.R
 import dev.ondt.zulix.data.debug.Simulation
 import dev.ondt.zulix.ui.channel.SwitchMotion
+import dev.ondt.zulix.ui.person.ProfileLook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,7 @@ data class DebugSettings(
     val animationSpeed: Float = 1f,
     // Parts of the app that have another look or motion to try. The first of each is the one in use.
     val switchMotion: SwitchMotion = SwitchMotion.SMALL,
+    val profileLook: ProfileLook = ProfileLook.PAGE,
 ) {
     /** Nothing under the main switch differs from how it was at first. */
     val isDefault get() = this == DebugSettings(isOn = isOn)
@@ -136,6 +138,8 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
 
     fun choose(motion: SwitchMotion) = change { it[SWITCH_MOTION] = motion.name }
 
+    fun choose(look: ProfileLook) = change { it[PROFILE_LOOK] = look.name }
+
     fun setSimulationForNextStart(isWanted: Boolean) = change { it[SIMULATION_NEXT_START] = isWanted }
 
     /** For when it would be in the way, as at a logout, with no way to the debug page to end it. */
@@ -185,6 +189,7 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
         simulation = Simulation.entries.find { it.name == stored[SIMULATION] } ?: Simulation.NORMAL,
         isSimulationForNextStart = stored[SIMULATION_NEXT_START] == true,
         animationSpeed = stored[ANIMATION_SPEED]?.takeIf { it in AnimationSpeeds } ?: 1f,
+        profileLook = ProfileLook.entries.find { it.name == stored[PROFILE_LOOK] } ?: ProfileLook.PAGE,
         switchMotion = SwitchMotion.entries.find { it.name == stored[SWITCH_MOTION] } ?: SwitchMotion.SMALL,
     )
 
@@ -208,9 +213,10 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
         private val SIMULATION_NEXT_START = booleanPreferencesKey("simulation_next_start")
 
         /** Of the variants, each the name of an enum's entry. */
-        internal val VARIANT_NAMES get() = setOf(SWITCH_MOTION.name)
+        internal val VARIANT_NAMES get() = setOf(SWITCH_MOTION.name, PROFILE_LOOK.name)
         const val SPEED_NAME = "animation_speed"
         private val ANIMATION_SPEED = floatPreferencesKey(SPEED_NAME)
+        private val PROFILE_LOOK = stringPreferencesKey("profile_look")
         private val SWITCH_MOTION = stringPreferencesKey("switch_motion")
     }
 }

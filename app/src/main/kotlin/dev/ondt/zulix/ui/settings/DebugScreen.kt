@@ -50,6 +50,7 @@ import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
+import dev.ondt.zulix.ui.person.ProfileLook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -94,6 +95,8 @@ class DebugViewModel @Inject constructor(
     fun setSimulationForNextStart(isWanted: Boolean) = options.setSimulationForNextStart(isWanted)
 
     fun choose(motion: SwitchMotion) = options.choose(motion)
+
+    fun choose(look: ProfileLook) = options.choose(look)
 
     fun setAnimationSpeed(speed: Float) = options.setAnimationSpeed(speed)
 

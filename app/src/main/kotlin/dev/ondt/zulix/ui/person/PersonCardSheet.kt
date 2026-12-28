@@ -52,6 +52,7 @@ import dev.ondt.zulix.ui.components.rememberStepCloser
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.EmojiView
 import dev.ondt.zulix.ui.feed.MessageAction
+import dev.ondt.zulix.ui.settings.DebugViewModel
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
 private val PictureSize = 72.dp
@@ -96,7 +97,8 @@ fun PersonCardSheet(
     fun presenceOf(user: User) = if (card.madeUp == null) everyone?.of(user) else PresenceStatus.OFFLINE
     val copy = rememberCopy()
     val copyLink = rememberCopy(R.string.link_copied)
-    val look by hiltViewModel<ProfileLookViewModel>().chosen.collectAsStateWithLifecycle()
+    // Not LocalDebugOptions, which the sheet for shared files doesn't have.
+    val look = hiltViewModel<DebugViewModel>().effective.collectAsStateWithLifecycle().value.profileLook
     // Made up people have no more than this.
     val profile = if (look == ProfileLook.CARD && card.madeUp == null && user != null) {
         hiltViewModel<ProfileViewModel, ProfileViewModel.Factory>(key = "profile ${user.id}") { it.create(user.id) }

@@ -7,6 +7,7 @@ import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.ui.channel.SwitchMotion
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.person.ProfileLook
 
 /** The debug page's choices between two looks or motions of a part of the app. */
 @Composable
@@ -14,6 +15,7 @@ internal fun DebugVariants(settings: DebugSettings, viewModel: DebugViewModel) {
     GroupHeading(stringResource(R.string.debug_variants))
     Group {
         SwitchMotionRow(settings.switchMotion, viewModel::choose)
+        ProfileLookRow(settings.profileLook, viewModel::choose)
     }
 }
 
@@ -37,6 +39,31 @@ private fun SwitchMotionRow(selected: SwitchMotion, onSelect: (SwitchMotion) -> 
             when (it) {
                 SwitchMotion.SMALL -> R.string.debug_switch_motion_small_summary
                 SwitchMotion.SLIDE -> R.string.debug_switch_motion_slide_summary
+            },
+        )
+    },
+)
+
+/** Where everything about a person is. */
+@Composable
+private fun ProfileLookRow(selected: ProfileLook, onSelect: (ProfileLook) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.debug_profile_look),
+    selected,
+    ProfileLook.entries,
+    name = {
+        stringResource(
+            when (it) {
+                ProfileLook.PAGE -> R.string.debug_profile_look_page
+                ProfileLook.CARD -> R.string.debug_profile_look_card
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        stringResource(
+            when (it) {
+                ProfileLook.PAGE -> R.string.debug_profile_look_page_summary
+                ProfileLook.CARD -> R.string.debug_profile_look_card_summary
             },
         )
     },
