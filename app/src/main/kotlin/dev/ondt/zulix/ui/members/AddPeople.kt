@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.members
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,7 +18,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,7 @@ import dev.ondt.zulix.ui.components.ListedPerson
 import dev.ondt.zulix.ui.components.ListedPicture
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PathText
+import dev.ondt.zulix.ui.components.PeopleCount
 import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.SteadyColumn
@@ -43,6 +45,8 @@ import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.formWidth
 import dev.ondt.zulix.ui.components.groupItems
+import dev.ondt.zulix.ui.components.groupSideMargin
+import dev.ondt.zulix.ui.components.groupTextMargin
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
 import dev.ondt.zulix.ui.compose.folded
@@ -77,6 +81,8 @@ internal fun AddPeopleList(
     present: Set<Int> = emptySet(),
     /** The same, or groups that can't be added. */
     absentGroups: Set<Int> = emptySet(),
+    /** Says at the end of the heading how many of the added ones are in it already. */
+    @StringRes alreadyIn: Int? = null,
     /** What else there is to choose, below the field while nothing is typed. */
     options: (@Composable () -> Unit)? = null,
 ) {
@@ -147,7 +153,20 @@ internal fun AddPeopleList(
                 }
             }
             if (left.isNotEmpty() || (words.isEmpty() && form.people != null)) {
-                item(key = "count", contentType = "heading") { heading(people.size)?.let { GroupHeading(it, animatedRow()) } }
+                item(key = "count", contentType = "heading") {
+                    heading(people.size)?.let { text ->
+                        GroupHeading(text, animatedRow()) {
+                            if (alreadyIn != null && form.alreadyIn > 0) {
+                                Text(
+                                    stringResource(alreadyIn, form.alreadyIn),
+                                    Modifier.padding(start = 8.dp, end = groupTextMargin - groupSideMargin),
+                                    MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                }
             }
             groupItems(left, key = { it.user.id }, contentType = { "person" }, modifier = { animatedRow() }) { one, shapes ->
                 ListedPerson(
@@ -225,7 +244,7 @@ private fun FoundRow(value: Any, realm: RealmState, shapes: ListItemShapes, take
         onClick = onPick,
         takesEnter = takesEnter,
         iconRoom = ListedPicture,
-        below = value.subscriberCount?.let { { Text(pluralStringResource(R.plurals.new_channel_of_channel, it, it)) } },
+        below = value.subscriberCount?.let { { PeopleCount(R.plurals.new_channel_of_channel, it) } },
     )
 
     else -> ListedPerson(value as User, realm, shapes, onClick = onPick, takesEnter = takesEnter)
@@ -245,15 +264,21 @@ private fun SourceRow(source: Added, form: AddedPeople, realm: RealmState, shape
             val channel = realm.channel(source.id) ?: return
             val hasFailed = form.hasFailed(source)
             val about = when {
-                hasFailed -> stringResource(R.string.new_channel_of_channel_failed)
-                !form.isLoaded(source) -> stringResource(R.string.new_channel_of_channel_loading)
-                else -> form.people(source, realm).size.let { pluralStringResource(R.plurals.new_channel_of_channel, it, it) }
+                hasFailed -> R.string.new_channel_of_channel_failed
+                !form.isLoaded(source) -> R.string.new_channel_of_channel_loading
+                else -> null
             }
             ListedChannel(
                 channel,
                 shapes,
                 iconRoom = ListedPicture,
-                below = { Text(about) },
+                below = {
+                    if (about != null) {
+                        Text(stringResource(about))
+                    } else {
+                        PeopleCount(R.plurals.new_channel_of_channel, form.people(source, realm).size)
+                    }
+                },
                 buttons = {
                     if (hasFailed) TextAction(stringResource(R.string.retry), { onRetry(source) })
                     RemoveButton(channel.name) { form.remove(source, realm) }

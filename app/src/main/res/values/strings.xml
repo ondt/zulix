@@ -422,7 +422,7 @@
     <string name="invite_expiry_30">30 days</string>
     <string name="invite_never">Never expires</string>
     <string name="invite_expiry_custom">Custom</string>
-    <!-- Such as "10 days, on Jan 5 at 14:05". -->
+    <!-- Such as "10 days", and "Expires on Jan 5 at 14:05" below it. -->
     <string name="invite_expires_after"><xliff:g id="time">%1$s</xliff:g>\nExpires on <xliff:g id="date">%2$s</xliff:g></string>
     <string name="invite_date_at"><xliff:g id="date">%1$s</xliff:g> at <xliff:g id="time">%2$s</xliff:g></string>
     <string name="invite_custom_time">Custom time</string>
@@ -459,7 +459,7 @@
     <string name="invite_welcome_text">Message text</string>
     <string name="invite_share">Share</string>
     <string name="invite_discard">Discard this invitation?</string>
-    <!-- A role, and when an invitation to it ends: "Member, expires on Jan 5". -->
+    <!-- A role, and on the line below when an invitation to it ends: "Member", "Expires on Jan 5". -->
     <string name="invite_row"><xliff:g id="role">%1$s</xliff:g>\nExpires on <xliff:g id="date">%2$s</xliff:g></string>
     <string name="invite_row_never"><xliff:g id="role">%s</xliff:g>\nNever expires</string>
     <string name="unseen_invite">Couldn\'t send the invitations: <xliff:g id="reason">%s</xliff:g></string>
@@ -578,7 +578,6 @@
     </plurals>
     <string name="person_active_date">Active <xliff:g id="date">%s</xliff:g></string>
     <string name="person_local_time"><xliff:g id="time">%s</xliff:g> local time</string>
-    <string name="person_active_and_time"><xliff:g id="active">%1$s</xliff:g>, <xliff:g id="local_time">%2$s</xliff:g></string>
     <string name="person_full_profile">Full profile</string>
     <string name="status_set">Set status</string>
     <string name="status_edit">Edit status</string>
@@ -898,7 +897,10 @@
     <!-- "3 of 24 subscribers", while they're filtered. -->
     <string name="members_matching"><xliff:g id="shown">%1$d</xliff:g> of <xliff:g id="all">%2$s</xliff:g></string>
     <string name="channel_add_subscribers">Add subscribers</string>
-    <string name="channel_chosen_and_subscribed"><xliff:g id="count">%1$d</xliff:g> selected, <xliff:g id="subscribed">%2$d</xliff:g> already subscribed</string>
+    <!-- Over the people about to be added, and at the end of that line how many others there's nothing to do for -->
+    <string name="people_selected">Selected (<xliff:g id="count">%d</xliff:g>)</string>
+    <string name="people_already_subscribed">Already subscribed (<xliff:g id="count">%d</xliff:g>)</string>
+    <string name="people_already_members">Already members (<xliff:g id="count">%d</xliff:g>)</string>
     <string name="channel_add_subscribers_action">Add</string>
     <string name="channel_tell_new_subscribers">Send notification message to newly subscribed users</string>
     <string name="channel_add_nobody">Select at least one person, group or channel.</string>
@@ -911,9 +913,9 @@
     <string name="unseen_channel_settings">Couldn\'t change the channel\'s settings: <xliff:g id="reason">%s</xliff:g></string>
     <string name="channel_name_missing">A channel needs a name.</string>
     <!-- Who can access it, where that can only be read -->
-    <string name="channel_access_public">Public, everyone except guests can view and join</string>
-    <string name="channel_access_private">Private, requires permission to view and join</string>
-    <string name="channel_access_web_public">Web-public, anyone on the internet can view</string>
+    <string name="channel_access_public">Public\nEveryone except guests can view and join</string>
+    <string name="channel_access_private">Private\nRequires permission to view and join</string>
+    <string name="channel_access_web_public">Web-public\nAnyone on the internet can view</string>
     <string name="channel_access_history_protected">Subscribers can\'t view messages sent before they joined</string>
     <!-- Below the choice of who can access it. The link is the word "Subscribe" in it. -->
     <string name="channel_lose_access">You will lose access to content in this channel if you make it private. Subscribe to keep access.</string>
@@ -2310,9 +2312,9 @@
         <item quantity="one"><xliff:g id="names">%1$s</xliff:g> and %2$d other</item>
         <item quantity="other"><xliff:g id="names">%1$s</xliff:g> and %2$d others</item>
     </plurals>
-    <!-- The same where there's little room: the first names, and how many more people there are. -->
     <!-- The name of a conversation's shortcut, with the organization it's in -->
     <string name="shortcut_in_organization"><xliff:g id="name">%1$s</xliff:g> in <xliff:g id="organization">%2$s</xliff:g></string>
+    <!-- The names of a group where there's little room: the first ones, and how many more people there are. -->
     <string name="notification_group_short"><xliff:g id="names">%1$s</xliff:g> +%2$d</string>
     <!-- A group conversation, if nobody's name is known. -->
     <string name="notification_group_dm">Group DM</string>
@@ -2445,8 +2447,6 @@
     <string name="group_members_of">Members of <xliff:g id="group">%s</xliff:g></string>
     <string name="group_filter_members">Filter members</string>
     <string name="group_add_members">Add members</string>
-    <!-- When adding members, over those who were selected -->
-    <string name="group_chosen_and_members"><xliff:g id="count">%1$d</xliff:g> selected, <xliff:g id="members">%2$d</xliff:g> already members</string>
     <string name="group_add_all_there">All selected users and groups are already members.</string>
     <string name="group_no_members">A new group needs at least one member.</string>
     <string name="group_remove_subgroup_text">Its members lose the group\'s permissions, unless they are in it another way.</string>

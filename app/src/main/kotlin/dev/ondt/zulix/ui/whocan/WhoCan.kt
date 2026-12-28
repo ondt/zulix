@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -48,6 +47,7 @@ import dev.ondt.zulix.ui.components.ListedPerson
 import dev.ondt.zulix.ui.components.ListedPicture
 import dev.ondt.zulix.ui.components.NoMatches
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.PeopleCount
 import dev.ondt.zulix.ui.components.PickField
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.animatedRow
@@ -341,7 +341,7 @@ internal fun GroupAndButtons(
         takesEnter = takesEnter,
         end = end,
         lead = { IconInPlace(R.drawable.ic_symbol_group, pictureSize) },
-        below = { Text(pluralStringResource(R.plurals.suggest_group, count, count)) },
+        below = { PeopleCount(R.plurals.suggest_group, count) },
         buttons = buttons?.let { { it() } },
     ) { Name(LocalContentEnvironment.current.directory.groupName(group)) }
 }

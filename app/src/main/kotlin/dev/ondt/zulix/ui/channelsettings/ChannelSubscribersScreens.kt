@@ -123,17 +123,12 @@ fun AddSubscribersScreen(
                 realm,
                 choices,
                 stringResource(R.string.new_channel_add),
-                { count ->
-                    when {
-                        people.added.isEmpty() -> null
-                        people.alreadyIn == 0 -> stringResource(R.string.invite_chosen, count)
-                        else -> stringResource(R.string.channel_chosen_and_subscribed, count, people.alreadyIn)
-                    }
-                },
+                { count -> stringResource(R.string.people_selected, count).takeIf { people.added.isNotEmpty() } },
                 viewModel::add,
                 viewModel::retry,
                 Modifier.weight(1f),
                 present = present,
+                alreadyIn = R.string.people_already_subscribed,
             ) {
                 // More of them than the server would tell.
                 val isTooMany = (people.people?.size ?: 0) > realm.newChannelRules.maxTold

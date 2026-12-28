@@ -120,7 +120,7 @@ fun InviteGroupsScreen(
         remember(realm, directory) { realm.groupsToInviteTo.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, directory::groupName)) }
     val shown = remember(all, query) { if (query.isEmpty()) all else all.filter { directory.groupName(it).hasWords(query) } }
     FilteredPage(filter, stringResource(R.string.invite_groups), stringResource(R.string.invite_groups_filter), onBack) {
-        item(key = "count", contentType = "heading") { GroupHeading(stringResource(R.string.invite_chosen, form.groups(realm).size)) }
+        item(key = "count", contentType = "heading") { GroupHeading(stringResource(R.string.people_selected, form.groups(realm).size)) }
         groupItems(shown, key = { it.id }, contentType = { "group" }) { group, shapes ->
             val isChosen = group.id in form.groupIds
             GroupAndButtons(

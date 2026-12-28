@@ -246,8 +246,8 @@ internal fun PersonFootnotes(user: User, copy: (String) -> Unit) = Column(
 }
 
 /**
- * "Active now, 14:05 local time", in the web app's words. Null for who never has such a line, and empty while it can't be known, so
- * that the line keeps its place. Without a [session] it doesn't say when they were last active.
+ * "Active now" and "14:05 local time" below, in the web app's words. Null for who never has such a line. A line is empty while it can't
+ * be known, so that nothing moves. Without a [session] it doesn't say when they were last active.
  */
 @Composable
 internal fun activity(user: User, realm: RealmState, session: ZulipSession?, presence: PresenceStatus?): String? {
@@ -263,11 +263,7 @@ internal fun activity(user: User, realm: RealmState, session: ZulipSession?, pre
     // You know your own.
     val zone = remember(user.timeZone) { zoneOf(user.timeZone) }?.takeIf { user.id != realm.selfUserId }
     val time = zone?.let { stringResource(R.string.person_local_time, Times.time(now, LocalContentEnvironment.current.use24HourTime, it)) }
-    return when {
-        time == null -> seen
-        seen.isNullOrEmpty() -> time
-        else -> stringResource(R.string.person_active_and_time, seen, time)
-    }
+    return if (time == null) seen else listOfNotNull(seen, time).joinToString("\n")
 }
 
 private const val MINUTE = 60_000L

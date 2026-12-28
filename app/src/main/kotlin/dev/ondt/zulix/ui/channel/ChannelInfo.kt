@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +58,7 @@ import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.content.MessageContentView
+import dev.ondt.zulix.ui.home.Figure
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.sheet
@@ -107,7 +111,18 @@ internal fun ChannelSummary(channel: Channel) {
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 val subscribers = channel.subscriberCount?.let { pluralStringResource(R.plurals.channel_subscribers, it, it) }
-                Note(listOfNotNull(stringResource(channel.kind), subscribers).joinToString())
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Note(stringResource(channel.kind))
+                    if (subscribers != null) {
+                        Figure(
+                            R.drawable.ic_symbol_group,
+                            "${channel.subscriberCount}",
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            Modifier.clearAndSetSemantics { contentDescription = subscribers },
+                            MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
                 if (hasMore) {
                     Text(
                         stringResource(R.string.channel_more),

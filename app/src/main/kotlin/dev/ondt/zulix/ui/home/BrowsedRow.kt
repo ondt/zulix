@@ -28,6 +28,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -153,10 +154,16 @@ private fun Figures(channel: Channel, color: Color) {
 }
 
 @Composable
-private fun Figure(icon: Int?, text: String, color: Color) = Row(verticalAlignment = Alignment.CenterVertically) {
+internal fun Figure(
+    icon: Int?,
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodySmall,
+) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     // As large as the line of text.
     if (icon != null) AppIcon(icon, Modifier.padding(end = 4.dp), with(LocalDensity.current) { 16.sp.toDp() }, color)
-    Text(text, color = color, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+    Text(text, color = color, maxLines = 1, style = style)
 }
 
 /** The button [join], or [joined] if you're in it. Both take the same room, the [width], so that nothing moves in between. */

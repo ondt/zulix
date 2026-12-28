@@ -59,6 +59,7 @@ import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FoundList
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.PathText
+import dev.ondt.zulix.ui.components.PeopleCount
 import dev.ondt.zulix.ui.components.PersonName
 import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPresence
@@ -368,7 +369,7 @@ private fun SuggestionRow(
             takesEnter,
             icon = R.drawable.ic_symbol_group,
             held = HasSheet.Group(suggestion.group.id),
-            below = { Line(AnnotatedString(pluralStringResource(R.plurals.suggest_group, suggestion.size, suggestion.size))) },
+            below = { PeopleCount(R.plurals.suggest_group, suggestion.size) },
         ) { Line(suggestion.name.marked(typed)) }
 
         is Suggestion.Everyone -> {

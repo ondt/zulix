@@ -304,17 +304,12 @@ fun AddGroupMembersScreen(
                 realm,
                 choices,
                 stringResource(R.string.new_channel_add),
-                { count ->
-                    when {
-                        people.alreadyIn > 0 -> stringResource(R.string.group_chosen_and_members, count, people.alreadyIn)
-                        count == 0 -> null
-                        else -> pluralStringResource(R.plurals.reactors_people, count, count)
-                    }
-                },
+                { count -> stringResource(R.string.people_selected, count).takeIf { people.added.isNotEmpty() } },
                 viewModel::add,
                 viewModel::retry,
                 Modifier.weight(1f),
                 present = group.members,
+                alreadyIn = R.string.people_already_members,
                 absentGroups = absent,
             )
             val error = when {
