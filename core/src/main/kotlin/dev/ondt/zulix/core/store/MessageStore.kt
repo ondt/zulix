@@ -1739,6 +1739,12 @@ class MessageStore(
         }
     }
 
+    /** Sets only [SavedQueues.isTakingIn] of what's saved, and returns once it's done. */
+    suspend fun markTakingIn(isTakingIn: Boolean) = read(runsAgain = false) {
+        val saved = queues()
+        if (saved != null && saved.isTakingIn != isTakingIn) setQueues(saved.copy(isTakingIn = isTakingIn))
+    }
+
     /** The events after the one with the ID [after] in the journal of the queue in use, as JSON, or null if it doesn't have all. */
     suspend fun journal(after: Long): Collection<String>? = read {
         val live = queues()?.live

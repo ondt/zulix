@@ -60,6 +60,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -70,6 +71,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
@@ -140,6 +142,14 @@ val Throwable.meansNotDone: Boolean
 class UnreadableAnswerException(httpStatus: Int) : ZulipException(CODE, "The server's answer couldn't be read.", httpStatus) {
     companion object {
         const val CODE = "UNREADABLE_ANSWER"
+    }
+}
+
+/** The answer has more bytes than the app can safely take in, so the rest of it wasn't read. */
+class AnswerTooLargeException(httpStatus: Int, limit: Int) :
+    ZulipException(CODE, "The server's answer is larger than ${limit / (1024 * 1024)} MB.", httpStatus) {
+    companion object {
+        const val CODE = "ANSWER_TOO_LARGE"
     }
 }
 
@@ -301,13 +311,18 @@ class ZulipApi(
         return client.call<Result>(HttpMethod.Get, credentials.realmUrl, "server_settings").featureLevel
     }
 
-    /** With [dontBlock], the server answers at once, waiting up to [answerWithin] for that. */
+    /**
+     * With [dontBlock], the server answers at once, waiting up to [answerWithin] for that. Throws [AnswerTooLargeException]
+     * for more than [MAX_EVENTS_BYTES]. [onReceived] runs once the whole answer is here, before it's parsed.
+     */
+    @OptIn(ExperimentalSerializationApi::class) // decodeFromStream
     suspend fun events(
         queueId: String,
         lastEventId: Long,
         dontBlock: Boolean,
         longPoll: Duration,
         answerWithin: Duration = 15.seconds,
+        onReceived: suspend () -> Unit = {},
     ): List<JsonObject> {
         @Serializable
         class Result(val events: List<JsonObject>) {
@@ -315,7 +330,8 @@ class ZulipApi(
                 events.forEach(Event::id) // without them there's no asking for the ones after
             }
         }
-        return call<Result>(HttpMethod.Get, "events") {
+        return client.prepareCall(HttpMethod.Get, credentials.realmUrl, "events") {
+            basicAuth(credentials.email, credentials.apiKey)
             parameter("queue_id", queueId)
             parameter("last_event_id", lastEventId)
             parameter("dont_block", dontBlock)
@@ -325,7 +341,13 @@ class ZulipApi(
                 requestTimeoutMillis = limit.inWholeMilliseconds
                 socketTimeoutMillis = limit.inWholeMilliseconds
             }
-        }.events
+        }.execute { response ->
+            if (!response.status.isSuccess()) throw zulipError(response)
+            val body = response.readBody(limit = MAX_EVENTS_BYTES)
+            onReceived()
+            // Straight from the bytes, as a string of it all would take up to twice their memory again.
+            response.reading { ZulipJson.decodeFromStream<Result>(body.array.inputStream(0, body.size)) }.events
+        }
     }
 
     suspend fun deleteQueue(queueId: String) {
@@ -1280,6 +1302,13 @@ class ZulipApi(
     companion object {
         private const val UPLOADS = "/api/v1/tus/"
 
+        /**
+         * The most that's taken in of one answer with events, uncompressed. Parsed, it takes several times that, and Android
+         * may give an app as little as 128 MB. Many days of events are less, and downloading the whole state is
+         * usually less than this too.
+         */
+        private const val MAX_EVENTS_BYTES = 8 * 1024 * 1024
+
         private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
 
         private fun jsonList(values: List<String>) = JsonArray(values.map(::JsonPrimitive)).toString()
@@ -1401,20 +1430,36 @@ private suspend fun <T> HttpClient.callWithProgress(
     onProgress: (Progress) -> Unit,
     timeSource: TimeSource,
     block: HttpRequestBuilder.() -> Unit,
-): T = prepareRequest {
-    method = httpMethod
-    url.takeFrom(URLBuilder(baseUrl).appendPathSegments("api", "v1").appendPathSegments(path.split('/')))
-    block()
-}.execute { response ->
+): T = prepareCall(httpMethod, baseUrl, path, block).execute { response ->
     // Here once the headers are: the server has done its part.
     if (!response.status.isSuccess()) throw zulipError(response)
+    val body = response.readBody(onProgress = onProgress, timeSource = timeSource)
+    onProgress(Progress.Reading(body.size.toLong()))
+    response.reading { ZulipJson.decodeFromString(deserializer, body.array.decodeToString(0, body.size)) }
+}
+
+/** For answers that are read as they come, in its execute. */
+private suspend fun HttpClient.prepareCall(httpMethod: HttpMethod, baseUrl: String, path: String, block: HttpRequestBuilder.() -> Unit) =
+    prepareRequest {
+        method = httpMethod
+        url.takeFrom(URLBuilder(baseUrl).appendPathSegments("api", "v1").appendPathSegments(path.split('/')))
+        block()
+    }
+
+/** The whole body, telling [onProgress] of it. Throws [AnswerTooLargeException] once there's more of it than [limit], however long it says it is. */
+private suspend fun HttpResponse.readBody(
+    limit: Int = Int.MAX_VALUE,
+    onProgress: (Progress) -> Unit = {},
+    timeSource: TimeSource = TimeSource.Monotonic,
+): GrowingBuffer {
     // OkHttp unzips what it asked to be zipped and drops the length then, which would be the
     // zipped one. One that comes with another encoding isn't the length of what's read here.
-    val encoding = response.headers[HttpHeaders.ContentEncoding]
-    val total = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+    val encoding = headers[HttpHeaders.ContentEncoding]
+    val total = headers[HttpHeaders.ContentLength]?.toLongOrNull()
         ?.takeIf { (encoding == null || encoding.equals("identity", ignoreCase = true)) && it in 0..MAX_PRESIZE }
-    val body = GrowingBuffer(total?.toInt() ?: 256 * 1024)
-    val channel = response.reading { response.bodyAsChannel() }
+    if (total != null && total > limit) throw AnswerTooLargeException(status.value, limit)
+    val body = GrowingBuffer(total?.toInt() ?: UNKNOWN_SIZE)
+    val channel = reading { bodyAsChannel() }
     onProgress(Progress.Receiving(0, total))
     var told = timeSource.markNow()
     while (true) {
@@ -1426,6 +1471,7 @@ private suspend fun <T> HttpClient.callWithProgress(
         val read = channel.readAvailable(body.array, body.size, body.array.size - body.size)
         if (read < 0) break
         body.size += read
+        if (body.size > limit) throw AnswerTooLargeException(status.value, limit)
         if (told.elapsedNow() >= PROGRESS_INTERVAL) {
             onProgress(Progress.Receiving(body.size.toLong(), total?.takeIf { body.size <= it }))
             told = timeSource.markNow()
@@ -1433,9 +1479,11 @@ private suspend fun <T> HttpClient.callWithProgress(
     }
     val size = body.size.toLong()
     onProgress(Progress.Receiving(size, total?.takeIf { size <= it }))
-    onProgress(Progress.Reading(size))
-    response.reading { ZulipJson.decodeFromString(deserializer, body.array.decodeToString(0, body.size)) }
+    return body
 }
+
+/** The room for a body whose length isn't known, to begin with. */
+private const val UNKNOWN_SIZE = 64 * 1024
 
 /** The most a body's stated length makes room for up front, against a wrong one. */
 private const val MAX_PRESIZE = 64L * 1024 * 1024

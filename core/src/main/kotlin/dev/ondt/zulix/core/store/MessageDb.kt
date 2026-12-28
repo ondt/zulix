@@ -57,6 +57,11 @@ data class SavedQueues(
     val draining: List<SavedQueue> = emptyList(),
     /** The channels you were in, so that after a gap the store knows which you were in all along. */
     val subscribed: Set<Int>? = null,
+    /**
+     * An answer with their events is being taken in. If a start finds this, the app died of it, or was killed in that
+     * moment, so it must not take in the same events again.
+     */
+    val isTakingIn: Boolean = false,
 )
 
 @Serializable

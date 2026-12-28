@@ -1,6 +1,7 @@
 package dev.ondt.zulix.core.session
 
 import dev.ondt.zulix.core.api.Anchor
+import dev.ondt.zulix.core.api.AnswerTooLargeException
 import dev.ondt.zulix.core.api.ApiMessage
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.InitialSnapshot
@@ -169,6 +170,9 @@ data class SentMessage(val localId: String, val id: Long, val conversation: Conv
  *   journal doesn't reach back to it, the server no longer has the queue or the events, or [doubtIn] finds something. Then the whole
  *   state is downloaded, as at the first start, with a new queue, and the old one's events still go to the saved messages.
  *   The phone's clock has no say in it.
+ * - An answer that's too large for the memory counts like a lost queue. And while a start takes in events, from the journal or the
+ *   server, the database says so ([SavedQueues.isTakingIn]). A start that finds this set doesn't try the same again:
+ *   it gives up those queues and downloads the whole state.
  * - About once a day the whole state is downloaded beside the running queue and compared ([refresh]), which corrects
  *   whatever went wrong all the same, and logs it.
  */
@@ -684,7 +688,13 @@ class ZulipSession(
                                 }
                             }
                             val events = if (resuming || drained != null) {
-                                api.events(current.id, current.lastEventId, dontBlock = true, current.longPoll)
+                                api.events(
+                                    current.id,
+                                    current.lastEventId,
+                                    dontBlock = true,
+                                    current.longPoll,
+                                    onReceived = ::beginTakingIn,
+                                )
                             } else {
                                 poll(current)
                             }
@@ -730,8 +740,10 @@ class ZulipSession(
                         prepare()
                         refreshWhenDue()
                     } catch (e: CancellationException) {
+                        endTakingIn(e)
                         throw e
                     } catch (e: Exception) {
+                        endTakingIn()
                         failed.value++
                         noteAnswer(e)
                         waiting.disconnected()
@@ -975,6 +987,11 @@ class ZulipSession(
             store.onChannels(Event.ChannelsDeleted(gone), { false }) { shown?.channel(it)?.historyPublicToSubscribers }
         }
         // Without a queue from before, there's no knowing what changed meanwhile.
+        if (abandoned.isNotEmpty()) {
+            val ids = abandoned
+            abandoned = emptyList()
+            scope.launch(confined) { deleteQueues(ids) }
+        }
         if (isFirst && draining.isEmpty()) {
             missedEvents = true
             store.markGap(inAllAlong(subscribedBefore))
@@ -1003,9 +1020,18 @@ class ZulipSession(
         if (isLoaded) return
         isLoaded = true
         if (featureLevel == null) featureLevel = saved?.featureLevel
-        draining = saved?.draining.orEmpty() + listOfNotNull(saved?.live)
         subscribedBefore = saved?.subscribed
+        val queues = saved?.draining.orEmpty() + listOfNotNull(saved?.live)
+        if (saved?.isTakingIn == true) {
+            debugLog("Connection: the app ended while it took in events, so it doesn't ask for them again")
+            abandoned = queues.map { it.id }
+        } else {
+            draining = queues
+        }
     }
+
+    /** Queues of an earlier run whose events aren't asked for any more, to delete once the server answers. */
+    private var abandoned = emptyList<String>()
 
     /** Messages sent before the queue in use was made, which it may bring no event for. */
     private val sentBefore = HashSet<Long>()
@@ -1030,14 +1056,23 @@ class ZulipSession(
             return@map Drained(old, null, exists = false)
         }
         try {
-            val events = api.events(old.id, old.lastEventId, dontBlock = true, Duration.ZERO, answerWithin = 60.seconds)
+            val events =
+                api.events(
+                    old.id,
+                    old.lastEventId,
+                    dontBlock = true,
+                    Duration.ZERO,
+                    answerWithin = 60.seconds,
+                    onReceived = ::beginTakingIn,
+                )
             onAnswer()
             Drained(old, events, exists = true)
         } catch (e: ZulipException) {
             onAnswer()
-            val isGone = e.httpStatus in 400..499 && e.httpStatus != 401 && e.httpStatus != 429 && e.retryAfter == null
+            val isGone = e is AnswerTooLargeException ||
+                (e.httpStatus in 400..499 && e.httpStatus != 401 && e.httpStatus != 429 && e.retryAfter == null)
             if (!isGone) throw e
-            // Dropped, or it can't give every event since the last one applied.
+            // Dropped, or it can't give every event since the last one applied, or they're too many.
             Drained(old, null, exists = e.code != "BAD_EVENT_QUEUE_ID")
         }
     }
@@ -1099,7 +1134,7 @@ class ZulipSession(
         // Until the server answered, the state is one saved a little earlier than the queues.
         val subscribed = if (isRegistered) _state.value?.channels?.keys?.toSet() else subscribedBefore
         return try {
-            store.saveQueues(SavedQueues(featureLevel, queue?.saved(), draining, subscribed), news, after)
+            store.saveQueues(SavedQueues(featureLevel, queue?.saved(), draining, subscribed, isTakingIn), news, after)
             true
         } catch (e: StoreException) {
             debugLog("Connection: the event queue wasn't saved: ${e.cause}")
@@ -1115,8 +1150,39 @@ class ZulipSession(
     private fun queueTimeout(): Int? =
         if ((featureLevel ?: 0) >= LASTING_QUEUE_FEATURE_LEVEL) LASTING_QUEUE.inWholeSeconds.toInt() else null
 
-    /** Whether the server says that it can't give the events after the last one: it dropped the queue, or those events. */
-    private fun isLost(e: ZulipException) = e.code == "BAD_EVENT_QUEUE_ID" || (e.httpStatus == 400 && e.code == "BAD_REQUEST")
+    /** Whether there's no getting the events after the last one: the server dropped the queue, or those events, or they're too many. */
+    private fun isLost(e: ZulipException) =
+        e.code == "BAD_EVENT_QUEUE_ID" || (e.httpStatus == 400 && e.code == "BAD_REQUEST") || e is AnswerTooLargeException
+
+    /**
+     * Whether this is a moment that [SavedQueues.isTakingIn] is about: from when an answer is here until its events are in the
+     * database. Waiting for the server isn't in it, so that a kill then, or a start without a network, costs nothing.
+     */
+    private var isTakingIn = false
+
+    private suspend fun beginTakingIn() {
+        if (isTakingIn) return
+        isTakingIn = true
+        markTakingIn()
+    }
+
+    /**
+     * Without its events being in the database. Otherwise [take] ends it in the same write. With [reason], the session is
+     * ending, which is orderly unless an error like a lack of memory is behind it. Doesn't wait, as the store may have ended too.
+     */
+    private fun endTakingIn(reason: CancellationException? = null) {
+        if (!isTakingIn || generateSequence<Throwable>(reason) { it.cause }.any { it is Error }) return
+        isTakingIn = false
+        scope.launch(confined) { markTakingIn() }
+    }
+
+    private suspend fun markTakingIn() {
+        try {
+            store.markTakingIn(isTakingIn)
+        } catch (e: StoreException) {
+            debugLog("Connection: taking in events wasn't noted: ${e.cause}")
+        }
+    }
 
     /**
      * Takes in [answer], what came on [current], and makes [queue] stand after it. If something about it is doubtful,
@@ -1131,6 +1197,7 @@ class ZulipSession(
         if (self != null && unsure.isNotEmpty()) correct { fetchByIds(unsure, self) }
         val next = Queue(current.id, heard.maxOfOrNull { it.id } ?: current.lastEventId, current.longPoll, current.timeoutSeconds, now())
         val news = heard.filter { it.isForState }.associate { it.id to it.forJournal() }
+        isTakingIn = false // as of the write below
         if (doubt != null && doubt.isUrgent && mayStartOver()) {
             debugLog("Connection: downloading the account again: ${doubt.reason}")
             startedOverAt = now()
@@ -1148,11 +1215,15 @@ class ZulipSession(
         // Before the next request tells the server these events can go.
         if (saveQueues(news, current.lastEventId) && store.missesWrites) recoverStore()
         journaled += news.size
-        if (journaled > JOURNAL_SAVES) scope.launch(confined) { saveState() }
+        journaledText += news.values.sumOf { it.length }
+        if (journaled > JOURNAL_SAVES || journaledText > JOURNAL_TEXT) scope.launch(confined) { saveState() }
     }
 
     /** How many events went to the journal since [saveState] last ran. */
     private var journaled = 0
+
+    /** How many characters they have. */
+    private var journaledText = 0
 
     /** When something doubtful last led to a register. */
     private var startedOverAt: Long? = null
@@ -1476,7 +1547,13 @@ class ZulipSession(
     private suspend fun open(saved: SavedParts) {
         val started = api.timeSource.markNow()
         waiting.load()
-        openFrom(saved, started)
+        try {
+            openFrom(saved, started)
+        } catch (e: CancellationException) {
+            endTakingIn(e)
+            throw e
+        }
+        endTakingIn()
         onConnection(ConnectionEvent.Opened(isFromSaved, started.elapsedNow()))
     }
 
@@ -1490,7 +1567,9 @@ class ZulipSession(
                 val queues = store.queues()
                 hasOpenedStore = true
                 if (realm.featureLevel != queues?.featureLevel) return
-                queues to queues.live?.takeIf { it.id == point.queueId && point.build == build }?.let { journalAfter(point) }
+                val live = queues.live?.takeIf { it.id == point.queueId && point.build == build && !queues.isTakingIn }
+                if (live != null && live.lastEventId > point.eventId) beginTakingIn()
+                queues to live?.let { journalAfter(point) }
             }
             val events = heard?.map { it.event }
             val current = if (events == null) {
@@ -1597,6 +1676,7 @@ class ZulipSession(
                 // Between two queues, the state is of neither.
                 val queue = queue?.takeIf { !isClosed } ?: return@withContext null
                 journaled = 0
+                journaledText = 0
                 server?.let { it to SavedPoint(queue.id, queue.lastEventId, build, downloadedAt, needsRefresh) }
             } ?: return
             // What's there already, unless it says it's of another queue.
@@ -3361,6 +3441,9 @@ class ZulipSession(
 
         /** After how many events in the journal the state is saved, so that a start doesn't have many to apply. */
         const val JOURNAL_SAVES = 500
+
+        /** The same for how many characters they have. */
+        const val JOURNAL_TEXT = 1_000_000
 
         /** How old the state may get on events alone, and from when on downloading it waits less for a quiet moment. */
         val REFRESH_AFTER = 24.hours
