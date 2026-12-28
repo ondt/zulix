@@ -769,7 +769,7 @@ class MessageStore(
         // With nothing older worth keeping, whatever is saved goes.
         val range = if (older == null) 0..Long.MAX_VALUE else low..Long.MAX_VALUE
         write(range, result, selfUserId, proven = low..LIVE) {
-            HistoryMeta(from = low, older = older, unchecked = it.unchecked, prunedAt = it.prunedAt).bridged()
+            HistoryMeta(from = low, older = older, unchecked = it.unchecked, prunedAt = it.prunedAt, limited = it.limited).bridged()
         }
         return result.messages.messages.map { it.id }
     }
@@ -1141,6 +1141,7 @@ class MessageStore(
                 }
                 setMeta(next)
                 meta = next
+                fetched?.messages?.let { noteLimit(NarrowKey.ALL, it) }
                 missed.forEach { it() }
             }
         }
@@ -1220,6 +1221,23 @@ class MessageStore(
         if (have == ids.size) updateSpans(NarrowKey.STARRED) { Spans.of(Span(0, LIVE)) }
     }
 
+    /** Remembers whether [result], which was fetched for the narrow with this [key], ends at the limit of the organization's plan. */
+    private fun MessageDb.noteLimit(key: String, result: MessagesResult) {
+        val meta = meta ?: return
+        if (!result.foundOldest || meta.limited[key] == result.historyLimited) return
+        if (!result.historyLimited && meta.limited.none { it.value }) return
+        update(meta.copy(limited = meta.limited + (key to result.historyLimited)))
+    }
+
+    /**
+     * Whether the organization's plan leaves out messages of [narrow] older than all it shows, or null if only the server knows. As
+     * of the last commit.
+     */
+    fun isHistoryLimited(narrow: Narrow): Boolean? {
+        val limited = meta?.limited.orEmpty()
+        return limited[NarrowKey.of(narrow)] ?: if (limited.any { it.value }) null else false
+    }
+
     /** What a fetch of a narrow brought, and the IDs where it showed every message of the narrow. */
     class NarrowFetch(val result: MessagesResult, val proven: Span?)
 
@@ -1252,6 +1270,7 @@ class MessageStore(
             upsert(rows)
             // The combined feed leaves out what's muted, so it proves nothing of the store.
             if (span != null && narrow != Narrow.CombinedFeed) updateSpans(key) { it.add(span) }
+            noteLimit(key, result)
             // Those that didn't come there aren't ones you can see.
             if (narrow == Narrow.Starred && span != null) starredMissing = starredMissing.filterTo(HashSet()) { it !in span }
             // A protected channel needs the mark only where older messages were dropped.

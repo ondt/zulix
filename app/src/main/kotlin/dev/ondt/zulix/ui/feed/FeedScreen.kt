@@ -862,7 +862,9 @@ private fun FeedScaffold(
                     state.items.isEmpty() && found != null -> found.empty(state.realm)
 
                     state.items.isEmpty() -> {
-                        NoMessages(narrow, state.realm, feed.hidesMuted, canOpenBox) { onNavigate(Screen.Search(search = it)) }
+                        NoMessages(narrow, state.realm, feed.hidesMuted, feed.isHistoryLimited, canOpenBox) {
+                            onNavigate(Screen.Search(search = it))
+                        }
                         TypingNotice(
                             state,
                             Modifier.align(Alignment.BottomStart).offset { IntOffset(0, -(FeedPadding + bottomPadding()).roundToPx()) },
@@ -1582,7 +1584,9 @@ private fun MessageList(
                     }
                 }
             } else if (feed.hasOldest && items.isNotEmpty()) {
-                item(key = "oldest") { OldestNote(narrow, realm, found?.onSearch ?: { onNavigate(Screen.Search(search = it)) }) }
+                item(key = "oldest") {
+                    OldestNote(narrow, realm, feed.isHistoryLimited, found?.onSearch ?: { onNavigate(Screen.Search(search = it)) })
+                }
             }
         }
     }

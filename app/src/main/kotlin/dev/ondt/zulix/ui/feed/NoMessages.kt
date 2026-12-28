@@ -33,11 +33,22 @@ internal fun NoMessages(
     narrow: Narrow,
     realm: RealmState,
     hidesMuted: Boolean,
+    /** Whether there are some that the organization's plan doesn't show. */
+    isLimited: Boolean,
     /** Whether you may write here. */
     canWrite: Boolean,
     onSearch: (Search) -> Unit,
 ) {
     val open = LocalContentEnvironment.current.onOpenLink
+    if (isLimited) {
+        return EmptyState(
+            R.drawable.ic_symbol_error,
+            stringResource(R.string.history_limited_short),
+            text = stringResource(R.string.history_limited_text),
+            action = stringResource(R.string.history_limited_plans),
+            onAction = { open("/plans/") },
+        )
+    }
     val shown = noMessagesText(narrow, realm, hidesMuted, canWrite)
     EmptyState(
         icon(narrow),

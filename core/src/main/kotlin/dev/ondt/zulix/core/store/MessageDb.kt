@@ -33,6 +33,11 @@ data class HistoryMeta(
     val unchecked: Unchecked? = null,
     /** When the history was last pruned, in milliseconds. 0 if it never was. */
     val prunedAt: Long = 0,
+    /**
+     * By narrow ([NarrowKey]) whose oldest message a fetch reached: whether the organization's plan leaves out older ones. Empty where
+     * it never did.
+     */
+    val limited: Map<String, Boolean> = emptyMap(),
 )
 
 /** Every message from [first] to [last] is saved. */

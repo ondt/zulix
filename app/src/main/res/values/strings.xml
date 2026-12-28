@@ -1038,6 +1038,12 @@
     <string name="oldest_combined">End of messages in your combined feed</string>
     <string name="oldest_combined_public">View all messages in public channels</string>
     <string name="oldest_combined_public_guest">View all messages in your public channels</string>
+    <string name="history_limited">Some older messages are unavailable. Upgrade your organization to access your full message history.</string>
+    <!-- The part of history_limited that is a link. -->
+    <string name="history_limited_link">Upgrade your organization</string>
+    <string name="history_limited_short">Some older messages are unavailable</string>
+    <string name="history_limited_text">Upgrade your organization to access your full message history.</string>
+    <string name="history_limited_plans">Plans and pricing</string>
     <string name="loading_newer">Loading newer messages…</string>
     <string name="older_failed">Couldn\'t load older messages.</string>
     <string name="newer_failed">Couldn\'t load newer messages.</string>

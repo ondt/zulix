@@ -72,6 +72,9 @@ class SearchWindow internal constructor(
     private var low = Long.MAX_VALUE
     private var high = 0L
     private var hasOldest = false
+
+    /** As of [FeedState.isHistoryLimited]. */
+    private var isLimited = false
     private var hasNewest = false
     private var opened = false
     private var fetch: Job? = null
@@ -191,6 +194,7 @@ class SearchWindow internal constructor(
         result.messages.minOfOrNull { it.id }?.let { low = minOf(low, it) }
         result.messages.maxOfOrNull { it.id }?.let { high = maxOf(high, it) }
         if (page != Page.NEWER) hasOldest = result.foundOldest || low == Long.MAX_VALUE
+        if (page != Page.NEWER) isLimited = result.historyLimited
         if (page != Page.OLDER) hasNewest = result.foundNewest
         show(result.messages.map { it.id })
         if (page == Page.FIRST) {
@@ -486,6 +490,7 @@ class SearchWindow internal constructor(
                 messages = messages.map(::marked),
                 newestTopic = (messages.lastOrNull()?.conversation as? Conversation.Topic)?.topic,
                 hasOldest = hasOldest,
+                isHistoryLimited = hasOldest && isLimited,
                 hasNewest = hasNewest,
                 topicMatches = inTopics,
             )

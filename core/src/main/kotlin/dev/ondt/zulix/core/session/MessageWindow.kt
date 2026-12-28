@@ -2,6 +2,7 @@ package dev.ondt.zulix.core.session
 
 import dev.ondt.zulix.core.api.Anchor
 import dev.ondt.zulix.core.api.Event
+import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
@@ -69,6 +70,8 @@ data class FeedState(
     val error: Throwable? = null,
     /** Whether [error] is about messages newer than what shows, not older ones. */
     val isErrorNewer: Boolean = false,
+    /** Whether there are older ones than the oldest that the organization's plan doesn't show. Only with [hasOldest]. */
+    val isHistoryLimited: Boolean = false,
     /** Whether there are messages, but all of those found so far are left out because you muted them. Only without [messages]. */
     val hidesMuted: Boolean = false,
     /** Where the words searched for are in the topics of [messages], by message. */
@@ -1074,9 +1077,34 @@ class MessageWindow internal constructor(
                 hidesMuted = hidesMuted && messages.isEmpty(),
                 newestTopic = newestTopic,
                 hasOldest = lo <= 0 && hi >= lo,
+                isHistoryLimited = lo <= 0 && hi >= lo && session.store.isHistoryLimited(narrow) == true,
                 hasNewest = hasNewest,
                 foundNewest = foundNewest || hasNewest,
             )
+        }
+        if (_state.value.hasOldest) checkLimit()
+    }
+
+    private var limitCheck: Job? = null
+
+    /**
+     * With an organization whose plan limits the history, asks once whether that's why this narrow ends here, where the store
+     * reached its oldest message without a fetch of the narrow itself.
+     */
+    private fun checkLimit() {
+        if (limitCheck != null || isSaved || !prefetches || session.store.isHistoryLimited(narrow) != null) return
+        limitCheck = scope.launch(session.confined) {
+            awaitShown?.invoke()
+            try {
+                val realm = session.state.filterNotNull().first()
+                val oldest = ids.firstOrNull()?.let(Anchor::At) ?: Anchor.Newest
+                session.store.fetchNarrow(session.api, narrow, oldest, 1, 0, includeAnchor = false, realm)
+                publish()
+            } catch (_: IOException) {
+                // The next window of the narrow asks again.
+            } catch (_: ZulipException) {
+                // The same.
+            }
         }
     }
 

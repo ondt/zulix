@@ -724,6 +724,8 @@ data class MessagesResult(
     val anchor: Long? = null,
     @SerialName("found_oldest") val foundOldest: Boolean = false,
     @SerialName("found_newest") val foundNewest: Boolean = false,
+    /** Whether there are older ones that the organization's plan doesn't show. Only with [foundOldest]. */
+    @SerialName("history_limited") val historyLimited: Boolean = false,
 )
 
 /** One version of a message, the oldest being how it was sent (https://zulip.com/api/get-message-history). */
