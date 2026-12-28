@@ -47,7 +47,9 @@ enum class ChoiceFile(
 
     /** The account's theme isn't chosen here. */
     THEME("theme", stays = { it == "account_theme" }),
-    CHANNEL_TAPS("channel_touch"),
+
+    /** The Inbox had a choice of its own up to 0.153, which nothing reads any more. */
+    CHANNEL_TAPS("channel_touch", isOfPhone = { it == "inbox" }),
     SWITCH_MOTION("topics_feed_motion"),
     RESOLVED_CHECK("resolved_check"),
     NEW_MESSAGE("new_message"),

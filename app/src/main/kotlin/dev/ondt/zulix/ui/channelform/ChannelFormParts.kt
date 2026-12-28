@@ -49,7 +49,6 @@ import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.channelSymbol
 import dev.ondt.zulix.ui.components.rememberLengthLimit
 import dev.ondt.zulix.ui.components.rowDetailsColor
-import dev.ondt.zulix.ui.home.ChannelTaps
 
 // What the first pages of the form for a new channel and of the settings of one that exists share.
 
@@ -122,7 +121,7 @@ internal fun NameFields(
         modifier = Modifier.padding(horizontal = GroupMargin),
         isSplitAfter = { it == 0 && problem != null },
     )
-    shown?.let { ChannelSheet(it, realm, onNavigate, { shown = null }, ChannelTaps.views) }
+    shown?.let { ChannelSheet(it, realm, onNavigate, { shown = null }) }
 }
 
 /** Ends with a link to the channel that has the name, as that may be the one you want. */

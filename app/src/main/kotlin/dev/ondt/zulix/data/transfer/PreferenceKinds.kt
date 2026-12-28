@@ -25,7 +25,7 @@ private val KINDS: Map<String, Kind> = buildMap {
     all(Kind.NUMBER, "folder channels_folder")
     all(Kind.TEXT, "look last_tab last_screens last_channels start_tab after_switch choice account_theme sort start browser home_tabs")
     all(Kind.TEXTS, "descending folded off people_folded")
-    all(Kind.TEXT, "channels inbox motion place filter direct_kind browse_sort quick_reactions tiles custom_reactions")
+    all(Kind.TEXT, "channels motion place filter direct_kind browse_sort quick_reactions tiles custom_reactions")
     all(Kind.TEXT, "counted_reactions layout end people_style")
 }
 

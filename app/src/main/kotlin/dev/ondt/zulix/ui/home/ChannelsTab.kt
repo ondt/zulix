@@ -295,7 +295,7 @@ internal fun ChannelsTab(
         }
     }
     if (viewModel.isViewOpen) ChannelsViewSheet(state, folded, viewModel) { viewModel.isViewOpen = false }
-    SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, realm, open, onDismiss, ChannelTaps.views - tap) }
+    SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, realm, open, onDismiss, ChannelAction.entries.toSet() - tap) }
 }
 
 @Composable

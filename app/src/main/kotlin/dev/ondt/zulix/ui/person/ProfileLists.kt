@@ -80,7 +80,7 @@ import dev.ondt.zulix.ui.components.rememberStepBack
 import dev.ondt.zulix.ui.compose.folded
 import dev.ondt.zulix.ui.content.ContentDirectory
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
-import dev.ondt.zulix.ui.home.ChannelTaps
+import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.newconversation.Choice
 import dev.ondt.zulix.ui.newconversation.filterWords
 import dev.ondt.zulix.ui.newconversation.matching
@@ -351,9 +351,9 @@ private fun ChannelRow(
     onLeave: () -> Unit,
 ) {
     val environment = LocalContentEnvironment.current
-    val taps by viewModel.taps.collectAsStateWithLifecycle()
+    val tap by viewModel.tap.collectAsStateWithLifecycle()
     val openSheet = { environment.onOpenHeld(HasSheet.InChannel(channel.id), false) }
-    val presses = channelPresses(channel, onNavigate, (taps ?: ChannelTaps()).channels, openSheet)
+    val presses = channelPresses(channel, onNavigate, tap ?: ChannelAction.TOPICS, openSheet)
     // One whose messages you can't read has nothing to open but its sheet.
     val canRead = remember(channel, realm.selfGroupIds) { realm.canRead(channel) }
     LeavableRow(

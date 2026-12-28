@@ -37,16 +37,16 @@ import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
 @HiltViewModel
-class ArchivedChannelsViewModel @Inject constructor(shown: ShownLogin, channelTaps: ChannelTapSettings) : ViewModel() {
+class ArchivedChannelsViewModel @Inject constructor(shown: ShownLogin, channelTap: ChannelTapSettings) : ViewModel() {
     val realm: StateFlow<RealmState?> = shown.get().session.state
-    val taps: StateFlow<ChannelTaps?> = channelTaps.taps
+    val tap: StateFlow<ChannelAction?> = channelTap.tap
 }
 
 /** The archived channels, yours and the others that you can see. */
 @Composable
 fun ArchivedChannelsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, viewModel: ArchivedChannelsViewModel = hiltViewModel()) {
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
-    val taps by viewModel.taps.collectAsStateWithLifecycle()
+    val tap by viewModel.tap.collectAsStateWithLifecycle()
     val menuFor = rememberSaveable { mutableStateOf<Int?>(null) }
     val archived = remember(realm.channels, realm.otherChannels) { realm.archivedChannels() }
     val field = rememberTextFieldState()
@@ -64,11 +64,11 @@ fun ArchivedChannelsScreen(onBack: () -> Unit, onNavigate: (Screen) -> Unit, vie
             }
         }
         groupItems(shown, key = { it.id }, contentType = { "channel" }, modifier = { animatedRow() }) { channel, shapes ->
-            val presses = browsePresses(channel, realm, taps ?: ChannelTaps(), onNavigate) { menuFor.value = channel.id }
+            val presses = browsePresses(channel, realm, tap ?: ChannelAction.TOPICS, onNavigate) { menuFor.value = channel.id }
             BrowsedRow(channel, realm, shapes, presses, 0.dp, hasJoin = false, hasFigures = false, isMarked = false) {}
         }
     }
-    SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, realm, onNavigate, onDismiss, ChannelTaps.views) }
+    SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, realm, onNavigate, onDismiss) }
 }
 
 private fun RealmState.archivedChannels(): List<Channel> =

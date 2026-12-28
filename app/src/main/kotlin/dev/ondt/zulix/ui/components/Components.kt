@@ -337,26 +337,17 @@ private val UnreadCountStyle = TextStyle(
 class ChannelPresses(val label: String?, val onClick: () -> Unit, val longLabel: String? = null, val onLongClick: (() -> Unit)? = null)
 
 /**
- * What a channel in a list does when you touch it: a tap does what [tap] says, which the Channels tab and the Inbox let
- * you choose, and a long press opens its menu. For [ChannelAction.FOLD] it also takes [isFolded] and [onFold]. A channel
- * with only the general chat opens that conversation whatever [tap] is, like the web app.
+ * What a channel in a list does when you touch it: a tap opens what [tap] says, which is a choice in the settings, and a
+ * long press opens its menu. A channel with only the general chat opens that conversation whatever [tap] is, like the web app.
  */
 @Composable
-fun channelPresses(
-    channel: Channel,
-    onNavigate: (Screen) -> Unit,
-    tap: ChannelAction,
-    onMenu: () -> Unit,
-    isFolded: Boolean = false,
-    onFold: () -> Unit = {},
-): ChannelPresses = ChannelPresses(
-    if (channel.isGeneralChatOnly) stringResource(R.string.action_open_conversation) else tap.label(isFolded),
+fun channelPresses(channel: Channel, onNavigate: (Screen) -> Unit, tap: ChannelAction, onMenu: () -> Unit): ChannelPresses = ChannelPresses(
+    if (channel.isGeneralChatOnly) stringResource(R.string.action_open_conversation) else tap.label(),
     onClick = {
         when {
             channel.isGeneralChatOnly -> onNavigate(Conversation.Topic(channel.id, "").toScreen())
             tap == ChannelAction.TOPICS -> onNavigate(Screen.ChannelTopics(channel.id))
-            tap == ChannelAction.FEED -> onNavigate(Screen.Feed(Narrow.InChannel(channel.id), isFromList = true))
-            else -> onFold()
+            else -> onNavigate(Screen.Feed(Narrow.InChannel(channel.id), isFromList = true))
         }
     },
     stringResource(R.string.channel_menu),
@@ -385,10 +376,9 @@ fun Modifier.holdable(
 }
 
 @Composable
-private fun ChannelAction.label(isFolded: Boolean) = when (this) {
+private fun ChannelAction.label() = when (this) {
     ChannelAction.TOPICS -> stringResource(R.string.open_topic_list)
     ChannelAction.FEED -> stringResource(R.string.open_channel_feed)
-    ChannelAction.FOLD -> foldLabel(isFolded)
 }
 
 /** Tells TalkBack whether what's under this heading is folded away. */

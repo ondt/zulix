@@ -64,8 +64,8 @@ import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.home.ChannelAction
 import dev.ondt.zulix.ui.home.ChannelTapSettings
-import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.invite.InviteSheet
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.LogOutDialog
@@ -122,9 +122,9 @@ class SettingsViewModel @Inject constructor(
     fun setReadsOnlyWhole(isOn: Boolean) = markReads.setNeedsWhole(isOn)
 
     /** Null for a moment at startup. */
-    val channelTaps: StateFlow<ChannelTaps?> = channelTapSettings.taps
+    val channelTap: StateFlow<ChannelAction?> = channelTapSettings.tap
 
-    fun changeChannelTaps(change: (ChannelTaps) -> ChannelTaps) = channelTapSettings.change(change)
+    fun setChannelTap(tap: ChannelAction) = channelTapSettings.set(tap)
 
     fun retryRegistration() = pushRegistrar.requestRegistration(login.account.key)
 }

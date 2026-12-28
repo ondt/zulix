@@ -187,17 +187,17 @@ fun HomeScreen(
     TabQuestion(viewModel)
 }
 
-/** What touching a channel does in the lists, and what's folded in the Inbox. [onFold] folds or unfolds all it's given. */
+/** What a tap on a channel opens in the lists, and what's folded in the Inbox. [onFold] folds or unfolds all it's given. */
 @Immutable
-data class ChannelListState(val taps: ChannelTaps, val folded: Set<String>, val onFold: (Set<String>, Boolean) -> Unit)
+data class ChannelListState(val tap: ChannelAction, val folded: Set<String>, val onFold: (Set<String>, Boolean) -> Unit)
 
 /** Null for a moment at startup, so that the Inbox never shows rows and then folds them away. */
 @Composable
 private fun rememberChannelListState(viewModel: HomeViewModel): ChannelListState? {
-    val taps = viewModel.taps.collectAsStateWithLifecycle().value ?: return null
+    val tap = viewModel.tap.collectAsStateWithLifecycle().value ?: return null
     val folded = viewModel.folded.collectAsStateWithLifecycle().value ?: return null
-    return remember(taps, folded) {
-        ChannelListState(taps, folded, viewModel::setFolded)
+    return remember(tap, folded) {
+        ChannelListState(tap, folded, viewModel::setFolded)
     }
 }
 
@@ -479,7 +479,7 @@ private fun HomeList(
         state == null -> KeepSplashScreen()
         inboxList != null -> InboxTab(state, lists, inboxList, listPadding, onNavigate, onOpenView)
         view == HomeView.RECENT -> RecentList(listPadding, snackbar, onNavigate)
-        view == HomeView.CHANNELS -> ChannelsTab(state, lists.taps.channels, listPadding, onNavigate)
+        view == HomeView.CHANNELS -> ChannelsTab(state, lists.tap, listPadding, onNavigate)
         view == HomeView.DIRECT -> DirectTab(state, presence, listPadding, onNavigate)
         view == HomeView.PEOPLE -> PeopleTab(listPadding, onNavigate)
     }

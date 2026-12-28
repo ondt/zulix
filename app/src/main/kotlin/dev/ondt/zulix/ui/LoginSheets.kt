@@ -8,7 +8,6 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.SessionState
 import dev.ondt.zulix.ui.channel.ChannelSheet
 import dev.ondt.zulix.ui.feed.UserGroupSheet
-import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.home.ConversationSheet
 import dev.ondt.zulix.ui.home.HeldConversation
 import dev.ondt.zulix.ui.person.HasSheet
@@ -42,7 +41,7 @@ internal fun rememberOwnSheets(
 
             // These two go by what's unread.
             is HasSheet.InChannel -> login.session.state.collectAsStateWithLifecycle().value?.let {
-                ChannelSheet(shown.channelId, it, onNavigate, onDismiss, ChannelTaps.views)
+                ChannelSheet(shown.channelId, it, onNavigate, onDismiss)
             }
 
             is HasSheet.Talk -> login.session.state.collectAsStateWithLifecycle().value?.let {

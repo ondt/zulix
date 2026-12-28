@@ -51,11 +51,11 @@ import dev.ondt.zulix.ui.components.rowDetailsColor
 internal fun browsePresses(
     channel: Channel,
     realm: RealmState?,
-    taps: ChannelTaps,
+    tap: ChannelAction,
     onNavigate: (Screen) -> Unit,
     onMenu: () -> Unit,
 ): ChannelPresses {
-    val presses = channelPresses(channel, onNavigate, taps.channels, onMenu)
+    val presses = channelPresses(channel, onNavigate, tap, onMenu)
     val canRead = remember(channel, realm) { realm?.canRead(channel) != false }
     return if (canRead) presses else ChannelPresses(presses.longLabel, onMenu, presses.longLabel, onMenu)
 }

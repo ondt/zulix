@@ -991,7 +991,7 @@
     </plurals>
     <string name="channel_created">Created on <xliff:g id="date">%s</xliff:g>.</string>
     <string name="channel_created_by">Created by <xliff:g id="name">%1$s</xliff:g> on <xliff:g id="date">%2$s</xliff:g>.</string>
-    <string name="open_topic_list">Open topics</string>
+    <string name="open_topic_list">Open channel topics</string>
     <string name="state_collapsed">Collapsed</string>
     <string name="state_expanded">Expanded</string>
     <string name="new_topic">New topic</string>
@@ -2023,10 +2023,7 @@
     <string name="settings_after_switch_start">Same as when Zulix opens</string>
     <string name="settings_after_switch_tab">Stay on the same tab</string>
     <string name="settings_after_switch_last">Last open screen</string>
-    <string name="settings_channel_tap">Tapping a channel in the Channels tab</string>
-    <string name="settings_inbox_tap">Tapping a channel in the Inbox</string>
-    <string name="channel_tap_topics">Topic list</string>
-    <string name="channel_tap_fold">Collapse its topics</string>
+    <string name="settings_channel_tap">Tapping a channel</string>
     <string name="settings_emojiset">Emoji theme</string>
     <string name="settings_server">Zulip server, feature level <xliff:g id="level">%d</xliff:g></string>
     <string name="settings_log_out">Log out</string>

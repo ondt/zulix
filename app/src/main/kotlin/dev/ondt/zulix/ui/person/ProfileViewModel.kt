@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 class ProfileViewModel @AssistedInject constructor(
     @Assisted val userId: Int,
     shown: ShownLogin,
-    taps: ChannelTapSettings,
+    channelTap: ChannelTapSettings,
     private val unseenFailures: UnseenFailures,
 ) : ViewModel() {
     @AssistedFactory
@@ -44,7 +44,7 @@ class ProfileViewModel @AssistedInject constructor(
     val realm: StateFlow<RealmState?> = session.state
     val status: StateFlow<ConnectionStatus> = session.status
     val presence = session.presence
-    val taps = taps.taps
+    val tap = channelTap.tap
     val link: String = login.account.realmUrl.trimEnd('/') + "/#user/$userId"
 
     /** Null until the server has told. */

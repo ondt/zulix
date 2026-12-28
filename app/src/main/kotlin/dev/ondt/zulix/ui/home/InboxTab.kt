@@ -41,7 +41,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -133,7 +132,7 @@ internal fun InboxTab(
     val filter = viewModel.inboxFilter
     val menuFor = rememberSaveable { mutableStateOf<Int?>(null) }
     val held = rememberHeld()
-    SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, state.realm, onNavigate, onDismiss, ChannelTaps.views - lists.taps.inbox) }
+    SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, state.realm, onNavigate, onDismiss, ChannelAction.entries.toSet() - lists.tap) }
     val reader = countReader()
     SheetFor(held) { open, onDismiss -> ConversationSheet(open, state.realm, onNavigate, onDismiss) }
     if (viewModel.isInboxViewOpen) InboxViewSheet(state, lists, viewModel) { viewModel.isInboxViewOpen = false }
@@ -261,7 +260,7 @@ private fun LazyListScope.inboxRows(
                 val channel = rememberWhileSame(next) { it }
                 InboxChannelHeader(
                     channel,
-                    rows.lists.taps.inbox,
+                    rows.lists.tap,
                     isFolded,
                     animatedRow(),
                     onFold = { rows.lists.onFold(setOf(key), !isFolded) },
@@ -384,17 +383,14 @@ private fun InboxChannelHeader(
     onMenu: () -> Unit,
     onNavigate: (Screen) -> Unit,
 ) = MutedRow(item.channel.isMuted) {
-    val foldsByTap = tap == ChannelAction.FOLD && !item.channel.isGeneralChatOnly
     InboxHeader(
         item.channel.name,
         // TODO: Make the icon tappable, opening the channel's mute setting as on desktop. Parked until
         // muting and following are worked on as a feature.
         item.channel.shownVisibility,
-        modifier.then(if (foldsByTap) Modifier.foldState(isFolded) else Modifier)
-            .channelClickable(channelPresses(item.channel, onNavigate, tap, onMenu, isFolded, onFold)).markReadAction(onMarkRead),
+        modifier.channelClickable(channelPresses(item.channel, onNavigate, tap, onMenu)).markReadAction(onMarkRead),
         icon = { ChannelIcon(item.channel, size = 22.dp) },
-        // The arrow folds whatever the tap does.
-        arrow = { FoldArrow(isFolded, onFold.takeUnless { foldsByTap }, onMenu, isSpoken = !foldsByTap) },
+        arrow = { FoldArrow(isFolded, onFold, onMenu) },
     ) {
         MentionAndCount(item.hasMention, isMuted = item.countsOnlyMuted, onlyMuted = item.mentionsOnlyMuted) {
             UnreadCount(
@@ -438,28 +434,25 @@ private fun InboxHeader(
 }
 
 /**
- * Points down while folded and up otherwise. A tap on it folds whatever a tap on the row does, or it's only
- * a picture without [onFold]. [onHold] is what holding the row does. [isSpoken]: as a button of its own, where the row
- * doesn't offer it to TalkBack.
+ * Points down while folded and up otherwise. A tap on it folds, while one on the row opens the channel. [onHold] is what
+ * holding the row does.
  */
 @Composable
-private fun FoldArrow(isFolded: Boolean, onFold: (() -> Unit)?, onHold: () -> Unit, isSpoken: Boolean) {
+private fun FoldArrow(isFolded: Boolean, onFold: () -> Unit, onHold: () -> Unit) {
     val turn by animateFloatAsState(if (isFolded) 0f else 180f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "fold")
     val label = foldLabel(isFolded)
     val presses = remember { MutableInteractionSource() }
-    val touch = if (onFold == null) {
-        Modifier
-    } else {
-        Modifier.size(InboxRowHeight).then(if (isSpoken) Modifier.foldState(isFolded) else Modifier.clearAndSetSemantics {})
-            .onHold(onHold = onHold).clickable(presses, indication = null, onClickLabel = label, role = Role.Button, onClick = onFold)
-    }
-    Box(touch.padding(start = 6.dp), contentAlignment = Alignment.CenterStart) {
+    Box(
+        Modifier.size(InboxRowHeight).foldState(isFolded).onHold(onHold = onHold)
+            .clickable(presses, indication = null, onClickLabel = label, role = Role.Button, onClick = onFold).padding(start = 6.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
         AppIcon(
             R.drawable.ic_symbol_keyboard_arrow_down,
             Modifier.tapRipple(presses, PaddingValues(4.dp)).graphicsLayer { rotationZ = turn },
             markSize,
             rowIconColor,
-            label.takeIf { isSpoken },
+            label,
         )
     }
 }

@@ -55,7 +55,6 @@ import dev.ondt.zulix.ui.compose.isReordered
 import dev.ondt.zulix.ui.feed.UnreadNoteViewModel
 import dev.ondt.zulix.ui.home.AfterSwitch
 import dev.ondt.zulix.ui.home.ChannelAction
-import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.home.InboxIndentViewModel
 import dev.ondt.zulix.ui.home.OpeningChoices
 import dev.ondt.zulix.ui.home.OpeningViewModel
@@ -159,7 +158,7 @@ fun AppSettingsScreen(
     val searchStart by searchLooks.start.collectAsStateWithLifecycle()
     val profileLook by profileLooks.chosen.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
-    val channelTaps by viewModel.channelTaps.collectAsStateWithLifecycle()
+    val channelTap by viewModel.channelTap.collectAsStateWithLifecycle()
     val switchMotion by switchMotions.chosen.collectAsStateWithLifecycle()
     val resolvedCheck by resolvedChecks.place.collectAsStateWithLifecycle()
     val newMessageLayout by newMessageLayouts.chosen.collectAsStateWithLifecycle()
@@ -186,8 +185,8 @@ fun AppSettingsScreen(
         feedLooks::choose,
         counterLook,
         counterLooks::choose,
-        channelTaps ?: ChannelTaps(),
-        viewModel::changeChannelTaps,
+        channelTap ?: ChannelAction.TOPICS,
+        viewModel::setChannelTap,
         switchMotion,
         switchMotions::choose,
         resolvedCheck,
@@ -247,8 +246,8 @@ fun AppSettingsContent(
     onChooseFeedLook: (FeedLook) -> Unit = {},
     counterLook: CounterLook = CounterLook.STEP,
     onChooseCounterLook: (CounterLook) -> Unit = {},
-    channelTaps: ChannelTaps = ChannelTaps(),
-    onChangeChannelTaps: ((ChannelTaps) -> ChannelTaps) -> Unit = {},
+    channelTap: ChannelAction = ChannelAction.TOPICS,
+    onSetChannelTap: (ChannelAction) -> Unit = {},
     switchMotion: SwitchMotion = SwitchMotion.SLIDE,
     onChooseSwitchMotion: (SwitchMotion) -> Unit = {},
     resolvedCheck: ResolvedCheck = ResolvedCheck.AT_END,
@@ -343,12 +342,7 @@ fun AppSettingsContent(
         )
         FeedLookRow(feedLook, onChooseFeedLook)
         CounterLookRow(counterLook, onChooseCounterLook)
-        ChannelTapRow(R.string.settings_channel_tap, channelTaps.channels, ChannelTaps.inChannels, AppSetting.CHANNEL_TAP) { tap ->
-            onChangeChannelTaps { it.copy(channels = tap) }
-        }
-        ChannelTapRow(R.string.settings_inbox_tap, channelTaps.inbox, ChannelTaps.inInbox) { tap ->
-            onChangeChannelTaps { it.copy(inbox = tap) }
-        }
+        ChannelTapRow(channelTap, onSetChannelTap)
         SwitchMotionRow(switchMotion, onChooseSwitchMotion)
         ResolvedCheckRow(resolvedCheck, onSetResolvedCheck)
         NewMessageLayoutRow(newMessageLayout, onChooseNewMessageLayout)
@@ -567,15 +561,23 @@ private fun LinkBrowserRow(selected: LinkBrowser, onSelect: (LinkBrowser) -> Uni
     icon = R.drawable.ic_symbol_open_in_new,
 )
 
-/** What a tap on a channel does in one of the two lists of channels. */
+/** What a tap on a channel opens, in every list of channels. */
 @Composable
-private fun ChannelTapRow(
-    title: Int,
-    selected: ChannelAction,
-    choices: List<ChannelAction>,
-    setting: AppSetting? = null,
-    onSelect: (ChannelAction) -> Unit,
-) = DialogChoiceRow(stringResource(title), selected, choices, { stringResource(it.title) }, onSelect, setting = setting)
+private fun ChannelTapRow(selected: ChannelAction, onSelect: (ChannelAction) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.settings_channel_tap),
+    selected,
+    ChannelAction.entries,
+    name = {
+        stringResource(
+            when (it) {
+                ChannelAction.TOPICS -> R.string.channel_topic_list
+                ChannelAction.FEED -> R.string.channel_feed
+            },
+        )
+    },
+    onSelect,
+    setting = AppSetting.CHANNEL_TAP,
+)
 
 /** The same for how feeds look. */
 @Composable
@@ -783,13 +785,6 @@ internal fun <T> DialogChoiceRow(
         }
     }
 }
-
-private val ChannelAction.title
-    get() = when (this) {
-        ChannelAction.TOPICS -> R.string.channel_tap_topics
-        ChannelAction.FEED -> R.string.channel_feed
-        ChannelAction.FOLD -> R.string.channel_tap_fold
-    }
 
 // endregion
 

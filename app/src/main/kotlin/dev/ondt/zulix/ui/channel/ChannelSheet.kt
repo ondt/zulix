@@ -86,7 +86,7 @@ internal fun ChannelSheet(
     realm: RealmState,
     onNavigate: (Screen) -> Unit,
     onDismiss: () -> Unit,
-    views: Set<ChannelAction>,
+    views: Set<ChannelAction> = ChannelAction.entries.toSet(),
     viewModel: ChannelSheetViewModel = hiltViewModel(),
 ) {
     val channel = realm.channel(channelId)

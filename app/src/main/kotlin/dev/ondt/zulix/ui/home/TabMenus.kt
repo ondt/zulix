@@ -151,9 +151,9 @@ private fun directUnreadOnly(show: () -> Unit, viewModel: DirectViewModel = hilt
 @Composable
 private fun channelActions(viewModel: HomeViewModel, state: HomeUiState?, onNavigate: (Screen) -> Unit): List<MenuAction> {
     val ids by viewModel.lastChannels.collectAsStateWithLifecycle()
-    val taps = viewModel.taps.collectAsStateWithLifecycle().value ?: return emptyList()
+    val tap = viewModel.tap.collectAsStateWithLifecycle().value ?: return emptyList()
     return state?.realm?.lastChannels(ids).orEmpty().map { channel ->
-        val presses = channelPresses(channel, onNavigate, taps.channels, onMenu = {})
+        val presses = channelPresses(channel, onNavigate, tap, onMenu = {})
         MenuAction(channel, group = 1, presses.onClick)
     }
 }

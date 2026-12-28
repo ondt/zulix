@@ -70,7 +70,7 @@ class HomeViewModel @Inject constructor(
     homeTabs: HomeTabs,
     private val inboxSettings: InboxSettings,
     private val failures: UnseenFailures,
-    channelTaps: ChannelTapSettings,
+    channelTap: ChannelTapSettings,
     private val openingSettings: OpeningSettings,
     private val states: HomeStates,
     channels: LastChannels,
@@ -147,7 +147,7 @@ class HomeViewModel @Inject constructor(
     }
 
     /** What touching a channel does. Null for a moment at startup, as is [folded]. */
-    val taps: StateFlow<ChannelTaps?> = channelTaps.taps
+    val tap: StateFlow<ChannelAction?> = channelTap.tap
 
     /** What's folded in the Inbox, see [InboxSettings.folded]. */
     val folded: StateFlow<Set<String>?> = inboxSettings.folded(login.account, viewModelScope)

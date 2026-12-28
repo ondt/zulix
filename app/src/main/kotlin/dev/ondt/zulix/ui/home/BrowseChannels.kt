@@ -113,7 +113,7 @@ class BrowseChannelsViewModel @AssistedInject constructor(
     @Assisted screen: Screen.BrowseChannels,
     shown: ShownLogin,
     private val settings: TabFilterSettings,
-    channelTaps: ChannelTapSettings,
+    channelTap: ChannelTapSettings,
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -123,7 +123,7 @@ class BrowseChannelsViewModel @AssistedInject constructor(
     private val login = shown.get()
     val realm: StateFlow<RealmState?> = login.session.state
     val status: StateFlow<ConnectionStatus> = login.session.status
-    val taps: StateFlow<ChannelTaps?> = channelTaps.taps
+    val tap: StateFlow<ChannelAction?> = channelTap.tap
 
     /** While you're editing it, the field is in the top bar's place. It stays there as long as it has text. */
     val filter = ListFilter()
@@ -211,7 +211,7 @@ fun BrowseChannelsScreen(
     val realm by viewModel.realm.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val saved by viewModel.view.collectAsStateWithLifecycle()
-    val taps by viewModel.taps.collectAsStateWithLifecycle()
+    val tap by viewModel.tap.collectAsStateWithLifecycle()
     val view = saved ?: BrowseView()
     val menuFor = rememberSaveable { mutableStateOf<Int?>(null) }
     val focusManager = LocalFocusManager.current
@@ -227,7 +227,7 @@ fun BrowseChannelsScreen(
     }
     val mark = rememberEnterMark(query)
     val presses = @Composable { channel: Channel ->
-        browsePresses(channel, known, taps ?: ChannelTaps(), open) { menuFor.value = channel.id }
+        browsePresses(channel, known, tap ?: ChannelAction.TOPICS, open) { menuFor.value = channel.id }
     }
     Scaffold(
         topBar = {
@@ -251,7 +251,7 @@ fun BrowseChannelsScreen(
             )
         }
     }
-    known?.let { SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, it, open, onDismiss, ChannelTaps.views) } }
+    known?.let { SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, it, open, onDismiss) } }
 }
 
 /**

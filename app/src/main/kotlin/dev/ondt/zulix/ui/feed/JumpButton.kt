@@ -67,7 +67,6 @@ import dev.ondt.zulix.ui.components.FloatingNote
 import dev.ondt.zulix.ui.components.onHold
 import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.topicNameText
-import dev.ondt.zulix.ui.home.ChannelTaps
 import dev.ondt.zulix.ui.home.ConversationSheet
 import dev.ondt.zulix.ui.home.HeldConversation
 import dev.ondt.zulix.ui.home.conversationTitle
@@ -216,7 +215,7 @@ internal fun JumpButton(
     )
     when (val narrow = held) {
         is Narrow.InConversation -> ConversationSheet(HeldConversation(narrow.conversation, null), realm, onNavigate, { held = null })
-        is Narrow.InChannel -> ChannelSheet(narrow.channelId, realm, onNavigate, { held = null }, ChannelTaps.views)
+        is Narrow.InChannel -> ChannelSheet(narrow.channelId, realm, onNavigate, { held = null })
         else -> Unit
     }
 }
