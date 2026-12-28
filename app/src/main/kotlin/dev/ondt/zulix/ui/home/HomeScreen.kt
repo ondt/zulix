@@ -514,9 +514,9 @@ private const val MAX_BADGE_FONT_SCALE = 1.3f
 private val BadgeShift = 16.dp
 
 @Composable
-private fun CountBadge(count: Int, isDot: Boolean) {
+private fun CountBadge(count: Int, isDot: Boolean, modifier: Modifier = Modifier) {
     if (count > 0 && isDot) {
-        Badge(containerColor = ZulixTheme.colors.tabCounter)
+        Badge(modifier, containerColor = ZulixTheme.colors.tabCounter)
     } else if (count > 0) {
         // With large text it grows less than that and moves out, so that its icon can still be seen.
         val density = LocalDensity.current
@@ -526,7 +526,8 @@ private fun CountBadge(count: Int, isDot: Boolean) {
             Badge(
                 Modifier
                     .wrapContentWidth(Alignment.Start, unbounded = true)
-                    .offset(x = BadgeShift * (fontScale - 1).coerceAtLeast(0f)),
+                    .offset(x = BadgeShift * (fontScale - 1).coerceAtLeast(0f))
+                    .then(modifier),
                 containerColor = ZulixTheme.colors.tabCounter,
                 contentColor = ZulixTheme.colors.tabCounterDigits,
             ) {
@@ -588,9 +589,14 @@ private fun HomeNavigation(
                                 BadgedBox(
                                     badge = {
                                         if (!isMore) {
+                                            val count = state.unreadIn(tab)
                                             CountBadge(
-                                                state.unreadIn(tab),
+                                                count,
                                                 state.hidesCount(tab),
+                                                // The open list of direct messages has the row itself.
+                                                Modifier.growsWithNew(
+                                                    count.takeIf { state != null && tab.highlightsNew && tab != selected },
+                                                ),
                                             )
                                         } else if (organizations?.list?.hasNews == true) {
                                             NewsDot(R.string.organization_news)
@@ -692,7 +698,14 @@ private fun MoreTab(
                             UnreadCount(it.starred.size, description = R.plurals.starred_count)
                         }
 
-                        else -> UnreadCount(state.unreadIn(view), isDot = state.hidesCount(view))
+                        else -> {
+                            val count = state.unreadIn(view)
+                            UnreadCount(
+                                count,
+                                Modifier.growsWithNew(count.takeIf { state != null && view.highlightsNew }),
+                                isDot = state.hidesCount(view),
+                            )
+                        }
                     }
                 },
             )

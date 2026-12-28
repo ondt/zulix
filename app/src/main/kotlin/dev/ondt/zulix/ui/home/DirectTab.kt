@@ -17,6 +17,7 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -168,6 +169,8 @@ internal fun DirectTab(
     }
     val held = rememberHeld()
     val reader = countReader()
+    val news = remember(viewModel) { NewDirect() }
+    LaunchedEffect(news, state.direct) { news.update(state.direct) }
     val hold = { conversation: Conversation -> held.value = HeldConversation(conversation, messageId = null) }
     WhenTabIsLeft(viewModel::onLeft)
 
@@ -175,15 +178,17 @@ internal fun DirectTab(
     fun Found(next: ConversationRow, shapes: ListItemShapes) {
         val row = rememberWhileSame(next) { it }
         val time = row.lastMessageAt?.let { recentTime(it, now, use24Hour) }
-        DirectRow(
-            row,
-            realmOfRows,
-            time,
-            shapes,
-            presenceOf,
-            onHold = { hold(row.conversation) },
-            onMarkRead = { reader.read(row.conversation) },
-        ) { open(row.conversation) }
+        HighlightedRow(row.conversation, news, shapes) {
+            DirectRow(
+                row,
+                realmOfRows,
+                time,
+                shapes,
+                presenceOf,
+                onHold = { hold(row.conversation) },
+                onMarkRead = { reader.read(row.conversation) },
+            ) { open(row.conversation) }
+        }
     }
 
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
