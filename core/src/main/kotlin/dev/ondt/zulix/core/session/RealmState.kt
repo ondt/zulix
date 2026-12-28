@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.content.Linkifier
 import dev.ondt.zulix.core.model.AccountRules
 import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.BotRules
+import dev.ondt.zulix.core.model.CallProvider
 import dev.ondt.zulix.core.model.CallSettings
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ChannelFolder
@@ -388,7 +389,17 @@ data class RealmState(
                 guestWarning = guestWarning,
                 onboardingSteps = onboardingSteps.mapTo(LinkedHashSet()) { it.name },
                 gifs = gifSettings(),
-                calls = CallSettings(callProvider, jitsiUrl, serverJitsiUrl),
+                calls = CallSettings(
+                    callProvider,
+                    jitsiUrl,
+                    serverJitsiUrl,
+                    setOfNotNull(
+                        CallProvider.ZOOM.takeIf { hasZoom },
+                        CallProvider.WEBEX.takeIf { hasWebex },
+                        CallProvider.GOOGLE_MEET.takeIf { hasGoogleMeet },
+                    ),
+                    isGoogleMeetInternal,
+                ),
                 typingTimes = TypingTimes(
                     typingRepeatMilliseconds.milliseconds,
                     typingStopMilliseconds.milliseconds,
@@ -666,6 +677,8 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
     is Event.RealmPlaygrounds -> copy(codePlaygrounds = event.playgrounds.map { it.toCodePlayground() })
 
     is Event.OnboardingSteps -> copy(onboardingSteps = event.steps.mapTo(LinkedHashSet()) { it.name })
+
+    is Event.CallAccountChanged -> CallProvider.ofEvent(event.type)?.let { copy(calls = calls.withAccount(it, event.isConnected)) } ?: this
 
     is Event.RealmLinkifiers -> copy(linkifiers = event.linkifiers.map { it.toLinkifier() })
 

@@ -53,6 +53,7 @@ import dev.ondt.zulix.ui.components.UnfinishedForms
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.feed.EmojiChoices
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -72,6 +73,7 @@ class MessageBoxParts(
     /** Has the server send a message to a conversation later. */
     val schedule: suspend (Conversation, String, Instant) -> Unit,
     val api: ZulipApi,
+    val realm: StateFlow<RealmState?>,
     val gifs: GifApi,
     /** For what's typed in the box's sheets. */
     val forms: UnfinishedForms.OfAccount,
@@ -110,8 +112,11 @@ internal fun MessageBoxOrPreview(
             val conversion = PasteConversion(realm, huge.pasted, huge.html, text.field.writing, text.uploads.realmUrl)
             parts.scope.launch { text.paste(conversion.await() ?: huge.pasted) }
         }
+        val email = parts.api.credentials.email
         // The others offer to change the text.
-        Notices(notices + others.takeIf { !use.isReadOnly }.orEmpty() + listOfNotNull(callNotice(text, parts.api.credentials.email)))
+        Notices(
+            notices + others.takeIf { !use.isReadOnly }.orEmpty() + listOfNotNull(callNotice(text, email, realm.calls.isGoogleInternal)),
+        )
         recipient()
     }
     val keyboard = LocalSoftwareKeyboardController.current

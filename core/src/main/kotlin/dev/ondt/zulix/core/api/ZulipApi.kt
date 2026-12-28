@@ -1369,7 +1369,7 @@ class ZulipApi(
             "user_settings", "typing", "typing_edit_message", "reaction", "realm_emoji", "user_group", "submessage", "alert_words", "realm",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields",
             "scheduled_messages", "saved_snippets", "onboarding_steps", "attachment", "device", "presence",
-            "invites_changed", "default_streams", "restart",
+            "invites_changed", "default_streams", "has_zoom_token", "has_webex_token", "has_google_meet_token", "restart",
         )
         private val FETCH_TYPES = listOf(
             "message", "update_message_flags", "subscription", "channel_folders",
@@ -1377,7 +1377,7 @@ class ZulipApi(
             "realm_emoji", "starred_messages", "realm_user_groups", "alert_words",
             "user_status", "realm_playgrounds", "realm_linkifiers", "reminders", "custom_profile_fields", "stop_words",
             "scheduled_messages", "saved_snippets", "onboarding_steps", "tenor", "klipy", "giphy", "device",
-            "default_streams",
+            "default_streams", "video_calls",
         )
     }
 }

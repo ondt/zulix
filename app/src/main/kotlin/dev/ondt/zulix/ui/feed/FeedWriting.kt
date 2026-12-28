@@ -187,6 +187,7 @@ class FeedWriting(
             ::preview,
             ::schedule,
             session.api,
+            session.state,
             gifs,
             forms,
             newRequest,

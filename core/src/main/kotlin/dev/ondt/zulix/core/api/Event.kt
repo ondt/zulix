@@ -249,6 +249,10 @@ sealed interface Event {
     @Serializable
     data class OnboardingSteps(@SerialName("onboarding_steps") val steps: List<ApiOnboardingStep> = emptyList()) : Event
 
+    /** Your account at a provider of calls was connected or disconnected. The [type] says which, such as "has_zoom_token". */
+    @Serializable
+    data class CallAccountChanged(val type: String, @SerialName("value") val isConnected: Boolean) : Event
+
     /** The organization's linkifiers changed: always the whole list. */
     @Serializable
     data class RealmLinkifiers(@SerialName("realm_linkifiers") val linkifiers: List<ApiLinkifier> = emptyList()) : Event
@@ -396,6 +400,7 @@ sealed interface Event {
                 "realm_playgrounds" to null -> RealmPlaygrounds.serializer()
                 "onboarding_steps" to null -> OnboardingSteps.serializer()
                 "realm_linkifiers" to null -> RealmLinkifiers.serializer()
+                "has_zoom_token" to null, "has_webex_token" to null, "has_google_meet_token" to null -> CallAccountChanged.serializer()
                 "realm" to "update", "realm" to "update_dict" -> RealmUpdated.serializer()
                 "reminders" to "add" -> RemindersAdded.serializer()
                 "reminders" to "remove" -> ReminderRemoved.serializer()
