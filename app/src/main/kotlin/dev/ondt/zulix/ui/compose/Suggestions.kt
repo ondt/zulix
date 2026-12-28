@@ -467,7 +467,7 @@ private fun ChannelItem(
     content: @Composable () -> Unit,
 ) = Item(onClick, takesEnter, held = held, lead = { Symbol { ChannelIcon(channel, size = 20.dp) } }, end = end, content = content)
 
-/** An emoji with its name, which has [typed] in bold. */
+/** An emoji with its name, which has [typed] in bold, and spaces for its underscores as in the web app. */
 @Composable
 internal fun EmojiRow(
     emoji: Emoji,
@@ -477,7 +477,7 @@ internal fun EmojiRow(
     container: Color = itemColor(),
     onClick: () -> Unit,
 ) = Item(onClick, takesEnter, container = container, lead = { EmojiView(emoji, realm, EmojiSize) }) {
-    Line(emoji.name.marked(typed.trim().replace(' ', '_')))
+    Line(emoji.name.replace('_', ' ').marked(typed.trim().replace('_', ' ')))
 }
 
 /** Zulip's name for code without colors. */
