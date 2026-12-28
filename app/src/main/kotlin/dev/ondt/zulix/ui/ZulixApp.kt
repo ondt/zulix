@@ -138,6 +138,9 @@ import dev.ondt.zulix.ui.media.ViewerTheme
 import dev.ondt.zulix.ui.move.MoveMessagesScreen
 import dev.ondt.zulix.ui.newconversation.NewConversationScreen
 import dev.ondt.zulix.ui.newconversation.NewTopicScreen
+import dev.ondt.zulix.ui.notices.AccountNotices
+import dev.ondt.zulix.ui.notices.AccountNoticesViewModel
+import dev.ondt.zulix.ui.notices.LocalAccountNotices
 import dev.ondt.zulix.ui.organizations.LeftNote
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.LocalWayBack
@@ -654,6 +657,8 @@ private fun LoggedInApp(
     }
 
     val nextUnread = hiltViewModel<NextUnreadViewModel>(owner)
+    val noticesModel = hiltViewModel<AccountNoticesViewModel>(owner)
+    val notices = remember(noticesModel) { if (bubble == null) AccountNotices(noticesModel, ::navigate) else null }
     val trail = if (bubble == null) rememberConversationTrail(backStack, nextUnread, ::navigate, ::back) else null
     val side = trail?.let { rememberConversationSwipe(backStack, it, nextUnread) }
 
@@ -771,6 +776,7 @@ private fun LoggedInApp(
             LocalSideSwipe provides side,
             LocalConversationTrail provides trail,
             LocalStartup provides startup,
+            LocalAccountNotices provides notices,
             LocalDebugOptions provides debugOptions,
             LocalHasNameLinks provides hasNameLinks,
             LocalNewestInTopic provides rememberNewestInTopic(state.session),
@@ -1036,7 +1042,7 @@ private fun LoggedInApp(
                             entry<Screen.Settings>(metadata = Kept.metadata) { SettingsScreen(::back, ::navigate) }
                             entry<Screen.Statistics> { StatisticsScreen(::back) }
                             entry<Screen.AccountSettings> { AccountSettingsScreen(::back, ::navigate) }
-                            entry<Screen.EditProfile> { EditProfileScreen(::back) }
+                            entry<Screen.EditProfile> { EditProfileScreen(it.showsMissing, ::back) }
                             entry<Screen.LoginSettings> { LoginSettingsScreen(::back) }
                             entry<Screen.Uploads> { UploadsScreen(::back, ::navigate) }
                             entry<Screen.Bots> { BotsScreen(::back, ::navigate) }

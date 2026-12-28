@@ -93,6 +93,8 @@ import dev.ondt.zulix.ui.components.shownVisibility
 import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.feed.rememberRealmWithoutChannels
 import dev.ondt.zulix.ui.feed.rememberWhileSame
+import dev.ondt.zulix.ui.notices.noticeItem
+import dev.ondt.zulix.ui.notices.rememberNotice
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.flow.StateFlow
@@ -150,10 +152,11 @@ internal fun InboxTab(
     val presenceOf: (User) -> PresenceStatus? = remember(current) { { current?.value?.of(it) } }
     SheetFor(held) { open, onDismiss -> ConversationSheet(open, state.realm, onNavigate, onDismiss) }
     if (viewModel.isInboxViewOpen) InboxViewSheet(state, lists, viewModel) { viewModel.isInboxViewOpen = false }
+    val notice = rememberNotice()
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
         InboxFilterStrip(state.inboxView, viewModel)
         if (inbox.isEmpty && found == null && !view.isNarrowed) {
-            InboxEmpty(state.inboxHidesMuted, onView = { viewModel.isInboxViewOpen = true }) { onOpenView(HomeView.RECENT) }
+            InboxEmpty(notice, state.inboxHidesMuted, onView = { viewModel.isInboxViewOpen = true }) { onOpenView(HomeView.RECENT) }
             return@Column
         }
         val current by rememberUpdatedState(state)
@@ -176,6 +179,7 @@ internal fun InboxTab(
         }
         // Not read in the rows below, which are only made again when what they capture changes.
         val isWelcomedBack = viewModel.isWelcomedBack.collectAsStateWithLifecycle().value
+        val shownNotice = notice?.takeUnless { it.isDone }
         ShowAtTop(listState, isWelcomedBack)
         FilteredColumn(
             view to found?.query,
@@ -190,6 +194,8 @@ internal fun InboxTab(
                 item(key = "welcome back", contentType = "welcome back") {
                     WelcomeBackCard(current.realm, { viewModel.asked = Question.MARK_ALL_READ }, viewModel::endWelcome, animatedRow())
                 }
+            } else if (found == null) {
+                noticeItem(shownNotice, Modifier.padding(top = 4.dp))
             }
             if (inbox.isEmpty) {
                 emptyItem(isAtTop = true) {

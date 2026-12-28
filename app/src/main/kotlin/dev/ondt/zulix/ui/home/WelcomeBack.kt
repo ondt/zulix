@@ -38,8 +38,14 @@ class WelcomeBack @Inject constructor(stores: ChoiceStores) {
     private val store = stores[ChoiceFile.OPENING]
     private val offered = MutableStateFlow<Set<AccountKey>>(emptySet())
 
+    /** Those that may get it once it's known what came meanwhile. */
+    private val awaited = MutableStateFlow<Set<AccountKey>>(emptySet())
+
     /** Stays, once offered, until [end], so that the list below it doesn't move by itself. */
     fun isOffered(account: AccountKey): Flow<Boolean> = offered.map { account in it }
+
+    /** Whether it's offered or may be in a moment. */
+    fun isExpected(account: AccountKey): Boolean = account in offered.value || account in awaited.value
 
     fun end(account: AccountKey) = offered.update { it - account }
 
@@ -52,11 +58,16 @@ class WelcomeBack @Inject constructor(stores: ChoiceStores) {
         val since = now - AWAY
         if (last == null || last > since) return
         val session = login.session
-        session.store.caughtUpFlow.first { it }
-        val realm = session.state.value ?: return
-        val readElsewhere = session.store.newest.value.orEmpty().values
-            .any { it.isRead && it.senderId != realm.selfUserId && it.sentAt > since }
-        if (realm.unreads.ids.size > MANY_UNREAD && !readElsewhere) offered.update { it + account }
+        awaited.update { it + account }
+        try {
+            session.store.caughtUpFlow.first { it }
+            val realm = session.state.value ?: return
+            val readElsewhere = session.store.newest.value.orEmpty().values
+                .any { it.isRead && it.senderId != realm.selfUserId && it.sentAt > since }
+            if (realm.unreads.ids.size > MANY_UNREAD && !readElsewhere) offered.update { it + account }
+        } finally {
+            awaited.update { it - account }
+        }
     }
 
     /** Zulix is open with [account] now, or was until now. */

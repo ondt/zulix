@@ -210,8 +210,8 @@ sealed interface Screen : NavKey {
     /** Settings saved in the Zulip account, which other Zulip apps share. */
     @Serializable data object AccountSettings : Screen
 
-    /** Your name, picture and what else others see about you. */
-    @Serializable data object EditProfile : Screen
+    /** Your name, picture and what else others see about you. Scrolled to the first required field that's empty if it [showsMissing] ones. */
+    @Serializable data class EditProfile(val showsMissing: Boolean = false) : Screen
 
     /** Your email address, password and API key, and the end of the account. */
     @Serializable data object LoginSettings : Screen

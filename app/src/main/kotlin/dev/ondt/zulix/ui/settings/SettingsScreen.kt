@@ -384,7 +384,8 @@ internal fun SettingsPage(
     onBack: () -> Unit,
     snackbar: SnackbarHostState? = null,
     actions: @Composable RowScope.() -> Unit = {},
-    at: AppSetting? = null,
+    /** What it opens at, whose row is an [AskedSettingRow]. */
+    at: Any? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scroll = rememberScrollState()

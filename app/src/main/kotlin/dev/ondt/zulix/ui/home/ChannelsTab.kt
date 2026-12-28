@@ -79,6 +79,8 @@ import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
 import dev.ondt.zulix.ui.feed.rememberWhileSame
+import dev.ondt.zulix.ui.notices.noticeItem
+import dev.ondt.zulix.ui.notices.rememberNotice
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
@@ -225,6 +227,9 @@ internal fun ChannelsTab(
         SubscribedRow(row, tap, shapes, hidesCounts, open, onMenu) { reader.read(row.channel, row.counted) }
     }
 
+    val notice = rememberNotice()
+    // Not read in the list below, which is only made again when what it captures changes.
+    val shownNotice = notice?.takeUnless { it.isDone }
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
         ChannelsFilterStrip(realm, filters, folder, viewModel)
         FilteredColumn(
@@ -234,6 +239,7 @@ internal fun ChannelsTab(
             listState,
             PaddingValues(top = 4.dp, bottom = listPadding.calculateBottomPadding()),
         ) {
+            if (query.isEmpty()) noticeItem(shownNotice)
             if (subscribed.groups.isEmpty()) {
                 emptyItem(isAtTop = query.isNotEmpty() || filters != ChannelFilters()) {
                     when {

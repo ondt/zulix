@@ -26,49 +26,68 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.notices.NoticePart
+import dev.ondt.zulix.ui.notices.OpenNotice
 
 /** What's behind the icon of the empty Inbox. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val EmptyInboxShape = MaterialShapes.Cookie9Sided
 
-/** Nothing unread. The web app's empty Inbox (inbox_no_unreads.hbs) has the same way out as a link. */
+/** Nothing unread, with the [notice] above it. The web app's empty Inbox (inbox_no_unreads.hbs) has the same way out as a link. */
 @Composable
-internal fun InboxEmpty(hidesMuted: Boolean, onView: () -> Unit, onRecent: () -> Unit) = BoxWithConstraints(
+internal fun InboxEmpty(notice: OpenNotice?, hidesMuted: Boolean, onView: () -> Unit, onRecent: () -> Unit) = BoxWithConstraints(
     Modifier.fillMaxSize().imePadding(),
 ) {
     // In landscape, one below the other would be taller than the screen.
     val isBeside = maxWidth > maxHeight && maxHeight < 320.dp
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(
-            horizontal = 32.dp,
-            vertical = 16.dp,
-        ),
-        Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        Alignment.CenterHorizontally,
-    ) {
-        if (isBeside) {
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                InboxPicture()
-                Column(Modifier.weight(1f, fill = false), Arrangement.spacedBy(12.dp)) { TitleAndRecent(onRecent) }
-            }
-        } else {
-            InboxPicture()
-            TitleAndRecent(onRecent, Modifier.padding(top = 8.dp))
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), LastInMiddle) {
+        // One part also without a notice, so that the last one stays the last.
+        Column { NoticePart(notice, Modifier.padding(top = 4.dp)) }
+        NothingUnread(isBeside, hidesMuted, onView, onRecent)
+    }
+}
+
+/** Puts the last part in the middle of what the ones above it leave free. */
+private val LastInMiddle = object : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        var top = 0
+        for (index in sizes.indices) {
+            if (index == sizes.lastIndex) top += (totalSize - top - sizes[index]).coerceAtLeast(0) / 2
+            outPositions[index] = top
+            top += sizes[index]
         }
-        if (hidesMuted) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    stringResource(R.string.hides_muted),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                )
-                TextAction(stringResource(R.string.recent_view), onView)
-            }
+    }
+}
+
+@Composable
+private fun NothingUnread(isBeside: Boolean, hidesMuted: Boolean, onView: () -> Unit, onRecent: () -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp),
+    Arrangement.spacedBy(12.dp),
+    Alignment.CenterHorizontally,
+) {
+    if (isBeside) {
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            InboxPicture()
+            Column(Modifier.weight(1f, fill = false), Arrangement.spacedBy(12.dp)) { TitleAndRecent(onRecent) }
+        }
+    } else {
+        InboxPicture()
+        TitleAndRecent(onRecent, Modifier.padding(top = 8.dp))
+    }
+    if (hidesMuted) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                stringResource(R.string.hides_muted),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+            TextAction(stringResource(R.string.recent_view), onView)
         }
     }
 }

@@ -64,7 +64,7 @@ internal fun personActions(
         }
         if (user == null) return@buildList
         if (isYou) {
-            add(R.string.profile_edit, R.string.profile_edit_short, R.drawable.ic_symbol_edit) { onNavigate(Screen.EditProfile) }
+            add(R.string.profile_edit, R.string.profile_edit_short, R.drawable.ic_symbol_edit) { onNavigate(Screen.EditProfile()) }
             return@buildList
         }
         val mention = realm.mention(userId, isSilent = !user.isActive)

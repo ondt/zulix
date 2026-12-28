@@ -74,7 +74,9 @@ fun ProfileScreen(
             TopAppBar(
                 title = {},
                 navigationIcon = { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
-                actions = { if (user != null) ProfileMenu(user.id == realm.selfUserId, viewModel.link) { onNavigate(Screen.EditProfile) } },
+                actions = {
+                    if (user != null) ProfileMenu(user.id == realm.selfUserId, viewModel.link) { onNavigate(Screen.EditProfile()) }
+                },
             )
         },
     ) { padding ->

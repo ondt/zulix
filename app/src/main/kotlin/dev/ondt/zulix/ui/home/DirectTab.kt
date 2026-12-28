@@ -78,6 +78,8 @@ import dev.ondt.zulix.ui.components.rowIconColor
 import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.rememberRealmOfRows
 import dev.ondt.zulix.ui.feed.rememberWhileSame
+import dev.ondt.zulix.ui.notices.noticeItem
+import dev.ondt.zulix.ui.notices.rememberNotice
 import dev.ondt.zulix.ui.rememberNow
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.toScreen
@@ -191,6 +193,9 @@ internal fun DirectTab(
         }
     }
 
+    val notice = rememberNotice()
+    // Not read in the list below, which is only made again when what it captures changes.
+    val shownNotice = notice?.takeUnless { it.isDone }
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
         DirectFilterStrip(filters, viewModel)
         FilteredColumn(
@@ -201,6 +206,7 @@ internal fun DirectTab(
             listState,
             PaddingValues(top = 4.dp, bottom = listPadding.calculateBottomPadding()),
         ) {
+            if (query.isEmpty()) noticeItem(shownNotice)
             if (rows.isEmpty()) {
                 emptyItem(isAtTop = state.direct.isNotEmpty() || query.isNotEmpty()) {
                     when {

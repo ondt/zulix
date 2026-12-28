@@ -87,7 +87,7 @@ private object WebAppPlaces {
 
         "settings" -> when (place.getOrNull(1)) {
             null, "" -> Screen.Settings
-            "profile" -> Screen.EditProfile
+            "profile" -> Screen.EditProfile()
             "account-and-privacy" -> Screen.AccountSettings
             "preferences" -> Screen.Preferences
             "notifications" -> Screen.NotificationSettings

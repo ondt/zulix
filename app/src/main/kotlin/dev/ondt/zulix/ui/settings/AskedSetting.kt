@@ -28,9 +28,9 @@ enum class AppSetting {
     CHANNEL_TAP,
 }
 
-/** The [setting] a page opened at. The page scrolls to its row once, which pulses then. */
+/** The [setting] a page opened at, an [AppSetting] or a field of the profile. The page scrolls to its row once, which pulses then. */
 @Stable
-internal class AskedSetting(val setting: AppSetting, private val scroll: ScrollState, isNew: Boolean) {
+internal class AskedSetting(val setting: Any, private val scroll: ScrollState, isNew: Boolean) {
     /** The part of the screen that the page scrolls in. */
     var page: LayoutCoordinates? = null
 
@@ -51,7 +51,7 @@ internal val LocalAskedSetting = compositionLocalOf<AskedSetting?> { null }
 
 /** Null if the page just opens at its top. */
 @Composable
-internal fun rememberAskedSetting(setting: AppSetting?, scroll: ScrollState): AskedSetting? {
+internal fun rememberAskedSetting(setting: Any?, scroll: ScrollState): AskedSetting? {
     if (setting == null) return null
     // Not again when the page comes back, which is where it was left.
     var wasShown by rememberSaveable { mutableStateOf(false) }
@@ -71,7 +71,7 @@ internal fun rememberAskedSetting(setting: AppSetting?, scroll: ScrollState): As
 
 /** Around the [row] of [setting], which has this [shape]. */
 @Composable
-internal fun AskedSettingRow(setting: AppSetting?, shape: Shape, row: @Composable () -> Unit) {
+internal fun AskedSettingRow(setting: Any?, shape: Shape, row: @Composable () -> Unit) {
     val asked = LocalAskedSetting.current?.takeIf { it.setting == setting } ?: return row()
     Box(Modifier.onPlaced(asked::onPlaced)) {
         row()

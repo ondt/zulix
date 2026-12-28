@@ -27,6 +27,7 @@ private val KINDS: Map<String, Kind> = buildMap {
         Kind.TEXT,
         "last_tab last_screens last_channels last_use start_tab after_switch choice account_theme sort browser home_tabs",
     )
+    all(Kind.TEXT, "closed_notices")
     all(Kind.TEXTS, "descending folded off people_folded")
     all(Kind.TEXT, "channels filter direct_kind browse_sort quick_reactions tiles custom_reactions")
     all(Kind.TEXT, "counted_reactions end people_style")

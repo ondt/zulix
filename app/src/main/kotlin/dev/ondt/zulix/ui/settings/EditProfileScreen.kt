@@ -43,8 +43,10 @@ import dev.ondt.zulix.ui.components.RequestError
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.errorMessage
+import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.personInText
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
+import dev.ondt.zulix.ui.notices.missingFields
 import dev.ondt.zulix.ui.person.roleName
 import java.time.DateTimeException
 import java.time.Instant
@@ -63,6 +65,7 @@ private object ProfileForm {
 /** Your name, picture, time zone and what the organization asks everyone about themselves. */
 @Composable
 fun EditProfileScreen(
+    showsMissing: Boolean,
     onBack: () -> Unit,
     viewModel: EditProfileViewModel = hiltViewModel(),
     account: AccountSettingsViewModel = hiltViewModel(),
@@ -77,6 +80,7 @@ fun EditProfileScreen(
     EditProfileContent(
         state,
         editor,
+        at = if (showsMissing) state?.missingFields()?.firstOrNull() else null,
         onBack,
         onForm = { form = it },
         onChoosePicture = choosePicture,
@@ -122,11 +126,12 @@ fun EditProfileScreen(
 private fun EditProfileContent(
     realm: RealmState?,
     editor: AccountEditor?,
+    at: ProfileField?,
     onBack: () -> Unit,
     onForm: (String) -> Unit,
     onChoosePicture: () -> Unit,
     onOpenCard: () -> Unit,
-) = SettingsPage(stringResource(R.string.profile), onBack) {
+) = SettingsPage(stringResource(R.string.profile), onBack, at = at) {
     val self = realm?.users?.get(realm.selfUserId)
     if (self == null || editor == null) {
         GroupNote(stringResource(R.string.settings_connecting))
@@ -157,7 +162,7 @@ private fun EditProfileContent(
         GroupHeading(stringResource(R.string.profile_about))
         Group {
             for (field in realm.profileFields) {
-                FieldRow(field, self, realm) { onForm(ProfileForm.key(field)) }
+                AskedSettingRow(field, groupShapes().shape) { FieldRow(field, self, realm) { onForm(ProfileForm.key(field)) } }
             }
         }
     }
@@ -282,7 +287,7 @@ private fun rememberPhoneZone(): String {
 }
 
 /** Whether they're really different: some have two names. */
-private fun isOther(phone: String, profile: String): Boolean = rulesOf(phone).let { it != null && it != rulesOf(profile) }
+internal fun isOther(phone: String, profile: String): Boolean = rulesOf(phone).let { it != null && it != rulesOf(profile) }
 
 private fun rulesOf(zone: String) = try {
     ZoneId.of(zone).rules

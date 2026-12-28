@@ -8,6 +8,7 @@ import dev.ondt.zulix.ui.home.OpeningSettings
 import dev.ondt.zulix.ui.home.RecentSettings
 import dev.ondt.zulix.ui.home.TabFilterSettings
 import dev.ondt.zulix.ui.home.WelcomeBack
+import dev.ondt.zulix.ui.notices.ClosedNotices
 import javax.inject.Inject
 
 /** What you chose on an account's own screens. No other account has any of it, and logging out deletes it. */
@@ -20,6 +21,7 @@ class AccountChoices @Inject constructor(
     private val opening: OpeningSettings,
     private val channels: LastChannels,
     private val welcomeBack: WelcomeBack,
+    private val notices: ClosedNotices,
 ) {
     suspend fun delete(account: AccountKey) {
         recent.delete(account)
@@ -30,5 +32,6 @@ class AccountChoices @Inject constructor(
         opening.delete(account)
         channels.delete(account)
         welcomeBack.delete(account)
+        notices.delete(account)
     }
 }

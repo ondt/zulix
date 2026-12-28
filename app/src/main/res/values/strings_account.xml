@@ -135,8 +135,8 @@
     <string name="profile_time_zone_filter">Filter time zones</string>
     <string name="profile_time_zone_offers">Offer to update to my device\'s time zone</string>
     <string name="profile_time_zone_differs">This phone is in another time zone</string>
-    <string name="profile_time_zone_differs_text">The phone has <xliff:g id="phone">%1$s</xliff:g>, your profile <xliff:g id="profile">%2$s</xliff:g>.</string>
-    <string name="profile_time_zone_unset_text">The phone has <xliff:g id="phone">%1$s</xliff:g>, your profile has none.</string>
+    <string name="profile_time_zone_differs_text">Phone: <xliff:g id="phone">%1$s</xliff:g>\nProfile: <xliff:g id="profile">%2$s</xliff:g></string>
+    <string name="profile_time_zone_unset_text">Phone: <xliff:g id="phone">%1$s</xliff:g>\nProfile: Not set</string>
     <string name="profile_time_zone_update">Update</string>
     <string name="unseen_profile">Couldn\'t change your profile: <xliff:g id="reason">%s</xliff:g></string>
 

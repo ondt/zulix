@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -127,6 +128,8 @@ import dev.ondt.zulix.ui.feed.StatusEmojiView
 import dev.ondt.zulix.ui.feed.namesWithStatus
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.newconversation.WithComposeMenu
+import dev.ondt.zulix.ui.notices.NoticePart
+import dev.ondt.zulix.ui.notices.rememberNotice
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.OrganizationsUi
 import dev.ondt.zulix.ui.person.HasSheet
@@ -674,6 +677,15 @@ private fun MoreTab(
     onOpen: (HomeView) -> Unit,
     onNavigate: (Screen) -> Unit,
 ) = Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 4.dp)) {
+    val notice = rememberNotice()
+    val height = remember(notice) { intArrayOf(0) }
+    Column(
+        Modifier.onSizeChanged {
+            // One that comes above rows you had scrolled to leaves them where they are.
+            if (height[0] == 0 && scroll.value > 0) scroll.dispatchRawDelta(it.height.toFloat())
+            height[0] = it.height
+        },
+    ) { NoticePart(notice) }
     Group {
         state?.realm?.let { YourRow(it) }
         LocalOrganizations.current?.takeIf { it.list.hasSeveral }?.let { OrganizationRow(it) }

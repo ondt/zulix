@@ -81,6 +81,11 @@
     <string name="new_direct_message">New direct message</string>
     <string name="reconnecting">Reconnecting…</string>
     <string name="waiting_for_network">Offline</string>
+    <!-- Cards at the top of lists. The titles are mostly the web app's words. -->
+    <string name="notice_zone_unset">No time zone in your profile</string>
+    <string name="notice_fields">Your profile is missing required fields</string>
+    <string name="notice_fields_about">Required by your organization: <xliff:g id="fields" example="Pronouns, Team">%s</xliff:g></string>
+    <string name="notice_fields_edit">Edit your profile</string>
     <!-- While what an earlier start saved shows, until the server says what changed. -->
     <string name="updating">Checking for new messages…</string>
     <!-- What TalkBack says for a loading spinner and the lines under it, which it doesn't read. -->
