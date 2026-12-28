@@ -31,21 +31,27 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.IsKind
 import dev.ondt.zulix.core.model.Search
 import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.LocalDebugOptions
+import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.GroupRow
+import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.TextActionInset
+import dev.ondt.zulix.ui.components.TextWithNames
+import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.verticalScrollBehindGestureBar
 
 /** What's below the chips while nothing is typed: what you last searched for, the ways to narrow the search with what each has, and help. */
@@ -60,10 +66,26 @@ internal fun StartPage(
     onForget: (Search) -> Unit,
     onClear: (List<Search>) -> Unit,
     onNarrow: (NarrowWay) -> Unit,
+    onWiden: (List<SearchTerm>) -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier.verticalScrollBehindGestureBar(rememberScrollState())) {
     // They come above the rest, which would go down for them.
     if (recent == null) return@Column
+    scope.wider(realm)?.let { wider ->
+        Group {
+            GroupRow(
+                onClick = { onWiden(wider) },
+                lead = { AppIcon(R.drawable.ic_symbol_search) },
+            ) {
+                val channel = (wider.single() as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }
+                if (channel == null) {
+                    Text(stringResource(R.string.search_all_direct))
+                } else {
+                    TextWithNames(AnnotatedString(stringResource(R.string.search_in_channel, NAME)), listOf(channelInText(channel)))
+                }
+            }
+        }
+    }
     val (here, others) = remember(recent, scope) {
         if (scope.isEmpty()) {
             emptyList<Search>() to recent
@@ -82,6 +104,22 @@ internal fun StartPage(
         GroupRow(stringResource(R.string.filter_help), icon = R.drawable.ic_symbol_question_mark, onClick = { showsHelp = true })
     }
     if (showsHelp) SearchHelpSheet(realm) { showsHelp = false }
+}
+
+/**
+ * What else you may want to search from a conversation: all of its channel, or all direct messages (search_suggestion.ts
+ * suggestions_for_empty_search_query). Null for anything but a conversation.
+ */
+private fun List<SearchTerm>.wider(realm: RealmState): List<SearchTerm>? {
+    val first = firstOrNull()
+    return when {
+        size == 2 && first is SearchTerm.InChannel && last() is SearchTerm.Topic ->
+            listOf(first).takeIf { realm.channel(first.channelId) != null }
+
+        size == 1 && first is SearchTerm.Dm -> listOf(SearchTerm.Is(IsKind.DM))
+
+        else -> null
+    }
 }
 
 /** How many recent searches show at first above the ways to narrow. */

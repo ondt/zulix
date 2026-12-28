@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -283,11 +284,12 @@ internal fun HasSheet?.shownVisibility(realm: RealmState): TopicVisibility? = wh
     else -> null
 }
 
-/** As it's typed, but a channel and a topic as in the field's pills: `channel: mobile`. */
+/** As it's typed, but a channel, a topic and a day as in the field's pills: `channel: mobile`. */
 @Composable
 private fun termText(term: SearchTerm, realm: RealmState): AnnotatedString {
     val channel = (term as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }
-    if (channel == null && term !is SearchTerm.Topic) return typedText(term.toText(realm))
+    val day = (term as? SearchTerm.Date)?.let { pillDay(LocalResources.current, it.day) }
+    if (channel == null && term !is SearchTerm.Topic && day == null) return typedText(term.toText(realm))
     val operator = typedText("${if (term.isNegated) "-" else ""}${term.operator}:")
     val archived = AnnotatedString(" " + stringResource(R.string.archived_mark), SpanStyle(rowDetailsColor))
     return buildAnnotatedString {
@@ -299,6 +301,8 @@ private fun termText(term: SearchTerm, realm: RealmState): AnnotatedString {
             if (channel.isArchived) append(archived)
         } else if (term is SearchTerm.Topic) {
             append(topicNameText(term.topic, realm))
+        } else if (day != null) {
+            append(day)
         }
     }
 }

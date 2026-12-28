@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -106,7 +107,10 @@ internal class SearchFieldState(pills: List<SearchTerm>, val words: TextFieldSta
     var pills by mutableStateOf(pills)
         private set
 
-    val selection = PillSelection(words, { this.pills.size }) { remove(it) }
+    /** What each pill in the field has: one term, or a channel and the topic after it, as `# mobile > release`. */
+    val shownPills by derivedStateOf { this.pills.asShown() }
+
+    val selection = PillSelection(words, { shownPills.size }) { remove(it) }
 
     val text get() = words.text.toString()
 
@@ -136,13 +140,23 @@ internal class SearchFieldState(pills: List<SearchTerm>, val words: TextFieldSta
         if (finished.terms.isNotEmpty()) set(pills + finished.terms, finished.text, finished.cursor)
     }
 
-    /** Without [person] a pill of several people keeps the others. */
+    /** Without [person] a pill of several people keeps the others, and the one of a topic keeps its channel. */
     fun remove(index: Int, person: Int? = null) {
-        val pill = pills.getOrNull(index) ?: return
+        val pill = shownPills.getOrNull(index)?.last() ?: return
         val smaller = pill.without(person)
         pills = if (smaller == null) pills - pill else pills.map { if (it == pill) smaller else it }.distinct()
         selection.clear()
     }
+}
+
+/**
+ * A topic to leave out stays apart, as it isn't where the search looks. The web app shows its suggestions like this
+ * (search_pill.ts maybe_generate_combined_channel_topic_pill).
+ */
+private fun List<SearchTerm>.asShown(): List<List<SearchTerm>> = fold(emptyList()) { shown, term ->
+    val before = shown.lastOrNull()?.singleOrNull()
+    val isPath = term is SearchTerm.Topic && !term.isNegated && before is SearchTerm.InChannel && !before.isNegated
+    if (isPath) shown.dropLast(1) + listOf(listOf(before, term)) else shown + listOf(listOf(term))
 }
 
 internal val SearchTerm.isPlainWords get() = this is SearchTerm.Words && !isNegated
@@ -226,11 +240,11 @@ internal fun SearchField(
                 Modifier.fillMaxHeight().onSizeChanged { pillsWidth = it.width }
                     .padding(start = if (state.pills.isEmpty()) 0.dp else 4.dp),
             ) {
-                state.pills.forEachIndexed { index, pill ->
+                state.shownPills.forEachIndexed { index, pill ->
                     Pill(
                         pill,
                         realm,
-                        held = remember(state.pills, pill) { heldIn(listOf(pill), state.pills, realm.selfUserId) },
+                        held = remember(state.pills, pill) { heldIn(pill, state.pills, realm.selfUserId) },
                         isSelected = index == state.selection.selected,
                         onSelect = {
                             startTyping()
@@ -242,8 +256,8 @@ internal fun SearchField(
             }
             // As wide as the text: by itself the field has room for at least ten letters.
             val typed = measurer.measure(state.text, wordsStyle, softWrap = false, maxLines = 1).size.width
-            // Room to press and hold, for pasting.
-            val room = with(density) { (viewport - pillsWidth).toDp() }.coerceAtLeast(if (isFocused) 48.dp else 0.dp)
+            // Room to press and hold, for pasting, but no more, as it pushes the start of a wide pill out of view.
+            val room = with(density) { (viewport - pillsWidth).toDp() }.coerceAtLeast(if (isFocused) 24.dp else 0.dp)
             Words(
                 state,
                 wrong,
@@ -324,7 +338,8 @@ private fun Words(state: SearchFieldState, wrong: TypedTerm?, hint: String?, onS
  */
 @Composable
 private fun Pill(
-    pill: SearchTerm,
+    /** One, or a channel and its topic. */
+    terms: List<SearchTerm>,
     realm: RealmState,
     held: HasSheet?,
     isSelected: Boolean,
@@ -333,7 +348,9 @@ private fun Pill(
 ) {
     val colors = MaterialTheme.colorScheme
     val resources = LocalResources.current
-    val inWords = remember(pill, realm, resources) { listOf(pill).phrases(resources, realm).single().spoken }
+    val pill = terms.last()
+    val path = terms.first() as? SearchTerm.InChannel
+    val inWords = remember(terms, realm, resources) { terms.phrases(resources, realm).single().spoken }
     val style = MaterialTheme.typography.bodyLarge
     val people = pill.people
     val hold = rememberHold(held)
@@ -357,6 +374,22 @@ private fun Pill(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (terms.size > 1 && path != null && pill is SearchTerm.Topic) {
+                PathText(
+                    realm.channel(path.channelId),
+                    topicNameText(pill.topic, realm),
+                    Modifier.padding(start = 8.dp).widthIn(max = (240.dp * LocalDensity.current.fontScale).coerceAtMost(260.dp))
+                        .clearAndSetSemantics {},
+                    maxLines = 1,
+                    style = style.copy(color = colors.onSurface),
+                    channelColor = colors.onSurface,
+                    endWeight = FontWeight.Normal,
+                    state = held.shownVisibility(realm),
+                )
+                val topicInWords = remember(pill, realm, resources) { listOf(pill).phrases(resources, realm).single().spoken }
+                FieldPillCross(topicInWords) { onRemove(null) }
+                return@Row
+            }
             Text(
                 "${if (pill.isNegated) "-" else ""}${pill.operator}: ",
                 Modifier.padding(start = 8.dp).clearAndSetSemantics {},
@@ -369,6 +402,7 @@ private fun Pill(
                     is SearchTerm.Topic -> topicNameText(pill.topic, realm)
                     is SearchTerm.InChannel -> AnnotatedString(realm.channel(pill.channelId)?.name ?: "${pill.channelId}")
                     is SearchTerm.Words -> AnnotatedString(pill.text)
+                    is SearchTerm.Date -> AnnotatedString(pillDay(resources, pill.day))
                     else -> AnnotatedString(pill.toText(realm).substringAfter(':'))
                 }
                 val channel = (pill as? SearchTerm.InChannel)?.let { realm.channel(it.channelId) }

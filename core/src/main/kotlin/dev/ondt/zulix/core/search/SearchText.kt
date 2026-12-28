@@ -189,7 +189,7 @@ internal fun plainTerm(operator: String, operand: String, isNegated: Boolean): S
     "id" -> messageId(operand, isNegated)?.let(SearchTerm::Id)
     "near" -> messageId(operand, isNegated)?.let(SearchTerm::Near)
     "with" -> messageId(operand, isNegated)?.let(SearchTerm::With)
-    "date" -> parseDay(operand)?.takeIf { !isNegated }?.let(SearchTerm::Date)
+    "date" -> dayNamed(operand)?.takeIf { !isNegated }?.let(SearchTerm::Date)
     else -> null
 }
 
@@ -199,6 +199,13 @@ private const val MAX_ID = (1L shl 53) - 1
 private fun messageId(operand: String, isNegated: Boolean) = operand.toLongOrNull()?.takeIf { !isNegated && it in 0..MAX_ID }
 
 private val DAY = Regex("""\d{4}-\d\d-\d\d""")
+
+/** As the field's pills show it too. */
+private fun dayNamed(operand: String): LocalDate? = when (operand.lowercase()) {
+    "today" -> LocalDate.now()
+    "yesterday" -> LocalDate.now().minusDays(1)
+    else -> parseDay(operand)
+}
 
 /** A day as the web app takes it (date_util.ts is_date_valid): not before 1970 nor after this year. */
 internal fun parseDay(operand: String): LocalDate? = try {

@@ -740,6 +740,14 @@
     <string name="search_this_topic">Search in this topic</string>
     <string name="search_this_channel">Search in this channel</string>
     <string name="search_this_conversation">Search in this conversation</string>
+    <!-- From a conversation, with the channel it's in -->
+    <string name="search_in_channel">Search in <xliff:g id="channel">%s</xliff:g></string>
+    <string name="search_all_direct">Search in all direct messages</string>
+    <!-- After "date:" -->
+    <string name="search_day_today">today</string>
+    <string name="search_day_yesterday">yesterday</string>
+    <string name="search_day_week_ago">a week ago</string>
+    <string name="search_day_month_ago">a month ago</string>
     <string name="search_clear">Clear</string>
     <!-- For TalkBack: the cross in an operator, with what it means in words. -->
     <string name="search_pill_remove">Remove <xliff:g id="filter">%s</xliff:g></string>
@@ -1300,6 +1308,7 @@
     <string name="stays_unread_never">Automatically marking messages as read is turned off in Settings.</string>
     <string name="stays_unread_no_conversation">Messages are marked as read only in conversation views.</string>
     <string name="stays_unread_paused">You marked messages as unread, so nothing is marked as read until you reopen this view.</string>
+    <string name="stays_unread_older">You opened a link to a message below older unread ones, so nothing is marked as read until you scroll up to the first unread message.</string>
     <string name="stays_unread_change">Change when to mark as read</string>
     <string name="stays_unread_turn_off">Turn off this note</string>
     <string name="stays_unread_off">Note turned off. You can turn it on again in Settings.</string>

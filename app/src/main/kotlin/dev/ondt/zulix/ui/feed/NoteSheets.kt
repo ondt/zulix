@@ -37,13 +37,14 @@ internal fun UnreadNoteSheet(reason: UnreadReason, onChangeSetting: () -> Unit, 
                     UnreadReason.NEVER -> R.string.stays_unread_never
                     UnreadReason.NO_CONVERSATION -> R.string.stays_unread_no_conversation
                     UnreadReason.PAUSED -> R.string.stays_unread_paused
+                    UnreadReason.OLDER_UNREAD -> R.string.stays_unread_older
                 },
             ),
         )
     },
     onDismiss,
 ) { close, leave ->
-    if (reason != UnreadReason.PAUSED) {
+    if (reason == UnreadReason.NEVER || reason == UnreadReason.NO_CONVERSATION) {
         GroupRow(
             stringResource(R.string.stays_unread_change),
             icon = R.drawable.ic_symbol_settings,

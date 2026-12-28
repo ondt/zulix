@@ -345,7 +345,11 @@ sealed interface Event {
 
     /** The server was started again, maybe as another version. It doesn't say what it was before. */
     @Serializable
-    data class Restarted(@SerialName("zulip_feature_level") val featureLevel: Int) : Event
+    data class Restarted(
+        @SerialName("zulip_feature_level") val featureLevel: Int,
+        @SerialName("zulip_version") val version: String = "",
+        @SerialName("zulip_merge_base") val mergeBase: String = "",
+    ) : Event
 
     /** Anything this version doesn't handle, including heartbeats. */
     data class Ignored(val type: String, val error: IllegalArgumentException? = null) : Event

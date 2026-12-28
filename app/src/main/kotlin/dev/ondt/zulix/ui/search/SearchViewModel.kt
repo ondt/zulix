@@ -146,11 +146,18 @@ class SearchViewModel @Inject constructor(
         .mapNotNull { realm.channels[it] }.filter { !it.isArchived }
         .take(RECENT).toList()
 
+    /** Those with the newest message of a conversation, and everyone in your direct ones. */
+    private fun writers(realm: RealmState): Set<Int> = HashSet<Int>().apply {
+        session.store.newest.value.orEmpty().values.mapTo(this) { it.senderId }
+        for (conversation in realm.recentDirect.keys) addAll(conversation.otherUserIds)
+    }
+
     /** What may be meant by [text] after [pills], again once the topics of the channel in them are known. */
     fun suggestions(pills: List<SearchTerm>, text: String): Flow<List<SearchSuggestion>> = flow {
         val realm = realm.filterNotNull().first()
         val typed = parseSearch(text, realm)
-        fun now() = searchSuggestions(typed, text.last().isWhitespace(), Search(pills), realm, session.knownTopics(), MOST_OF_KIND)
+        val writers = writers(realm)
+        fun now() = searchSuggestions(typed, text.last().isWhitespace(), Search(pills), realm, session.knownTopics(), MOST_OF_KIND, writers)
         emit(now())
         val terms = pills + typed.terms.mapNotNull { it.term }
         val channel = terms.firstNotNullOfOrNull { term -> (term as? SearchTerm.InChannel)?.takeIf { !it.isNegated } } ?: return@flow

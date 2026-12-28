@@ -65,7 +65,9 @@ fun searchSuggestions(
     topics: Map<Int, List<String>>,
     /** How many of each kind to offer for words, where every kind may fit, so that none leaves no room for the others. */
     mostOfKind: Int = MOST,
-): List<SearchSuggestion> = Suggester(realm, topics, mostOfKind).suggest(typed, isLastComplete, within?.terms.orEmpty())
+    /** Those who wrote the messages you have, whom you more likely mean than others with a similar name. */
+    writers: Set<Int> = emptySet(),
+): List<SearchSuggestion> = Suggester(realm, topics, mostOfKind, writers).suggest(typed, isLastComplete, within?.terms.orEmpty())
 
 /** What's being typed now: the last piece of the text, or [NONE] before one is begun. */
 private class Last(
@@ -125,7 +127,12 @@ private fun List<SearchTerm>.allow(what: String): Boolean {
     return none { !it.isNegated && (it.operator in patterns || it.type in patterns) }
 }
 
-private class Suggester(private val realm: RealmState, private val topics: Map<Int, List<String>>, private val mostOfKind: Int) {
+private class Suggester(
+    private val realm: RealmState,
+    private val topics: Map<Int, List<String>>,
+    private val mostOfKind: Int,
+    private val writers: Set<Int>,
+) {
     /** Terms to add to those before, or an operator to complete. */
     private class Addition(val terms: List<SearchTerm>, val open: OpenOperator? = null)
 
@@ -282,7 +289,11 @@ private class Suggester(private val realm: RealmState, private val topics: Map<I
 
     private fun peopleFor(last: Last): List<User> {
         val fits = matcher(if (last.isDirect) "" else last.operand)
-        return realm.users.values.filter { it.isSearchable && fits(it) }.sortedWith(byDirectMessages).take(MOST)
+        val all = realm.users.values.filter { it.isSearchable && fits(it) }
+        // The web app leaves out the others then (people.ts get_people_for_search_bar), here they only come later.
+        val (writing, silent) = all.partition { it.id in writers }
+        val groups = if (writing.size >= ENOUGH_WRITERS) listOf(writing, silent) else listOf(all)
+        return groups.flatMap { it.sortedWith(byDirectMessages) }.take(MOST)
     }
 
     private val Last.isDirect get() = operator == "is" && operand.lowercase() == "dm"
@@ -457,6 +468,7 @@ private class Suggester(private val realm: RealmState, private val topics: Map<I
         /** How many longer names come before the short one followed by words. */
         const val STRONG_ABOVE = 2
         const val LARGER_GROUPS = 15
+        const val ENOUGH_WRITERS = 5
         const val MOST_TOPICS = 10
     }
 }

@@ -28,6 +28,7 @@ import dev.ondt.zulix.ui.components.NameInText
 import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.channelInText
 import dev.ondt.zulix.ui.components.topicInText
+import java.time.LocalDate
 
 // A search in words instead of operators, for the recent searches and for TalkBack.
 
@@ -229,6 +230,15 @@ private fun SearchTerm.linked(resources: Resources, realm: RealmState): LinkedWo
 
         is SearchTerm.Date -> Times.longDate(day).let { link(R.string.search_linked_date, R.string.search_linked_date, it) }
     }
+}
+
+/** A day in the field: the ones that suggestions offer by their names (date_util.ts get_search_pill_value). */
+internal fun pillDay(resources: Resources, day: LocalDate, today: LocalDate = LocalDate.now()): String = when (day) {
+    today -> resources.getString(R.string.search_day_today)
+    today.minusDays(1) -> resources.getString(R.string.search_day_yesterday)
+    today.minusWeeks(1) -> resources.getString(R.string.search_day_week_ago)
+    today.minusMonths(1) -> resources.getString(R.string.search_day_month_ago)
+    else -> "$day"
 }
 
 internal val OpenOperator.icon: Int

@@ -24,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -124,7 +125,9 @@ private fun SearchContent(screen: Screen.Search, viewModel: SearchViewModel, onN
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     // A search from a conversation or a channel starts with its operators.
-    val scope = remember(screen, realm.selfUserId) { screen.scope?.toSearch(realm.selfUserId)?.terms.orEmpty() }
+    var scope by rememberSaveable(screen, realm.selfUserId, stateSaver = TermsSaver) {
+        mutableStateOf(screen.scope?.toSearch(realm.selfUserId)?.terms.orEmpty())
+    }
     val field = rememberSearchFieldState(remember { screen.search ?: Search(scope) }, realm)
     var way by rememberSaveable { mutableStateOf<NarrowWay?>(null) }
 
@@ -264,6 +267,10 @@ private fun SearchContent(screen: Screen.Search, viewModel: SearchViewModel, onN
                         onForget = { viewModel.forget(listOf(it)) },
                         onClear = viewModel::forget,
                         onNarrow = { way = it },
+                        onWiden = {
+                            scope = it
+                            field.set(Search(it), realm)
+                        },
                         Modifier.weight(1f),
                     )
                 }
@@ -287,6 +294,11 @@ private fun SearchContent(screen: Screen.Search, viewModel: SearchViewModel, onN
         )
     }
 }
+
+private val TermsSaver = Saver<List<SearchTerm>, String>(
+    save = { Json.encodeToString(Search(it)) },
+    restore = { Json.decodeFromString<Search>(it).terms },
+)
 
 /** What to search for, and whether it's still being typed. */
 private data class Shown(val pills: List<SearchTerm>, val text: String, val isTyping: Boolean) {
