@@ -38,6 +38,7 @@ import dev.ondt.zulix.core.api.GifApi
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.compose.FileLink
 import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AccountKey
@@ -139,7 +140,7 @@ internal fun MessageBoxOrPreview(
     }
     val resources = LocalResources.current
     val tools by parts.settings.tools.collectAsStateWithLifecycle()
-    val entersSend by parts.settings.enterSends.collectAsStateWithLifecycle()
+    val enterSends by parts.settings.enterSends.collectAsStateWithLifecycle()
     MessageBox(
         text,
         use,
@@ -147,7 +148,7 @@ internal fun MessageBoxOrPreview(
         parts.account,
         parts.settings,
         tools,
-        entersSend,
+        entersSend = enterSends.isOn(realm.settings[AccountSettings.ENTER_SENDS]),
         realm,
         parts.suggestions,
         parts.checks,

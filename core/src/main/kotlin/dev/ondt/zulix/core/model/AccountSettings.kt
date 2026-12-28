@@ -85,6 +85,9 @@ object AccountSettings {
     /** Whether you see that others are typing. */
     val SHOWS_TYPING = flag("receives_typing_notifications")
     val HOME_VIEW = text("web_home_view")
+
+    /** Only read, for "Same as desktop": Zulix keeps its own on the phone. */
+    val ENTER_SENDS = flag("enter_sends")
     val GOES_TO_SENT = flag("web_navigate_to_sent_message")
 
     /** What a click on a channel opens in the web and desktop apps. */

@@ -481,7 +481,7 @@ fun MessageBox(
                 use.onOpen(BoxPage.SCHEDULED)
             }
 
-            Tool.ENTER_SENDS -> settings.setEnterSends(!entersSend)
+            Tool.ENTER_SENDS -> settings.setEnterSends(if (entersSend) EnterSends.OFF else EnterSends.ON)
 
             Tool.HELP -> {
                 state.closeTray()

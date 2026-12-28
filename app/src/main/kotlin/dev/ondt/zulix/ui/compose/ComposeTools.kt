@@ -95,6 +95,19 @@ enum class Tool(
     }
 }
 
+/** Whether the keyboard's Enter sends the message instead of starting a new line. */
+enum class EnterSends {
+    ON,
+    OFF,
+
+    /** As the account has it for the web and desktop apps. */
+    DESKTOP,
+    ;
+
+    /** [desktop] is the account's own, or null while that isn't known. */
+    fun isOn(desktop: Boolean?): Boolean = if (this == DESKTOP) desktop == true else this == ON
+}
+
 /** How the message box works on this phone, where that's kept. */
 @Singleton
 class ComposeSettings @Inject constructor(stores: ChoiceStores) {
@@ -104,14 +117,22 @@ class ComposeSettings @Inject constructor(stores: ChoiceStores) {
     val tools: StateFlow<Map<ToolTab, List<Tool>>> =
         store.state { saved -> ToolTab.entries.associateWith { Tool.ordered(it, saved[orderKey(it)]) } }
 
-    /** Whether the keyboard's Enter sends the message instead of starting a new line. */
-    val enterSends: StateFlow<Boolean> = store.state { it[ENTER_SENDS] ?: false }
+    val enterSends: StateFlow<EnterSends> = store.state {
+        when {
+            it[ENTER_AS_DESKTOP] == true -> EnterSends.DESKTOP
+            it[ENTER_SENDS] == true -> EnterSends.ON
+            else -> EnterSends.OFF
+        }
+    }
 
     fun setOrder(tab: ToolTab, tools: List<Tool>) = store.change { it[orderKey(tab)] = tools.joinToString(",") { tool -> tool.id } }
 
     fun resetOrder() = store.change { saved -> ToolTab.entries.forEach { saved -= orderKey(it) } }
 
-    fun setEnterSends(on: Boolean) = store.change { it[ENTER_SENDS] = on }
+    fun setEnterSends(choice: EnterSends) = store.change {
+        it[ENTER_AS_DESKTOP] = choice == EnterSends.DESKTOP
+        if (choice != EnterSends.DESKTOP) it[ENTER_SENDS] = choice == EnterSends.ON
+    }
 
     private val lastScheduled = ConcurrentHashMap<AccountKey, Instant>()
 
@@ -135,6 +156,7 @@ class ComposeSettings @Inject constructor(stores: ChoiceStores) {
 
     private companion object {
         val ENTER_SENDS = booleanPreferencesKey("enter_sends")
+        val ENTER_AS_DESKTOP = booleanPreferencesKey("enter_sends_as_desktop")
 
         fun orderKey(tab: ToolTab) = stringPreferencesKey("tools_" + tab.name.lowercase())
         fun heightKey(orientation: Int) = intPreferencesKey("keyboard_height_$orientation")
@@ -147,9 +169,9 @@ fun Map<ToolTab, List<Tool>>.isReordered() = any { (tab, tools) -> tools != Tool
 @HiltViewModel
 class MessageBoxSettingsViewModel @Inject constructor(private val settings: ComposeSettings) : ViewModel() {
     val tools: StateFlow<Map<ToolTab, List<Tool>>> = settings.tools
-    val enterSends: StateFlow<Boolean> = settings.enterSends
+    val enterSends: StateFlow<EnterSends> = settings.enterSends
 
-    fun setEnterSends(on: Boolean) = settings.setEnterSends(on)
+    fun setEnterSends(choice: EnterSends) = settings.setEnterSends(choice)
 
     fun resetOrder() = settings.resetOrder()
 }

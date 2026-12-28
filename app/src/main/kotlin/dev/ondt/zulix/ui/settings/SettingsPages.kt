@@ -51,6 +51,7 @@ import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.groupShapes
 import dev.ondt.zulix.ui.components.rememberCopy
+import dev.ondt.zulix.ui.compose.EnterSends
 import dev.ondt.zulix.ui.compose.MessageBoxSettingsViewModel
 import dev.ondt.zulix.ui.compose.isReordered
 import dev.ondt.zulix.ui.feed.UnreadNoteViewModel
@@ -136,7 +137,8 @@ fun AppSettingsScreen(
     val differences by webDifferences.chosen.collectAsStateWithLifecycle()
     val hasShortNames by shortcutNames.areShort.collectAsStateWithLifecycle()
     val tools by messageBox.tools.collectAsStateWithLifecycle()
-    val entersSend by messageBox.enterSends.collectAsStateWithLifecycle()
+    val enterSends by messageBox.enterSends.collectAsStateWithLifecycle()
+    val desktopEnterSends by viewModel.desktopEnterSends.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val channelTap by viewModel.channelTap.collectAsStateWithLifecycle()
     val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
@@ -166,7 +168,8 @@ fun AppSettingsScreen(
         openings::setAfterSwitch.takeIf { LocalOrganizations.current?.list?.hasSeveral == true },
         questionsOff = questionsOff.orEmpty().size,
         onAskAgain = questions::askAllAgain,
-        entersSend = entersSend,
+        enterSends = enterSends,
+        desktopEnterSends = desktopEnterSends,
         onSetEnterSends = messageBox::setEnterSends,
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
         differences = differences,
@@ -214,8 +217,9 @@ fun AppSettingsContent(
     /** How many questions "Don't ask again" turned off. */
     questionsOff: Int = 0,
     onAskAgain: () -> Unit = {},
-    entersSend: Boolean = false,
-    onSetEnterSends: (Boolean) -> Unit = {},
+    enterSends: EnterSends = EnterSends.OFF,
+    desktopEnterSends: Boolean? = null,
+    onSetEnterSends: (EnterSends) -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
     onResetTools: (() -> Unit)? = null,
     differences: Differences = Differences(),
@@ -308,12 +312,7 @@ fun AppSettingsContent(
 
     GroupHeading(stringResource(R.string.settings_message_box))
     Group {
-        GroupSwitch(
-            stringResource(R.string.tool_enter_sends),
-            entersSend,
-            onSetEnterSends,
-            summary = stringResource(R.string.settings_enter_sends_summary),
-        )
+        EnterSendsRow(enterSends, desktopEnterSends, onSetEnterSends)
         // At the page's end, all of it would slide down if this went at a press of its own button. So it stays until the page is left.
         var hadToolsMoved by rememberSaveable { mutableStateOf(false) }
         if (onResetTools != null) hadToolsMoved = true
@@ -425,6 +424,31 @@ private fun ThemeRow(selected: ThemeChoice, desktop: ColorScheme?, onSelect: (Th
                 }
                 stringResource(R.string.settings_mark_read_desktop_now, stringResource(name))
             }
+        }
+    },
+)
+
+@Composable
+private fun EnterSendsRow(selected: EnterSends, desktop: Boolean?, onSelect: (EnterSends) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.tool_enter_sends),
+    selected,
+    EnterSends.entries,
+    name = {
+        stringResource(
+            when (it) {
+                EnterSends.ON -> R.string.on
+                EnterSends.OFF -> R.string.off
+                EnterSends.DESKTOP -> R.string.settings_mark_read_desktop
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        when {
+            it == EnterSends.ON -> stringResource(R.string.settings_enter_sends_summary)
+            it == EnterSends.OFF -> null
+            desktop == null -> stringResource(R.string.settings_mark_read_desktop_unknown)
+            else -> stringResource(R.string.settings_mark_read_desktop_now, stringResource(if (desktop) R.string.on else R.string.off))
         }
     },
 )

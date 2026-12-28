@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.AccountSettings
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.session.RealmState
@@ -104,6 +105,11 @@ class SettingsViewModel @Inject constructor(
     val desktopMarkReadOnScroll: StateFlow<MarkReadOnScroll?> = realm
         .map { it?.settings?.desktopMarkReadOnScroll }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), realm.value?.settings?.desktopMarkReadOnScroll)
+
+    /** The same for "Enter sends". */
+    val desktopEnterSends: StateFlow<Boolean?> = realm
+        .map { it?.settings?.get(AccountSettings.ENTER_SENDS) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), realm.value?.settings?.get(AccountSettings.ENTER_SENDS))
 
     /** The same for the theme. */
     val desktopTheme: StateFlow<ColorScheme?> = realm
