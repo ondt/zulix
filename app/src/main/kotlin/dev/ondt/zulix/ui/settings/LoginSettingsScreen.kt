@@ -71,7 +71,7 @@ fun LoginSettingsScreen(onBack: () -> Unit, viewModel: LoginSettingsViewModel = 
     var sentTo by rememberSaveable { mutableStateOf<String?>(null) }
     val email = realm?.let { it.users[it.selfUserId]?.deliveryEmail }
     val sent = sentTo?.takeIf { !it.equals(email, ignoreCase = true) }?.let { stringResource(R.string.login_email_sent, it) }
-    LoginSettingsContent(realm, note ?: sent, onBack) {
+    LoginSettingsContent(realm, note ?: sent, viewModel.hasTwoFactor, onBack) {
         note = null
         sentTo = null
         form = it
@@ -110,51 +110,69 @@ fun LoginSettingsScreen(onBack: () -> Unit, viewModel: LoginSettingsViewModel = 
 }
 
 @Composable
-private fun LoginSettingsContent(realm: RealmState?, note: String?, onBack: () -> Unit, onOpen: (LoginForm) -> Unit) =
-    SettingsPage(stringResource(R.string.login), onBack) {
-        val self = realm?.users?.get(realm.selfUserId)
-        if (self == null) {
-            GroupNote(stringResource(R.string.settings_connecting))
-            return@SettingsPage
-        }
-        val rules = realm.accountRules
-        Group {
-            val isFixed = rules.areEmailsFixed && !self.isAdministrator
+private fun LoginSettingsContent(
+    realm: RealmState?,
+    note: String?,
+    hasTwoFactor: Boolean,
+    onBack: () -> Unit,
+    onOpen: (LoginForm) -> Unit,
+) = SettingsPage(stringResource(R.string.login), onBack) {
+    val self = realm?.users?.get(realm.selfUserId)
+    if (self == null) {
+        GroupNote(stringResource(R.string.settings_connecting))
+        return@SettingsPage
+    }
+    val rules = realm.accountRules
+    Group {
+        val isFixed = rules.areEmailsFixed && !self.isAdministrator
+        GroupRow(
+            onClick = { onOpen(LoginForm.EMAIL) }.takeUnless { isFixed },
+            below = {
+                Column {
+                    Text(self.deliveryEmail.orEmpty())
+                    if (isFixed) Text(stringResource(R.string.login_email_fixed))
+                }
+            },
+        ) { Text(stringResource(R.string.account_email)) }
+        if (rules.hasPasswords) {
             GroupRow(
-                onClick = { onOpen(LoginForm.EMAIL) }.takeUnless { isFixed },
-                below = {
-                    Column {
-                        Text(self.deliveryEmail.orEmpty())
-                        if (isFixed) Text(stringResource(R.string.login_email_fixed))
-                    }
-                },
-            ) { Text(stringResource(R.string.account_email)) }
-            if (rules.hasPasswords) {
-                GroupRow(
-                    stringResource(R.string.account_password),
-                    summary = stringResource(R.string.login_password_change),
-                    onClick = { onOpen(LoginForm.PASSWORD) },
-                )
-            }
-        }
-        PartVisibility(note) { GroupNote(it) }
-
-        GroupHeading(stringResource(R.string.login_key))
-        Group {
-            GroupRow(stringResource(R.string.login_key_show), onClick = { onOpen(LoginForm.KEY) })
-            GroupRow(stringResource(R.string.login_key_renew), onClick = { onOpen(LoginForm.NEW_KEY) })
-        }
-        GroupNote(stringResource(R.string.login_key_note))
-
-        Group {
-            GroupRow(
-                stringResource(R.string.login_deactivate),
-                icon = R.drawable.ic_symbol_person_off,
-                color = MaterialTheme.colorScheme.error,
-                onClick = { onOpen(LoginForm.DEACTIVATE) },
+                stringResource(R.string.account_password),
+                summary = stringResource(R.string.login_password_change),
+                onClick = { onOpen(LoginForm.PASSWORD) },
             )
         }
     }
+    PartVisibility(note) { GroupNote(it) }
+
+    GroupHeading(stringResource(R.string.login_key))
+    Group {
+        GroupRow(stringResource(R.string.login_key_show), onClick = { onOpen(LoginForm.KEY) })
+        GroupRow(stringResource(R.string.login_key_renew), onClick = { onOpen(LoginForm.NEW_KEY) })
+    }
+    GroupNote(stringResource(R.string.login_key_note))
+
+    Group {
+        GroupRow(
+            stringResource(R.string.login_deactivate),
+            icon = R.drawable.ic_symbol_person_off,
+            color = MaterialTheme.colorScheme.error,
+            onClick = { onOpen(LoginForm.DEACTIVATE) },
+        )
+    }
+
+    // Last, as it comes only once the server has answered.
+    if (hasTwoFactor) {
+        val open = LocalContentEnvironment.current.onOpenLink
+        Group {
+            GroupRow(
+                stringResource(R.string.login_two_factor),
+                summary = stringResource(R.string.login_two_factor_text),
+                icon = R.drawable.ic_symbol_open_in_new,
+                onClick = { open("/account/two_factor/") },
+            )
+        }
+    }
+}
 
 @Composable
 private fun EmailDialog(viewModel: LoginSettingsViewModel, onSent: (String) -> Unit, onDismiss: () -> Unit) {

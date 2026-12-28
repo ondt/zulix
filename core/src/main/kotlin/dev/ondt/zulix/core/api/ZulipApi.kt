@@ -259,6 +259,13 @@ class ZulipPublicApi(private val client: HttpClient) {
         client.call(HttpMethod.Post, realmUrl, "fetch_api_key") {
             form("username" to username, "password" to password)
         }
+
+    /**
+     * Whether the server has the page to set up two-factor authentication (zproject/urls.py). No setting in the API tells that,
+     * but without a login the page leads to the login page, and is missing where the feature is off.
+     */
+    suspend fun hasTwoFactorPage(realmUrl: String): Boolean =
+        client.get(URLBuilder(realmUrl).appendPathSegments("account", "two_factor", "").build()).status.value in 300..399
 }
 
 /**

@@ -229,6 +229,8 @@
     </plurals>
     <string name="login_password_forgot">Forgot password?</string>
     <string name="login_password_changed">Password changed</string>
+    <string name="login_two_factor">Two-factor authentication</string>
+    <string name="login_two_factor_text">Set up in the browser</string>
     <string name="login_key">API key</string>
     <string name="login_key_note">For tools that use Zulip in your name. Anyone who has it can read and send messages as you.</string>
     <string name="login_key_show">Show your API key</string>
