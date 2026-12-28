@@ -147,7 +147,7 @@ fun ChannelScreen(
                 Modifier.fillMaxSize().overBars(bars).drawButtons(switching, pages.map { it.button }),
                 beyondViewportPageCount = if (hasBoth) 1 else 0,
                 // The page to write on is the whole screen, with nothing beside it. And a change in place is over in a moment.
-                userScrollEnabled = !bars.isCovered && !switching.isFading,
+                userScrollEnabled = !bars.isCovered && !switching.isFading && pages[pager.currentPage].selectionBar.value == null,
                 // There's nothing beside the two.
                 overscrollEffect = null,
             ) { index ->
@@ -201,6 +201,7 @@ private fun ChannelBar(
     val isTopics = switching.pager.currentPage == TOPICS
     var showsInfo by rememberSaveable { mutableStateOf(false) }
     realm?.let { if (showsInfo && channel != null) ChannelSheet(channelId, it, onNavigate, { showsInfo = false }, views = emptySet()) }
+    page.selectionBar.value?.let { bar -> return bar() }
     TopAppBar(
         // The list of topics isn't read one after another.
         modifier = if (isTopics) modifier else modifier.swipesToSide(),
@@ -280,6 +281,9 @@ class ChannelPage internal constructor(
     var onView: (() -> Unit)? by mutableStateOf(null)
 
     var onMarkAllRead: () -> Unit by mutableStateOf({})
+
+    /** In place of the top bar while messages of the view are selected. */
+    val selectionBar = mutableStateOf<(@Composable () -> Unit)?>(null)
 
     /** Whether you're really in this view, not only while it peeks in during a swipe or comes in. */
     val isOpen: Boolean get() = switching.pager.settledPage == index && !switching.isFading

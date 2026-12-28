@@ -728,6 +728,9 @@ class FeedViewModel @AssistedInject constructor(
 
     fun setStarred(message: Message, starred: Boolean) = attempt { session.setStarred(message.id, starred) }
 
+    fun setStarred(messages: List<Message>, starred: Boolean) =
+        attempt { session.setStarred(messages.filter { it.isStarred != starred }.map { it.id }, starred) }
+
     fun setCollapsed(message: Message, collapsed: Boolean) = attempt { session.setCollapsed(message.id, collapsed) }
 
     fun setLinkPreviewsHidden(message: Message, hidden: Boolean) = attempt { session.setLinkPreviewsHidden(message.id, hidden) }
@@ -790,6 +793,18 @@ class FeedViewModel @AssistedInject constructor(
         }
     }
 
+    /** Marks only these messages unread. */
+    fun markUnread(messages: List<Message>) = attempt {
+        val isPause = isReadingPaused.compareAndSet(expect = false, update = true)
+        try {
+            session.markUnread(messages.map { it.id })
+        } catch (e: Exception) {
+            // Unless some were marked, which reading on would undo.
+            if (isPause && e !is SkippedChannelsException) resumeReading()
+            throw e
+        }
+    }
+
     /** What to tell of a move of messages, once a feed shows again. */
     val moveNews: StateFlow<MessageMove?> = session.moves.news
     fun take(news: MessageMove): Boolean = session.moves.take(news)
@@ -798,6 +813,9 @@ class FeedViewModel @AssistedInject constructor(
     val changes = FeedChanges(startsWhole = narrow.isForImages)
 
     // What's open over the feed, kept here so it stays as the screen turns.
+
+    /** The messages selected, in place of taps on them doing what they otherwise do. */
+    val selected = SelectedMessages()
 
     /** The message whose menu is open. */
     var pressed by mutableStateOf<PressedMessage?>(null)

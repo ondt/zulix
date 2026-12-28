@@ -18,6 +18,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -196,8 +197,9 @@ private fun SearchContent(
 
     val problem = viewModel.problem?.takeIf { hasSearch }
     val bars = rememberBarsAround()
+    val selectionBar = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     Column(Modifier.fillMaxSize().screenAround(bars)) {
-        FieldTopBar(Modifier.goneBehindBox(bars)) {
+        selectionBar.value?.invoke() ?: FieldTopBar(Modifier.goneBehindBox(bars)) {
             SearchField(
                 field,
                 realm,
@@ -258,6 +260,7 @@ private fun SearchContent(
                         onNavigate,
                         onKeep = { viewModel.keep(field.pills, field.text) },
                         onSearch = ::search,
+                        selectionBar,
                         Modifier.weight(1f).overBars(bars),
                     )
                 } else {
@@ -329,6 +332,7 @@ private fun Results(
     onNavigate: (Screen) -> Unit,
     onKeep: () -> Unit,
     onSearch: (Search) -> Unit,
+    selectionBar: MutableState<(@Composable () -> Unit)?>,
     modifier: Modifier,
 ) = Box(modifier.fillMaxSize()) {
     if (viewModel.problem != null) return@Box
@@ -353,6 +357,7 @@ private fun Results(
             onOpened = { keep() },
             onPlace = { results.place = it },
             onSearch = { search(it) },
+            selectionBar,
         ) { realm ->
             NothingFound(
                 results.search,

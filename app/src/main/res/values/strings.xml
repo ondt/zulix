@@ -1223,6 +1223,9 @@
     <string name="action_share">Share message</string>
     <string name="action_share_short">Share</string>
     <string name="action_select_text">Select text</string>
+    <string name="action_select">Select messages</string>
+    <string name="action_select_short">Select</string>
+    <string name="selection_mark_unread">Mark as unread</string>
     <string name="action_message_details">Show message details</string>
     <string name="message_details">Message details</string>
     <string name="action_test_notification">Show test notification</string>

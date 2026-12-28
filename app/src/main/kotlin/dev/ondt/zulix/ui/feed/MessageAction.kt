@@ -46,7 +46,7 @@ import kotlin.time.Duration.Companion.seconds
  * To add one:
  * 1. Add an entry at its place in the full order: reply, open_conversation, quote, forward; edit, move, delete, report;
  *    star; mark_unread, remind, link_previews, collapse; view_source, read_receipts, edit_history,
- *    copy_link; copy_text, share, select_text. Its [id] is what Settings saves, so it never changes.
+ *    copy_link; copy_text, share, select_text, select. Its [id] is what Settings saves, so it never changes.
  * 2. Port its condition from get_actions_popover_content_context (web/src/popover_menus_data.ts)
  *    as [isShown]. An action that shows as one of two (Star and Unstar) picks with [lookFor].
  * 3. Say what it does in [run], and in [hold] if a long press does something else, with what
@@ -175,11 +175,7 @@ enum class MessageAction(
         "mark_unread",
         Group.LATER,
         Look(R.string.action_mark_unread, R.drawable.ic_symbol_mark_chat_unread, R.string.action_mark_unread_short),
-        // The server keeps no unread messages in channels you aren't subscribed to.
-        isShown = {
-            val conversation = message.conversation
-            message.isRead && (conversation !is Conversation.Topic || conversation.channelId in realm.channels)
-        },
+        isShown = { message.canMarkUnread(realm) },
         run = { viewModel.markUnreadFrom(message) },
     ),
 
@@ -317,6 +313,15 @@ enum class MessageAction(
                 ) { forwarded?.let { form -> ForwardSheet(form, viewModel, realm) { forwarded = null } } }
             }
         },
+    ),
+
+    // In place of the web app's selection with the mouse across messages.
+    SELECT(
+        "select",
+        Group.TEXT,
+        Look(R.string.action_select, R.drawable.ic_symbol_select_check_box, R.string.action_select_short),
+        isShown = { !isHidden },
+        run = { viewModel.selected.toggle(message) },
     ),
 
     MESSAGE_DETAILS(

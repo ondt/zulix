@@ -18,6 +18,22 @@ data class QuotedMessage(val id: Long, val senderId: Int, val senderName: String
 /** The same quote-and-reply text the web app writes. */
 fun quoted(message: QuotedMessage, source: String, link: String): String = said(message, link) + ":\n" + quoteBlock(source)
 
+/** A message to quote, with its Markdown and the link to it. */
+class QuoteSource(val message: QuotedMessage, val source: String, val link: String)
+
+/**
+ * The text the web app writes to quote several messages, the oldest first (compose_reply.ts get_quote_context_for_message): who
+ * wrote one and where, only as far as that isn't the same as for the message before it.
+ */
+fun quotedTogether(messages: List<QuoteSource>, realm: RealmState): String = messages.mapIndexed { index, quote ->
+    val before = messages.getOrNull(index - 1)?.message
+    when {
+        before?.conversation != quote.message.conversation -> forwarded(quote.message, quote.source, quote.link, realm)
+        before.senderId != quote.message.senderId -> quoted(quote.message, quote.source, quote.link)
+        else -> quoteBlock(quote.source)
+    }
+}.joinToString("\n")
+
 /**
  * The text the web app writes to forward a message (compose_reply.ts
  * generate_channel_message_quote_context and generate_private_message_quote_context): the quote,

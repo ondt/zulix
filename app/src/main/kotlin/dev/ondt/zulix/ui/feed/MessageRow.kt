@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +63,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -212,6 +215,9 @@ fun MessageRow(
     isFocused: Boolean = false,
     /** How much of the tint of an [AskedMessage] shows. */
     pulse: (() -> Float)? = null,
+    /** While messages are being selected, whether this one is. Null otherwise. */
+    isSelected: Boolean? = null,
+    onSelect: () -> Unit = {},
 ) {
     // Only the strip shows whether it's been read. All that's on the screen is marked as read at once.
     val shown = rememberWhileSame(item) { it.copy(message = it.message.copy(flags = it.message.flags - MessageFlag.READ)) }
@@ -221,7 +227,7 @@ fun MessageRow(
     val showReactors by rememberUpdatedState(onShowReactors)
     val expand by rememberUpdatedState(onExpand)
     val doubleTap by rememberUpdatedState(onDoubleTap)
-    val background = messageBackground(item)
+    val background = if (isSelected == true) MaterialTheme.colorScheme.secondaryContainer else messageBackground(item)
     val wholeParts = LocalMessageChanges.current?.wholeParts
     Box(modifier.fillMaxWidth().wholeParts(wholeParts)) {
         CompositionLocalProvider(LocalWholeParts provides wholeParts) {
@@ -232,13 +238,33 @@ fun MessageRow(
                 onShowReactors = remember { { showReactors(it) } },
                 statusEmoji,
                 history = history, onOpenReminder = onOpenReminder, length = length, onExpand = remember { { expand() } },
-                canReact = canReact, opensPeople = true, onClick = onClick, isBeingEdited = isBeingEdited,
+                canReact = canReact, opensPeople = true, onClick = onClick, isBeingEdited = isBeingEdited, isSelecting = isSelected != null,
                 onDoubleTap = if (onDoubleTap == null || onClick != null) null else remember { { doubleTap?.invoke() } },
             )
         }
         UnreadStrip(isShown = !item.message.isRead)
         if (isFocused) FocusedLook()
         if (pulse != null) PulseTint(pulse)
+        if (isSelected != null) SelectionBox(shown, isSelected, onSelect)
+    }
+}
+
+/**
+ * While messages are being selected, all of the row is one checkbox. It shows in place of the sender's picture, or of what's in
+ * the picture's column beside the first line, so that nothing moves.
+ */
+@Composable
+private fun BoxScope.SelectionBox(item: FeedItem.Posted, isSelected: Boolean, onSelect: () -> Unit) {
+    val message = item.message
+    val hasPicture = item.showSender || message.isMeMessage
+    Box(
+        Modifier.matchParentSize().toggleable(isSelected, role = Role.Checkbox) { onSelect() }
+            .semantics { contentDescription = "${message.senderName}. ${message.content.plainText}" }
+            .padding(start = Gutter, top = InterelementSpace + if (hasPicture) AvatarTop else 0.dp),
+    ) {
+        Box(Modifier.width(AvatarSize).height(if (hasPicture) AvatarSize else ZulixTheme.messageLine), Alignment.Center) {
+            Checkbox(isSelected, onCheckedChange = null)
+        }
     }
 }
 
@@ -345,6 +371,8 @@ private fun MessageRowContent(
     opensPeople: Boolean = false,
     onClick: (() -> Unit)? = null,
     isBeingEdited: Boolean = false,
+    /** Something else is drawn in place of the picture then, and says what the row is. */
+    isSelecting: Boolean = false,
     onDoubleTap: (() -> Unit)? = null,
 ) {
     val message = withPreviewsAsChosen(item.message)
@@ -369,6 +397,7 @@ private fun MessageRowContent(
                 indication = null,
                 interactionSource = null,
             )
+            .then(if (isSelecting) Modifier.clearAndSetSemantics {} else Modifier)
             .then(if (openPerson != null) Modifier.partActions(message, isHidden, openPerson) else Modifier)
             .tapAreas(tapAreas)
             .holdAreas(holdAreas)
@@ -407,6 +436,7 @@ private fun MessageRowContent(
                 isBeingEdited = isBeingEdited && !isHidden,
                 onOpenSender = openPerson?.let { { it(message.senderId) } },
                 meModifier = fade,
+                hidesPicture = isSelecting,
             ) {
                 if (isHidden) {
                     HiddenMessage(Modifier.bodyTop())
@@ -603,6 +633,8 @@ private fun MessageLayout(
     /** EDITED, MOVED or SAVING. */
     @StringRes notice: Int?,
     meMessage: MessageContent?,
+    /** Leaves what's in the picture's column out, but not its room. */
+    hidesPicture: Boolean = false,
     /** For the text of a /me message. */
     meModifier: Modifier = Modifier,
     statusEmoji: StatusEmoji? = null,
@@ -624,7 +656,7 @@ private fun MessageLayout(
         if (showSender || meMessage != null) {
             val picture = Modifier.opensSender(onOpenSender) { tapRipple(it, room = PaddingValues(), shape = avatarShape(AvatarSize)) }
             // The room below matters only for a /me message, which has no line under the first.
-            Box(Modifier.padding(vertical = AvatarTop)) {
+            Box(Modifier.padding(vertical = AvatarTop).then(if (hidesPicture) Modifier.alpha(0f) else Modifier)) {
                 if (isMuted) {
                     MutedSenderPicture(AvatarSize, picture)
                 } else {
@@ -635,7 +667,9 @@ private fun MessageLayout(
         } else {
             // The web app's "edited" grid area: centered on the first line, with 5.5px to spare at its end.
             Box(Modifier.width(AvatarColumn).height(ZulixTheme.messageLine).padding(end = 6.dp), contentAlignment = Alignment.CenterStart) {
-                if (isBeingEdited) {
+                if (hidesPicture) {
+                    // Its room is taken.
+                } else if (isBeingEdited) {
                     EditingDots()
                 } else if (notice != null) {
                     EditNotice(notice, noticeActions, Modifier, fits = true)

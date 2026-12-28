@@ -146,10 +146,19 @@ internal fun voterName(id: Int, realm: RealmState?, labels: VoterLabels): String
  */
 @Composable
 fun copyText(message: Message, realm: RealmState): String {
+    val textOf = rememberCopyText(realm)
+    return remember(message, textOf) { textOf(message) }
+}
+
+/** Makes the [copyText] of any message. */
+@Composable
+fun rememberCopyText(realm: RealmState): (Message) -> String {
     val names = voterNames(realm)
     val defaultTitle = stringResource(R.string.todo_task_list)
-    return remember(message, names, defaultTitle) {
-        val widget: Widget? = Widgets.of(message.senderId, message.submessages, realm.selfUserId)
-        widget?.plainText(names, defaultTitle) ?: message.content.plainText
+    return remember(names, defaultTitle, realm.selfUserId) {
+        { message ->
+            val widget: Widget? = Widgets.of(message.senderId, message.submessages, realm.selfUserId)
+            widget?.plainText(names, defaultTitle) ?: message.content.plainText
+        }
     }
 }

@@ -222,6 +222,7 @@ internal fun RealmState.unreadIn(narrow: Narrow): Sequence<Long> = when (narrow)
 /** The unread messages that a feed of [narrow] shows, as far as that's known without the server. */
 internal fun RealmState.unreadShownIn(narrow: Narrow): Sequence<Long> = when (narrow) {
     Narrow.Mentions -> unreads.mentions.asSequence().filter { id -> unreads.conversationOf(id)?.let { !leavesOut(it, narrow) } == true }
+
     Narrow.Starred -> starred.asSequence().filter { it in unreads }
 
     else -> unreads.byConversation.keys.asSequence().flatMap { conversation ->

@@ -5,6 +5,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,8 @@ data class FoundFeed(
     val onPlace: (() -> Long?) -> Unit,
     /** Searches for something else in place of this. */
     val onSearch: (Search) -> Unit,
+    /** Takes the top bar for the messages selected, while there are any. */
+    val selectionBar: MutableState<(@Composable () -> Unit)?>,
     /** Shown when nothing was found. */
     val empty: @Composable (RealmState) -> Unit,
 )

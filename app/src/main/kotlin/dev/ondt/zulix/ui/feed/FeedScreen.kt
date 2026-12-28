@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -490,6 +491,20 @@ fun FeedScreen(
     var showsAbout by rememberSaveable { mutableStateOf(false) }
     var explainsUnsubscribed by rememberSaveable { mutableStateOf(false) }
     var explainedReason by rememberSaveable { mutableStateOf<UnreadReason?>(null) }
+    FollowSelection(viewModel.selected, state?.feed?.messages.orEmpty(), isOpen = page?.isOpen != false)
+    val selectionRealm by rememberUpdatedState(state?.realm)
+    val selectionBar: (@Composable () -> Unit)? = remember(viewModel) {
+        @Composable {
+            val realm = selectionRealm
+            if (realm != null) MessageSelectionBar(viewModel, realm)
+        }
+    }.takeIf { viewModel.selected.isOn }
+    (page?.selectionBar ?: found?.selectionBar)?.let { above ->
+        DisposableEffect(above, selectionBar) {
+            above.value = selectionBar
+            onDispose { above.value = null }
+        }
+    }
     val held = rememberHeld()
     val changes = rememberSaveable(saver = viewModel.changes.saver()) { viewModel.changes }
     // The media viewer opened from here follows this feed.
@@ -532,6 +547,8 @@ fun FeedScreen(
             onLongPress = { viewModel.pressed = PressedMessage(it, changes.of(it)) },
             pressed = viewModel.pressed, opened = screen, found = found,
             writing = viewModel.writing,
+            selected = viewModel.selected,
+            selectionBar = selectionBar,
             box = { realm ->
                 val to = viewModel.writing.to
                 val messages = state?.feed?.messages.orEmpty()
@@ -711,6 +728,9 @@ fun FeedContent(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     /** Null for a feed only to look at. */
     writing: FeedWriting? = null,
+    selected: SelectedMessages? = null,
+    /** In place of the top bar while messages are selected. */
+    selectionBar: (@Composable () -> Unit)? = null,
     box: @Composable (RealmState) -> Unit = {},
 ) {
     val shown = shownChannel(narrow.channelId, state?.realm, status)
@@ -733,7 +753,7 @@ fun FeedContent(
     ) {
         FeedScaffold(
             narrow, state, status, shown.channel, isGone, changes, actions, onBack, onNavigate, onLongPress, page,
-            pressed, opened, found, snackbar, writing, opening,
+            pressed, opened, found, snackbar, writing, selected, selectionBar, opening,
         )
     }
     if (state != null) {
@@ -776,6 +796,8 @@ private fun FeedScaffold(
     found: FoundFeed?,
     snackbar: SnackbarHostState,
     writing: FeedWriting?,
+    selected: SelectedMessages?,
+    selectionBar: (@Composable () -> Unit)?,
     /** Of the text box below it. */
     opening: BoxOpening,
 ) {
@@ -794,6 +816,7 @@ private fun FeedScaffold(
     Scaffold(
         topBar = topBar@{
             if (found != null || page != null) return@topBar
+            if (selectionBar != null) return@topBar selectionBar()
             TopAppBar(
                 modifier = if (NextUnread.after(narrow) != null && narrow != Narrow.AllDirect) Modifier.swipesToSide() else Modifier,
                 title = { FeedTitle(narrow, state?.realm, channel, actions, isTab = onBack == null, onShowInfo = { showsInfo = true }) },
@@ -895,6 +918,7 @@ private fun FeedScaffold(
                             barHeight = barHeight,
                             noticeHeight = if (!status.hasNotice) 0 else noticeHeight.takeIf { it > 0 } ?: noticeRoom,
                             writing,
+                            selected,
                             opening,
                             buttonPadding = {
                                 snackbarRoom + left(barBehind + if (canOpenBox) FloatingButtonSize + ButtonGap else 0.dp)
@@ -902,14 +926,15 @@ private fun FeedScaffold(
                         )
                     }
                 }
+                val hasWriteButton = canOpenBox && !opening.isOpen && selected?.isOn != true
                 FloatingButtonVisibility(
-                    canOpenBox && !opening.isOpen,
+                    hasWriteButton,
                     Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset {
                         // It stays where it is, and the box comes over it.
                         val pushed = (opening.risen - bar.roundToPx()).coerceAtLeast(0)
                         IntOffset(0, pushed - (snackbarRoom + barBehind).roundToPx())
                     }.then(page?.run { with(button) { Modifier.button() } } ?: Modifier)
-                        .stillButton(opened, StillButtons.Kind.WRITE, "write".takeIf { canOpenBox && !opening.isOpen }),
+                        .stillButton(opened, StillButtons.Kind.WRITE, "write".takeIf { hasWriteButton }),
                     isAtOnce = LocalPlace.current?.isShown == false,
                 ) { WriteButton(narrow.channelId, onNavigate) { writing?.open(narrow.channelId) } }
                 // At the top of messages, as their bottom is where you read and write.
@@ -1092,6 +1117,7 @@ private fun MessageList(
     /** How much of the feed the notice covers now, below that bar, in pixels. */
     noticeHeight: Int,
     writing: FeedWriting?,
+    selected: SelectedMessages?,
     opening: BoxOpening,
     /** Below the buttons over the messages. */
     buttonPadding: () -> Dp,
@@ -1433,7 +1459,8 @@ private fun MessageList(
         )
     }
     val hasArrived = remember(list) { booleanArrayOf(false) }
-    val pull = rememberPullFurther(list, narrow.takeIf { found == null }, isAtEnd, goingOnChoices, goingOn, onNavigate)
+    val pull =
+        rememberPullFurther(list, narrow.takeIf { found == null && selected?.isOn != true }, isAtEnd, goingOnChoices, goingOn, onNavigate)
     val scrollSlop = with(density) { ScrollBack.toPx() }
     val scrolls = remember(reading, scrollSlop) { reading.scrolls(scrollSlop) }
     // An image opens with the others in the feed, to swipe through.
@@ -1516,6 +1543,9 @@ private fun MessageList(
                             }
                             val isFocused by remember(memory, item.message.id) { derivedStateOf { memory.focused == item.message.id } }
                             if (isFocused) FollowForTalkBack(inFeed.rowFocus)
+                            val isSelected by remember(selected, item.message.id) {
+                                derivedStateOf { selected?.takeIf { it.isOn }?.let { item.message.id in it } }
+                            }
                             CompositionLocalProvider(
                                 LocalMessageInFeed provides inFeed,
                                 LocalPictureToShow provides toShow,
@@ -1548,6 +1578,8 @@ private fun MessageList(
                                     },
                                     isFocused = isFocused,
                                     pulse = asked?.takeIf { it.id == item.message.id }?.pulse?.strength,
+                                    isSelected = isSelected.takeUnless { item.isHidden() },
+                                    onSelect = { selected?.toggle(item.message) },
                                 )
                             }
                         }

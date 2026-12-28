@@ -13,13 +13,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,7 +37,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +61,7 @@ import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
+import dev.ondt.zulix.ui.components.SelectionTopBar
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
@@ -159,8 +156,11 @@ fun DraftsContent(
             if (selected.isEmpty()) {
                 DraftsTopBar(onBack, hasDrafts = drafts.isNotEmpty(), selectAll, onDeleteAll = { isConfirming = true })
             } else {
-                SelectionTopBar(selected.size, clear, selectAll.takeIf { selected.size < drafts.size }) {
-                    toDelete = selected.toList()
+                SelectionTopBar(selected.size, clear) {
+                    if (selected.size < drafts.size) {
+                        AppIconButton(R.drawable.ic_symbol_check, stringResource(R.string.drafts_select_all), selectAll)
+                    }
+                    AppIconButton(R.drawable.ic_symbol_delete, stringResource(R.string.delete), { toDelete = selected.toList() })
                 }
             }
         },
@@ -314,19 +314,6 @@ private fun DraftsTopBar(onBack: (() -> Unit)?, hasDrafts: Boolean, onSelectAll:
             }
         }
     }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SelectionTopBar(count: Int, onCancel: () -> Unit, onSelectAll: (() -> Unit)?, onDelete: () -> Unit) = TopAppBar(
-    title = { Text(stringResource(R.string.drafts_selected, count), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    navigationIcon = { AppIconButton(R.drawable.ic_symbol_close, stringResource(R.string.drafts_cancel_selection), onCancel) },
-    actions = {
-        if (onSelectAll != null) AppIconButton(R.drawable.ic_symbol_check, stringResource(R.string.drafts_select_all), onSelectAll)
-        AppIconButton(R.drawable.ic_symbol_delete, stringResource(R.string.delete), onDelete)
-    },
-    // As Material's bar is with something under it, so that it stands out while choosing.
-    colors = TopAppBarDefaults.topAppBarColors().let { it.copy(containerColor = it.scrolledContainerColor) },
-)
 
 @Composable
 internal fun deleteAllDraftsAction(isEnabled: Boolean = true, onClick: () -> Unit) = MenuAction(

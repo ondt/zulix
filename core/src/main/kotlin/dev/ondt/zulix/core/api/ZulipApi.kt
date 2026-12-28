@@ -428,6 +428,16 @@ class ZulipApi(
         parameter("allow_empty_topic_name", true)
     }.message.content
 
+    /** The same for several messages, by their ID. Those that are gone, or that you may not read, are left out. */
+    suspend fun messageSources(ids: Collection<Long>): Map<Long, String> = ids.chunked(SOURCES_AT_ONCE).flatMap { batch ->
+        call<MessagesResult>(HttpMethod.Get, "messages") {
+            parameter("message_ids", batch.joinToString(",", "[", "]"))
+            parameter("apply_markdown", false)
+            parameter("client_gravatar", false)
+            parameter("allow_empty_topic_name", true)
+        }.messages
+    }.associate { it.id to it.content }
+
     @Serializable
     private class SourceResult(val message: Source)
 
@@ -1571,3 +1581,6 @@ private suspend fun zulipError(response: HttpResponse): ZulipException {
             ?.takeIf { it >= 0 }?.seconds,
     )
 }
+
+/** So that the address of the request doesn't get too long. */
+private const val SOURCES_AT_ONCE = 100

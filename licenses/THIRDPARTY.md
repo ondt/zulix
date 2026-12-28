@@ -221,7 +221,8 @@ Comment: Paths unchanged. The file is named after the symbol: add, add_circle, a
  lightbulb, link, lock, logout, mail, manage_accounts, manage_search, mark_chat_read, mark_chat_unread, match_case,
  memory, menu, monitor, more_horiz, more_vert, movie, music_note, notifications, notifications_off,
  open_in_full, open_in_new, person, person_add, person_edit, person_off, photo_camera, public, question_mark, refresh, remove_done,
- reply, restart_alt, restaurant, schedule, screen_rotation, search, send, sentiment_satisfied,
+ reply, restart_alt, restaurant, schedule, screen_rotation, search, select_check_box, send,
+  sentiment_satisfied,
  settings, share, shield, shield_person, short_text, smartphone, sports_soccer, star, strikethrough_s, sync_alt, tag, task,
  text_select_start, thumb_up, timer, top_panel_open, topic, tune, unfold_less, unfold_more,
  videocam, visibility, visibility_off, waving_hand, zoom_in_map.

@@ -2984,6 +2984,18 @@ class ZulipSession(
         setFlag(messageId, MessageFlag.STARRED, starred)
     }
 
+    /** The same for several. */
+    suspend fun setStarred(messageIds: Collection<Long>, starred: Boolean) {
+        if (!starred) return unstar(messageIds)
+        markRead(messageIds.toList())
+        waiting.makeAndWait {
+            loadIntoCache(messageIds)
+            waiting.set(messageIds.map { ChangeKey.Flag(it, MessageFlag.STARRED) }, ON) { key ->
+                cache[key.messageId!!]?.let { onOrOff(it.isStarred) } ?: OFF
+            }
+        }
+    }
+
     /** The messages of [topic] you starred, as far as they're saved. */
     suspend fun starredIn(topic: Conversation.Topic): List<Long> {
         val realm = _state.value ?: return emptyList()

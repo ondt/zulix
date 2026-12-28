@@ -15,6 +15,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.unresolved
 import dev.ondt.zulix.core.session.MessageEdit
+import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.TopicMove
 import dev.ondt.zulix.core.session.TypedIn
 import dev.ondt.zulix.core.session.canWriteIn
@@ -30,6 +31,7 @@ import dev.ondt.zulix.ui.compose.MessageBoxParts
 import dev.ondt.zulix.ui.compose.MessageBoxState
 import dev.ondt.zulix.ui.compose.MessageChecks
 import dev.ondt.zulix.ui.compose.MessageText
+import dev.ondt.zulix.ui.compose.QuoteSource
 import dev.ondt.zulix.ui.compose.QuotedMessage
 import dev.ondt.zulix.ui.compose.SendToForm
 import dev.ondt.zulix.ui.compose.SendToForms
@@ -37,6 +39,7 @@ import dev.ondt.zulix.ui.compose.SuggestionData
 import dev.ondt.zulix.ui.compose.emojiNames
 import dev.ondt.zulix.ui.compose.forwarded
 import dev.ondt.zulix.ui.compose.quoted
+import dev.ondt.zulix.ui.compose.quotedTogether
 import dev.ondt.zulix.ui.theme.ThemeChoices
 import dev.ondt.zulix.ui.theme.runCommand
 import dev.ondt.zulix.ui.theme.themeCommand
@@ -83,10 +86,10 @@ private val QUOTING_SHOWN_AFTER = 500.milliseconds
 private val EMPTY_AFTER = 150.milliseconds
 
 /**
- * A [message] to quote, or to forward to [forwardedTo], in what [text] is at the moment. With a [part], only that Markdown of
- * it.
+ * One message or several to quote, the oldest first, or to forward to [forwardedTo], in what [text] is at the moment. With a
+ * [part], only that Markdown of the one message.
  */
-private class PendingQuote(val message: Message, val text: MessageText, val part: String?, val forwardedTo: Conversation? = null) {
+private class PendingQuote(val messages: List<Message>, val text: MessageText, val part: String?, val forwardedTo: Conversation? = null) {
     val turn = text.turn
 }
 
@@ -639,11 +642,31 @@ class FeedWriting(
      * Adds [message], or only a [part] of it, to what's written, or if that's nothing yet, starts an answer where
      * [message] is.
      */
-    fun quote(message: Message, part: String? = null) {
+    fun quote(message: Message, part: String? = null) = quote(listOf(message), message.conversation, part)
+
+    /**
+     * Quotes all of [messages], the oldest first. As in the web app, the answer to messages of several topics of one channel
+     * goes to the first one's topic. If they have nothing in common, it asks where to write.
+     */
+    fun quote(messages: List<Message>) {
+        val first = messages.first().conversation
+        val channelId = (first as? Conversation.Topic)?.channelId
+        val isInOneChannel = channelId != null && messages.all { (it.conversation as? Conversation.Topic)?.channelId == channelId }
+        when {
+            isInOneChannel || messages.all { it.conversation == first } -> quote(messages, first, part = null)
+
+            isOpen && !isClosing && text.field.text.isNotBlank() -> write(PendingQuote(messages, text, part = null))
+
+            else -> sendTo = sendToForms.create(login, scope, forms, "quote ${messages.map { it.id }}") {
+                forwardTo(it, messages, part = null)
+            }
+        }
+    }
+
+    private fun quote(messages: List<Message>, conversation: Conversation, part: String?) {
         scope.launch {
             val realm = session.state.filterNotNull().first()
             onBoxGone()
-            val conversation = message.conversation
             val edited = if (home() == conversation) edited() else null
             // Into an edit, or with what's there already.
             val isAnswer = !(isEditing() && home() == conversation) && text.field.text.isBlank()
@@ -652,9 +675,9 @@ class FeedWriting(
             }
             if (isAnswer) {
                 writeTo(conversation)
-                if (home() == null) answered = message.id
+                if (home() == null) answered = messages.last().id
             }
-            write(PendingQuote(message, edited ?: text, part))
+            write(PendingQuote(messages, edited ?: text, part))
         }
     }
 
@@ -662,15 +685,15 @@ class FeedWriting(
     fun forward(message: Message, part: String? = null): SendToForm {
         val topic = (message.conversation as? Conversation.Topic)?.topic.orEmpty()
         return sendToForms.create(login, scope, forms, "forward ${message.id}", topic = topic, except = message.conversation) {
-            forwardTo(it, message, part)
+            forwardTo(it, listOf(message), part)
         }
     }
 
-    /** Writes a message to [conversation] with [message], or only a [part] of it, in it. What was being written stays a draft. */
-    private fun forwardTo(conversation: Conversation, message: Message, part: String?) {
+    /** Writes a message to [conversation] with [messages], or only a [part] of the one, in it. What was being written stays a draft. */
+    private fun forwardTo(conversation: Conversation, messages: List<Message>, part: String?) {
         onBoxGone()
         if (isOpen) startNew()
-        write(PendingQuote(message, text, part, conversation))
+        write(PendingQuote(messages, text, part, conversation))
         reply(conversation, messageId = null)
     }
 
@@ -683,16 +706,13 @@ class FeedWriting(
             }
             try {
                 val realm = session.state.filterNotNull().first()
-                val message = QuotedMessage(quote.message)
-                val source = quote.part ?: session.api.messageSource(message.id)
-                val link = messageLink(account.realmUrl, message.conversation, message.id, realm.selfUserId)
-                val markdown = if (quote.forwardedTo != null) forwarded(message, source, link, realm) else quoted(message, source, link)
+                val markdown = markdown(quote, realm)
                 pending -= quote
                 // Another text has nothing to do with it.
                 if (!quote.isWanted) return@launch
                 quote.text.insertBlock(markdown)
                 // Ready to add to, as in the web app.
-                if (quote.forwardedTo != null || home() != message.conversation) tell(FeedEffect.Write(""))
+                if (quote.forwardedTo != null || quote.messages.any { it.conversation != home() }) tell(FeedEffect.Write(""))
             } catch (e: IOException) {
                 if (quote.isWanted) tell(FeedEffect.Failed(e, retry = { retry(quote) }))
             } catch (e: ZulipException) {
@@ -705,10 +725,26 @@ class FeedWriting(
         }
     }
 
+    private suspend fun markdown(quote: PendingQuote, realm: RealmState): String {
+        fun link(message: Message) = messageLink(account.realmUrl, message.conversation, message.id, realm.selfUserId)
+        val message = quote.messages.first()
+        if (quote.messages.size == 1) {
+            val quoted = QuotedMessage(message)
+            val source = quote.part ?: session.api.messageSource(message.id)
+            return if (quote.forwardedTo != null) forwarded(quoted, source, link(message), realm) else quoted(quoted, source, link(message))
+        }
+        val sources = session.api.messageSources(quote.messages.map { it.id })
+        return quotedTogether(
+            quote.messages.mapNotNull { message -> sources[message.id]?.let { QuoteSource(QuotedMessage(message), it, link(message)) } },
+            realm,
+        )
+    }
+
     /** Once its text is gone, it starts another one. */
     private fun retry(quote: PendingQuote) = when {
         quote.isWanted -> write(quote)
-        quote.forwardedTo != null -> forwardTo(quote.forwardedTo, quote.message, quote.part)
-        else -> quote(quote.message, quote.part)
+        quote.forwardedTo != null -> forwardTo(quote.forwardedTo, quote.messages, quote.part)
+        quote.part != null -> quote(quote.messages.first(), quote.part)
+        else -> quote(quote.messages)
     }
 }
