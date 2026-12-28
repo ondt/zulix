@@ -7,6 +7,7 @@ import dev.ondt.zulix.data.DebugSettings
 import dev.ondt.zulix.ui.channel.SwitchMotion
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
+import dev.ondt.zulix.ui.newconversation.NewMessageLayout
 import dev.ondt.zulix.ui.person.ProfileLook
 
 /** The debug page's choices between two looks or motions of a part of the app. */
@@ -16,6 +17,7 @@ internal fun DebugVariants(settings: DebugSettings, viewModel: DebugViewModel) {
     Group {
         SwitchMotionRow(settings.switchMotion, viewModel::choose)
         ProfileLookRow(settings.profileLook, viewModel::choose)
+        NewMessageLayoutRow(settings.newMessageLayout, viewModel::choose)
     }
 }
 
@@ -64,6 +66,31 @@ private fun ProfileLookRow(selected: ProfileLook, onSelect: (ProfileLook) -> Uni
             when (it) {
                 ProfileLook.PAGE -> R.string.debug_profile_look_page_summary
                 ProfileLook.CARD -> R.string.debug_profile_look_card_summary
+            },
+        )
+    },
+)
+
+/** How New message lists channels and people. */
+@Composable
+private fun NewMessageLayoutRow(selected: NewMessageLayout, onSelect: (NewMessageLayout) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.debug_new_message),
+    selected,
+    NewMessageLayout.entries,
+    name = {
+        stringResource(
+            when (it) {
+                NewMessageLayout.ONE_LIST -> R.string.debug_new_message_list
+                NewMessageLayout.SECTIONS -> R.string.debug_new_message_sections
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        stringResource(
+            when (it) {
+                NewMessageLayout.ONE_LIST -> R.string.debug_new_message_list_summary
+                NewMessageLayout.SECTIONS -> R.string.debug_new_message_sections_summary
             },
         )
     },

@@ -2085,11 +2085,6 @@
     <string name="settings_differences_note">When off, Zulix behaves like the web app.</string>
     <string name="settings_topics_follow_channel">Mute icon on topics of muted channels</string>
     <string name="settings_topics_follow_channel_summary">The web app shows it only on topics you muted yourself</string>
-    <string name="settings_new_message">New message</string>
-    <string name="settings_new_message_list">One list</string>
-    <string name="settings_new_message_list_summary">People and channels together, the last used first</string>
-    <string name="settings_new_message_sections">Sections</string>
-    <string name="settings_new_message_sections_summary">Channels and people apart, by name</string>
     <string name="settings_start_tab">When Zulix opens</string>
     <string name="settings_start_tab_desktop">Same as desktop</string>
     <string name="settings_after_switch">When you switch organizations</string>
@@ -2126,6 +2121,11 @@
     <string name="debug_profile_look_page_summary">A short card that links to the full profile</string>
     <string name="debug_profile_look_card">On the card</string>
     <string name="debug_profile_look_card_summary">The card has the full profile</string>
+    <string name="debug_new_message">New message</string>
+    <string name="debug_new_message_list">One list</string>
+    <string name="debug_new_message_list_summary">People and channels together, the last used first</string>
+    <string name="debug_new_message_sections">Sections</string>
+    <string name="debug_new_message_sections_summary">Channels and people apart, by name</string>
     <string name="debug_options">Options</string>
     <string name="debug_options_reset">Reset debug options</string>
     <string name="debug_test_notification">Test notifications in the message menu</string>

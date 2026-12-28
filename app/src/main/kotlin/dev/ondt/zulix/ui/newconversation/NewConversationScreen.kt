@@ -49,6 +49,7 @@ import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canPostIn
 import dev.ondt.zulix.core.session.canWriteIn
 import dev.ondt.zulix.core.session.directCandidates
+import dev.ondt.zulix.data.DebugOptions
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.collectWhileShown
@@ -99,10 +100,10 @@ import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
 @HiltViewModel
-class NewConversationViewModel @Inject constructor(shown: ShownLogin, states: HomeStates, layouts: NewMessageLayouts) : ViewModel() {
+class NewConversationViewModel @Inject constructor(shown: ShownLogin, states: HomeStates, debug: DebugOptions) : ViewModel() {
     private val login = shown.get()
     val realm = login.session.state
-    val layout = layouts.chosen.value
+    val layout = debug.effective.value.newMessageLayout
 
     /** Asks the server for as long as it's collected. */
     val presence: StateFlow<Presence?> = login.session.presence

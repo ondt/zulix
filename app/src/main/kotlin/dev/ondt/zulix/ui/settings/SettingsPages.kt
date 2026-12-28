@@ -55,8 +55,6 @@ import dev.ondt.zulix.ui.home.InboxIndentViewModel
 import dev.ondt.zulix.ui.home.OpeningChoices
 import dev.ondt.zulix.ui.home.OpeningViewModel
 import dev.ondt.zulix.ui.home.StartOn
-import dev.ondt.zulix.ui.newconversation.NewMessageLayout
-import dev.ondt.zulix.ui.newconversation.NewMessageLayoutViewModel
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
 import dev.ondt.zulix.ui.theme.Differences
@@ -111,7 +109,6 @@ fun AppSettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     inboxIndent: InboxIndentViewModel = hiltViewModel(),
     themes: ThemeViewModel = hiltViewModel(),
-    newMessageLayouts: NewMessageLayoutViewModel = hiltViewModel(),
     launcherIcons: LauncherIconViewModel = hiltViewModel(),
     messageBox: MessageBoxSettingsViewModel = hiltViewModel(),
     shortcutNames: ShortcutNamesViewModel = hiltViewModel(),
@@ -136,7 +133,6 @@ fun AppSettingsScreen(
     val entersSend by messageBox.enterSends.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val channelTap by viewModel.channelTap.collectAsStateWithLifecycle()
-    val newMessageLayout by newMessageLayouts.chosen.collectAsStateWithLifecycle()
     val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
     val theme by themes.chosen.collectAsStateWithLifecycle()
     val desktopTheme by viewModel.desktopTheme.collectAsStateWithLifecycle()
@@ -167,8 +163,6 @@ fun AppSettingsScreen(
         entersSend = entersSend,
         onSetEnterSends = messageBox::setEnterSends,
         onResetTools = messageBox::resetOrder.takeIf { tools.isReordered() },
-        newMessageLayout = newMessageLayout,
-        onChooseNewMessageLayout = newMessageLayouts::choose,
         differences = differences,
         onChooseDifferences = webDifferences::choose,
         readsOnlyWhole = readsOnlyWhole,
@@ -217,8 +211,6 @@ fun AppSettingsContent(
     onSetEnterSends: (Boolean) -> Unit = {},
     /** Null while the message box has its tools in the order they come in. */
     onResetTools: (() -> Unit)? = null,
-    newMessageLayout: NewMessageLayout = NewMessageLayout.ONE_LIST,
-    onChooseNewMessageLayout: (NewMessageLayout) -> Unit = {},
     differences: Differences = Differences(),
     onChooseDifferences: (Differences) -> Unit = {},
     readsOnlyWhole: Boolean = true,
@@ -279,7 +271,6 @@ fun AppSettingsContent(
             summary = stringResource(R.string.settings_topic_links_summary),
         )
         ChannelTapRow(channelTap, onSetChannelTap)
-        NewMessageLayoutRow(newMessageLayout, onChooseNewMessageLayout)
     }
 
     GroupHeading(stringResource(R.string.settings_navigation))
@@ -509,31 +500,6 @@ private fun ChannelTapRow(selected: ChannelAction, onSelect: (ChannelAction) -> 
     },
     onSelect,
     setting = AppSetting.CHANNEL_TAP,
-)
-
-/** The same for how New message lists channels and people. */
-@Composable
-private fun NewMessageLayoutRow(selected: NewMessageLayout, onSelect: (NewMessageLayout) -> Unit) = DialogChoiceRow(
-    stringResource(R.string.settings_new_message),
-    selected,
-    NewMessageLayout.entries,
-    name = {
-        stringResource(
-            when (it) {
-                NewMessageLayout.ONE_LIST -> R.string.settings_new_message_list
-                NewMessageLayout.SECTIONS -> R.string.settings_new_message_sections
-            },
-        )
-    },
-    onSelect,
-    summary = {
-        stringResource(
-            when (it) {
-                NewMessageLayout.ONE_LIST -> R.string.settings_new_message_list_summary
-                NewMessageLayout.SECTIONS -> R.string.settings_new_message_sections_summary
-            },
-        )
-    },
 )
 
 /** A row that shows what's [selected] and opens a dialog with the [choices]. Other pages can lead to it if it has a [setting]. */
