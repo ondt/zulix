@@ -27,11 +27,15 @@ internal class ChannelsSubscribers(private val api: ZulipApi, private val confin
     suspend fun find(channelId: Int) = withContext(confined) {
         if (channelId in current) return@withContext
         val changes = ArrayList<Event.SubscribersChanged>().also(heard::add)
-        val before = registers
         try {
-            val ids: Set<Int> = api.subscribers(channelId).toHashSet()
-            _known.value += channelId to changes.fold(ids) { all, event -> all.after(event, channelId) }
-            if (registers == before) current += channelId
+            do {
+                val before = registers
+                changes.clear()
+                val ids: Set<Int> = api.subscribers(channelId).toHashSet()
+                _known.value += channelId to changes.fold(ids) { all, event -> all.after(event, channelId) }
+                // With a new event queue meanwhile, the answer may be from before it, and what happened in between is unknown.
+            } while (registers != before)
+            current += channelId
         } finally {
             heard.removeAll { it === changes }
         }
