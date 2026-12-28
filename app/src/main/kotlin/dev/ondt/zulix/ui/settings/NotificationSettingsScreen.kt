@@ -220,18 +220,6 @@ private fun AccountEditor.Topics() {
     GroupNote(stringResource(R.string.notify_follow_note))
 }
 
-/** In seconds, as the web app offers them. */
-private val EMAIL_DELAYS = mapOf(
-    120 to R.string.delay_2_minutes,
-    300 to R.string.delay_5_minutes,
-    600 to R.string.delay_10_minutes,
-    1800 to R.string.delay_30_minutes,
-    3600 to R.string.delay_1_hour,
-    21_600 to R.string.delay_6_hours,
-    86_400 to R.string.delay_1_day,
-    604_800 to R.string.delay_1_week,
-)
-
 private val EMAIL_NAMES = mapOf(1 to R.string.email_name_automatic, 2 to R.string.always, 3 to R.string.never)
 
 @Composable
@@ -243,9 +231,7 @@ private fun AccountEditor.Emails(realmName: String) {
     val digest = AccountSettings.EMAIL_DIGEST
     GroupHeading(stringResource(R.string.notify_email_heading))
     Group {
-        Choice(delay, stringResource(R.string.notify_email_delay), EMAIL_DELAYS) { seconds ->
-            pluralStringResource(R.plurals.delay_minutes, seconds / 60, seconds / 60)
-        }
+        EmailDelay()
         Choice(name, stringResource(R.string.notify_email_name, realmName), EMAIL_NAMES)
         if (rules.allowsEmailContent) {
             Switch(content, stringResource(R.string.notify_email_content))

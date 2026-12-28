@@ -59,6 +59,9 @@
     <string name="delay_6_hours">6 hours</string>
     <string name="delay_1_day">1 day</string>
     <string name="delay_1_week">1 week</string>
+    <string name="delay_custom">Custom</string>
+    <string name="delay_custom_minutes">Minutes</string>
+    <string name="delay_custom_range">1 to 10,080 (1 week)</string>
     <plurals name="delay_minutes">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> minute</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> minutes</item>
