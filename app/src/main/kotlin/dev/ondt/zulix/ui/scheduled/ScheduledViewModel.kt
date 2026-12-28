@@ -10,7 +10,6 @@ import dev.ondt.zulix.core.content.MessageContent
 import dev.ondt.zulix.core.content.parseMessageContent
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ScheduledMessage
-import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.ShownLogin
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +43,6 @@ class ScheduledViewModel @Inject constructor(shown: ShownLogin) : ViewModel() {
     private val session = login.session
     private val drafts = login.drafts
     val realm: StateFlow<RealmState?> = session.state
-    val status: StateFlow<ConnectionStatus> = session.status
 
     /** Written only by the flow under it. */
     private var parsed = emptyMap<String, MessageContent>()

@@ -16,7 +16,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Reminder
-import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
@@ -43,7 +42,6 @@ fun RemindersScreen(
     viewModel: RemindersViewModel = hiltViewModel(),
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
-    val status by viewModel.status.collectAsStateWithLifecycle()
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -62,7 +60,7 @@ fun RemindersScreen(
             }
         }
     }
-    RemindersContent(reminders, realm, status, onBack, viewModel::open, { toDelete = it.id }, viewModel.busy, snackbar)
+    RemindersContent(reminders, realm, onBack, viewModel::open, { toDelete = it.id }, viewModel.busy, snackbar)
     // None once it came meanwhile.
     reminders?.find { it.reminder.id == toDelete }?.let { shown ->
         QuestionDialog(
@@ -83,7 +81,6 @@ fun RemindersScreen(
 fun RemindersContent(
     reminders: List<ShownReminder>?,
     realm: RealmState?,
-    status: ConnectionStatus,
     onBack: (() -> Unit)?,
     onOpen: (ShownReminder) -> Unit,
     onDelete: (Reminder) -> Unit,
@@ -94,7 +91,6 @@ fun RemindersContent(
     reminders,
     key = { it.reminder.id },
     realm,
-    status,
     onBack,
     snackbar,
     empty = {

@@ -42,7 +42,7 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.channel.RestOfTopics
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.ChannelIcon
-import dev.ondt.zulix.ui.components.ConnectionNotice
+import dev.ondt.zulix.ui.components.ConnectionBanner
 import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.GroupNote
@@ -50,18 +50,17 @@ import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.NoMatches
-import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PathText
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.UnreadCount
+import dev.ondt.zulix.ui.components.WithCheckingLine
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.markReadAction
-import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.pickFrom
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.shownVisibility
@@ -192,7 +191,6 @@ fun AllTopicsScreen(
     viewModel: AllTopicsViewModel = hiltViewModel<AllTopicsViewModel, AllTopicsViewModel.Factory> { it.create(screen) },
 ) {
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
-    val status by viewModel.status.collectAsStateWithLifecycle()
     val found by viewModel.found.collectAsStateWithLifecycle()
     val query = found?.query.orEmpty()
     val topics = found?.topics.orEmpty()
@@ -213,15 +211,17 @@ fun AllTopicsScreen(
             val focus = remember { FocusRequester() }
             // Opened with something typed, the keyboard would only cover what that finds.
             LaunchedEffect(focus) { if (viewModel.filter.text.isEmpty()) focus.requestFocus() }
-            FieldTopBar {
-                PillField(
-                    viewModel.filter.field,
-                    stringResource(R.string.topics_search),
-                    stringResource(R.string.recent_clear_filter),
-                    isActive = true,
-                    Modifier.weight(1f).focusRequester(focus).takesEnter(topics, mark, open),
-                    onKeyboardAction = { if (!mark.pickFrom(topics, open)) focusManager.clearFocus() },
-                ) { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) }
+            WithCheckingLine {
+                FieldTopBar {
+                    PillField(
+                        viewModel.filter.field,
+                        stringResource(R.string.topics_search),
+                        stringResource(R.string.recent_clear_filter),
+                        isActive = true,
+                        Modifier.weight(1f).focusRequester(focus).takesEnter(topics, mark, open),
+                        onKeyboardAction = { if (!mark.pickFrom(topics, open)) focusManager.clearFocus() },
+                    ) { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) }
+                }
             }
         },
     ) { padding ->
@@ -233,7 +233,7 @@ fun AllTopicsScreen(
                 viewModel.filter,
                 Modifier.fillMaxSize().imePadding(),
                 list,
-                PaddingValues(top = 4.dp, bottom = bottom + noticeRoomOnceShown(status)),
+                PaddingValues(top = 4.dp, bottom = bottom),
             ) {
                 if (shown == null) return@FilteredColumn
                 groupItems(topics, key = { it.key() }, contentType = { "topic" }, modifier = { animatedRow() }) { topic, shapes ->
@@ -255,10 +255,7 @@ fun AllTopicsScreen(
                     topics.isEmpty() -> emptyItem(isAtTop = true) { NoMatches() }
                 }
             }
-            ConnectionNotice(
-                status,
-                Modifier.align(Alignment.BottomCenter).padding(start = NoticeMargin, end = NoticeMargin, bottom = bottom + NoticeMargin),
-            )
+            ConnectionBanner(bottom)
         }
     }
 }

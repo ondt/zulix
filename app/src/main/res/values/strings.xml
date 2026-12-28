@@ -79,7 +79,6 @@
     <string name="settings">Settings</string>
     <string name="new_message">New message</string>
     <string name="new_direct_message">New direct message</string>
-    <string name="reconnecting">Reconnecting…</string>
     <string name="waiting_for_network">Offline</string>
     <!-- Cards at the top of lists. The titles are mostly the web app's words. -->
     <string name="notice_zone_unset">No time zone in your profile</string>
@@ -92,6 +91,14 @@
     <string name="notice_recent_about">Recent lists all your conversations, read and unread, with the latest first. Each topic in a channel is a separate conversation.</string>
     <string name="notice_channel">Channel created</string>
     <string name="notice_channel_about">To see the subscribers and settings of %s, tap its name in the top bar.</string>
+    <!-- What the banner about the connection opens -->
+    <string name="connection_trying">Connecting…</string>
+    <string name="connection_live">Connected</string>
+    <string name="connection_live_about">Messages are up to date.</string>
+    <string name="connection_offline_about">No network connection. Zulix reconnects as soon as there is one.</string>
+    <string name="connection_try_now">Try now</string>
+    <string name="connection_next">Next try in <xliff:g id="seconds">%d</xliff:g> s</string>
+    <string name="connection_limited">Rate limited by the server.</string>
     <!-- While what an earlier start saved shows, until the server says what changed. -->
     <string name="updating">Checking for new messages…</string>
     <!-- What TalkBack says for a loading spinner and the lines under it, which it doesn't read. -->

@@ -56,6 +56,7 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.FieldTopBar
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.WithCheckingLine
 import dev.ondt.zulix.ui.compose.BarsAround
 import dev.ondt.zulix.ui.compose.LocalBarsAround
 import dev.ondt.zulix.ui.compose.goneBehindBox
@@ -195,35 +196,37 @@ private fun SearchContent(screen: Screen.Search, viewModel: SearchViewModel, onN
     val bars = rememberBarsAround()
     val selectionBar = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     Column(Modifier.fillMaxSize().screenAround(bars)) {
-        selectionBar.value?.invoke() ?: FieldTopBar(Modifier.goneBehindBox(bars)) {
-            SearchField(
-                field,
-                realm,
-                problem,
-                isActive,
-                focus,
-                onFocusChange = {
-                    if (it && !isFocused) submitted = null
-                    isFocused = it
-                },
-                onSubmit = ::submit,
-                onClear = field::clear,
-                Modifier.weight(1f),
-            ) {
-                when {
-                    onBack != null -> AppIconButton(
-                        R.drawable.ic_symbol_arrow_back,
-                        stringResource(R.string.back),
-                        onBack,
-                    )
+        WithCheckingLine(Modifier.goneBehindBox(bars)) {
+            selectionBar.value?.invoke() ?: FieldTopBar {
+                SearchField(
+                    field,
+                    realm,
+                    problem,
+                    isActive,
+                    focus,
+                    onFocusChange = {
+                        if (it && !isFocused) submitted = null
+                        isFocused = it
+                    },
+                    onSubmit = ::submit,
+                    onClear = field::clear,
+                    Modifier.weight(1f),
+                ) {
+                    when {
+                        onBack != null -> AppIconButton(
+                            R.drawable.ic_symbol_arrow_back,
+                            stringResource(R.string.back),
+                            onBack,
+                        )
 
-                    isActive -> AppIconButton(
-                        R.drawable.ic_symbol_arrow_back,
-                        stringResource(R.string.search_leave),
-                        leave,
-                    )
+                        isActive -> AppIconButton(
+                            R.drawable.ic_symbol_arrow_back,
+                            stringResource(R.string.search_leave),
+                            leave,
+                        )
 
-                    else -> AppIcon(R.drawable.ic_symbol_search)
+                        else -> AppIcon(R.drawable.ic_symbol_search)
+                    }
                 }
             }
         }

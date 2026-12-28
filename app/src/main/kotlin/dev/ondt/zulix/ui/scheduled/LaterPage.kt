@@ -17,17 +17,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
-import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.components.AppIconButton
-import dev.ondt.zulix.ui.components.ConnectionNotice
+import dev.ondt.zulix.ui.components.ConnectionBanner
 import dev.ondt.zulix.ui.components.LoadingSpinner
-import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
+import dev.ondt.zulix.ui.components.WithCheckingLine
+import dev.ondt.zulix.ui.components.aboveConnectionBanner
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
-import dev.ondt.zulix.ui.components.noticeRoomOnceShown
+import dev.ondt.zulix.ui.components.withBannerRoom
 import dev.ondt.zulix.ui.compose.scheduledTime
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.drafts.WrittenCard
@@ -42,15 +42,14 @@ internal fun <T> LaterPage(
     items: List<T>?,
     key: (T) -> Any,
     realm: RealmState?,
-    status: ConnectionStatus,
     /** Null when this is a tab. */
     onBack: (() -> Unit)?,
     snackbar: SnackbarHostState,
     empty: @Composable () -> Unit,
     card: @Composable (T, RealmState, Modifier) -> Unit,
 ) = Scaffold(
-    topBar = { PageTopBar(title, onBack) },
-    snackbarHost = { SnackbarHost(snackbar) },
+    topBar = { WithCheckingLine { PageTopBar(title, onBack) } },
+    snackbarHost = { SnackbarHost(snackbar, Modifier.aboveConnectionBanner()) },
 ) { padding ->
     val bars = padding.behindGestureBar()
     Box(Modifier.padding(bars).fillMaxSize()) {
@@ -64,17 +63,13 @@ internal fun <T> LaterPage(
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     list,
-                    PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars) + noticeRoomOnceShown(status)),
+                    PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars)).withBannerRoom(list),
                 ) {
                     items(items, key) { card(it, realm, animatedRow()) }
                 }
             }
         }
-        ConnectionNotice(
-            status,
-            Modifier.align(Alignment.BottomStart)
-                .padding(start = NoticeMargin, end = NoticeMargin, bottom = padding.bottomBehind(bars) + NoticeMargin),
-        )
+        ConnectionBanner(padding.bottomBehind(bars))
     }
 }
 

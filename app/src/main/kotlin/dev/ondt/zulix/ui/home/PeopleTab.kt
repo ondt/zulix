@@ -54,7 +54,7 @@ import dev.ondt.zulix.ui.collectWhileShown
 import dev.ondt.zulix.ui.collectWithoutUnreads
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChoiceGroup
-import dev.ondt.zulix.ui.components.ConnectionNotice
+import dev.ondt.zulix.ui.components.ConnectionBanner
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupMargin
@@ -62,7 +62,6 @@ import dev.ondt.zulix.ui.components.GroupSwitch
 import dev.ondt.zulix.ui.components.ListedPerson
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.NoMatches
-import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PresenceDot
 import dev.ondt.zulix.ui.components.PresenceRingWidth
 import dev.ondt.zulix.ui.components.RefreshFailed
@@ -70,6 +69,7 @@ import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.ViewSheet
+import dev.ondt.zulix.ui.components.WithCheckingLine
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
@@ -77,7 +77,6 @@ import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.markReadAction
-import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowIconColor
 import dev.ondt.zulix.ui.notices.noticeItem
@@ -110,16 +109,12 @@ internal fun PeopleTopBar(onBack: (() -> Unit)?, viewModel: PeopleViewModel = pe
 @Composable
 fun PeopleScreen(from: Narrow, onBack: () -> Unit, onNavigate: (Screen) -> Unit) {
     val viewModel = peopleViewModel(from)
-    val status by viewModel.status.collectAsStateWithLifecycle()
-    Scaffold(topBar = { PeopleTopBar(onBack, viewModel) }) { padding ->
+    Scaffold(topBar = { WithCheckingLine { PeopleTopBar(onBack, viewModel) } }) { padding ->
         val bars = padding.behindGestureBar()
         val bottom = padding.bottomBehind(bars)
         Box(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize()) {
-            PeopleTab(PaddingValues(bottom = bottom + noticeRoomOnceShown(status)), onNavigate, viewModel)
-            ConnectionNotice(
-                status,
-                Modifier.align(Alignment.BottomCenter).padding(start = NoticeMargin, end = NoticeMargin, bottom = bottom + NoticeMargin),
-            )
+            PeopleTab(PaddingValues(bottom = bottom), onNavigate, viewModel)
+            ConnectionBanner(bottom)
         }
     }
 }

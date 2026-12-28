@@ -268,7 +268,8 @@ private fun Context.linesOf(failure: LoadingError, server: String, secondsLeft: 
     }
 }
 
-private fun Context.networkDetail(error: Throwable) = when (Trouble.of(error)) {
+/** What went wrong on the way to the server, in a few technical words. */
+internal fun Context.networkDetail(error: Throwable) = when (Trouble.of(error)) {
     Trouble.TIMEOUT -> getString(R.string.step_timeout)
 
     Trouble.NOT_FOUND -> getString(R.string.trouble_not_found)

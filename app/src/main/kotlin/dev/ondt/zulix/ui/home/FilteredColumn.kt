@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.Remeasurement
 import androidx.compose.ui.layout.RemeasurementModifier
 import dev.ondt.zulix.ui.components.LocalStillRows
 import dev.ondt.zulix.ui.components.SteadyColumn
+import dev.ondt.zulix.ui.components.withBannerRoom
 
 /**
  * A [SteadyColumn] under a [filter]. Once [shown] differs, such as by another filter, it's another list, which starts at its top.
@@ -51,7 +52,7 @@ internal fun FilteredColumn(
     rows.all = all
     val emitted: LazyListScope.() -> Unit = remember(rows, all) { { rows.emit(this, all) } }
     CompositionLocalProvider(LocalStillRows provides isStill) {
-        SteadyColumn(modifier.then(RemeasuredElement(rows)), list, contentPadding, content = emitted)
+        SteadyColumn(modifier.then(RemeasuredElement(rows)), list, contentPadding.withBannerRoom(list), content = emitted)
     }
 }
 

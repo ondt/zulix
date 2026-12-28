@@ -19,7 +19,7 @@ The values are in OKLCH steps, so change one only together with its neighbors.
 | row | rows and messages |
 | sheet | bottom sheets, and on light also menus |
 | raised | what's on a sheet, dialogs, pickers, a field at rest on dark |
-| raisedMore | one step further: fields in dialogs, buttons that are off, floating notes, suggestions, menus on dark |
+| raisedMore | one step further: fields in dialogs, buttons that are off, floating notes, the banner while offline, suggestions, menus on dark |
 | unread, unreadMore | a row with something unread, and a shape on it, such as the unread number |
 | unreadMark | what's new: the strip beside a message, the dot of another organization, counters on tabs |
 | line | thin lines: dividers, quotes, tables, spoilers; the rest of the bar of a password's strength |
@@ -33,7 +33,7 @@ The values are in OKLCH steps, so change one only together with its neighbors.
 | violetTint | a message that mentions you |
 | pulse | violet at 20 percent, over what a link or the like led to, for a moment |
 | red, redTint | what deletes or has failed, and behind it |
-| amber, amberMark, amberTint | a warning; idle; behind warnings and found words |
+| amber, amberMark, amberTint | a warning; idle; behind warnings, found words and the banner while the server is unreachable |
 | star | starred messages |
 | green, greenMark, greenTint | what was added, a password that's strong enough; active; behind what was added |
 | teal, tealTint, tealFill | groups and votes; a message that mentions a group; a group's pill and your vote |

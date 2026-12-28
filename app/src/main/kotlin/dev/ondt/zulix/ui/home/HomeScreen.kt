@@ -84,7 +84,6 @@ import dev.ondt.zulix.core.model.HomeLayout
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.User
-import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.PresenceStatus
 import dev.ondt.zulix.core.session.RealmState
@@ -95,7 +94,8 @@ import dev.ondt.zulix.ui.TabCrossfade
 import dev.ondt.zulix.ui.TabSwitch
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.BesideButton
-import dev.ondt.zulix.ui.components.ConnectionNotice
+import dev.ondt.zulix.ui.components.ConnectionBanner
+import dev.ondt.zulix.ui.components.ConnectionBannerHost
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
@@ -103,15 +103,16 @@ import dev.ondt.zulix.ui.components.GroupSquare
 import dev.ondt.zulix.ui.components.Hold
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NewsDot
-import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.UserPicture
+import dev.ondt.zulix.ui.components.WithCheckingLine
 import dev.ondt.zulix.ui.components.WithPresence
+import dev.ondt.zulix.ui.components.aboveConnectionBanner
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.connectionBannerHeight
 import dev.ondt.zulix.ui.components.ignoresHold
-import dev.ondt.zulix.ui.components.noticeRoom
 import dev.ondt.zulix.ui.components.onHold
 import dev.ondt.zulix.ui.components.rememberMarkedWhile
 import dev.ondt.zulix.ui.components.topicNameText
@@ -169,12 +170,11 @@ fun HomeScreen(
 ) = WithLoadingScreen(viewModel, serverAddress, onNavigate) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val layout by viewModel.layout.collectAsStateWithLifecycle()
-    val status by viewModel.status.collectAsStateWithLifecycle()
     val draftCount by viewModel.draftCount.collectAsStateWithLifecycle()
     val lists = rememberChannelListState(viewModel) ?: return@WithLoadingScreen
     val opening = viewModel.opening.collectAsStateWithLifecycle().value ?: return@WithLoadingScreen
     HomeContent(
-        state, layout ?: return@WithLoadingScreen, status, viewModel.presence, lists, onNavigate,
+        state, layout ?: return@WithLoadingScreen, viewModel.presence, lists, onNavigate,
         backEnabled = isCurrent,
         isReturn = isReturn,
         tabActions = { tab, show -> tabActions(tab, viewModel, show, onNavigate) },
@@ -220,7 +220,6 @@ private fun rememberChannelListState(viewModel: HomeViewModel): ChannelListState
 fun HomeContent(
     state: HomeUiState?,
     layout: HomeLayout<HomeView>,
-    status: ConnectionStatus,
     presence: StateFlow<Presence?>,
     lists: ChannelListState,
     onNavigate: (Screen) -> Unit,
@@ -292,73 +291,72 @@ fun HomeContent(
         },
         floatingActionButton = {
             // Only the lists have it: it shrinks away on the others.
-            FloatingButtonVisibility(state != null && view.narrow == null && view !in WithoutList) { NewMessageButton(onNavigate) }
+            FloatingButtonVisibility(
+                state != null && view.narrow == null && view !in WithoutList,
+                Modifier.aboveConnectionBanner(),
+            ) { NewMessageButton(onNavigate) }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.aboveConnectionBanner()) },
     ) { padding ->
         // Each tab brings its own top bar, so only the tabs below it are taken care of here.
         val below = PaddingValues(bottom = padding.calculateBottomPadding())
         val direction = LocalLayoutDirection.current
         val sides = PaddingValues(start = padding.calculateStartPadding(direction), end = padding.calculateEndPadding(direction))
         val between = Modifier.overBars(bars).padding(below).consumeWindowInsets(below)
-        TabCrossfade(tabSwitch, MaterialTheme.colorScheme.surface, between, keep = tabs + HomeView.MORE, places) { tab ->
-            {
-                val tabReselected = remember(tab) { reselected.filter { it == tab }.map { } }
-                val isLeft = remember(tab) { { selected != tab } }
-                Box(Modifier.fillMaxSize()) {
-                    CompositionLocalProvider(
-                        LocalTabReselected provides tabReselected,
-                        LocalIsTabLeft provides isLeft,
-                        LocalBarsAround provides bars,
-                    ) {
-                        // By name: the hash of an enum's value, which the saved state depends on, is another one in every process.
-                        viewStates.SaveableStateProvider(tab.name) {
-                            if (tab.narrow != null) {
-                                feed(tab.narrow)
-                            } else if (tab == HomeView.DRAFTS) {
-                                drafts()
-                            } else if (tab == HomeView.SCHEDULED) {
-                                scheduled()
-                            } else if (tab == HomeView.REMINDERS) {
-                                reminders()
-                            } else if (tab == HomeView.SEARCH) {
-                                Box(Modifier.padding(sides).consumeWindowInsets(sides)) { SearchTab(onNavigate) }
-                            } else {
-                                Column(Modifier.fillMaxSize()) {
-                                    val moreScroll = if (tab == HomeView.MORE) rememberTabScrollState() else null
-                                    val inboxList = if (tab == HomeView.INBOX) rememberTabListState() else null
-                                    if (moreScroll != null) {
-                                        PageTopBar(stringResource(tab.title), onBack = null)
-                                    } else if (inboxList != null) {
-                                        InboxTopBar(state, onBack = null)
-                                    } else {
-                                        HomeTopBar(tab, state, onBack = null, onNavigate)
-                                    }
-                                    Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
-                                        if (moreScroll != null) {
-                                            val actions = @Composable { view: HomeView -> tabActions(view) { open(view) } }
-                                            MoreTab(state, layout, draftCount, moreScroll, actions, onOpen = open, onNavigate)
-                                        } else {
-                                            HomeList(
-                                                tab,
-                                                state,
-                                                presence,
-                                                lists,
-                                                PaddingValues(bottom = noticeRoom(hasButton = true)),
-                                                snackbar,
-                                                onNavigate,
-                                                inboxList,
-                                                onOpenView = { other -> if (other in tabs) chosen = other else open(other) },
-                                            )
+        ConnectionBannerHost(between) {
+            TabCrossfade(tabSwitch, MaterialTheme.colorScheme.surface, Modifier, keep = tabs + HomeView.MORE, places) { tab ->
+                {
+                    val tabReselected = remember(tab) { reselected.filter { it == tab }.map { } }
+                    val isLeft = remember(tab) { { selected != tab } }
+                    Box(Modifier.fillMaxSize()) {
+                        CompositionLocalProvider(
+                            LocalTabReselected provides tabReselected,
+                            LocalIsTabLeft provides isLeft,
+                            LocalBarsAround provides bars,
+                        ) {
+                            // By name: the hash of an enum's value, which the saved state depends on, is another one in every process.
+                            viewStates.SaveableStateProvider(tab.name) {
+                                if (tab.narrow != null) {
+                                    feed(tab.narrow)
+                                } else if (tab == HomeView.DRAFTS) {
+                                    drafts()
+                                } else if (tab == HomeView.SCHEDULED) {
+                                    scheduled()
+                                } else if (tab == HomeView.REMINDERS) {
+                                    reminders()
+                                } else if (tab == HomeView.SEARCH) {
+                                    Box(Modifier.padding(sides).consumeWindowInsets(sides)) { SearchTab(onNavigate) }
+                                } else {
+                                    Column(Modifier.fillMaxSize()) {
+                                        val moreScroll = if (tab == HomeView.MORE) rememberTabScrollState() else null
+                                        val inboxList = if (tab == HomeView.INBOX) rememberTabListState() else null
+                                        WithCheckingLine {
+                                            if (moreScroll != null) {
+                                                PageTopBar(stringResource(tab.title), onBack = null)
+                                            } else if (inboxList != null) {
+                                                InboxTopBar(state, onBack = null)
+                                            } else {
+                                                HomeTopBar(tab, state, onBack = null, onNavigate)
+                                            }
                                         }
-                                        ConnectionNotice(
-                                            status,
-                                            Modifier.align(Alignment.BottomStart).padding(
-                                                start = NoticeMargin,
-                                                end = if (tab == HomeView.MORE) NoticeMargin else BesideButton,
-                                                bottom = NoticeMargin,
-                                            ),
-                                        )
+                                        Box(Modifier.padding(sides).consumeWindowInsets(sides).fillMaxSize()) {
+                                            if (moreScroll != null) {
+                                                val actions = @Composable { view: HomeView -> tabActions(view) { open(view) } }
+                                                MoreTab(state, layout, draftCount, moreScroll, actions, onOpen = open, onNavigate)
+                                            } else {
+                                                HomeList(
+                                                    tab,
+                                                    state,
+                                                    presence,
+                                                    lists,
+                                                    PaddingValues(bottom = BesideButton),
+                                                    snackbar,
+                                                    onNavigate,
+                                                    inboxList,
+                                                    onOpenView = { other -> if (other in tabs) chosen = other else open(other) },
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -410,16 +408,14 @@ fun HomeListScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) = WithLoadingScreen(viewModel, serverAddress, onNavigate) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val status by viewModel.status.collectAsStateWithLifecycle()
     val lists = rememberChannelListState(viewModel) ?: return@WithLoadingScreen
-    HomeListContent(view, state, status, viewModel.presence, lists, onBack, onNavigate)
+    HomeListContent(view, state, viewModel.presence, lists, onBack, onNavigate)
 }
 
 @Composable
 fun HomeListContent(
     view: HomeView,
     state: HomeUiState?,
-    status: ConnectionStatus,
     presence: StateFlow<Presence?>,
     lists: ChannelListState,
     onBack: () -> Unit,
@@ -427,9 +423,11 @@ fun HomeListContent(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     inboxList: LazyListState? = if (view == HomeView.INBOX) rememberLazyListState() else null,
 ) = Scaffold(
-    topBar = { if (inboxList != null) InboxTopBar(state, onBack) else HomeTopBar(view, state, onBack, onNavigate) },
-    floatingActionButton = { if (state != null) NewMessageButton(onNavigate) },
-    snackbarHost = { SnackbarHost(snackbar) },
+    topBar = {
+        WithCheckingLine { if (inboxList != null) InboxTopBar(state, onBack) else HomeTopBar(view, state, onBack, onNavigate) }
+    },
+    floatingActionButton = { if (state != null) Box(Modifier.aboveConnectionBanner()) { NewMessageButton(onNavigate) } },
+    snackbarHost = { SnackbarHost(snackbar, Modifier.aboveConnectionBanner()) },
 ) { padding ->
     val bars = padding.behindGestureBar()
     Box(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize()) {
@@ -438,16 +436,12 @@ fun HomeListContent(
             state,
             presence,
             lists,
-            PaddingValues(bottom = padding.bottomBehind(bars) + noticeRoom(hasButton = true)),
+            PaddingValues(bottom = padding.bottomBehind(bars) + BesideButton),
             snackbar,
             onNavigate,
             inboxList,
         )
-        ConnectionNotice(
-            status,
-            Modifier.align(Alignment.BottomStart)
-                .padding(start = NoticeMargin, end = BesideButton, bottom = padding.bottomBehind(bars) + NoticeMargin),
-        )
+        ConnectionBanner(padding.bottomBehind(bars))
     }
 }
 
@@ -743,7 +737,8 @@ private fun MoreTab(
             onClick = { onNavigate(Screen.Settings) },
         )
     }
-    Spacer(Modifier.height(noticeRoom(hasButton = true)))
+    // With the room for the banner about the connection.
+    Spacer(Modifier.height(16.dp + connectionBannerHeight()))
 }
 
 /** A [view] that isn't a tab. Held, it has the same menu as its tab. */

@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
@@ -60,10 +61,14 @@ import dev.ondt.zulix.ui.collectWithoutUnreads
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ChannelBarTitle
+import dev.ondt.zulix.ui.components.ConnectionBannerHost
 import dev.ondt.zulix.ui.components.FirstShown
 import dev.ondt.zulix.ui.components.LocalFirstShown
 import dev.ondt.zulix.ui.components.MenuAction
+import dev.ondt.zulix.ui.components.WithCheckingLine
 import dev.ondt.zulix.ui.components.barTitle
+import dev.ondt.zulix.ui.components.behindGestureBar
+import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.compose.LocalBarsAround
 import dev.ondt.zulix.ui.compose.goneBehindBox
 import dev.ondt.zulix.ui.compose.overBars
@@ -137,41 +142,59 @@ fun ChannelScreen(
     }
     Scaffold(
         Modifier.screenAround(bars),
-        topBar = { ChannelBar(channelId, switching, pages, onBack, onNavigate, Modifier.goneBehindBox(bars)) },
+        topBar = {
+            WithCheckingLine(Modifier.goneBehindBox(bars)) { ChannelBar(channelId, switching, pages, onBack, onNavigate) }
+        },
     ) { padding ->
         // The views keep clear of the other edges themselves.
         val top = PaddingValues(top = padding.calculateTopPadding())
         AboveSubscribeBanner(channelId, bars, isFeed = { pager.currentPage == FEED }) { banner ->
-            HorizontalPager(
-                pager,
-                Modifier.fillMaxSize().overBars(bars).drawButtons(switching, pages.map { it.button }),
-                beyondViewportPageCount = if (hasBoth) 1 else 0,
-                // The page to write on is the whole screen, with nothing beside it. And a change in place is over in a moment.
-                userScrollEnabled = !bars.isCovered && !switching.isFading && pages[pager.currentPage].selectionBar.value == null,
-                // There's nothing beside the two.
-                overscrollEffect = null,
-            ) { index ->
-                val page = pages[index]
-                val owner = rememberLifecycleOwner(page.lifecycle)
-                CompositionLocalProvider(
-                    LocalLifecycleOwner provides owner,
-                    LocalBarsAround provides bars,
-                    LocalFirstShown provides page.firstShown,
-                    LocalPage provides page,
-                ) {
-                    // The pager itself goes up to the top, as it cuts off what's outside it.
-                    val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-                    val view = with(page.button) { with(switching) { Modifier.changing(index, side) }.view() }
-                    Box(view.padding(top).consumeWindowInsets(top).windowInsetsPadding(banner.insets).nestedScroll(still)) {
-                        if (index == TOPICS) {
-                            val bar = WindowInsets.navigationBars.asPaddingValues()
-                            AboveWayBack(below = { if (banner.isUp) 0.dp else bar.calculateBottomPadding() }) {
-                                // The note is above the navigation bar already.
-                                val free = if (LocalWayBack.current == null) Modifier else Modifier.consumeWindowInsets(bar)
-                                Box(free) { ChannelTopicsScreen(channelId, onNavigate, page) }
+            // It stays in place while the views change.
+            val systemBar = WindowInsets.navigationBars.asPaddingValues()
+            val isBehind = systemBar.bottomBehind(systemBar.behindGestureBar()) > 0.dp
+            val density = LocalDensity.current
+            ConnectionBannerHost(
+                Modifier.fillMaxSize().overBars(bars),
+                bottom = {
+                    when {
+                        banner.isUp -> with(density) { banner.taken.toDp() }
+                        isBehind -> 0.dp
+                        else -> systemBar.calculateBottomPadding()
+                    }
+                },
+                behind = { if (isBehind && !banner.isUp) systemBar.calculateBottomPadding() else 0.dp },
+            ) {
+                HorizontalPager(
+                    pager,
+                    Modifier.fillMaxSize().drawButtons(switching, pages.map { it.button }),
+                    beyondViewportPageCount = if (hasBoth) 1 else 0,
+                    // The page to write on is the whole screen, with nothing beside it. And a change in place is over in a moment.
+                    userScrollEnabled = !bars.isCovered && !switching.isFading && pages[pager.currentPage].selectionBar.value == null,
+                    // There's nothing beside the two.
+                    overscrollEffect = null,
+                ) { index ->
+                    val page = pages[index]
+                    val owner = rememberLifecycleOwner(page.lifecycle)
+                    CompositionLocalProvider(
+                        LocalLifecycleOwner provides owner,
+                        LocalBarsAround provides bars,
+                        LocalFirstShown provides page.firstShown,
+                        LocalPage provides page,
+                    ) {
+                        // The pager itself goes up to the top, as it cuts off what's outside it.
+                        val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+                        val view = with(page.button) { with(switching) { Modifier.changing(index, side) }.view() }
+                        Box(view.padding(top).consumeWindowInsets(top).windowInsetsPadding(banner.insets).nestedScroll(still)) {
+                            if (index == TOPICS) {
+                                val bar = WindowInsets.navigationBars.asPaddingValues()
+                                AboveWayBack(below = { if (banner.isUp) 0.dp else bar.calculateBottomPadding() }) {
+                                    // The note is above the navigation bar already.
+                                    val free = if (LocalWayBack.current == null) Modifier else Modifier.consumeWindowInsets(bar)
+                                    Box(free) { ChannelTopicsScreen(channelId, onNavigate, page) }
+                                }
+                            } else {
+                                FeedScreen(feed, onBack, onNavigate, onReplace, page)
                             }
-                        } else {
-                            FeedScreen(feed, onBack, onNavigate, onReplace, page)
                         }
                     }
                 }
@@ -189,7 +212,6 @@ private fun ChannelBar(
     pages: List<ChannelPage>,
     onBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
-    modifier: Modifier,
     viewModel: ChannelBarViewModel = hiltViewModel(),
 ) {
     val realm by viewModel.realm.collectWithoutUnreads()
@@ -203,7 +225,7 @@ private fun ChannelBar(
     page.selectionBar.value?.let { bar -> return bar() }
     TopAppBar(
         // The list of topics isn't read one after another.
-        modifier = if (isTopics) modifier else modifier.swipesToSide(),
+        modifier = if (isTopics) Modifier else Modifier.swipesToSide(),
         title = {
             val info = stringResource(R.string.channel_info)
             ForBar { ChannelBarTitle(channel, Modifier.barTitle(info, { viewModel.link(channelId) }) { showsInfo = true }, page.filters) }

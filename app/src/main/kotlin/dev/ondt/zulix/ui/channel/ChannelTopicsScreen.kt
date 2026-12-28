@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -69,28 +70,29 @@ import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.BannerPage
 import dev.ondt.zulix.ui.components.BesideButton
-import dev.ondt.zulix.ui.components.ConnectionNotice
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.FirstShown
 import dev.ondt.zulix.ui.components.FloatingButtonSize
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.LoadingSpinner
+import dev.ondt.zulix.ui.components.LocalConnection
 import dev.ondt.zulix.ui.components.MovingPadding
-import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.RefreshFailed
 import dev.ondt.zulix.ui.components.ServerContent
 import dev.ondt.zulix.ui.components.SteadyColumn
+import dev.ondt.zulix.ui.components.TellBannerHost
+import dev.ondt.zulix.ui.components.aboveConnectionBanner
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
-import dev.ondt.zulix.ui.components.noticeRoom
-import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
+import dev.ondt.zulix.ui.components.withBannerRoom
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.LoadingMore
 import dev.ondt.zulix.ui.feed.rememberRealmWithoutChannels
@@ -150,7 +152,7 @@ data class ChannelTopicsUiState(
     val rest: RestOfTopics? = null,
     /** Shown as a thin bar: the [rest] is awaited, you asked again, or it takes long to bring the list up to date. */
     val isFetching: Boolean = false,
-    /** Why the list couldn't be fetched last time, unless the notice about the connection says so. */
+    /** Why the list couldn't be fetched last time, unless the banner about the connection says so. */
     val error: Throwable? = null,
 )
 
@@ -214,7 +216,7 @@ class ChannelTopicsViewModel @AssistedInject constructor(
             isWaiting = true
             shown.await()
         }
-        // With topics to show meanwhile, the notice about the connection says that they may be out of date.
+        // With topics to show meanwhile, the banner about the connection says that they may be out of date.
         if (!isAsked && status.value != ConnectionStatus.LIVE && session.shownTopics(channelId).first().topics.isNotEmpty()) {
             isWaiting = true
             status.first { it == ConnectionStatus.LIVE }
@@ -504,12 +506,22 @@ private fun ChannelTopicsContent(
         snapshotFlow { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }.collect { if (it) unfold() }
     }
     val buttonWidth = remember { mutableIntStateOf(0) }
+    val starts by rememberUpdatedState(canStart)
+    val density = LocalDensity.current
+    TellBannerHost(
+        remember(page, density) {
+            BannerPage(
+                { page.isShown },
+                beside = { if (starts) with(density) { buttonWidth.intValue.toDp() } + BesideButton - FloatingButtonSize else 0.dp },
+            )
+        },
+    )
     Scaffold(
         Modifier.floatingToolbarVerticalNestedScroll(isUnfolded, unfold, fold),
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.aboveConnectionBanner()) },
         floatingActionButton = {
             // It comes once you've subscribed. The new topic grows out of it (a container transform).
-            FloatingButtonVisibility(canStart) {
+            FloatingButtonVisibility(canStart, Modifier.aboveConnectionBanner()) {
                 val spot = rememberMorphSpot("new topic $channelId", fabLook())
                 val label = stringResource(R.string.new_topic)
                 Box(with(page.button) { Modifier.button() }) {
@@ -545,8 +557,6 @@ private fun ChannelTopicsContent(
             ) { failure?.let { RefreshFailed(it, onRetry, isRetrying = state?.isFetching == true) } }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val bottom = padding.bottomBehind(bars)
-                val density = LocalDensity.current
-                val withButton = noticeRoom(hasButton = true)
                 if (shown.isGone) {
                     EmptyState(R.drawable.ic_symbol_error, stringResource(R.string.channel_gone))
                 } else {
@@ -555,11 +565,11 @@ private fun ChannelTopicsContent(
                         state,
                         rememberNotice(channelId),
                         listState,
-                        if (canStart) bottom + withButton else bottom + maxOf(ListEnd, noticeRoomOnceShown(status)),
+                        bottom + if (canStart) BesideButton else ListEnd,
                         // As much as is there with the button for a new topic, so that at the list's end, the rows stay where they are
                         // as the banner comes in its place or goes.
                         bannerRoom = if (hasBanner && banner != null) {
-                            { withButton - with(density) { banner.aboveBar.toDp() } }
+                            { BesideButton - with(density) { banner.aboveBar.toDp() } }
                         } else {
                             null
                         },
@@ -570,28 +580,12 @@ private fun ChannelTopicsContent(
                         onMenu,
                     )
                 }
-                if (state?.isFetching == true && hasList) {
+                if (state?.isFetching == true && hasList && LocalConnection.current?.isChecking != true) {
                     WhileAwake { LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter)) }
                 }
-                ConnectionNotice(
-                    status,
-                    Modifier.align(Alignment.BottomCenter)
-                        .padding(start = NoticeMargin, bottom = NoticeMargin + bottom)
-                        .leaveAtEnd {
-                            val button = buttonWidth.intValue + (BesideButton - FloatingButtonSize).roundToPx()
-                            if (canStart) button else NoticeMargin.roundToPx()
-                        },
-                )
             }
         }
     }
-}
-
-/** Padding whose [room], in pixels, is read only in layout, as it changes with each frame while the button does. */
-private fun Modifier.leaveAtEnd(room: Density.() -> Int) = layout { measurable, constraints ->
-    val end = room()
-    val placeable = measurable.measure(constraints.offset(horizontal = -end))
-    layout(placeable.width + end, placeable.height) { placeable.placeRelative(0, 0) }
 }
 
 @Composable
@@ -656,7 +650,7 @@ private fun ChannelTopicsList(
                 listState,
                 contentPadding = remember(bottomPadding, bannerRoom) {
                     MovingPadding(4.dp) { maxOf(bottomPadding, bannerRoom?.invoke() ?: 0.dp) }
-                },
+                }.withBannerRoom(listState),
                 rememberSlices(listState, page.orPlace),
             ) {
                 noticeItem(shownNotice)

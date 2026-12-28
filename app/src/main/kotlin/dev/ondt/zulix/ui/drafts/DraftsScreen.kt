@@ -51,21 +51,22 @@ import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
-import dev.ondt.zulix.ui.components.ConnectionNotice
+import dev.ondt.zulix.ui.components.ConnectionBanner
 import dev.ondt.zulix.ui.components.EmptyState
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.MenuAction
-import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 import dev.ondt.zulix.ui.components.SelectionTopBar
+import dev.ondt.zulix.ui.components.WithCheckingLine
+import dev.ondt.zulix.ui.components.aboveConnectionBanner
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
-import dev.ondt.zulix.ui.components.noticeRoomOnceShown
+import dev.ondt.zulix.ui.components.withBannerRoom
 import dev.ondt.zulix.ui.compose.SendToSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
@@ -153,18 +154,20 @@ fun DraftsContent(
 
     Scaffold(
         topBar = {
-            if (selected.isEmpty()) {
-                DraftsTopBar(onBack, hasDrafts = drafts.isNotEmpty(), selectAll, onDeleteAll = { isConfirming = true })
-            } else {
-                SelectionTopBar(selected.size, clear) {
-                    if (selected.size < drafts.size) {
-                        AppIconButton(R.drawable.ic_symbol_check, stringResource(R.string.drafts_select_all), selectAll)
+            WithCheckingLine {
+                if (selected.isEmpty()) {
+                    DraftsTopBar(onBack, hasDrafts = drafts.isNotEmpty(), selectAll, onDeleteAll = { isConfirming = true })
+                } else {
+                    SelectionTopBar(selected.size, clear) {
+                        if (selected.size < drafts.size) {
+                            AppIconButton(R.drawable.ic_symbol_check, stringResource(R.string.drafts_select_all), selectAll)
+                        }
+                        AppIconButton(R.drawable.ic_symbol_delete, stringResource(R.string.delete), { toDelete = selected.toList() })
                     }
-                    AppIconButton(R.drawable.ic_symbol_delete, stringResource(R.string.delete), { toDelete = selected.toList() })
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.aboveConnectionBanner()) },
     ) { padding ->
         val bars = padding.behindGestureBar()
         Box(Modifier.padding(bars).fillMaxSize()) {
@@ -202,7 +205,7 @@ fun DraftsContent(
                     LazyColumn(
                         Modifier.fillMaxSize().onTouch { isTouched = it },
                         list,
-                        PaddingValues(bottom = padding.bottomBehind(bars) + noticeRoomOnceShown(status)),
+                        PaddingValues(bottom = padding.bottomBehind(bars)).withBannerRoom(list),
                     ) {
                         item(key = "note") {
                             // The draft right under it starts closer.
@@ -217,11 +220,7 @@ fun DraftsContent(
                     }
                 }
             }
-            ConnectionNotice(
-                status,
-                Modifier.align(Alignment.BottomStart)
-                    .padding(start = NoticeMargin, end = NoticeMargin, bottom = padding.bottomBehind(bars) + NoticeMargin),
-            )
+            ConnectionBanner(padding.bottomBehind(bars))
         }
     }
     if (isConfirming) {

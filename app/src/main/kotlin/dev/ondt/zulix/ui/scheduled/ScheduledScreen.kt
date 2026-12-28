@@ -19,7 +19,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.ScheduledMessage
-import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.components.EmptyState
@@ -41,7 +40,6 @@ fun ScheduledScreen(
     viewModel: ScheduledViewModel = hiltViewModel(),
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
-    val status by viewModel.status.collectAsStateWithLifecycle()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -61,7 +59,6 @@ fun ScheduledScreen(
     ScheduledContent(
         messages,
         realm,
-        status,
         onBack,
         onOpen = { message ->
             val topic = message.conversation as? Conversation.Topic
@@ -99,7 +96,6 @@ fun Resources.scheduledError(error: Throwable, isDraft: Boolean): String =
 fun ScheduledContent(
     messages: List<ShownScheduled>?,
     realm: RealmState?,
-    status: ConnectionStatus,
     onBack: (() -> Unit)?,
     onOpen: (ScheduledMessage) -> Unit,
     onDelete: (ScheduledMessage) -> Unit,
@@ -110,7 +106,6 @@ fun ScheduledContent(
     messages,
     key = { it.message.id },
     realm,
-    status,
     onBack,
     snackbar,
     empty = {

@@ -75,11 +75,14 @@ import dev.ondt.zulix.ui.channelsettings.AddSubscribersScreen
 import dev.ondt.zulix.ui.channelsettings.ChannelSettingsScreen
 import dev.ondt.zulix.ui.channelsettings.ChannelSubscribersScreen
 import dev.ondt.zulix.ui.components.KeyboardTurn
+import dev.ondt.zulix.ui.components.LocalConnection
 import dev.ondt.zulix.ui.components.LocalHasNameLinks
 import dev.ondt.zulix.ui.components.LocalKeyboardTurn
 import dev.ondt.zulix.ui.components.LocalNewestInTopic
 import dev.ondt.zulix.ui.components.LocalReconnects
 import dev.ondt.zulix.ui.components.NameLinksViewModel
+import dev.ondt.zulix.ui.components.OpenedConnectionSheet
+import dev.ondt.zulix.ui.components.rememberConnectionView
 import dev.ondt.zulix.ui.components.rememberNewestInTopic
 import dev.ondt.zulix.ui.components.rememberReconnects
 import dev.ondt.zulix.ui.compose.FormattingHelpScreen
@@ -767,6 +770,7 @@ private fun LoggedInApp(
                 val session = state.session
                 StartupInfo(session.running, session::since, session.hasAnswered, session.loadingErrors(), state.account.serverAddress)
             }
+        val connection = rememberConnectionView(state.session)
         CompositionLocalProvider(
             LocalContentEnvironment provides environment,
             LocalReconnects provides rememberReconnects(state.session.status),
@@ -777,11 +781,13 @@ private fun LoggedInApp(
             LocalConversationTrail provides trail,
             LocalStartup provides startup,
             LocalAccountNotices provides notices,
+            LocalConnection provides connection,
             LocalDebugOptions provides debugOptions,
             LocalHasNameLinks provides hasNameLinks,
             LocalNewestInTopic provides rememberNewestInTopic(state.session),
         ) {
             Surface(Modifier.fillMaxSize()) {
+                OpenedConnectionSheet(connection)
                 val places = rememberPlaces<Any>()
                 val changes = remember(places) { ScreenChanges(backStack, places) }
                 DisposableEffect(changes, changesOfOpen) {

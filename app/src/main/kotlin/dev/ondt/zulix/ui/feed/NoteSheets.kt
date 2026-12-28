@@ -1,30 +1,16 @@
 package dev.ondt.zulix.ui.feed
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
-import dev.ondt.zulix.ui.components.AppBottomSheet
-import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.NAME
-import dev.ondt.zulix.ui.components.SheetTitle
+import dev.ondt.zulix.ui.components.NoteSheet
 import dev.ondt.zulix.ui.components.TextWithNames
 import dev.ondt.zulix.ui.components.channelInText
-import dev.ondt.zulix.ui.components.rememberFullSheetState
-import dev.ondt.zulix.ui.components.rememberSheetCloser
-import dev.ondt.zulix.ui.components.rememberSheetLeaver
 
 /** Why messages stay unread in a feed, and what can be done about it. */
 @Composable
@@ -90,22 +76,5 @@ internal fun UnsubscribedNoteSheet(
             isEnabled = !isLoading,
             onClick = { close(onLoadUpdates) },
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NoteSheet(
-    title: String,
-    about: @Composable () -> Unit,
-    onDismiss: () -> Unit,
-    /** With what closes the sheet first, and what leaves it for a screen. */
-    rows: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit, leave: (navigate: () -> Unit) -> Unit) -> Unit,
-) = AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
-    val close = rememberSheetCloser()
-    val leave = rememberSheetLeaver()
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-        SheetTitle(AnnotatedString(title), below = { Box(Modifier.padding(top = 4.dp)) { about() } })
-        Group { rows(close, leave) }
     }
 }

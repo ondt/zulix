@@ -37,8 +37,9 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.FloatingNote
-import dev.ondt.zulix.ui.components.NoticeMargin
+import dev.ondt.zulix.ui.components.LocalBannerHost
 import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.aboveConnectionBanner
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
@@ -57,7 +58,16 @@ val LocalWayBack = staticCompositionLocalOf<WayBack?> { null }
 fun AboveWayBack(modifier: Modifier = Modifier, below: () -> Dp = { 0.dp }, content: @Composable BoxScope.() -> Unit) = Column(modifier) {
     Box(Modifier.weight(1f).fillMaxWidth(), content = content)
     val way = LocalWayBack.current
-    Box(Modifier.fillMaxWidth().animateContentSize()) { if (way != null) WayBackNote(way, Modifier.padding(bottom = below())) }
+    Box(Modifier.fillMaxWidth().animateContentSize()) {
+        if (way != null) WayBackNote(way, Modifier.aboveHostBanner().padding(bottom = below()))
+    }
+}
+
+/** Above a banner about the connection that's below the whole screen, and not in [AboveWayBack]'s content. */
+@Composable
+private fun Modifier.aboveHostBanner(): Modifier {
+    val host = LocalBannerHost.current
+    return if (host == null || host.isLeftToPage) this else aboveConnectionBanner()
 }
 
 @Composable
@@ -71,7 +81,7 @@ private fun WayBackNote(way: WayBack, modifier: Modifier) = SwipeToDismissBox(
     val back = stringResource(R.string.organization_back_to, way.back)
     val measurer = rememberTextMeasurer()
     val type = MaterialTheme.typography
-    BoxWithConstraints(Modifier.padding(horizontal = NoticeMargin).padding(bottom = 8.dp)) {
+    BoxWithConstraints(Modifier.padding(horizontal = NoteMargin).padding(bottom = 8.dp)) {
         val texts = measurer.measure(text, type.bodyMedium).size.width + measurer.measure(back, type.labelLarge).size.width
         Snackbar(
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -97,7 +107,7 @@ fun BoxScope.LeftNote(note: SwitchNote.LoggedOut?, onDone: () -> Unit) {
     }
     FadeVisibility(
         note != null,
-        Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(NoticeMargin).padding(
+        Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(NoteMargin).padding(
             bottom = AboveTabs,
         ),
     ) {
@@ -113,6 +123,9 @@ fun BoxScope.LeftNote(note: SwitchNote.LoggedOut?, onDone: () -> Unit) {
 }
 
 private val SHOWN_FOR = 4.seconds
+
+/** Between the notes and the edges of the screen. */
+private val NoteMargin = 12.dp
 
 /** The height of Material's short navigation bar, which this isn't part of. */
 private val AboveTabs = 64.dp

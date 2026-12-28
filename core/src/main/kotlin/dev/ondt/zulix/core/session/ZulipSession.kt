@@ -131,6 +131,13 @@ enum class ConnectionStatus {
     WAITING_FOR_NETWORK,
 }
 
+/** When a connection that's down is tried again. */
+class NextTry(
+    val at: TimeMark,
+    /** The server asked for this long, so [ZulipSession.tryNow] doesn't cut it short. */
+    val isFixed: Boolean,
+)
+
 /** A message you sent that the server hasn't echoed back yet. */
 data class OutgoingMessage(
     val localId: String,
@@ -328,6 +335,9 @@ class ZulipSession(
         if (error is ZulipException) onAnswer()
         if (error is IOException && error !is StoreException) _hasAnswered.value = false
     }
+
+    /** While a connection that's down waits for its next try. Null during a try too. */
+    val nextTry: StateFlow<NextTry?> field = MutableStateFlow(null)
 
     private val _typing = MutableStateFlow<Map<Conversation, Set<Int>>>(emptyMap())
     val typing: StateFlow<Map<Conversation, Set<Int>>> = _typing.asStateFlow()
@@ -545,6 +555,14 @@ class ZulipSession(
     /** Whether a request is likely to reach the server now. */
     internal val isReachable: Boolean
         get() = online.value && _status.value != ConnectionStatus.RECONNECTING && _status.value != ConnectionStatus.WAITING_FOR_NETWORK
+
+    /** Counts the calls of [tryNow]. */
+    private val asked = MutableStateFlow(0)
+
+    /** Doesn't wait for [nextTry]. What went wrong still stands and shows, unlike with [reconnectNow]. */
+    fun tryNow() {
+        asked.update { it + 1 }
+    }
 
     /** Sent by [reconnectNow], for [run]. */
     private val cameBack = Channel<Unit>(Channel.CONFLATED)
@@ -823,11 +841,16 @@ class ZulipSession(
                                 "${now() - since} ms into the trouble, ${if (online.value) "online" else "offline"}, " +
                                 "trying again in $wait: ${e.javaClass.name}: ${e.message}",
                         )
-                        // The server asked for that long, so neither a network nor coming back cuts it short.
-                        if (retryAfter != null) {
-                            delay(retryAfter)
-                        } else if (pause(wait, online, returns)) {
-                            failures = 0 // a new network: quick tries again
+                        nextTry.value = NextTry(api.timeSource.markNow() + wait, isFixed = retryAfter != null)
+                        try {
+                            // The server asked for that long, so neither a network nor coming back cuts it short.
+                            if (retryAfter != null) {
+                                delay(retryAfter)
+                            } else if (pause(wait, online, returns)) {
+                                failures = 0 // a new network: quick tries again
+                            }
+                        } finally {
+                            nextTry.value = null
                         }
                     }
                 }
@@ -847,8 +870,8 @@ class ZulipSession(
     }
 
     /**
-     * Waits [duration], or less: until a network comes back after there was none, or the app
-     * comes back on screen, by [returns]. Says whether it was the network.
+     * Waits [duration], or less: until a network comes back after there was none, the app
+     * comes back on screen, by [returns], or you ask for it, by [asked]. Says whether it was the network.
      */
     private suspend fun pause(duration: Duration, online: StateFlow<Boolean>, returns: StateFlow<Int>): Boolean {
         if (duration <= Duration.ZERO) return false
@@ -860,6 +883,7 @@ class ZulipSession(
                     emit(true)
                 },
                 returns.drop(1).map { false },
+                asked.drop(1).map { false },
             ).first()
         } ?: false
     }

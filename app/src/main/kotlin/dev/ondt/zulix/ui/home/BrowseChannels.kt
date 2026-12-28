@@ -58,7 +58,6 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
-import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.canCreateChannels
 import dev.ondt.zulix.data.ShownLogin
@@ -71,7 +70,7 @@ import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.AppMenu
 import dev.ondt.zulix.ui.components.ChannelPresses
 import dev.ondt.zulix.ui.components.ChoiceMenu
-import dev.ondt.zulix.ui.components.ConnectionNotice
+import dev.ondt.zulix.ui.components.ConnectionBanner
 import dev.ondt.zulix.ui.components.EmptyMessage
 import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.FieldTopBar
@@ -80,18 +79,17 @@ import dev.ondt.zulix.ui.components.GroupMargin
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.NoMatches
-import dev.ondt.zulix.ui.components.NoticeMargin
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SheetFor
 import dev.ondt.zulix.ui.components.ShowMarked
+import dev.ondt.zulix.ui.components.WithCheckingLine
 import dev.ondt.zulix.ui.components.animatedRow
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
 import dev.ondt.zulix.ui.components.emptyItem
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
-import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.pickFrom
 import dev.ondt.zulix.ui.components.pillFieldColor
 import dev.ondt.zulix.ui.components.rememberEnterMark
@@ -122,7 +120,6 @@ class BrowseChannelsViewModel @AssistedInject constructor(
 
     private val login = shown.get()
     val realm: StateFlow<RealmState?> = login.session.state
-    val status: StateFlow<ConnectionStatus> = login.session.status
     val tap: StateFlow<ChannelAction?> = channelTap.tap
 
     /** While you're editing it, the field is in the top bar's place. It stays there as long as it has text. */
@@ -209,7 +206,6 @@ fun BrowseChannelsScreen(
     viewModel: BrowseChannelsViewModel = hiltViewModel<BrowseChannelsViewModel, BrowseChannelsViewModel.Factory> { it.create(screen) },
 ) {
     val realm by viewModel.realm.collectAsStateWithLifecycle()
-    val status by viewModel.status.collectAsStateWithLifecycle()
     val saved by viewModel.view.collectAsStateWithLifecycle()
     val tap by viewModel.tap.collectAsStateWithLifecycle()
     val view = saved ?: BrowseView()
@@ -233,8 +229,10 @@ fun BrowseChannelsScreen(
         topBar = {
             val found = browsed?.rows.orEmpty()
             val marked = found.getOrNull(mark.index)?.let { presses(it) }
-            BrowseBar(viewModel.filter, found, mark, { marked?.onClick?.invoke() }) {
-                BrowseTitleBar(known, view, all, onBack, open, viewModel)
+            WithCheckingLine {
+                BrowseBar(viewModel.filter, found, mark, { marked?.onClick?.invoke() }) {
+                    BrowseTitleBar(known, view, all, onBack, open, viewModel)
+                }
             }
         },
     ) { padding ->
@@ -242,13 +240,9 @@ fun BrowseChannelsScreen(
         val bottom = padding.bottomBehind(bars)
         Box(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize()) {
             if (known != null && saved != null && browsed != null) {
-                BrowseList(browsed, known, view, mark, bottom + noticeRoomOnceShown(status), open, presses, viewModel)
+                BrowseList(browsed, known, view, mark, bottom, open, presses, viewModel)
             }
-            ConnectionNotice(
-                status,
-                Modifier.align(Alignment.BottomCenter)
-                    .padding(start = NoticeMargin, end = NoticeMargin, bottom = bottom + NoticeMargin),
-            )
+            ConnectionBanner(bottom)
         }
     }
     known?.let { SheetFor(menuFor) { id, onDismiss -> ChannelSheet(id, it, open, onDismiss) } }
