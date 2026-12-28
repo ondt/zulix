@@ -244,12 +244,12 @@ fun List<ChannelGroup>.narrowed(filters: ChannelFilters, folder: FolderFilter, q
     if (!filters.unread && !filters.mentions && folder == FolderFilter.Any) return NarrowedChannels(found, emptyList())
     val leftOut = ArrayList<ChannelRow>()
     val groups = found.mapNotNull { group ->
-        val (shown, others) = (group.active + group.inactive).partition { row ->
+        val (shown, others) = group.all.partition { row ->
             folder.has(row.channel) &&
                 isUnread(filters.unread, filters.mentions, row.unread, row.hasMention, row.channel.id in staying.rows)
         }
         leftOut += others
-        if (shown.isEmpty()) null else group.copy(active = shown, inactive = emptyList())
+        if (shown.isEmpty()) null else ChannelGroup(group.section, shown)
     }
     if (filters.unread || filters.mentions) staying.add(groups.flatMap { group -> group.active.map { it.channel.id } })
     return NarrowedChannels(groups, if (query.isEmpty()) emptyList() else leftOut)

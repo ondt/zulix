@@ -31,6 +31,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,8 +131,8 @@ class ChannelsViewModel @Inject constructor(
         groups.fold(saved) { all, group ->
             val key = group.section.key
             when {
-                !isFolded -> if (group.isDemoted) all - key + group.unfoldedKey else all - key
-                group.isDemoted -> all - group.unfoldedKey
+                !isFolded -> if (group.isOnlyHidden) all - key + group.unfoldedKey else all - key
+                group.isOnlyHidden -> all - group.unfoldedKey
                 else -> all + key
             }
         }
@@ -138,10 +140,10 @@ class ChannelsViewModel @Inject constructor(
 }
 
 /**
- * Whether it's folded in the list of channels, by the saved keys. As in the web app, a demoted folder is by itself
- * (stream_list.ts sections_with_only_inactive_or_muted). Unlike there, it stays unfolded once you unfold it.
+ * Whether it's folded in the list of channels, by the saved keys. As in the web app, a section with only hidden channels is by
+ * itself. Unlike there, it stays unfolded once you unfold it.
  */
-internal fun ChannelGroup.isFolded(saved: Set<String>) = section.key in saved || (isDemoted && unfoldedKey !in saved)
+internal fun ChannelGroup.isFolded(saved: Set<String>) = section.key in saved || (isOnlyHidden && unfoldedKey !in saved)
 
 private val ChannelGroup.unfoldedKey get() = "${section.key} unfolded"
 
@@ -198,6 +200,8 @@ internal fun ChannelsTab(
     val folder = FolderFilter.of(filters.folder, realm.folders)
     val visit = viewModel.visit
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    // The list is built again only for what it's given, not for a state it reads.
+    val shownExpanded = expanded
     val listState = rememberTabListState()
     val menuFor = rememberSaveable { mutableStateOf<Int?>(null) }
     val onMenu = { channel: Channel -> menuFor.value = channel.id }
@@ -255,7 +259,7 @@ internal fun ChannelsTab(
                 val isFolded = hasHeading && query.isEmpty() && whole.isFolded(folded)
                 if (hasHeading) {
                     item(key = key, contentType = "section") {
-                        val rows = group.active + group.inactive
+                        val rows = group.all
                         SectionHeading(
                             sectionName(group.section),
                             isFolded,
@@ -271,9 +275,11 @@ internal fun ChannelsTab(
                     }
                 }
                 if (!isFolded) {
-                    // A demoted folder was unfolded to see just those.
-                    val isExpanded = key in expanded || whole.isDemoted
-                    channels(group, isExpanded, onExpand = { expanded = expanded + key }) { row, shapes -> Subscribed(row, shapes) }
+                    // A section with only hidden ones was unfolded to see just those.
+                    val isExpanded = key in shownExpanded || (hasHeading && whole.isOnlyHidden)
+                    channels(group, isExpanded, hidesCounts, onExpand = { expanded = expanded + key }) { row, shapes ->
+                        Subscribed(row, shapes)
+                    }
                 }
             }
             if (subscribed.leftOut.isNotEmpty()) {
@@ -365,22 +371,22 @@ private fun ChannelsViewSheet(state: HomeUiState, folded: Set<String>, viewModel
     }
 }
 
-/** The rows of a section, the inactive ones behind a row that brings them. */
+/** The rows of a section, the hidden ones behind a row that brings them in its place. */
 private fun LazyListScope.channels(
     group: ChannelGroup,
     isExpanded: Boolean,
+    hidesCount: Boolean,
     onExpand: () -> Unit,
     row: @Composable (ChannelRow, ListItemShapes) -> Unit,
 ) {
-    val hidesInactive = group.inactive.isNotEmpty() && !isExpanded
-    // Null: the row for the inactive ones.
+    // Null: the row for the hidden ones.
     groupItems(
-        if (hidesInactive) group.active + null else group.active + group.inactive,
-        key = { it?.channel?.id ?: "inactive ${group.section.key}" },
-        contentType = { if (it == null) "inactive" else "channel" },
+        if (isExpanded || group.hidden.isEmpty()) group.all else group.active + null,
+        key = { it?.channel?.id ?: "hidden ${group.section.key}" },
+        contentType = { if (it == null) "hidden" else "channel" },
         modifier = { animatedRow() },
     ) { channel, shapes ->
-        if (channel == null) InactiveRow(group.inactive.size, shapes, onExpand) else row(channel, shapes)
+        if (channel == null) HiddenRow(group, shapes, hidesCount, onExpand) else row(channel, shapes)
     }
 }
 
@@ -446,17 +452,33 @@ private fun SubscribedRow(
     }
 }
 
+/** Brings the hidden channels of the [group], and counts what's unread in them, what's muted only if nothing else is. */
 @Composable
-private fun InactiveRow(count: Int, shapes: ListItemShapes, onExpand: () -> Unit) = ChannelLine(
+private fun HiddenRow(group: ChannelGroup, shapes: ListItemShapes, hidesCount: Boolean, onExpand: () -> Unit) = ChannelLine(
     shapes,
     ChannelPresses(null, onExpand),
     lead = { AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
 ) {
+    val hidden = group.hidden
+    val (name, action) = when {
+        group.muted.isEmpty() -> R.string.channels_inactive to R.plurals.channels_show_inactive
+        group.inactive.isEmpty() -> R.string.channels_muted to R.plurals.channels_show_muted
+        else -> R.string.channels_inactive_or_muted to R.plurals.channels_show_inactive_or_muted
+    }
+    val spoken = pluralStringResource(action, hidden.size, hidden.size)
     Text(
-        pluralStringResource(R.plurals.inactive_channels, count, count),
+        stringResource(name, hidden.size),
+        Modifier.weight(1f).padding(end = 8.dp).semantics { contentDescription = spoken },
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyLarge,
     )
+    val (quiet, others) = hidden.partition { it.countsOnlyMuted }
+    val unread = others.sumOf { it.unread }
+    val isQuiet = unread == 0
+    val mentioned = hidden.filter { it.hasMention }
+    MentionAndCount(mentioned.isNotEmpty(), isMuted = isQuiet, onlyMuted = mentioned.all { it.mentionsOnlyMuted }) {
+        UnreadCount(if (isQuiet) quiet.sumOf { it.unread } else unread, isDot = hidesCount, isMuted = it)
+    }
 }
 
 /** Where to go on with what's typed ([text]) here: to every topic, and to the channels that aren't yours. */

@@ -573,9 +573,22 @@
     <string name="section_pinned">Pinned channels</string>
     <string name="section_channels">Channels</string>
     <string name="section_other">Other</string>
-    <plurals name="inactive_channels">
-        <item quantity="one"><xliff:g id="count">%d</xliff:g> inactive channel</item>
-        <item quantity="other"><xliff:g id="count">%d</xliff:g> inactive channels</item>
+    <!-- Channels of a section, hidden below this until it's tapped. -->
+    <string name="channels_inactive"><xliff:g id="count">%d</xliff:g> inactive</string>
+    <string name="channels_muted"><xliff:g id="count">%d</xliff:g> muted</string>
+    <string name="channels_inactive_or_muted"><xliff:g id="count">%d</xliff:g> inactive or muted</string>
+    <!-- The same, read aloud. -->
+    <plurals name="channels_show_inactive">
+        <item quantity="one">Show <xliff:g id="count">%d</xliff:g> inactive channel</item>
+        <item quantity="other">Show <xliff:g id="count">%d</xliff:g> inactive channels</item>
+    </plurals>
+    <plurals name="channels_show_muted">
+        <item quantity="one">Show <xliff:g id="count">%d</xliff:g> muted channel</item>
+        <item quantity="other">Show <xliff:g id="count">%d</xliff:g> muted channels</item>
+    </plurals>
+    <plurals name="channels_show_inactive_or_muted">
+        <item quantity="one">Show <xliff:g id="count">%d</xliff:g> inactive or muted channel</item>
+        <item quantity="other">Show <xliff:g id="count">%d</xliff:g> inactive or muted channels</item>
     </plurals>
     <string name="message_preview"><xliff:g id="sender">%1$s</xliff:g>: <xliff:g id="text">%2$s</xliff:g></string>
     <!-- Above the messages of the conversation with yourself, as the web app's top bar and recipient bar. -->

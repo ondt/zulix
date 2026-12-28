@@ -114,9 +114,24 @@ data class ChannelRow(
     val mentionsOnlyMuted: Boolean,
 )
 
-data class ChannelGroup(val section: ChannelSection, val active: List<ChannelRow>, val inactive: List<ChannelRow>) {
-    /** A folder with only muted and inactive channels, which goes below all others (stream_list_sort.ts demoted_folder_sections). */
-    val isDemoted = section is ChannelSection.Folder && active.all { it.channel.isMuted }
+/**
+ * The channels of a section. The [muted] and then the [inactive] ones, muted or not, come behind a row at its end, as in the
+ * web app's left sidebar (stream_list.ts build_stream_list).
+ */
+data class ChannelGroup(
+    val section: ChannelSection,
+    val active: List<ChannelRow>,
+    val muted: List<ChannelRow> = emptyList(),
+    val inactive: List<ChannelRow> = emptyList(),
+) {
+    val hidden = muted + inactive
+    val all = active + hidden
+
+    /** Whether there's nothing to see without the hidden ones (stream_list.ts sections_with_only_inactive_or_muted). */
+    val isOnlyHidden = active.isEmpty()
+
+    /** A folder of that kind, which goes below all others (stream_list_sort.ts demoted_folder_sections). */
+    val isDemoted = section is ChannelSection.Folder && isOnlyHidden
 }
 
 /** A row for each of the [shown] channels, with what it counts. */
@@ -161,10 +176,10 @@ fun RealmState.channelGroups(): List<ChannelGroup> {
         else -> false
     }
     val groups = inSections(rows, settings.showChannelFolders) { it.channel }.map { (section, sectionRows) ->
-        val (active, inactive) = sectionRows.partition {
-            !hidesInactive || it.channel.isPinned || it.channel.isRecentlyActive
-        }
-        ChannelGroup(section, active, inactive)
+        if (section == ChannelSection.Pinned) return@map ChannelGroup(section, sectionRows)
+        val (inactive, others) = sectionRows.partition { hidesInactive && !it.channel.isRecentlyActive }
+        val (muted, active) = others.partition { it.channel.isMuted }
+        ChannelGroup(section, active, muted, inactive.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name }))
     }
     return groups.sortedBy { it.isDemoted }
 }
@@ -204,13 +219,13 @@ fun RealmState.directConversations(saved: Map<Conversation, Message>): List<Conv
 /**
  * The channels with [query] in their name: every word of it begins one of the name's, in any order. A folder
  * named so has all of its channels. As the web app's filter of the channel list (stream_list_sort.ts), which
- * brings the inactive ones along.
+ * brings the hidden ones along.
  */
 fun List<ChannelGroup>.found(query: String): List<ChannelGroup> = mapNotNull { group ->
-    val rows = group.active + group.inactive
+    val rows = group.all
     val isFolderFound = (group.section as? ChannelSection.Folder)?.name?.hasWords(query) == true
     val found = if (isFolderFound) rows else rows.filter { it.channel.name.hasWords(query) }
-    if (found.isEmpty()) null else group.copy(active = found, inactive = emptyList())
+    if (found.isEmpty()) null else ChannelGroup(group.section, found)
 }
 
 fun String.hasWords(query: String): Boolean {

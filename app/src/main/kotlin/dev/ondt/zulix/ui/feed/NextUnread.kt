@@ -274,7 +274,7 @@ private fun RealmState.unreadTopicsAfter(
 /** The channels below [here] in their list, then those from its top, and those in folded sections last. */
 private fun RealmState.channelsAfter(here: Int?, isFolded: (ChannelGroup) -> Boolean): List<Int> {
     val (folded, open) = channelGroups().partition(isFolded).toList().map { groups ->
-        groups.flatMap { it.active + it.inactive }.map { it.channel.id }
+        groups.flatMap { it.all }.map { it.channel.id }
     }
     return (open.drop(open.indexOf(here) + 1) + open + folded).distinct()
 }
