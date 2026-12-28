@@ -713,6 +713,26 @@ fun MediaViewerScreen(
                     )
                 }
                 if (item != null) {
+                    // Before the others, so that they keep their places.
+                    if (playback.hasPicture && !playback.failed && playback.key == currentKey &&
+                        FloatingVideo.isPossible(platformContext)
+                    ) {
+                        ViewerButton(
+                            R.drawable.ic_symbol_picture_in_picture_alt,
+                            stringResource(R.string.picture_in_picture),
+                            {
+                                val size = playback.videoSize
+                                playback.takeIf { FloatingVideo.isAllowed(platformContext) }?.handOver()?.let {
+                                    val shown = Screen.MediaViewer(listOf(item), feed = screen.feed)
+                                    FloatingVideo.open(
+                                        platformContext,
+                                        FloatingVideo.Playing(it, absolute(item.url), size, shown, viewModel.owner),
+                                    )
+                                    back()
+                                }
+                            },
+                        )
+                    }
                     // A site's video, such as YouTube's, has no file, only its link.
                     val file = environment.file(item.url, item.title, isPicture = item.kind == MediaKind.IMAGE).takeIf { item.isFile }
                     if (FileDownloads.canSave && file != null) {

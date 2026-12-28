@@ -396,23 +396,42 @@ internal class VideoPlayback(private val context: Context, private val client: O
 
     val position: Int get() = player?.takeIf { isPrepared }?.currentPosition?.toInt() ?: 0
 
-    /** Plays the file at [url], which is the item with [key]. */
+    /** Plays the file at [url], which is the item with [key]. It goes on where the small window had it ([FloatingVideo]). */
     fun start(key: String, url: String) {
         stop()
         hasStarted = true
         this.key = key
+        val back = FloatingVideo.takeBack(url)
+        if (back != null) {
+            back.addListener(Listener(back).also { listener = it })
+            player = back
+            speed = back.playbackParameters.speed
+            back.videoSize.let { if (it.width > 0 && it.height > 0) videoSize = it.shown() }
+            sync(back)
+            return
+        }
         player = Media3.player(context, client, C.AUDIO_CONTENT_TYPE_MOVIE).also {
-            it.addListener(Listener(it))
+            it.addListener(Listener(it).also { mine -> listener = mine })
             it.setMediaItem(MediaItem.fromUri(url))
             it.playWhenReady = true
             it.prepare()
         }
     }
 
+    /** Gives the player away as it is, or null if it doesn't play yet. */
+    fun handOver(): ExoPlayer? {
+        val given = player?.takeIf { hasPicture && !failed } ?: return null
+        listener?.let(given::removeListener)
+        player = null
+        stop()
+        return given
+    }
+
     /** Ends the player and frees its decoder. */
     fun stop() {
         val last = player
         player = null
+        listener = null
         last?.release()
         key = null
         isPrepared = false
@@ -430,6 +449,10 @@ internal class VideoPlayback(private val context: Context, private val client: O
         choosesSpeed = false
     }
 
+    private var listener: Listener? = null
+
+    private fun VideoSize.shown() = IntSize((width * pixelWidthHeightRatio).roundToInt(), height)
+
     private inner class Listener(private val from: Player) : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             if (this@VideoPlayback.player === from) sync(player)
@@ -437,7 +460,7 @@ internal class VideoPlayback(private val context: Context, private val client: O
 
         override fun onVideoSizeChanged(size: VideoSize) {
             if (player === from && size.width > 0 && size.height > 0) {
-                videoSize = IntSize((size.width * size.pixelWidthHeightRatio).roundToInt(), size.height)
+                videoSize = size.shown()
             }
         }
 

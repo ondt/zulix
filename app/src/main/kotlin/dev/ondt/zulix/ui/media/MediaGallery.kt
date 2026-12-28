@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
 import dev.ondt.zulix.data.ShownLogin
+import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.ViewerMedia
 import dev.ondt.zulix.ui.content.hasViewerMedia
@@ -58,6 +59,8 @@ class MediaViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
     interface Factory {
         fun create(screen: Screen.MediaViewer): MediaViewerViewModel
     }
+
+    val owner = ShortcutOwner(shown.get().account)
 
     /** Null when opened from elsewhere, or after the app was ended under the viewer. */
     private val feed: FeedViewModel? = screen.feed?.let { openFeeds[shown.get().account.key, it] }

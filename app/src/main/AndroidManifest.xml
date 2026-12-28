@@ -125,6 +125,18 @@
             android:theme="@style/Theme.App"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- A video's small window over other apps (picture-in-picture). A task of its own, so that Zulix stays usable
+             under it. It takes every change by itself, as making it again would stop the picture. -->
+        <activity
+            android:name=".ui.media.FloatingVideoActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|uiMode|keyboard|keyboardHidden|navigation|locale|layoutDirection|fontScale"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}.video"
+            android:theme="@style/Theme.App.Share" />
+
         <!-- What other apps share: a sheet over them that asks where it goes. A task of its own, so that closing
              the sheet leads back to them, and only one, so that the last share takes the place of one still open. -->
         <activity
