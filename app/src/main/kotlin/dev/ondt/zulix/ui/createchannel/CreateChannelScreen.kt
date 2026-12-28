@@ -42,9 +42,10 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.members.Added
 import dev.ondt.zulix.ui.whocan.rememberOpeningFocus
 
-/** The form for a new channel, which only needs a name (the web app's stream_create.ts). [onCreated] gets the new channel's ID. */
+/** The form for a new channel, which only needs a name (the web app's stream_create.ts), in [folderId] at first. [onCreated] gets the new channel's ID. */
 @Composable
 fun CreateChannelScreen(
+    folderId: Int?,
     onClose: () -> Unit,
     onCreated: (Int) -> Unit,
     onNavigate: (Screen) -> Unit,
@@ -60,6 +61,12 @@ fun CreateChannelScreen(
     }
     val realm = viewModel.realm.collectAsStateWithLifecycle().value ?: return
     val form = viewModel.form
+    // Once, as another one may be chosen since. What was filled in before stays.
+    var hasFolder by rememberSaveable { mutableStateOf(folderId == null) }
+    LaunchedEffect(Unit) {
+        if (!hasFolder) form.chooseFolder(folderId, realm)
+        hasFolder = true
+    }
     val creating = viewModel.creating
     val isBusy = creating.isRunning || viewModel.created != null
     val focusManager = LocalFocusManager.current

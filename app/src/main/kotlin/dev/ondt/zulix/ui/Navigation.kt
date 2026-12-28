@@ -81,8 +81,8 @@ sealed interface Screen : NavKey {
 
     @Serializable data object ArchivedChannels : Screen
 
-    /** The form for a new channel. The pages below are parts of it. */
-    @Serializable data object CreateChannel : Screen
+    /** The form for a new channel, with [folderId] chosen already if given. The pages below are parts of it. */
+    @Serializable data class CreateChannel(val folderId: Int? = null) : Screen
 
     @Serializable data object NewChannelSubscribers : Screen
 

@@ -46,6 +46,14 @@ sealed interface HasSheet {
     /** A topic or a direct conversation. */
     @Serializable
     data class Talk(val conversation: Conversation) : HasSheet
+
+    /** The ways to invite people. Only a link leads there, as nothing on screen stands for it. */
+    @Serializable
+    data object Inviting : HasSheet
+
+    /** What can be typed in the search. It's only for links too. */
+    @Serializable
+    data object SearchOperators : HasSheet
 }
 
 fun User.sheet() = HasSheet.Person(id)
@@ -68,6 +76,7 @@ internal fun rememberHold(held: HasSheet?): Hold? {
         is HasSheet.InChannel -> R.string.channel_menu
         is HasSheet.Folder -> R.string.folder_menu
         is HasSheet.Talk -> held.conversation.menuLabel
+        HasSheet.Inviting, HasSheet.SearchOperators -> return null
     }
     return rememberHold(label) { open(held, keyboard.getBottom(density) > 0) }
 }

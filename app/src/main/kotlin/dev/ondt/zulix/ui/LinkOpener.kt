@@ -24,6 +24,10 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.search.parseSearchLink
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.canCreateChannels
+import dev.ondt.zulix.core.session.canCreateGroups
+import dev.ondt.zulix.core.session.canInvite
+import dev.ondt.zulix.core.session.canSeeSettings
 import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.HomeView
 import dev.ondt.zulix.ui.person.HasSheet
@@ -95,28 +99,57 @@ private object WebAppPlaces {
             else -> null
         }
 
-        // Making a new one opens in the browser.
+        // The rest of these is for administrators, and opens in the browser.
+        "organization" -> when (place.getOrNull(1)) {
+            "users" -> Screen.Invitations.takeIf { place.getOrNull(2) == "invitations" }
+            "bots", "bot-list-admin" -> Screen.Bots
+            "emoji-settings" -> Screen.CustomEmoji
+            else -> null
+        }
+
         "channels", "streams" -> when (place.getOrNull(1)) {
             null, "", "subscribed" -> HomeView.CHANNELS.toScreen()
+
             "available", "all" -> Screen.BrowseChannels()
+
             "archived" -> Screen.ArchivedChannels
-            else -> null
+
+            "new" -> Screen.CreateChannel()
+
+            "folders" -> place.id(2)?.takeIf { place.getOrNull(3) == "new" }?.let { Screen.CreateChannel(it) }
+
+            // The rest about a channel is in its sheet.
+            else -> place.id(1)?.let { id ->
+                when (place.getOrNull(3)) {
+                    "subscribers" -> Screen.ChannelSubscribers(id)
+                    "permissions" -> Screen.ChannelSettings(id)
+                    else -> null
+                }
+            }
         }
 
         "groups" -> when (place.getOrNull(1)) {
             null, "", "all", "your" -> Screen.UserGroups
-            "roles" -> Screen.Roles
-            "new" -> Screen.CreateGroup
-            else -> null
-        }
 
-        "organization" -> if (place.getOrNull(1) == "emoji-settings") Screen.CustomEmoji else null
+            "roles" -> Screen.Roles
+
+            "new" -> Screen.CreateGroup
+
+            else -> place.id(1)?.let { id ->
+                when (place.getOrNull(3)) {
+                    "members" -> Screen.GroupMembers(id)
+                    "permissions" -> Screen.GroupSettings(id)
+                    else -> null
+                }
+            }
+        }
 
         else -> null
     }
 
-    /** Whether it's a channel's or a group's own place, which is a sheet here. */
-    fun isSheet(place: List<String>) = place.first() in setOf("channels", "streams", "groups") && place.id(1) != null
+    /** Whether it's a sheet here: a channel's or a group's own place, the ways to invite people, or the search operators. */
+    fun isSheet(place: List<String>) = (place.first() in setOf("channels", "streams", "groups") && place.id(1) != null) ||
+        place.first() in setOf("invite", "search-operators")
 
     fun List<String>.id(index: Int) = getOrNull(index)?.substringBefore('-')?.toIntOrNull()
 
@@ -148,8 +181,10 @@ class LinkOpener(
     private val realmUrl = api.credentials.realmUrl
 
     /** Whether the link tapped last still waits for the server to say where its message is. */
-    var isLooking by mutableStateOf(false)
-        private set
+    val isLooking get() = looking != null
+
+    /** Told apart by identity, as the one before may end after the next began. */
+    private var looking by mutableStateOf<Any?>(null)
 
     private var opening: Job? = null
 
@@ -171,19 +206,20 @@ class LinkOpener(
         if (link.topic == null || messageId == null) return feed(link)
         val before = shown()
         var place: Conversation? = null
-        isLooking = true
+        val look = Any()
+        looking = look
         try {
             coroutineScope {
-                val look = launch { place = placeOf(messageId) }
+                val search = launch { place = placeOf(messageId) }
                 val leave = launch {
                     snapshotFlow(shown).first { it != before }
-                    look.cancel()
+                    search.cancel()
                 }
-                look.join()
+                search.join()
                 leave.cancel()
             }
         } finally {
-            isLooking = false
+            if (looking === look) looking = null
         }
         if (shown() != before) return null
         return feed(place?.let { link.copy(narrow = Narrow.InConversation(it)) } ?: link)
@@ -191,15 +227,35 @@ class LinkOpener(
 
     private fun screen(link: String): Screen? {
         parseInternalLink(link, realmUrl, selfUserId)?.let { return feed(it) }
-        webAppPlace(link, realmUrl)?.let(WebAppPlaces::screenOf)?.let { return it }
+        webAppPlace(link, realmUrl)?.let(WebAppPlaces::screenOf)?.let { screen -> return screen.takeIf(::isAllowed) }
         val search = realm()?.let { parseSearchLink(link, realmUrl, it) } ?: return null
         val narrow = search.toNarrow(selfUserId)
         return if (narrow is Narrow.Search) Screen.Search(search = search) else Screen.Feed(narrow)
     }
 
-    /** The channel or group that the web app has at the place, if [link] is to one. */
+    /** The web app refuses the others too, or leaves them out. */
+    private fun isAllowed(screen: Screen) = when (screen) {
+        is Screen.CreateChannel -> realm()?.canCreateChannels != false
+        is Screen.ChannelSubscribers -> canSeeSettings(screen.channelId)
+        is Screen.ChannelSettings -> canSeeSettings(screen.channelId)
+        is Screen.GroupMembers -> hasGroup(screen.groupId)
+        is Screen.GroupSettings -> hasGroup(screen.groupId)
+        Screen.CreateGroup -> realm()?.canCreateGroups != false
+        Screen.Invitations -> realm()?.canInvite != false
+        else -> true
+    }
+
+    private fun hasGroup(id: Int) = realm()?.userGroups?.containsKey(id) == true
+
+    private fun canSeeSettings(channelId: Int) = realm()?.run { channel(channelId)?.let { canSeeSettings(it) } } == true
+
+    /** What the web app has at the place of [link], if that's a sheet here. */
     private fun sheet(link: String): HasSheet? {
         val place = webAppPlace(link, realmUrl) ?: return null
+        when (place.first()) {
+            "invite" -> return HasSheet.Inviting.takeIf { realm()?.canInvite == true }
+            "search-operators" -> return HasSheet.SearchOperators
+        }
         val id = with(WebAppPlaces) { place.id(1) } ?: return null
         return when (place.first()) {
             "channels", "streams" -> HasSheet.InChannel(id).takeIf { realm()?.channel(id) != null }

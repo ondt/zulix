@@ -947,6 +947,7 @@ private fun LoggedInApp(
                             entry<Screen.ArchivedChannels>(metadata = Kept.metadata) { ArchivedChannelsScreen(::back, ::navigate) }
                             entry<Screen.CreateChannel> { screen ->
                                 CreateChannelScreen(
+                                    screen.folderId,
                                     // It may be created just as you go back yourself.
                                     onClose = { if (backStack.lastOrNull() == screen) back() },
                                     onCreated = { channelId ->

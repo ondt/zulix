@@ -307,7 +307,7 @@ private fun BrowseTitleBar(
 ) = Column {
     val canCreate = remember(realm) { realm?.canCreateChannels == true }
     PageTopBar(stringResource(R.string.channels_browse), onBack) {
-        if (canCreate) ForBar { CreateButton(stringResource(R.string.channels_create_spoken)) { onNavigate(Screen.CreateChannel) } }
+        if (canCreate) ForBar { CreateButton(stringResource(R.string.channels_create_spoken)) { onNavigate(Screen.CreateChannel()) } }
         val actions = listOfNotNull(
             MenuAction(
                 stringResource(R.string.channels_group_by_folder),

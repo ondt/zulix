@@ -101,7 +101,7 @@ class LeftScreens private constructor(private val left: List<Left>) {
                 is Screen.GroupMembers, is Screen.AssignedPermissions, Screen.CustomEmoji, Screen.Statistics,
                 -> true
 
-                is Screen.BotForm, is Screen.IntegrationUrl, Screen.CreateChannel, Screen.NewChannelSubscribers,
+                is Screen.BotForm, is Screen.IntegrationUrl, is Screen.CreateChannel, Screen.NewChannelSubscribers,
                 is Screen.ChannelSettings, is Screen.ChannelPermissions, is Screen.ChannelWhoCan, is Screen.ChannelWhoElseCan,
                 is Screen.AddSubscribers, Screen.CreateGroup, Screen.NewGroupMembers, is Screen.GroupSettings,
                 is Screen.GroupPermissions, is Screen.GroupWhoCan, is Screen.GroupWhoElseCan, is Screen.AddGroupMembers,

@@ -11,11 +11,13 @@ import dev.ondt.zulix.ui.feed.UserGroupSheet
 import dev.ondt.zulix.ui.home.ConversationSheet
 import dev.ondt.zulix.ui.home.FolderSheet
 import dev.ondt.zulix.ui.home.HeldConversation
+import dev.ondt.zulix.ui.invite.InviteSheet
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.OpenCard
 import dev.ondt.zulix.ui.person.OwnSheets
 import dev.ondt.zulix.ui.person.PersonCardSheet
 import dev.ondt.zulix.ui.person.PersonCardViewModel
+import dev.ondt.zulix.ui.search.SearchHelpSheet
 
 /**
  * The sheets of what [login] has. Their view models find it as the login of the view model store they're composed with. [here]
@@ -52,6 +54,10 @@ internal fun rememberOwnSheets(
             is HasSheet.Talk -> login.session.state.collectAsStateWithLifecycle().value?.let {
                 ConversationSheet(HeldConversation(shown.conversation, messageId = null), it, onNavigate, onDismiss)
             }
+
+            HasSheet.Inviting -> realm()?.let { InviteSheet(it, onNavigate, onDismiss) }
+
+            HasSheet.SearchOperators -> realm()?.let { SearchHelpSheet(it, onDismiss) }
         }
     }
 }
