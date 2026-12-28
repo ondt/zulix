@@ -11,8 +11,12 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.User
@@ -25,9 +29,36 @@ import dev.ondt.zulix.ui.feed.statusEmojiOf
 @Composable
 fun UserPicture(user: User?, size: Dp, modifier: Modifier = Modifier) = Avatar(user?.avatarUrl?.let { absoluteUrl(it) }, size, modifier)
 
+/** Whether "(guest)" goes after their name (people.ts should_add_guest_user_indicator). */
+fun RealmState.marksGuest(user: User?): Boolean = guestIndicator && user?.isGuest == true
+
+/** "(guest)" after a name on one line, which stays when the name is cut. It looks as the web app's .guest-indicator. */
+@Composable
+fun GuestMark(modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified) = Text(
+    "\u00A0" + stringResource(R.string.guest_marker),
+    modifier,
+    color,
+    fontStyle = FontStyle.Italic,
+    maxLines = 1,
+    style = style,
+)
+
+/** The same after a name that may take several lines, as a part of it. */
+@Composable
+fun nameWithGuestMark(name: String, user: User?, realm: RealmState): AnnotatedString {
+    val mark = stringResource(R.string.guest_marker)
+    return buildAnnotatedString {
+        append(name)
+        if (realm.marksGuest(user)) {
+            append('\u00A0')
+            withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(mark) }
+        }
+    }
+}
+
 /**
- * Someone's name on one line, for every row, title and chip that's about a person or bot. "(you)", the emoji of their status
- * and the robot of a bot stay when it's cut. The [name] may have marks in it. In a sentence, use [TextWithNames].
+ * Someone's name on one line, for every row, title and chip that's about a person or bot. "(guest)", "(you)", the emoji of
+ * their status and the robot of a bot stay when it's cut. The [name] may have marks in it. In a sentence, use [TextWithNames].
  */
 @Composable
 fun PersonName(
@@ -40,15 +71,15 @@ fun PersonName(
     color: Color = Color.Unspecified,
 ) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     val user = realm.users[id]
-    val isGuest = realm.guestIndicator && user?.isGuest == true
     Text(
-        if (isGuest) name + AnnotatedString(" " + stringResource(R.string.guest_marker)) else name,
+        name,
         Modifier.weight(1f, fill = false),
         color,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         style = style,
     )
+    if (realm.marksGuest(user)) GuestMark(style = style, color = color)
     if (id == realm.selfUserId) {
         Text(
             " " + stringResource(R.string.you_marker),

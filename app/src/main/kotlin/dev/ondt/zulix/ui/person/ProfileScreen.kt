@@ -52,6 +52,7 @@ import dev.ondt.zulix.ui.components.PageTitle
 import dev.ondt.zulix.ui.components.WithPresence
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.nameWithGuestMark
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.EmojiView
@@ -139,7 +140,7 @@ private fun Profile(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        user.name,
+                        nameWithGuestMark(user.name, user, realm),
                         Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.headlineSmall,
                         textAlign = TextAlign.Center,

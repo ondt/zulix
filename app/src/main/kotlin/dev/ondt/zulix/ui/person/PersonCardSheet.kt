@@ -44,6 +44,7 @@ import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.UserPicture
 import dev.ondt.zulix.ui.components.WithPresence
+import dev.ondt.zulix.ui.components.nameWithGuestMark
 import dev.ondt.zulix.ui.components.rememberCopy
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberSheetCloser
@@ -135,7 +136,7 @@ fun PersonCardSheet(
         val openPerson = LocalContentEnvironment.current.onOpenPerson
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(bottom = 4.dp)) {
             val activity = user?.let { activity(it, realm, card.session.takeIf { card.madeUp == null }, presenceOf(it)) }
-            PersonHeader(user, activity, { user?.shownPresence { presenceOf(user) } }) {
+            PersonHeader(user, realm, activity, { user?.shownPresence { presenceOf(user) } }) {
                 if (profile != null && user != null) {
                     ProfilePicture(user, PictureSize, enlarged::open, Modifier.enlarges(enlarged))
                 } else {
@@ -237,7 +238,13 @@ private fun ListSheet(
 
 /** Who someone is, on their card. It begins where the groups of rows do, as everything there. */
 @Composable
-private fun PersonHeader(user: User?, activity: String?, presence: () -> PresenceStatus?, picture: @Composable () -> Unit) = Row(
+private fun PersonHeader(
+    user: User?,
+    realm: RealmState,
+    activity: String?,
+    presence: () -> PresenceStatus?,
+    picture: @Composable () -> Unit,
+) = Row(
     Modifier.fillMaxWidth().padding(horizontal = SheetMargin),
     Arrangement.spacedBy(16.dp),
     Alignment.CenterVertically,
@@ -246,7 +253,7 @@ private fun PersonHeader(user: User?, activity: String?, presence: () -> Presenc
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                user?.name ?: stringResource(R.string.widget_unknown_user),
+                nameWithGuestMark(user?.name ?: stringResource(R.string.widget_unknown_user), user, realm),
                 Modifier.weight(1f, fill = false),
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleLarge,

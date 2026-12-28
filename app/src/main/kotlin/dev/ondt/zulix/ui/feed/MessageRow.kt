@@ -94,6 +94,7 @@ import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.Avatar
+import dev.ondt.zulix.ui.components.GuestMark
 import dev.ondt.zulix.ui.components.HoldAreas
 import dev.ondt.zulix.ui.components.LocalHoldAreas
 import dev.ondt.zulix.ui.components.LocalNameLinks
@@ -420,6 +421,7 @@ private fun MessageRowContent(
                 isBot = sender?.isBot == true && !isHidden,
                 isMuted = isHidden,
                 sender = sender,
+                isGuest = environment.directory.showsGuests && sender?.isGuest == true && !isHidden,
                 background = background,
                 time = Times.time(message.sentAt, environment.use24HourTime),
                 isStarred = message.isStarred,
@@ -648,6 +650,8 @@ private fun MessageLayout(
     /** For showing that their account is deactivated, on the message's [background]. */
     sender: User? = null,
     background: Color = Color.Unspecified,
+    /** Whether "(guest)" is after the name. */
+    isGuest: Boolean = false,
     /** What a tap on the picture and the name does. */
     onOpenSender: (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -697,6 +701,7 @@ private fun MessageLayout(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                if (isGuest) GuestMark(Modifier.alignByBaseline(), color = colors.textStrong)
                                 if (statusEmoji != null) {
                                     // Beside a sender the web app adds 3px to the emoji's own (.sender_name's column-gap).
                                     StatusEmojiView(
@@ -831,6 +836,7 @@ fun OutgoingRow(
     statusEmoji: StatusEmoji? = null,
 ) {
     val message: OutgoingMessage = item.message
+    val showsGuests = LocalContentEnvironment.current.directory.showsGuests
     val colors = ZulixTheme.colors
     val error = message.error
     Row(
@@ -842,6 +848,7 @@ fun OutgoingRow(
         MessageLayout(
             item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false,
             notice = null, meMessage, meModifier = Modifier.alpha(alpha), statusEmoji = statusEmoji,
+            isGuest = showsGuests && self?.isGuest == true,
         ) {
             if (meMessage == null) {
                 Text(message.content, Modifier.padding(top = if (item.showSender) SenderToContent else 0.dp).alpha(alpha))
