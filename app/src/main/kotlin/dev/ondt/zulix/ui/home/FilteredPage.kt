@@ -20,6 +20,7 @@ import dev.ondt.zulix.ui.components.EmptyAwareColumn
 import dev.ondt.zulix.ui.components.NameInText
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.formWidth
 import dev.ondt.zulix.ui.rememberSlices
 import dev.ondt.zulix.ui.sliced
 
@@ -47,7 +48,7 @@ internal fun FilteredPage(
     Scaffold(topBar = { FilterTopBar(filter, title, hint, count, onBack, onView = null, titleNames = titleNames) }) { padding ->
         val bars = padding.behindGestureBar()
         val scroll = rememberStripScroll(filter, list)
-        Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding().nestedScroll(scroll)) {
+        Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize().imePadding().nestedScroll(scroll).formWidth()) {
             FilterStrip(filter, listOfNotNull(filter.typed().takeUnless { filter.isEditing }), { filter.field.clearText() }, emptyList())
             if (instead != null) return@Column instead()
             EmptyAwareColumn(

@@ -44,7 +44,7 @@ fun ChannelPermissionsScreen(
     if (isGone(channelId, realm)) return LaunchedEffect(Unit) { onBack() }
     val form = viewModel.form
     val offered = form.offered(realm)
-    ListPage(stringResource(R.string.new_channel_permissions), onBack) {
+    ListPage(stringResource(R.string.new_channel_permissions), onBack, isOfForm = true) {
         for (section in Section.entries) {
             val permissions = section.permissions.filter { it in offered }
             val hasPolicy = section == Section.TOPICS && (channelId != null || form.canChooseTopicsPolicy(realm))

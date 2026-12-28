@@ -28,11 +28,19 @@ import dev.ondt.zulix.ui.components.PillField
 import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.behindGestureBar
 import dev.ondt.zulix.ui.components.bottomBehind
+import dev.ondt.zulix.ui.components.formWidth
 import kotlinx.coroutines.flow.drop
 
 /** A page of Settings that's a long list. Other text in the [filter] starts it from the top. */
 @Composable
-internal fun ListPage(title: String, onBack: () -> Unit, filter: TextFieldState? = null, content: LazyListScope.() -> Unit) {
+internal fun ListPage(
+    title: String,
+    onBack: () -> Unit,
+    filter: TextFieldState? = null,
+    /** It belongs to a form, so it's no wider than that. */
+    isOfForm: Boolean = false,
+    content: LazyListScope.() -> Unit,
+) {
     val list = rememberLazyListState()
     if (filter != null) {
         LaunchedEffect(filter, list) { snapshotFlow { filter.text.toString() }.drop(1).collect { list.scrollToItem(0) } }
@@ -40,7 +48,7 @@ internal fun ListPage(title: String, onBack: () -> Unit, filter: TextFieldState?
     Scaffold(topBar = { PageTopBar(title, onBack) }) { padding ->
         val bars = padding.behindGestureBar()
         SteadyColumn(
-            Modifier.padding(bars).fillMaxSize().imePadding(),
+            Modifier.padding(bars).fillMaxSize().imePadding().then(if (isOfForm) Modifier.formWidth() else Modifier),
             list,
             PaddingValues(top = 4.dp, bottom = padding.bottomBehind(bars) + 4.dp),
             content = content,

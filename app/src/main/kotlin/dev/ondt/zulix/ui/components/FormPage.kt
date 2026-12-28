@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
@@ -50,7 +51,7 @@ fun FormPage(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth()
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = FormWidth).fillMaxWidth()
                         .padding(vertical = 12.dp),
                     Arrangement.spacedBy(12.dp),
                 ) { content() }
@@ -59,3 +60,9 @@ fun FormPage(
         }
     }
 }
+
+/** The most that a form takes of a wide screen. */
+private val FormWidth = 640.dp
+
+/** As wide as a form and in the middle, for the pages that belong to one. */
+internal fun Modifier.formWidth() = fillMaxWidth().wrapContentWidth().widthIn(max = FormWidth).fillMaxWidth()

@@ -169,7 +169,7 @@ internal fun WhoCanPage(
         }
     }
     val others = remember(setting, realm.userGroups, realm.users) { realm.groupsAndPeople(setting.others(realm), directory) }
-    ListPage(title, onBack) {
+    ListPage(title, onBack, isOfForm = true) {
         val isRoleShown = onChange != null || role != Role.NOBODY || others.isEmpty()
         if (isRoleShown) {
             item(key = "roles", contentType = "roles") {

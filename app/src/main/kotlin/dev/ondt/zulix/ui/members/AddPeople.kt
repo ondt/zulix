@@ -41,6 +41,7 @@ import dev.ondt.zulix.ui.components.ShowMarked
 import dev.ondt.zulix.ui.components.SteadyColumn
 import dev.ondt.zulix.ui.components.TextAction
 import dev.ondt.zulix.ui.components.animatedRow
+import dev.ondt.zulix.ui.components.formWidth
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFilteredListState
@@ -125,7 +126,7 @@ internal fun AddPeopleList(
         )
         field.clearText()
     }
-    Column(modifier) {
+    Column(modifier.formWidth()) {
         PickField(
             field,
             hint,
