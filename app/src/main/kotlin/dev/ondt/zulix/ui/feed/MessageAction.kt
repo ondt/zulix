@@ -39,14 +39,14 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Everything the menu of a message can do, in the menu's order, which is the web app's
  * (web/templates/popovers/message_actions_popover.hbs at 13.5). What the web app has elsewhere or
- * not at all (Reply here, Open conversation, Star, Copy text) has a place of its own. [MessageActionsSheet] shows the ones chosen
+ * not at all (Reply here, Open conversation, Star, Copy text, Share) has a place of its own. [MessageActionsSheet] shows the ones chosen
  * in Settings as tiles and the rest as a list, and Settings offers all but the debug one as
  * tiles, so an action is here only once it works.
  *
  * To add one:
  * 1. Add an entry at its place in the full order: reply, open_conversation, quote, forward; edit, move, delete, report;
  *    star; mark_unread, remind, link_previews, collapse; view_source, read_receipts, edit_history,
- *    copy_link; copy_text, select_text. Its [id] is what Settings saves, so it never changes.
+ *    copy_link; copy_text, share, select_text. Its [id] is what Settings saves, so it never changes.
  * 2. Port its condition from get_actions_popover_content_context (web/src/popover_menus_data.ts)
  *    as [isShown]. An action that shows as one of two (Star and Unstar) picks with [lookFor].
  * 3. Say what it does in [run], and in [hold] if a long press does something else, with what
@@ -284,6 +284,15 @@ enum class MessageAction(
         run = { copy(text) },
     ),
 
+    // Not in the web app. The link is for those who can open it.
+    SHARE(
+        "share",
+        Group.TEXT,
+        Look(R.string.action_share, R.drawable.ic_symbol_share, R.string.action_share_short),
+        isShown = { !isHidden },
+        run = { share(text + "\n\n" + viewModel.link(message)) },
+    ),
+
     // Not in the web app, where you select with the mouse.
     SELECT_TEXT(
         "select_text",
@@ -415,6 +424,8 @@ class MessageActionScope(
     val viewModel: FeedViewModel,
     val pressed: PressedMessage,
     private val clipboard: Clipboard,
+    /** Asks which app gets a text. */
+    val share: (String) -> Unit,
     private val onOpen: (Screen) -> Unit,
     /** Something a search found is being opened. */
     private val onFoundOpened: () -> Unit,

@@ -1220,6 +1220,8 @@
     <string name="count_read_title">Mark <xliff:g id="conversation">%s</xliff:g> as read?</string>
     <string name="mark_all_unread">Mark all messages as unread</string>
     <string name="action_copy">Copy text</string>
+    <string name="action_share">Share message</string>
+    <string name="action_share_short">Share</string>
     <string name="action_select_text">Select text</string>
     <string name="action_message_details">Show message details</string>
     <string name="message_details">Message details</string>

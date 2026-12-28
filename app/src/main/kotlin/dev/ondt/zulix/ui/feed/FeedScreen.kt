@@ -201,6 +201,7 @@ import dev.ondt.zulix.ui.home.StartupSteps
 import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.conversationTitle
 import dev.ondt.zulix.ui.home.rememberHeld
+import dev.ondt.zulix.ui.invite.rememberShare
 import dev.ondt.zulix.ui.move.TellMoves
 import dev.ondt.zulix.ui.newconversation.WithComposeMenu
 import dev.ondt.zulix.ui.orPlace
@@ -550,6 +551,7 @@ fun FeedScreen(
 
     val realm = state?.realm ?: return
     val clipboard = LocalClipboard.current
+    val share = rememberShare()
     viewModel.pressed?.let { current ->
         val message = current.message
         // As it is now, with the reactions and the star it gets meanwhile, or as it was if it's gone.
@@ -571,9 +573,10 @@ fun FeedScreen(
                 onReact = { viewModel.toggleReaction(message, it) },
                 newEmojiPicker = { viewModel.emojiPicker(message, realm) },
                 onAction = { action ->
-                    val with = MessageActionScope(message, realm, text, viewModel, current, clipboard, onNavigate, found?.onOpened ?: {}) {
-                        viewModel.actionDialog = it
-                    }
+                    val with =
+                        MessageActionScope(message, realm, text, viewModel, current, clipboard, share, onNavigate, found?.onOpened ?: {}) {
+                            viewModel.actionDialog = it
+                        }
                     viewModel.run(action, with)
                 },
                 onCustomize = {
