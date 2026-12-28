@@ -36,6 +36,7 @@ import dev.ondt.zulix.ui.channel.ChannelTitle
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.ChannelPicker
 import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupNote
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.GroupSwitch
@@ -165,6 +166,7 @@ internal fun ChannelNotificationsSheet(
     AppBottomSheet(onDismiss, rememberFullSheetState(), title = channel.name) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
             ChannelTitle(channel, canHold = true)
+            GroupHeading(stringResource(R.string.channel_notifications))
             Group {
                 for (kind in ChannelNotification.entries) {
                     val isOn = settings.notifies(channel, kind) ?: continue
