@@ -72,6 +72,7 @@ fun HalfOpenSheet(
             }
         }
         GivesWay(steps)
+        StatusBarIcons(steps)
         // The window is as large as this.
         Box(Modifier.fillMaxSize()) {
             if (!hasSheet) return@Box

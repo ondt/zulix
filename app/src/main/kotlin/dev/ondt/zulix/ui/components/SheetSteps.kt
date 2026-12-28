@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +55,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -211,6 +213,12 @@ internal open class SheetSteps(
 
     /** Where the sheet's top edge is, from the top of the window. Its state doesn't know before the first layout. */
     open val edge: Float get() = if (first.height < 0 || !state.hasExpandedState) 0f else state.requireOffset()
+
+    /**
+     * Whether the sheet's top edge is above [y]. Before the first layout, it's nowhere yet. The state is asked for that first: it
+     * tells a snapshotFlow of the layout, which [Step.height] doesn't.
+     */
+    fun isAbove(y: Int): Boolean = state.hasExpandedState && first.height >= 0 && edge < y
 
     /** How much shows of the first content, and how much will once the sheet is back at it. */
     protected open val firstShown: Int get() = contentHeight
@@ -511,13 +519,12 @@ fun rememberSheetLeaver(): (navigate: () -> Unit) -> Unit {
 /**
  * Lets the screen that comes in have back and the keyboard while the sheet is still on its way down, and also the one below if
  * something there waits for the keyboard. Touches stay with the sheet: the second one of a double tap would open something on
- * that screen. The status bar's icons already suit a screen that comes in. For what's in the sheet's own window.
+ * that screen. For what's in the sheet's own window.
  */
 @Composable
 internal fun GivesWay(steps: SheetSteps) {
     val turn = LocalKeyboardTurn.current
     val view = LocalView.current
-    val isDark = ZulixTheme.colors.isDark
     LaunchedEffect(steps, turn, view) {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
         snapshotFlow {
@@ -539,11 +546,23 @@ internal fun GivesWay(steps: SheetSteps) {
             }
         }
     }
-    if (!steps.isGoing) return
-    SideEffect {
-        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-        // The scrim they were light for fades out.
-        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isDark
+}
+
+/**
+ * For a sheet in a [SheetWindow], where the status bar's icons are light on the scrim. In the light theme they're dark while the
+ * sheet is behind them, and once a screen comes in, as the scrim fades out then. Material's own window has dark ones there anyway.
+ */
+@Composable
+internal fun StatusBarIcons(steps: SheetSteps) {
+    val view = LocalView.current
+    val isDark = ZulixTheme.colors.isDark
+    val statusBar = WindowInsets.statusBars
+    val density = LocalDensity.current
+    LaunchedEffect(steps, view, isDark, statusBar, density) {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
+        val icons = WindowCompat.getInsetsController(window, view)
+        snapshotFlow { !isDark && (steps.isGoing || steps.isAbove(statusBar.getTop(density) / 2)) }
+            .distinctUntilChanged().collect { icons.isAppearanceLightStatusBars = it }
     }
 }
 

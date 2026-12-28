@@ -119,6 +119,7 @@ import dev.ondt.zulix.ui.components.MotionTheme
 import dev.ondt.zulix.ui.components.SheetContent
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetWindow
+import dev.ondt.zulix.ui.components.StatusBarIcons
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.Tile
 import dev.ondt.zulix.ui.components.Tiles
@@ -358,6 +359,7 @@ fun MessageActionsSheet(
     // The screen turned while it was closing, or the feed left before it had.
     DisposableEffect(pressed) { onDispose { if (pressed.isClosing) onDismiss() } }
     GivesWay(sheet)
+    StatusBarIcons(sheet)
     val card = remember { BuiltInParts(isShown = sheet.menuState.isVisible) }
     // Android's part of opening a window nearly fills a frame, so the sheet comes to it in the next one. It's out of sight then.
     var hasSheet by remember { mutableStateOf(sheet.menuState.isVisible) }

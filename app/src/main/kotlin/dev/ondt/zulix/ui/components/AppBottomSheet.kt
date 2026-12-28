@@ -164,10 +164,14 @@ fun SheetWindow(
             // The sheet has its own animation, and what's behind it must not move or fade with the window.
             window.setWindowAnimations(0)
             window.showNavigationButtonsPlainly()
-            with(WindowCompat.getInsetsController(window, view)) {
-                isAppearanceLightStatusBars = false // on a scrim
-                isAppearanceLightNavigationBars = !isDark
+            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !isDark
+        }
+        DisposableEffect(view) {
+            // On a scrim. Only once, as [StatusBarIcons] changes it from then on.
+            (view.parent as? DialogWindowProvider)?.window?.let {
+                WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = false
             }
+            onDispose {}
         }
         DisposableEffect(back) { onDispose { back.dispose() } }
         DisposableEffect(view, back) {
