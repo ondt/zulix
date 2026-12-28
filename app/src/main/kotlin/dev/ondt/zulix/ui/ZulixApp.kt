@@ -46,6 +46,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.content.AlertWords
 import dev.ondt.zulix.core.content.CodePlaygrounds
 import dev.ondt.zulix.core.content.MediaKind
@@ -200,6 +201,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
 
@@ -670,6 +672,19 @@ private fun LoggedInApp(
         askedAt = backStack.lastIndex
         returnsToSharer = request.isShared && askedAt > 0
         onRequestHandled()
+    }
+    if (bubble == null) {
+        // Like the web app, a new account starts with what Welcome Bot wrote, unless something else was asked for.
+        LaunchedEffect(realm == null) {
+            val welcome = realm?.welcomeToOpen() ?: return@LaunchedEffect
+            if (request == null && backStack.size == 1) navigate(welcome.toScreen())
+            try {
+                state.session.api.markOnboardingStepRead(STEP_WELCOME)
+            } catch (_: IOException) {
+                // Then it opens once more at the next start.
+            } catch (_: ZulipException) {
+            }
+        }
     }
     val use24Hour = use24HourTime(realm?.settings)
     val emojiset = realm?.settings?.emojiset ?: Emojiset.GOOGLE
