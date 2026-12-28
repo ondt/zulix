@@ -662,15 +662,18 @@ private fun LoggedInApp(
             onOpenSheet = { open(it) },
             newTask = bubble != null,
             browser = { browsers.chosen.value },
+            placeOf = { state.session.placeNow(it, state.account.userId) },
+            shown = { backStack.lastOrNull() },
         ) { state.session.state.value }
     }
     LaunchedEffect(request, realm == null) {
         val link = request?.link
         if (link == null || realm == null) return@LaunchedEffect
-        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-        links.open(link)
-        askedAt = backStack.lastIndex
-        returnsToSharer = request.isShared && askedAt > 0
+        val isOpen = links.follow(link) { while (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+        if (isOpen) {
+            askedAt = backStack.lastIndex
+            returnsToSharer = request.isShared && askedAt > 0
+        }
         onRequestHandled()
     }
     if (bubble == null) {
@@ -1070,6 +1073,7 @@ private fun LoggedInApp(
                 }
                 people.held?.let { HoldMenuSheet(it) { people.held = null } }
                 FileTransferDialog(files)
+                LinkLoading { links.isLooking }
                 if (bubble == null) CrashPrompt()
             }
         }

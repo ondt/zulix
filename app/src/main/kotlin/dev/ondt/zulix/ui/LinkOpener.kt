@@ -6,15 +6,21 @@ import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.net.toUri
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.content.InternalLink
 import dev.ondt.zulix.core.content.isSameOrigin
 import dev.ondt.zulix.core.content.parseInternalLink
 import dev.ondt.zulix.core.content.parseUserLink
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.content.webAppPlace
+import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.search.parseSearchLink
 import dev.ondt.zulix.core.session.RealmState
@@ -22,6 +28,10 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.home.HomeView
 import dev.ondt.zulix.ui.person.HasSheet
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.net.URI
@@ -126,13 +136,59 @@ class LinkOpener(
     private val newTask: Boolean = false,
     /** As chosen when a link is opened. */
     private val browser: () -> LinkBrowser,
+    /** The conversation that a message is in by now. Null if that can't be told. */
+    private val placeOf: suspend (messageId: Long) -> Conversation? = { null },
+    /** What's on screen. Once it's something else, a link that still looks for its message opens nothing. */
+    private val shown: () -> Any? = { null },
     /** Names in links to searches need it, and it knows who there is. */
     private val realm: () -> RealmState? = { null },
 ) {
     private val realmUrl = api.credentials.realmUrl
 
+    /** Whether the link tapped last still waits for the server to say where its message is. */
+    var isLooking by mutableStateOf(false)
+        private set
+
+    private var opening: Job? = null
+
+    private fun feed(link: InternalLink): Screen.Feed = when {
+        // To a whole topic, whose message is only there to find it by. It opens at the first unread message.
+        link.topic != null && !link.isToMessage -> Screen.Feed(link.narrow)
+
+        else -> Screen.Feed(link.narrow, link.messageId, pulses = link.isToMessage)
+    }
+
+    private val InternalLink.topic get() = (narrow as? Narrow.InConversation)?.conversation as? Conversation.Topic
+
+    /**
+     * Where the messages of [link] are by now. Topics are renamed, resolved and moved to other channels, and the message in
+     * the link leads to where they went. If nobody can tell, it's where the link says. Null once something else was opened.
+     */
+    private suspend fun followed(link: InternalLink): Screen.Feed? {
+        val messageId = link.messageId
+        if (link.topic == null || messageId == null) return feed(link)
+        val before = shown()
+        var place: Conversation? = null
+        isLooking = true
+        try {
+            coroutineScope {
+                val look = launch { place = placeOf(messageId) }
+                val leave = launch {
+                    snapshotFlow(shown).first { it != before }
+                    look.cancel()
+                }
+                look.join()
+                leave.cancel()
+            }
+        } finally {
+            isLooking = false
+        }
+        if (shown() != before) return null
+        return feed(place?.let { link.copy(narrow = Narrow.InConversation(it)) } ?: link)
+    }
+
     private fun screen(link: String): Screen? {
-        parseInternalLink(link, realmUrl, selfUserId)?.let { return Screen.Feed(it.narrow, it.messageId, pulses = it.isToMessage) }
+        parseInternalLink(link, realmUrl, selfUserId)?.let { return feed(it) }
         webAppPlace(link, realmUrl)?.let(WebAppPlaces::screenOf)?.let { return it }
         val search = realm()?.let { parseSearchLink(link, realmUrl, it) } ?: return null
         val narrow = search.toNarrow(selfUserId)
@@ -164,6 +220,25 @@ class LinkOpener(
     }
 
     fun open(link: String) {
+        opening?.cancel()
+        opening = scope.launch(start = CoroutineStart.UNDISPATCHED) { follow(link) }
+    }
+
+    /** Opens [link] like [open], once it's known where that leads, and right after [onReady]. False if you went elsewhere meanwhile. */
+    suspend fun follow(link: String, onReady: () -> Unit = {}): Boolean {
+        val messages = parseInternalLink(link, realmUrl, selfUserId)
+        if (messages == null) {
+            onReady()
+            openNow(link)
+            return true
+        }
+        val screen = followed(messages) ?: return false
+        onReady()
+        onNavigate(screen)
+        return true
+    }
+
+    private fun openNow(link: String) {
         screen(link)?.let { return onNavigate(it) }
         sheet(link)?.let { return onOpenSheet(it) }
         if (isInvalid(link)) return toast(context.getString(R.string.link_invalid))
