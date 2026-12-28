@@ -638,7 +638,6 @@ private fun ChannelTopicsList(
             val now by rememberNow()
             val times = rememberTopicTimes(state.realm, now)
             val realm = rememberRealmWithoutChannels(state.realm)
-            val check by hiltViewModel<ResolvedCheckViewModel>().place.collectAsStateWithLifecycle()
             // Once the line about the rest was there, its room stays: at the end of the list, the rows would move down into it.
             var restHeight by remember { mutableIntStateOf(0) }
             SteadyColumn(
@@ -664,7 +663,6 @@ private fun ChannelTopicsList(
                             section,
                             realm,
                             times,
-                            check,
                             shapes,
                             onClick = { onNavigate(row.conversation.toScreen(isFromList = true)) },
                             onMarkRead = { onMarkRead(row.conversation) },

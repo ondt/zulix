@@ -1,7 +1,6 @@
 package dev.ondt.zulix.ui.channel
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -33,20 +31,17 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Message
-import dev.ondt.zulix.core.model.isResolved
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.ui.Times
 import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.Avatar
 import dev.ondt.zulix.ui.components.GroupRow
-import dev.ondt.zulix.ui.components.Mark
 import dev.ondt.zulix.ui.components.MentionAndCount
 import dev.ondt.zulix.ui.components.MutedRow
 import dev.ondt.zulix.ui.components.NameWithState
 import dev.ondt.zulix.ui.components.UnreadCount
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.markReadAction
-import dev.ondt.zulix.ui.components.markSize
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowDetailsColor
 import dev.ondt.zulix.ui.components.rowNameColor
@@ -106,7 +101,6 @@ internal fun TopicRow(
     section: TopicSection,
     realm: RealmState,
     times: TopicTimes,
-    check: ResolvedCheck,
     shapes: ListItemShapes,
     onClick: () -> Unit,
     onMarkRead: () -> Unit,
@@ -125,7 +119,7 @@ internal fun TopicRow(
         val count = @Composable { isMuted: Boolean ->
             UnreadCount(row.unread, background = rowContainer(isNew), isMuted = isMuted, onMarkRead = onMarkRead, onHold = onMenu)
         }
-        if (isNew) NewTopic(row, realm, times, count) else ReadTopic(row, section, realm, times, check, count)
+        if (isNew) NewTopic(row, realm, times, count) else ReadTopic(row, section, realm, times, count)
     }
 }
 
@@ -146,7 +140,7 @@ private fun NewTopic(row: ConversationRow, realm: RealmState, times: TopicTimes,
     }
     Column(Modifier.padding(vertical = 2.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NameText(row, realm, topicNameText((row.conversation as Conversation.Topic).topic, realm), Modifier.weight(1f))
+            NameText(row, realm, Modifier.weight(1f))
             if (!isLarge) time()
         }
         if (isLarge) time()
@@ -159,10 +153,10 @@ private fun NewTopic(row: ConversationRow, realm: RealmState, times: TopicTimes,
     }
 }
 
-/** All of a topic's [name], however many lines it takes. */
+/** All of a topic's name, however many lines it takes. */
 @Composable
-private fun NameText(row: ConversationRow, realm: RealmState, name: AnnotatedString, modifier: Modifier) = NameWithState(
-    name,
+private fun NameText(row: ConversationRow, realm: RealmState, modifier: Modifier) = NameWithState(
+    topicNameText((row.conversation as Conversation.Topic).topic, realm),
     shownVisibility(row.conversation, realm),
     modifier,
     maxLines = Int.MAX_VALUE,
@@ -211,36 +205,23 @@ private fun ReadTopic(
     section: TopicSection,
     realm: RealmState,
     times: TopicTimes,
-    check: ResolvedCheck,
     count: @Composable (isMuted: Boolean) -> Unit,
 ) {
     val isLarge = isLargeFont()
-    val name = @Composable { modifier: Modifier ->
-        val topic = row.conversation as Conversation.Topic
-        NameText(
-            row,
-            realm,
-            when (check) {
-                ResolvedCheck.AT_END -> AnnotatedString(realm.nameWithoutCheck(topic))
-                ResolvedCheck.BEFORE_NAME -> topicNameText(topic.topic, realm)
-            },
-            modifier,
-        )
-    }
     val padding = Modifier.padding(vertical = 3.dp)
     if (isLarge) {
         Column(padding, Arrangement.spacedBy(4.dp)) {
-            name(Modifier)
+            NameText(row, realm, Modifier)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Time(row, section, times, Modifier.weight(1f), TextAlign.Start)
-                Marks(row, check, count)
+                if (row.unread > 0) MentionAndCount(row.hasMention, count = count)
             }
         }
     } else {
         Row(padding, Arrangement.spacedBy(8.dp)) {
-            name(Modifier.weight(1f))
+            NameText(row, realm, Modifier.weight(1f))
             Row(Modifier.heightIn(min = nameLine), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Marks(row, check, count)
+                if (row.unread > 0) MentionAndCount(row.hasMention, count = count)
                 Time(
                     row,
                     section,
@@ -249,20 +230,6 @@ private fun ReadTopic(
                     TextAlign.End,
                 )
             }
-        }
-    }
-}
-
-/** The count, only of a muted one, then the check if its place is here. That's kept free where there's none. */
-@Composable
-private fun Marks(row: ConversationRow, check: ResolvedCheck, count: @Composable (isMuted: Boolean) -> Unit) = Row(
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    if (row.unread > 0) MentionAndCount(row.hasMention, count = count)
-    if (check == ResolvedCheck.AT_END) {
-        Box(Modifier.width(markSize)) {
-            if ((row.conversation as Conversation.Topic).isResolved) Mark(R.drawable.ic_check, R.string.topics_resolved)
         }
     }
 }

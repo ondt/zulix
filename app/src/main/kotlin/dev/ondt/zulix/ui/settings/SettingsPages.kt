@@ -33,8 +33,6 @@ import dev.ondt.zulix.push.ShortcutNamesViewModel
 import dev.ondt.zulix.ui.LinkBrowser
 import dev.ondt.zulix.ui.LinkBrowserViewModel
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.channel.ResolvedCheck
-import dev.ondt.zulix.ui.channel.ResolvedCheckViewModel
 import dev.ondt.zulix.ui.channel.SwitchMotion
 import dev.ondt.zulix.ui.channel.SwitchMotionViewModel
 import dev.ondt.zulix.ui.components.Group
@@ -120,7 +118,6 @@ fun AppSettingsScreen(
     inboxIndent: InboxIndentViewModel = hiltViewModel(),
     themes: ThemeViewModel = hiltViewModel(),
     switchMotions: SwitchMotionViewModel = hiltViewModel(),
-    resolvedChecks: ResolvedCheckViewModel = hiltViewModel(),
     newMessageLayouts: NewMessageLayoutViewModel = hiltViewModel(),
     searchLooks: SearchLookViewModel = hiltViewModel(),
     profileLooks: ProfileLookViewModel = hiltViewModel(),
@@ -151,7 +148,6 @@ fun AppSettingsScreen(
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val channelTap by viewModel.channelTap.collectAsStateWithLifecycle()
     val switchMotion by switchMotions.chosen.collectAsStateWithLifecycle()
-    val resolvedCheck by resolvedChecks.place.collectAsStateWithLifecycle()
     val newMessageLayout by newMessageLayouts.chosen.collectAsStateWithLifecycle()
     val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
     val theme by themes.chosen.collectAsStateWithLifecycle()
@@ -171,8 +167,6 @@ fun AppSettingsScreen(
         viewModel::setChannelTap,
         switchMotion,
         switchMotions::choose,
-        resolvedCheck,
-        resolvedChecks::set,
         searchStart,
         searchLooks::choose,
         launcherIcon,
@@ -226,8 +220,6 @@ fun AppSettingsContent(
     onSetChannelTap: (ChannelAction) -> Unit = {},
     switchMotion: SwitchMotion = SwitchMotion.SLIDE,
     onChooseSwitchMotion: (SwitchMotion) -> Unit = {},
-    resolvedCheck: ResolvedCheck = ResolvedCheck.AT_END,
-    onSetResolvedCheck: (ResolvedCheck) -> Unit = {},
     searchStart: SearchStart = SearchStart.CHIPS,
     onChooseSearchStart: (SearchStart) -> Unit = {},
     launcherIcon: LauncherIcon? = LauncherIcon.ZULIX,
@@ -312,7 +304,6 @@ fun AppSettingsContent(
         )
         ChannelTapRow(channelTap, onSetChannelTap)
         SwitchMotionRow(switchMotion, onChooseSwitchMotion)
-        ResolvedCheckRow(resolvedCheck, onSetResolvedCheck)
         NewMessageLayoutRow(newMessageLayout, onChooseNewMessageLayout)
         SearchStartRow(searchStart, onChooseSearchStart)
         ProfileLookRow(profileLook, onChooseProfileLook)
@@ -574,23 +565,6 @@ private fun SwitchMotionRow(selected: SwitchMotion, onSelect: (SwitchMotion) -> 
             },
         )
     },
-)
-
-/** The same for where a read topic in a channel's list has its check. */
-@Composable
-private fun ResolvedCheckRow(selected: ResolvedCheck, onSelect: (ResolvedCheck) -> Unit) = DialogChoiceRow(
-    stringResource(R.string.settings_resolved_check),
-    selected,
-    ResolvedCheck.entries,
-    name = {
-        stringResource(
-            when (it) {
-                ResolvedCheck.AT_END -> R.string.settings_resolved_check_end
-                ResolvedCheck.BEFORE_NAME -> R.string.settings_resolved_check_before
-            },
-        )
-    },
-    onSelect,
 )
 
 /** The same for how New message lists channels and people. */
