@@ -242,13 +242,13 @@ class ZulixColors internal constructor(private val palette: Palette) {
      * The color of a channel's symbol. On dark it's the channel's own, made lighter only where black, navy and the like would
      * nearly disappear. On light it's a little darker and stronger, unless it's dark already, see [lightIcon].
      */
-    fun channelIcon(channelColor: String): Color = channelIcons.getOrPut(channelColor to palette.raisedMore) {
+    fun channelIcon(channelColor: String): Color = channelIcons.getOrPut(Triple(channelColor, null, isDark)) {
         val color = parseHex(channelColor)
         if (isDark) shiftedUntilVisible(color, palette.raisedMore, isLighter = true) else lightIcon(color)
     }
 
     /** The same on [fill], a strong color of its own that sets it off from the list it's in, such as a pill's. */
-    fun channelIconOn(fill: Color, channelColor: String): Color = channelIcons.getOrPut(channelColor to fill) {
+    fun channelIconOn(fill: Color, channelColor: String): Color = channelIcons.getOrPut(Triple(channelColor, fill, isDark)) {
         shiftedUntilVisible(channelIcon(channelColor), fill, isDark)
     }
 }
@@ -304,8 +304,8 @@ data class MutedColors(
     }
 }
 
-/** By the channel's color and what the symbol is on, which differs by theme. Each is worked out once and kept. */
-private val channelIcons = ConcurrentHashMap<Pair<String, Color>, Color>()
+/** By the channel's color, the strong color the symbol is on, if any, and the theme. Each is worked out once and kept. */
+private val channelIcons = ConcurrentHashMap<Triple<String, Color?, Boolean>, Color>()
 
 private const val MIN_ICON_CONTRAST = 3f
 
