@@ -1056,7 +1056,27 @@
     <string name="reactions_about">Emoji reactions to your messages.</string>
     <!-- For TalkBack: what a tap on the title of a view does. -->
     <string name="view_about">Description</string>
-    <string name="feed_empty">No messages yet</string>
+    <!-- Views without messages, mostly in the web app's words (narrow_banner.ts) -->
+    <string name="empty_here">There are no messages here</string>
+    <string name="empty_start">Why not start the conversation?</string>
+    <string name="empty_combined">There are no messages in your combined feed</string>
+    <string name="empty_mentions">This view shows messages where you are mentioned</string>
+    <string name="empty_mentions_text">To call attention to a message, you can mention a user, a group, topic participants, or all subscribers to a channel. Type @ in the message box, and choose who you\'d like to mention from the list of suggestions.</string>
+    <string name="empty_starred">You have no starred messages</string>
+    <string name="empty_starred_text">Starring messages is a good way to keep track of important messages, such as tasks you need to go back to, or useful references. To star a message, touch and hold it, then tap Star.</string>
+    <string name="empty_reactions">None of your messages have emoji reactions yet</string>
+    <string name="empty_direct">You have no direct messages yet</string>
+    <string name="empty_muted">You have muted all the topics in this channel</string>
+    <string name="empty_muted_text">Muted topics are in the channel\'s list of topics.</string>
+    <string name="empty_private">You are not allowed to view messages in this private channel</string>
+    <string name="empty_notes">You haven\'t sent yourself any notes yet</string>
+    <string name="empty_notes_text">Use this space for personal notes, or to test out Zulip features.</string>
+    <string name="empty_person">You have no direct messages with <xliff:g id="name">%s</xliff:g> yet</string>
+    <string name="empty_person_deactivated">You have no direct messages with <xliff:g id="name">%s</xliff:g></string>
+    <string name="empty_group">You have no direct messages with these users yet</string>
+    <string name="empty_group_deactivated">You have no direct messages with these users</string>
+    <string name="empty_sender">You haven\'t received any messages sent by <xliff:g id="name">%s</xliff:g> yet</string>
+    <string name="empty_sent">You haven\'t sent any messages yet</string>
     <string name="channel_gone">This channel doesn\'t exist, or you are not allowed to view it.</string>
     <string name="channel_archived">This channel has been archived.</string>
     <!-- After the commands /dark, /light and /auto -->

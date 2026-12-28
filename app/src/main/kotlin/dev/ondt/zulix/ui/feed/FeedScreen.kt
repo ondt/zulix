@@ -856,13 +856,13 @@ private fun FeedScaffold(
                     )
 
                     // It isn't known yet that there's nothing.
-                    state.items.isEmpty() && (feed.isCheckingOlder || feed.isLoadingOlder) ->
+                    state.items.isEmpty() && (feed.isCheckingOlder || feed.isLoadingOlder || feed.isLoadingNewer) ->
                         if (found != null) FoundLoading() else LoadingSpinner(Modifier.fillMaxSize().padding(32.dp))
 
                     state.items.isEmpty() && found != null -> found.empty(state.realm)
 
                     state.items.isEmpty() -> {
-                        EmptyState(R.drawable.ic_symbol_format_align_left, stringResource(R.string.feed_empty))
+                        NoMessages(narrow, state.realm, feed.hidesMuted, canOpenBox) { onNavigate(Screen.Search(search = it)) }
                         TypingNotice(
                             state,
                             Modifier.align(Alignment.BottomStart).offset { IntOffset(0, -(FeedPadding + bottomPadding()).roundToPx()) },
