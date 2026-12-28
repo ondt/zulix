@@ -5,6 +5,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -21,6 +22,7 @@ import dev.ondt.zulix.core.content.linksIn
 import dev.ondt.zulix.core.content.placedIn
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.data.ChoiceFile
@@ -47,24 +49,32 @@ class NameLinks internal constructor(
 /** Null where names have no links. */
 val LocalNameLinks = compositionLocalOf<NameLinks?> { null }
 
-/** What the server made links of in a topic's name, by the topic's newest saved message. Null without one. */
-val LocalSavedTopicLinks = staticCompositionLocalOf<(Conversation.Topic) -> List<LinkedText>?> { { null } }
+/** A topic's newest saved message, which has what the server made links of in the topic's name. Null without one. */
+val LocalNewestInTopic = staticCompositionLocalOf<(Conversation.Topic) -> Message?> { { null } }
 
-/** For [LocalSavedTopicLinks]. Only what shows a topic whose links change is composed again. */
+/** For [LocalNewestInTopic]. */
 @Composable
-fun rememberSavedTopicLinks(session: ZulipSession): (Conversation.Topic) -> List<LinkedText>? {
+fun rememberNewestInTopic(session: ZulipSession): (Conversation.Topic) -> Message? {
     val newest = session.store.newest.collectAsStateWithLifecycle()
-    return remember(newest) { { newest.value?.get(it)?.topicLinks } }
+    return remember(newest) { { newest.value?.get(it) } }
 }
 
 /**
  * The links in the [topic]'s name, the same wherever it's shown: a message on the screen may be older than the newest one and have
  * others, so it isn't asked. Until a message is saved, they're worked out here.
+ *
+ * So they are if the newest one is from a system bot, such as the note that a topic was marked as resolved. What the server reads
+ * from its database (message_cache.py ids_to_dict) has its links by the linkifiers of the sender's organization. For those bots
+ * that's another one, without any.
  */
 @Composable
 fun rememberTopicLinks(topic: Conversation.Topic, realm: RealmState): List<LinkedText> {
-    val savedLinks = LocalSavedTopicLinks.current
-    val saved by remember(topic, savedLinks) { derivedStateOf { savedLinks(topic) } }
+    val newestIn = LocalNewestInTopic.current
+    val current by rememberUpdatedState(realm)
+    // Only what shows a topic whose links change is composed again.
+    val saved by remember(topic, newestIn) {
+        derivedStateOf { newestIn(topic)?.takeUnless { current.users[it.senderId]?.isSystemBot == true }?.topicLinks }
+    }
     // By the name's text, as topics are equal in whichever case, and linkifiers aren't.
     return saved ?: remember(topic.topic, realm.linkifiers) { realm.linkifiers.linksIn(topic.topic) }
 }
