@@ -79,6 +79,7 @@ import dev.ondt.zulix.ui.content.InlineText
 import dev.ondt.zulix.ui.feed.rememberRealmOfRows
 import dev.ondt.zulix.ui.feed.rememberWhileSame
 import dev.ondt.zulix.ui.notices.noticeItem
+import dev.ondt.zulix.ui.notices.rememberArriving
 import dev.ondt.zulix.ui.notices.rememberNotice
 import dev.ondt.zulix.ui.rememberNow
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -193,9 +194,9 @@ internal fun DirectTab(
         }
     }
 
-    val notice = rememberNotice(HomeView.DIRECT)
+    val arriving = rememberArriving(rememberNotice(HomeView.DIRECT))
     // Not read in the list below, which is only made again when what it captures changes.
-    val shownNotice = notice?.takeUnless { it.isDone }
+    val shownNotice = arriving.shown
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
         DirectFilterStrip(filters, viewModel)
         FilteredColumn(
@@ -205,6 +206,7 @@ internal fun DirectTab(
             Modifier.weight(1f).fillMaxWidth().imePadding(),
             listState,
             PaddingValues(top = 4.dp, bottom = listPadding.calculateBottomPadding()),
+            arriving.isStill,
         ) {
             if (query.isEmpty()) noticeItem(shownNotice)
             if (rows.isEmpty()) {

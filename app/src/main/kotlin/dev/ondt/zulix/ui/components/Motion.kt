@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,9 +78,13 @@ fun <T : Any> PartVisibility(value: T?, content: @Composable ColumnScope.(T) -> 
     PartVisibility(value != null) { last?.let { content(it) } }
 }
 
+/** While something comes above the rows of a list that opens, as they're to be in their places from the start. */
+val LocalStillRows = compositionLocalOf { false }
+
 /** For a row of a lazy list with a key: it fades in and out, and glides to a new place. */
 @Composable
 fun LazyItemScope.animatedRow(): Modifier {
+    if (LocalStillRows.current) return Modifier.animateItem(null, null, null)
     val motion = SteadyMotion
     return Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
 }

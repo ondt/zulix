@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -11,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -31,6 +33,7 @@ import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.LocalPlace
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.UnseenFailures
+import dev.ondt.zulix.ui.components.LocalStillRows
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.NAME
 import dev.ondt.zulix.ui.components.NoticeCard
@@ -43,6 +46,7 @@ import dev.ondt.zulix.ui.home.HomeView
 import dev.ondt.zulix.ui.home.WelcomeBack
 import dev.ondt.zulix.ui.settings.isOther
 import dev.ondt.zulix.ui.settings.zoneName
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.ZoneId
@@ -105,6 +109,8 @@ class AccountNoticesViewModel @Inject constructor(
     /** For [view], which opens now: the most important one, if any. */
     internal fun next(view: HomeView): OpenNotice? {
         val realm = session.state.value ?: return null
+        // Read elsewhere meanwhile, so there's nothing left to offer.
+        if (realm.unreads.ids.isEmpty()) welcomeBack.end(account)
         // One thing at a time.
         if (welcomeBack.isExpected(account)) return null
         return (zone(realm) ?: missingFields(realm) ?: intro(realm, view))?.let(::OpenNotice)
@@ -173,6 +179,11 @@ class AccountNoticesViewModel @Inject constructor(
             } finally {
                 if (!isSet) answered -= open.notice
             }
+            // Once it's known here, the same may be asked again after another change.
+            viewModelScope.launch {
+                session.state.first { it != null && it.settings[setting] == value }
+                answered -= open.notice
+            }
         }
     }
 
@@ -201,7 +212,27 @@ internal fun RealmState.missingFields(): List<ProfileField> {
 internal fun rememberNotice(view: HomeView): OpenNotice? {
     val notices = LocalAccountNotices.current ?: return null
     val openings = LocalPlace.current?.returns
-    return remember(notices, view, openings, notices.viewModel.returns) { notices.viewModel.next(view) }
+    val last = remember(notices, view) { arrayOfNulls<OpenNotice>(1) }
+    return remember(notices, view, openings, notices.viewModel.returns) {
+        val next = notices.viewModel.next(view)
+        // The one that's there already stays.
+        (last[0]?.takeIf { !it.isDone && it.notice == next?.notice } ?: next).also { last[0] = it }
+    }
+}
+
+/** What a list has at its top now, and whether its rows are to stay still ([LocalStillRows]). */
+internal class ArrivingNotice(val shown: OpenNotice?, val isStill: Boolean)
+
+/** Lets [open] into a list that's here already without its rows gliding down. */
+@Composable
+internal fun rememberArriving(open: OpenNotice?): ArrivingNotice {
+    var settled by remember { mutableStateOf(open) }
+    LaunchedEffect(open) {
+        if (open === settled) return@LaunchedEffect
+        repeat(2) { withFrameNanos {} }
+        settled = open
+    }
+    return ArrivingNotice(open?.takeUnless { it.isDone }, open !== settled)
 }
 
 /** What to say at the top of a channel's list of topics. */

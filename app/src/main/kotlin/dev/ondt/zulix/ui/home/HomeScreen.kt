@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -53,7 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -129,6 +130,7 @@ import dev.ondt.zulix.ui.feed.namesWithStatus
 import dev.ondt.zulix.ui.feed.statusEmojiOf
 import dev.ondt.zulix.ui.newconversation.WithComposeMenu
 import dev.ondt.zulix.ui.notices.NoticePart
+import dev.ondt.zulix.ui.notices.OpenNotice
 import dev.ondt.zulix.ui.notices.rememberNotice
 import dev.ondt.zulix.ui.organizations.LocalOrganizations
 import dev.ondt.zulix.ui.organizations.OrganizationsUi
@@ -665,6 +667,22 @@ private fun tabSizes(labels: List<String>, room: Dp): TabSizes {
     }
 }
 
+/** Keeps the rows you had scrolled to where they are as another notice comes above them. */
+private class NoticeAbove(private var height: Int = 0) {
+    private var notice: OpenNotice? = null
+
+    fun onHeight(notice: OpenNotice?, height: Int, scroll: ScrollState) {
+        if (notice !== this.notice && scroll.value > 0) scroll.dispatchRawDelta((height - this.height).toFloat())
+        this.notice = notice
+        this.height = height
+    }
+
+    companion object {
+        /** The page's place is kept too, with the notice that was there. */
+        val Saver = Saver<NoticeAbove, Int>({ it.height }, { NoticeAbove(it) })
+    }
+}
+
 /** You, the views that aren't tabs, and the settings. */
 @Composable
 private fun MoreTab(
@@ -678,14 +696,9 @@ private fun MoreTab(
     onNavigate: (Screen) -> Unit,
 ) = Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 4.dp)) {
     val notice = rememberNotice(HomeView.MORE)
-    val height = remember(notice) { intArrayOf(0) }
-    Column(
-        Modifier.onSizeChanged {
-            // One that comes above rows you had scrolled to leaves them where they are.
-            if (height[0] == 0 && scroll.value > 0) scroll.dispatchRawDelta(it.height.toFloat())
-            height[0] = it.height
-        },
-    ) { NoticePart(notice) }
+    val above = rememberSaveable(saver = NoticeAbove.Saver) { NoticeAbove() }
+    // Only here does the page know how far it can scroll now.
+    Column(Modifier.onGloballyPositioned { above.onHeight(notice, it.size.height, scroll) }) { NoticePart(notice) }
     Group {
         state?.realm?.let { YourRow(it) }
         LocalOrganizations.current?.takeIf { it.list.hasSeveral }?.let { OrganizationRow(it) }

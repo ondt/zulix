@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -15,6 +16,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Remeasurement
 import androidx.compose.ui.layout.RemeasurementModifier
+import dev.ondt.zulix.ui.components.LocalStillRows
 import dev.ondt.zulix.ui.components.SteadyColumn
 
 /**
@@ -29,6 +31,8 @@ internal fun FilteredColumn(
     modifier: Modifier,
     list: LazyListState,
     contentPadding: PaddingValues,
+    /** See [LocalStillRows]. */
+    isStill: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     val rows = remember(list) { ArrivingRows(list, shown) }
@@ -45,7 +49,10 @@ internal fun FilteredColumn(
     val current = rows.last
     val all = remember(rows, current) { AllRows().apply(current).rows }
     rows.all = all
-    SteadyColumn(modifier.then(RemeasuredElement(rows)), list, contentPadding, content = remember(rows, all) { { rows.emit(this, all) } })
+    val emitted: LazyListScope.() -> Unit = remember(rows, all) { { rows.emit(this, all) } }
+    CompositionLocalProvider(LocalStillRows provides isStill) {
+        SteadyColumn(modifier.then(RemeasuredElement(rows)), list, contentPadding, content = emitted)
+    }
 }
 
 /** How much of a frame new rows may take. The rest is for those that move or fade. */

@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +95,7 @@ import dev.ondt.zulix.ui.components.tapRipple
 import dev.ondt.zulix.ui.feed.rememberRealmWithoutChannels
 import dev.ondt.zulix.ui.feed.rememberWhileSame
 import dev.ondt.zulix.ui.notices.noticeItem
+import dev.ondt.zulix.ui.notices.rememberArriving
 import dev.ondt.zulix.ui.notices.rememberNotice
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.toScreen
@@ -153,9 +155,13 @@ internal fun InboxTab(
     SheetFor(held) { open, onDismiss -> ConversationSheet(open, state.realm, onNavigate, onDismiss) }
     if (viewModel.isInboxViewOpen) InboxViewSheet(state, lists, viewModel) { viewModel.isInboxViewOpen = false }
     val notice = rememberNotice(HomeView.INBOX)
+    // Not read in the rows below, which are only made again when what they capture changes.
+    val isWelcomedBack = viewModel.isWelcomedBack.collectAsStateWithLifecycle().value
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
         InboxFilterStrip(state.inboxView, viewModel)
         if (inbox.isEmpty && found == null && !view.isNarrowed) {
+            // Its card isn't there, so it can't be waited for.
+            LaunchedEffect(isWelcomedBack) { if (isWelcomedBack) viewModel.endWelcome() }
             InboxEmpty(notice, state.inboxHidesMuted, onView = { viewModel.isInboxViewOpen = true }) { onOpenView(HomeView.RECENT) }
             return@Column
         }
@@ -177,9 +183,8 @@ internal fun InboxTab(
                 onNavigate,
             )
         }
-        // Not read in the rows below, which are only made again when what they capture changes.
-        val isWelcomedBack = viewModel.isWelcomedBack.collectAsStateWithLifecycle().value
-        val shownNotice = notice?.takeUnless { it.isDone }
+        val arriving = rememberArriving(notice)
+        val shownNotice = arriving.shown
         ShowAtTop(listState, isWelcomedBack)
         FilteredColumn(
             view to found?.query,
@@ -187,6 +192,7 @@ internal fun InboxTab(
             Modifier.weight(1f).fillMaxWidth().imePadding(),
             listState,
             listPadding,
+            arriving.isStill,
         ) {
             val hidesMuted = found == null && state.inboxHidesMuted
             val onView = { viewModel.isInboxViewOpen = true }

@@ -81,6 +81,7 @@ import dev.ondt.zulix.ui.components.noticeRoomOnceShown
 import dev.ondt.zulix.ui.components.rowContainer
 import dev.ondt.zulix.ui.components.rowIconColor
 import dev.ondt.zulix.ui.notices.noticeItem
+import dev.ondt.zulix.ui.notices.rememberArriving
 import dev.ondt.zulix.ui.notices.rememberNotice
 import dev.ondt.zulix.ui.person.activeAgo
 import dev.ondt.zulix.ui.person.rememberHold
@@ -147,9 +148,9 @@ internal fun PeopleTab(listPadding: PaddingValues, onNavigate: (Screen) -> Unit,
         onNavigate(conversation.toScreen(isFromList = true))
     }
     val onView = { viewModel.isViewOpen = true }
-    val notice = rememberNotice(HomeView.PEOPLE)
+    val arriving = rememberArriving(rememberNotice(HomeView.PEOPLE))
     // Not read in the list below, which is only made again when what it captures changes.
-    val shownNotice = notice?.takeUnless { it.isDone }
+    val shownNotice = arriving.shown
     Column(Modifier.fillMaxSize().nestedScroll(rememberStripScroll(filter, listState))) {
         FilterStrip(filter, listOfNotNull(filter.typed()), { filter.field.clearText() }, emptyList())
         FilteredColumn(
@@ -159,6 +160,7 @@ internal fun PeopleTab(listPadding: PaddingValues, onNavigate: (Screen) -> Unit,
             Modifier.weight(1f).fillMaxWidth().imePadding(),
             listState,
             PaddingValues(top = 4.dp, bottom = listPadding.calculateBottomPadding()),
+            arriving.isStill,
         ) {
             if (query.isEmpty()) noticeItem(shownNotice)
             val groups = shown.list.groups
