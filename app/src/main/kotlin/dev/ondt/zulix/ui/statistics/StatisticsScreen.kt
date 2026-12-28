@@ -346,7 +346,7 @@ private fun TimeCard(@StringRes title: Int, series: List<Series>, period: Period
     }
 }
 
-/** A filter chip that's also the chart's legend, so it has its line's color in place of the check. */
+/** A filter chip that's also the chart's legend: the line's color in place of the check, and no violet, on which it would clash. */
 @Composable
 private fun SeriesChip(name: String, color: Color, isOn: Boolean, onClick: () -> Unit) = FilterChip(
     isOn,
@@ -354,13 +354,15 @@ private fun SeriesChip(name: String, color: Color, isOn: Boolean, onClick: () ->
     label = { ChipText(AnnotatedString(name)) },
     shapes = FilterChipDefaults.shapes(),
     leadingIcon = {
-        // On the card's color, with which the line's color has enough contrast.
-        val behind = if (isOn) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent
         Box(Modifier.size(chipIconSize), Alignment.Center) {
-            Box(Modifier.background(behind, CircleShape).padding(2.dp)) { Dot(color, 12.dp, isFilled = isOn) }
+            Dot(if (isOn) color else MaterialTheme.colorScheme.outline, 12.dp, isFilled = isOn)
         }
     },
-    colors = FilterChipDefaults.filterChipColors(labelColor = MaterialTheme.colorScheme.onSurface),
+    colors = FilterChipDefaults.filterChipColors(
+        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedContainerColor = ZulixTheme.colors.chartLegend,
+        selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+    ),
 )
 
 @Composable

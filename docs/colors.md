@@ -74,6 +74,8 @@ A few of Material's components need another role than their own: the tab bar is 
    stands alone.
 4. One violetFill in each part of the screen: the floating button, or the one that's chosen. Other things that are on are
    violetSoft, except buttons in a field that are on, where violetSoft could hardly be seen: they are violetFill too.
+   The names below a chart that are on are neutral (`chartLegend`), as the lines' colors clash with violet. On light that's page
+   rather than raisedMore, on which chartYellow has less than 3:1.
 5. On violetFill everything is onVioletFill, also errors, progress and edges. Say what's wrong with an icon there, as red is
    hard to read on it.
 6. Violet is for what can be pressed or is on. What's new is unreadMark.

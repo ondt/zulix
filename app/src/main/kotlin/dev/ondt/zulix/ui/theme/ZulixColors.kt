@@ -205,6 +205,9 @@ class ZulixColors internal constructor(
     val chartBots = palette.chartYellow
     val chartYou = palette.chartRed
 
+    /** Behind the name of a line that shows. Every color of a line has a contrast of 3:1 on it, unlike on raisedMore on light. */
+    val chartLegend = if (isDark) palette.raised else palette.page
+
     // Everything else.
 
     /** The group icon in a notification. */
