@@ -37,6 +37,26 @@ data class Linkifier(val pattern: String, val urlTemplates: List<String>, val re
         }
     }
 
+    /** Text in a message that becomes a link to [url]. */
+    internal class Find(val start: Int, val end: Int, val url: String)
+
+    /** The next it makes a link of in a [text], beginning at [from] or later. */
+    internal fun findIn(text: String, from: Int): Find? {
+        val pattern = compiled ?: return null
+        val template = urlTemplates.firstOrNull() ?: return null
+        val match = pattern.matcher(text)
+        // What has to stand in front may be the character before.
+        var next = maxOf(0, from - 1)
+        while (next < text.length && match.find(next)) {
+            if (match.start(1) >= from) {
+                val values = pattern.namedGroups().keys.associateWith { name -> match.group(name) }
+                return expandServerTemplate(template, values)?.let { Find(match.start(1), match.end(1), it) }
+            }
+            next = maxOf(match.start() + 1, next + 1)
+        }
+        return null
+    }
+
     private val templates by lazy { urlTemplates.map(::UriTemplate) }
 
     /** The text that becomes a link to [url], or null if none does (compose_ui.ts reverse_linkify_segment). */

@@ -66,3 +66,58 @@ private val NAME = Regex("""[$W-]+""")
 private val REST = Regex(PATH_OR_QUERY)
 private val EMAIL = Regex("""[$W.-]+@[$W.-]+\.[$W]+$END""")
 private val BITCOIN = Regex("""bitcoin:[13][a-km-zA-HJ-NP-Z1-9]{25,34}$END""")
+
+/**
+ * Where an address in a message that starts at [start] ends, by the same rules of the server, or null if none does. Unlike in a
+ * topic's name, parentheses count, and more punctuation may follow.
+ */
+internal fun messageAddressEnd(text: String, start: Int): Int? {
+    val first = text[start]
+    if (!first.isLetterOrDigit() && first !in "_-.") return null
+    if (!text.canStartAddress(start)) return null
+    var wordEnd = start
+    while (wordEnd < text.length && !text[wordEnd].isWhitespace()) wordEnd++
+    val word = text.substring(start, wordEnd)
+    if ('.' !in word && ':' !in word) return null
+    // The shortest that has only punctuation behind it.
+    val shortest = word.trimEnd { it in "!:;?),.'\">" }.length
+    return (maxOf(shortest, 1)..word.length).firstOrNull { isMessageAddress(word.substring(0, it)) }?.let { start + it }
+}
+
+private fun isMessageAddress(address: String): Boolean {
+    if (MESSAGE_EMAIL.matches(address)) return true
+    val site = MESSAGE_SITE.matchAt(address, 0)?.value
+        ?: MESSAGE_DOMAIN.matchAt(address, 0)?.value?.takeIf { TopLevelDomains.has(it.substringAfterLast('.')) }
+        ?: return false
+    val rest = address.substring(site.length)
+    if (rest.isEmpty()) return true
+    if ((rest[0] != '/' && (rest[0] != '?' || rest.length == 1)) || '"' in rest) return false
+    var depth = 0
+    for (c in rest) {
+        if (c == '(') depth++
+        if (c == ')' && --depth < 0) return false
+    }
+    return depth == 0
+}
+
+/** [address] as the server puts it into a link (sanitize_url), or null if it doesn't take its scheme. */
+internal fun safeAddress(address: String): String? {
+    val url = address.replace(" ", "%20")
+    if (url.startsWith("/")) return url.takeIf { !it.startsWith("//") && !it.startsWith("/\\") }
+    if (url.startsWith("#")) return url
+    val scheme = URL_SCHEME.matchAt(url, 0)?.groupValues?.get(1)?.lowercase()
+    return when {
+        scheme != null -> url.takeIf { scheme in ALLOWED_SCHEMES }
+        '@' in url.substringBefore('?').substringBefore('#') -> "mailto:$url"
+        else -> "http://$url"
+    }
+}
+
+private val MESSAGE_SITE = Regex("""(?:https?|hansoft|obsidian|zotero|asanadesktop)://[$W.:@-]+""")
+private val MESSAGE_DOMAIN = Regex("""(?:[$W-]+\.)+[$W-]+""")
+private val MESSAGE_EMAIL = Regex("""[$W.-]+@[$W.-]+\.[$W]+""")
+private val URL_SCHEME = Regex("([a-zA-Z][a-zA-Z0-9+.-]*):")
+private val ALLOWED_SCHEMES = (
+    "http https ftp mid bitcoin geo im irc ircs magnet mailto matrix mms news nntp openpgp4fpr sip sms smsto ssh tel urn webcal " +
+        "wtai xmpp hansoft obsidian zotero asanadesktop"
+    ).split(' ').toSet()

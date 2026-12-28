@@ -1261,6 +1261,8 @@
     <string name="edited">EDITED</string>
     <!-- In the place of EDITED while an edit is on its way. -->
     <string name="edit_saving_notice">SAVING</string>
+    <!-- In the same place, for a new message that takes long to get to the server. -->
+    <string name="sending_notice">SENDING</string>
     <string name="moved">MOVED</string>
     <string name="spoiler">Spoiler</string>
     <string name="copy_code">Copy code</string>

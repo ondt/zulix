@@ -16,12 +16,22 @@ enum class MentionTint { YOU, GROUP }
  * that gives no tint at all. Anything else that mentions you, a group you're in, @all or
  * @topic, is group_mention ([MentionTint.GROUP]), wherever it is.
  */
-fun Message.mentionTint(selfUserId: Int, isSubscribed: (channelId: Int) -> Boolean): MentionTint? = when {
-    !isMentioned -> null
+fun Message.mentionTint(selfUserId: Int, isSubscribed: (channelId: Int) -> Boolean): MentionTint? =
+    mentionTint(flags, conversation, selfUserId, isSubscribed) { content }
 
-    "mentioned" !in flags || !content.mentionsByName(selfUserId) -> MentionTint.GROUP
+/** The same for a message with these [flags] in [conversation]. */
+fun mentionTint(
+    flags: Set<String>,
+    conversation: Conversation,
+    selfUserId: Int,
+    isSubscribed: (channelId: Int) -> Boolean,
+    content: () -> MessageContent,
+): MentionTint? = when {
+    flags.none { it in MessageFlag.MENTIONS } -> null
 
-    else -> when (val conversation = conversation) {
+    "mentioned" !in flags || !content().mentionsByName(selfUserId) -> MentionTint.GROUP
+
+    else -> when (conversation) {
         is Conversation.Direct -> MentionTint.YOU
         is Conversation.Topic -> if (isSubscribed(conversation.channelId)) MentionTint.YOU else null
     }

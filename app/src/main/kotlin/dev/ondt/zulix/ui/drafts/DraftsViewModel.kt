@@ -55,7 +55,8 @@ class DraftsViewModel @Inject constructor(shown: ShownLogin, private val sendToF
     /**
      * [text] as the message would look, or null if that's how it's written, or while the server
      * can't say. The web app renders most drafts itself and asks the server for the rest
-     * (drafts_overlay_ui.ts fetch_server_rendered_drafts); Zulix has no Markdown of its own.
+     * (drafts_overlay_ui.ts fetch_server_rendered_drafts); Zulix's own Markdown
+     * ([dev.ondt.zulix.core.content.renderLocally]) has no previews or math, so here the server does it all.
      */
     suspend fun render(text: String): MessageContent? {
         if (!FORMATTED.containsMatchIn(text)) return null

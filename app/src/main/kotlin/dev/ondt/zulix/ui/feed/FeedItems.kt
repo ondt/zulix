@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.feed
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import dev.ondt.zulix.core.content.LocalRendering
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.MentionTint
 import dev.ondt.zulix.core.model.Message
@@ -64,7 +65,13 @@ sealed interface FeedItem {
         override val key get() = "subscription$aboveId"
     }
 
-    data class Outgoing(val message: OutgoingMessage, val showSender: Boolean) : FeedItem {
+    /** [rendering] is null where only the server can tell how it will look. Then it's shown as it was written. */
+    data class Outgoing(
+        val message: OutgoingMessage,
+        val showSender: Boolean,
+        val rendering: LocalRendering? = null,
+        val tint: MentionTint? = null,
+    ) : FeedItem {
         override val key get() = message.localId
     }
 }
@@ -141,7 +148,11 @@ fun feedItems(
             previous?.senderId != realm.selfUserId || previous.isMeMessage
         }
         if (isNewRecipient) items += FeedItem.Recipient(message.conversation, LocalDate.now(), null, message.localId)
-        items += FeedItem.Outgoing(message, showSender)
+        val rendering = message.rendering.value
+        val tint = rendering?.let { shown ->
+            mentionTint(shown.flags, message.conversation, realm.selfUserId, { it in realm.channels }) { shown.content }
+        }
+        items += FeedItem.Outgoing(message, showSender, rendering, tint)
     }
     return items.asReversed()
 }
@@ -177,4 +188,4 @@ internal fun rememberRealmWithoutChannels(realm: RealmState): RealmState =
     rememberWhileSame(realm) { it.withoutUnreads().copy(channels = persistentHashMapOf()) }
 
 /** What the server will decide once it has the message. */
-val OutgoingMessage.isMeMessage get() = content.startsWith("/me ")
+val OutgoingMessage.isMeMessage get() = rendering.value?.isMeMessage ?: content.startsWith("/me ")

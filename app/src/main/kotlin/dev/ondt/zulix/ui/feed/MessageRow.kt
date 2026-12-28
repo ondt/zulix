@@ -140,9 +140,11 @@ import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.drawnLine
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import dev.ondt.zulix.ui.widget.MessageBody
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.time.Duration.Companion.seconds
 
 /** 2.5em of the web app's 16px text (--message-box-avatar-height). */
 private val AvatarSize = 40.dp
@@ -310,7 +312,10 @@ private fun BoxScope.UnreadStrip(isShown: Boolean) {
 }
 
 @Composable
-internal fun messageBackground(item: FeedItem.Posted): Color = when (item.tint.takeUnless { item.isHidden() }) {
+internal fun messageBackground(item: FeedItem.Posted): Color = messageBackground(item.tint.takeUnless { item.isHidden() })
+
+@Composable
+private fun messageBackground(tint: MentionTint?): Color = when (tint) {
     MentionTint.GROUP -> ZulixTheme.colors.groupMentionBackground
     MentionTint.YOU -> ZulixTheme.colors.directMentionBackground
     null -> ZulixTheme.colors.messageBackground
@@ -826,6 +831,9 @@ private fun MessageContent.withoutMeCommand(name: String): MessageContent {
     return MessageContent(listOf(Block.Paragraph(inlines)) + blocks.drop(1))
 }
 
+/** After how long a message on its way says so (compose.ts). */
+private val SLOW_SEND = 5.seconds
+
 @Composable
 fun OutgoingRow(
     item: FeedItem.Outgoing,
@@ -836,22 +844,45 @@ fun OutgoingRow(
     statusEmoji: StatusEmoji? = null,
 ) {
     val message: OutgoingMessage = item.message
-    val showsGuests = LocalContentEnvironment.current.directory.showsGuests
-    val colors = ZulixTheme.colors
+    val environment = LocalContentEnvironment.current
+    val rendering = item.rendering
+    val background = messageBackground(item.tint)
     val error = message.error
-    Row(
-        modifier.fillMaxWidth().background(colors.messageBackground)
-            .padding(MessagePadding),
-    ) {
-        val alpha = if (error == null) 0.55f else 1f
-        val meMessage = if (message.isMeMessage) MessageContent(listOf(Block.Paragraph(listOf(Inline.Text(message.content))))) else null
+    // As in the web app, only what takes long says so.
+    var isSlow by remember { mutableStateOf(false) }
+    if (error == null) {
+        LaunchedEffect(Unit) {
+            isSlow = false
+            delay(SLOW_SEND)
+            isSlow = true
+        }
+    }
+    Row(modifier.fillMaxWidth().background(background).padding(MessagePadding)) {
+        // What isn't shown as it will be is grayed out.
+        val alpha = if (error == null && rendering == null) 0.55f else 1f
+        val meMessage = when {
+            !message.isMeMessage -> null
+            rendering != null -> rendering.content
+            else -> MessageContent(listOf(Block.Paragraph(listOf(Inline.Text(message.content)))))
+        }
         MessageLayout(
-            item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false,
-            notice = null, meMessage, meModifier = Modifier.alpha(alpha), statusEmoji = statusEmoji,
-            isGuest = showsGuests && self?.isGuest == true,
+            item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false,
+            // It takes room beside a /me message, which would wrap differently without it.
+            time = if (rendering == null) "" else Times.time(message.writtenAt, environment.use24HourTime),
+            isStarred = false,
+            notice = if (isSlow && error == null) R.string.sending_notice else null,
+            meMessage, meModifier = Modifier.alpha(alpha), statusEmoji = statusEmoji,
+            isGuest = environment.directory.showsGuests && self?.isGuest == true,
         ) {
-            if (meMessage == null) {
-                Text(message.content, Modifier.padding(top = if (item.showSender) SenderToContent else 0.dp).alpha(alpha))
+            val top = Modifier.padding(top = if (item.showSender) SenderToContent else 0.dp)
+            if (meMessage == null && rendering != null) {
+                CompositionLocalProvider(LocalMessageContext provides MessageContext.of(rendering.flags)) {
+                    LongMessage(remember { MessageLength(isCondensed = true, wasUnread = false) }, background, top) {
+                        MessageContentView(rendering.content)
+                    }
+                }
+            } else if (meMessage == null) {
+                Text(message.content, top.alpha(alpha))
             }
             if (error != null) {
                 Text(

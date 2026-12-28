@@ -4,7 +4,9 @@ import dev.ondt.zulix.core.api.ApiAttachment
 import dev.ondt.zulix.core.api.Event
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
+import dev.ondt.zulix.core.content.LocalRendering
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.model.MessageFlag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -44,6 +46,8 @@ data class MessageEdit(
     val isDeleted: Boolean = false,
     /** Why the last try to load the source or to save failed. */
     val error: Throwable? = null,
+    /** How the message will look once it's saved, while [isSaving], or null inside where only the server can tell. */
+    val rendering: Lazy<LocalRendering?> = lazyOf(null),
 ) {
     /** Whether its text can be changed now. */
     val isWritable: Boolean get() = source != null && !isSaving
@@ -57,6 +61,20 @@ data class MessageEdit(
         if (limit == null || source == null) return null
         fun until(start: Instant, length: Duration) = length - JavaDuration.between(start, now).toKotlinDuration()
         return maxOf(until(message.sentAt, limit), until(openedAt, MIN_TIME)).coerceAtLeast(Duration.ZERO)
+    }
+
+    /** The [current] message as it will be once this is saved. It stays as it is where only the server can tell. */
+    fun shownIn(current: Message): Message {
+        // Once the message has changed, that's what the server made of it.
+        val rendering = rendering.takeIf { isSaving && current.html == message.html }?.value ?: return current
+        return current.copy(
+            html = rendering.html,
+            content = rendering.content,
+            flags = current.flags - MessageFlag.MENTIONS + rendering.flags,
+            isMeMessage = rendering.isMeMessage,
+            // As the server's event will count it, so that the content fades in now and not once more then.
+            timesEdited = current.timesEdited + 1,
+        )
     }
 
     private companion object {
@@ -73,6 +91,7 @@ class MessageEdits internal constructor(
     private val scope: CoroutineScope,
     private val status: StateFlow<ConnectionStatus>,
     private val now: () -> Long,
+    private val render: (markdown: String) -> Lazy<LocalRendering?>,
 ) {
     private val _all = MutableStateFlow<List<MessageEdit>>(emptyList())
 
@@ -113,7 +132,7 @@ class MessageEdits internal constructor(
         val source = edit.source ?: return
         if (edit.isSaving) return
         if (isSame(text, source)) return cancel(id)
-        change(id) { it.copy(isSaving = true, error = null) }
+        change(id) { it.copy(isSaving = true, error = null, rendering = render(text)) }
         scope.launch {
             var isUpdateComing = true
             try {

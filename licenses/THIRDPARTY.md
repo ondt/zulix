@@ -32,6 +32,7 @@ Apache-2.0, copyright Dropbox, Kandra Labs and contributors.
 | Pygments and jsx-lexer, through Zulip | the names of code languages | BSD-2-Clause and MIT, popularity from Zulip Apache-2.0 |
 | tlds | the list of top-level domains | MIT |
 | katex.css rules | math layout code | MIT |
+| marked, through Zulip | the block rules of the app's own Markdown | MIT |
 | Compose Material 3 by Google | the loading indicator | Apache-2.0 |
 | Firebase for Android by Google, and UnifiedPush | requests for push tokens, in the version for F-Droid | Apache-2.0 |
 | A frame from Seinfeld | 1 picture | None, all rights with its owners |
@@ -358,6 +359,13 @@ Source: katex.css of KaTeX 0.17.0, https://katex.org
 Copyright: 2013-2020 Khan Academy and other contributors
 License: Expat (MIT, KaTeX-MIT.txt)
 Comment: Lays out the server's KaTeX HTML by rules quoted from katex.css.
+
+Files: core/src/main/kotlin/dev/ondt/zulix/core/content/LocalMarkdown.kt
+Source: Zulip 13.5, web/third/marked/lib/marked.cjs, https://github.com/markedjs/marked
+Copyright: 2011-2013 Christopher Jeffrey
+License: Expat (MIT, marked-MIT.txt)
+Comment: Regular expressions for blocks, in new code in Kotlin. What's in a line follows Zulip's
+ zerver/lib/markdown.
 
 Files: app/src/main/kotlin/dev/ondt/zulix/ui/components/CenteredLoadingIndicator.kt
 Source: LoadingIndicator.kt of Compose Material 3 1.5.0,

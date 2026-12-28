@@ -10,6 +10,9 @@ import dev.ondt.zulix.core.api.SkippedChannelsException
 import dev.ondt.zulix.core.api.ZulipApi
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.api.ZulipJson
+import dev.ondt.zulix.core.content.EmojiNames
+import dev.ondt.zulix.core.content.LocalRendering
+import dev.ondt.zulix.core.content.renderLocally
 import dev.ondt.zulix.core.model.AccountSetting
 import dev.ondt.zulix.core.model.ChannelNotification
 import dev.ondt.zulix.core.model.Conversation
@@ -136,6 +139,9 @@ data class OutgoingMessage(
     /** Set once the server accepted the message. */
     val sentId: Long? = null,
     val error: Throwable? = null,
+    /** How it will look, or null inside where only the server can tell ([renderLocally]). The same one in every copy. */
+    val rendering: Lazy<LocalRendering?> = lazyOf(null),
+    val writtenAt: Instant = Instant.now(),
 )
 
 /** The server has a message you sent. [newVisibility] is what its topic is set to since, if writing there changed that. */
@@ -2757,7 +2763,7 @@ class ZulipSession(
      * [WaitingChanges], which are sent again after a lost answer: a message would then come twice, or hours later.
      */
     fun send(content: String, to: Conversation, localId: String = UUID.randomUUID().toString()) {
-        val message = OutgoingMessage(localId, to, content)
+        val message = OutgoingMessage(localId, to, content, rendering = rendering(content))
         _outgoing.update { it + message }
         deliver(message)
     }
@@ -2769,7 +2775,12 @@ class ZulipSession(
     }
 
     /** The messages you're editing. */
-    val edits = MessageEdits(api, scope, status, now)
+    val edits = MessageEdits(api, scope, status, now, ::rendering)
+
+    /** Worked out when it's first shown, which isn't on the main thread. */
+    private fun rendering(content: String): Lazy<LocalRendering?> = lazy {
+        _state.value?.let { renderLocally(content, it, localEmoji) }
+    }
 
     /** Moving messages to another topic or channel. */
     val moves = MessageMoves(this)
@@ -3279,6 +3290,14 @@ class ZulipSession(
     }
 
     private var emojiNames: Map<String, List<String>>? = null
+        set(value) {
+            field = value
+            localEmoji = value?.let(::EmojiNames)
+        }
+
+    /** [emojiNames] for [renderLocally]. */
+    @Volatile
+    private var localEmoji: EmojiNames? = null
 
     /** Downloads them only when [url] is another one than last time. */
     private suspend fun allEmojiNames(url: String): Map<String, List<String>> {

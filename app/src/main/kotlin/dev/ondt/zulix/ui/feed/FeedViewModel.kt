@@ -273,14 +273,17 @@ class FeedViewModel @AssistedInject constructor(
         opened: Pair<OpenFeed, FeedState>,
         outgoing: List<OutgoingMessage>,
         typing: Set<Int>,
-        saving: Set<Long>,
+        saving: List<MessageEdit>,
         reason: UnreadReason?,
         beingEdited: Set<Long>,
     ): FeedUiState {
         val (open, feed) = opened
         val channelId = narrow.channelId
         val items = feedItems(
-            messages = feed.messages.map(realm::withSender),
+            messages = feed.messages.map { message ->
+                val edit = saving.find { it.message.id == message.id }
+                realm.withSender(edit?.shownIn(message) ?: message)
+            },
             outgoing = if (feed.isLoaded &&
                 feed.hasNewest
             ) {
@@ -290,7 +293,7 @@ class FeedViewModel @AssistedInject constructor(
             },
             showRecipients = conversation == null,
             realm = realm,
-            saving = saving,
+            saving = saving.mapTo(HashSet()) { it.message.id },
             separate = screen.isFound && narrow.isPartial,
             isOneChannel = channelId != null && !screen.isFound,
             endsSubscribed = feed.hasNewest && realm.channels[channelId]?.isArchived == false,
@@ -399,7 +402,8 @@ class FeedViewModel @AssistedInject constructor(
     } else {
         conversation?.let(typing::get).orEmpty()
     }
-    private fun savingIds(edits: List<MessageEdit>) = edits.filter { it.isSaving }.mapTo(HashSet()) { it.message.id }
+
+    private fun savingOf(edits: List<MessageEdit>) = edits.filter { it.isSaving }
 
     /** A feed that's loaded already shows from the first frame, without a moment of the spinner. */
     private fun loadedState(): FeedUiState? {
@@ -410,7 +414,7 @@ class FeedViewModel @AssistedInject constructor(
             openFeed.value to feed,
             session.outgoing.value,
             typingHere(session.typing.value),
-            savingIds(session.edits.all.value),
+            savingOf(session.edits.all.value),
             unreadReason(session.markReadOnScroll.value, realm, isReadingPaused.value, unreadNote.isOn.value, isHeldBack()),
             session.beingEdited.value,
         )
@@ -423,7 +427,7 @@ class FeedViewModel @AssistedInject constructor(
         session.outgoing,
         session.typing.map(::typingHere),
         combine(
-            session.edits.all.map(::savingIds).distinctUntilChanged(),
+            session.edits.all.map(::savingOf).distinctUntilChanged(),
             combine(
                 session.markReadOnScroll,
                 session.state,
