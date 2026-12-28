@@ -112,6 +112,13 @@ enum class Question(
     /** Leaving a group's settings with changes that aren't saved. */
     DISCARD_GROUP_SETTINGS(isOffAtFirst = false),
     DEACTIVATE_GROUP(isOffAtFirst = false),
+    DEACTIVATE_EMOJI(isOffAtFirst = false),
+
+    /** Giving a custom emoji the name of a standard one, for everyone. */
+    OVERRIDE_EMOJI(isOffAtFirst = false),
+
+    /** Leaving the form for a new emoji with something in it. */
+    DISCARD_EMOJI(isOffAtFirst = false),
 
     /** Making a private channel public, with all its messages. */
     OPEN_PRIVATE_CHANNEL(isOffAtFirst = false),

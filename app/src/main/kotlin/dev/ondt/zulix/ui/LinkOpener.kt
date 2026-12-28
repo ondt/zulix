@@ -100,6 +100,8 @@ private object WebAppPlaces {
             else -> null
         }
 
+        "organization" -> if (place.getOrNull(1) == "emoji-settings") Screen.CustomEmoji else null
+
         else -> null
     }
 

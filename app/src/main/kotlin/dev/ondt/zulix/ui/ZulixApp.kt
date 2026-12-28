@@ -90,6 +90,8 @@ import dev.ondt.zulix.ui.content.viewerSource
 import dev.ondt.zulix.ui.createchannel.CreateChannelScreen
 import dev.ondt.zulix.ui.createchannel.NewChannelSubscribersScreen
 import dev.ondt.zulix.ui.drafts.DraftsScreen
+import dev.ondt.zulix.ui.emoji.AddEmojiScreen
+import dev.ondt.zulix.ui.emoji.CustomEmojiScreen
 import dev.ondt.zulix.ui.feed.FeedScreen
 import dev.ondt.zulix.ui.feed.NextUnreadViewModel
 import dev.ondt.zulix.ui.groups.AddGroupMembersScreen
@@ -982,6 +984,11 @@ private fun LoggedInApp(
                             entry<Screen.GroupMembers> { GroupMembersScreen(it.groupId, ::back, ::navigate) }
                             entry<Screen.AddGroupMembers> { screen ->
                                 AddGroupMembersScreen(screen.groupId, onClose = { if (backStack.lastOrNull() == screen) back() })
+                            }
+                            entry<Screen.CustomEmoji>(metadata = Kept.metadata) { CustomEmojiScreen(::back, ::navigate) }
+                            entry<Screen.AddEmoji> { screen ->
+                                // It may be added just as you go back yourself.
+                                AddEmojiScreen(onClose = { if (backStack.lastOrNull() == screen) back() })
                             }
                             entry<Screen.Invite> { screen ->
                                 // They may be sent just as you go back yourself.

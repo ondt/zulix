@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.data.LoginException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,15 +51,18 @@ class ServerRequest(private val scope: CoroutineScope, private val onFailedUnsee
         private set
 
     private var isClosed = false
+    private var running: Job? = null
 
     /** Asks with [request], unless it's asking already. */
     fun start(request: suspend () -> Unit) {
         if (isRunning || isDone) return
         isRunning = true
         error = null
+        // Not the scope's, so it only ends with [cancel].
+        val job = Job().also { running = it }
         scope.launch {
             try {
-                withContext(NonCancellable) { request() }
+                withContext(job) { request() }
                 isDone = true
             } catch (e: IOException) {
                 fail(e)
@@ -75,6 +78,11 @@ class ServerRequest(private val scope: CoroutineScope, private val onFailedUnsee
 
     // The scope ends with the view model, and so with its screen.
     private fun fail(e: Throwable) = if (isClosed || !scope.isActive) onFailedUnseen(e) else error = e
+
+    /** Stops the request that's running. The server may have done it already. */
+    fun cancel() {
+        running?.cancel()
+    }
 
     /** Forgets how the last request went, for a button that stays and can be used again. One that's running goes on. */
     fun reset() {

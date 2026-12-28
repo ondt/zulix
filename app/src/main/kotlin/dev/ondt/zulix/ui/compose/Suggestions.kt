@@ -43,6 +43,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.compose.SPOILER
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Conversation
+import dev.ondt.zulix.core.model.CustomEmoji
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiCategory
 import dev.ondt.zulix.core.model.EmojiSection
@@ -113,6 +114,9 @@ class SuggestionData(
     private var sections by mutableStateOf<List<EmojiSection>?>(session.lastPickerEmoji)
     private val fetched = HashSet<Any>()
 
+    /** The custom emoji as they were when [sections] were last asked for. */
+    private var listedCustom: Map<String, CustomEmoji>? = null
+
     /** The standard emoji by all their names. */
     private val standardEmoji by derivedStateOf { sections.orEmpty().standardByName() }
 
@@ -121,8 +125,13 @@ class SuggestionData(
     /** What the server takes for an emoji, by its name. Your organization's come before others with the same name. */
     internal fun emojiNames(realm: RealmState): Map<String, Emoji> = standardEmoji + realm.customByName()
 
-    /** Fetches the names of standard emoji if they aren't there yet. */
-    internal fun loadEmoji() = fetch("emoji") { sections = session.emojiSections() }
+    /** Fetches the names of standard emoji if they aren't there yet, and lists all again once the custom ones have changed. */
+    internal fun loadEmoji() {
+        val custom = session.state.value?.customEmoji
+        if (custom !== listedCustom) fetched -= EMOJI
+        listedCustom = custom
+        fetch(EMOJI) { sections = session.emojiSections() }
+    }
 
     /** Starts to fetch what [query] needs and isn't there yet. */
     internal fun prepare(query: Query, realm: RealmState) = when (query.kind) {
@@ -174,6 +183,10 @@ class SuggestionData(
             frequentEmoji = emoji.find { it.category == EmojiCategory.FREQUENT }?.choices.orEmpty().mapTo(HashSet()) { it.emoji },
             groupName = directory::groupName,
         )
+    }
+
+    private companion object {
+        const val EMOJI = "emoji"
     }
 }
 

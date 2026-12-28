@@ -130,6 +130,12 @@ sealed interface Screen : NavKey {
 
     @Serializable data class AddGroupMembers(val groupId: Int) : Screen
 
+    /** The custom emoji of the organization. */
+    @Serializable data object CustomEmoji : Screen
+
+    /** The form for a new custom emoji. */
+    @Serializable data object AddEmoji : Screen
+
     /** Invites people to the organization, or creates a link to join it. The two pages below are parts of it. */
     @Serializable data class Invite(val way: InviteWay) : Screen
 

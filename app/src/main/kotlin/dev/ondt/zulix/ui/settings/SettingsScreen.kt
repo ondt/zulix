@@ -205,6 +205,11 @@ fun SettingsContent(
                 icon = R.drawable.ic_symbol_group,
                 onClick = { onNavigate(Screen.UserGroups) },
             )
+            GroupRow(
+                stringResource(R.string.custom_emoji),
+                icon = R.drawable.ic_symbol_sentiment_satisfied,
+                onClick = { onNavigate(Screen.CustomEmoji) },
+            )
             LogOutRow(organization) { isConfirming = true }
         }
         GroupHeading(stringResource(R.string.settings_section_app))

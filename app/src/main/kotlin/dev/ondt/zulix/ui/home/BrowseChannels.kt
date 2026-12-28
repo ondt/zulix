@@ -353,7 +353,7 @@ private fun BrowseTitleBar(
 
 /** In a list's top bar. TalkBack reads it as [label]. With large text it's only the icon, as the title needs the room. */
 @Composable
-internal fun CreateButton(label: String, onClick: () -> Unit) {
+internal fun CreateButton(label: String, text: String = stringResource(R.string.channels_create), onClick: () -> Unit) {
     if (isLargeFont()) {
         val name = rememberHeldName()
         return FilledIconButton(onClick, IconButtonDefaults.shapes(), name.hold()) {
@@ -362,7 +362,7 @@ internal fun CreateButton(label: String, onClick: () -> Unit) {
         }
     }
     MainButton(
-        stringResource(R.string.channels_create),
+        text,
         onClick,
         // The title ends where this begins.
         Modifier.padding(start = 8.dp).semantics { contentDescription = label },

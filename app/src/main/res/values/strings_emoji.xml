@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The custom emoji of the organization (emoji_settings_admin.hbs, add_emoji.hbs) -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="custom_emoji">Custom emoji</string>
+    <string name="custom_emoji_yours">Your emoji (<xliff:g id="count">%d</xliff:g>)</string>
+    <string name="custom_emoji_others">Other emoji (<xliff:g id="count">%d</xliff:g>)</string>
+    <string name="custom_emoji_none">No custom emoji</string>
+    <string name="custom_emoji_author">Added by <xliff:g id="name">%s</xliff:g></string>
+    <string name="custom_emoji_author_unknown">Unknown author</string>
+    <string name="custom_emoji_overrides">Overrides a default emoji</string>
+    <string name="custom_emoji_deactivate">Deactivate <xliff:g id="name">%s</xliff:g></string>
+    <string name="custom_emoji_deactivate_title">Deactivate <xliff:g id="name">%s</xliff:g>?</string>
+    <string name="custom_emoji_deactivate_action">Deactivate</string>
+    <string name="custom_emoji_deactivate_text">It stays visible in existing messages and reactions, but can\'t be used in new ones. This can\'t be undone.</string>
+    <string name="unseen_deactivate_emoji">Couldn\'t deactivate the emoji: <xliff:g id="reason">%s</xliff:g></string>
+    <!-- The form for a new one -->
+    <string name="custom_emoji_add">Add custom emoji</string>
+    <string name="custom_emoji_add_action">Add</string>
+    <string name="unseen_add_emoji">The emoji wasn\'t added. <xliff:g id="reason">%s</xliff:g></string>
+    <string name="custom_emoji_discard">Discard this emoji?</string>
+    <string name="custom_emoji_name">Name</string>
+    <string name="custom_emoji_name_missing">An emoji needs a name.</string>
+    <string name="custom_emoji_name_characters">Use only lowercase English letters, digits, spaces, dashes and underscores.</string>
+    <string name="custom_emoji_name_end">The name must end with a letter or digit.</string>
+    <string name="custom_emoji_name_taken">A custom emoji with this name already exists.</string>
+    <string name="custom_emoji_name_default">A default emoji has this name. Only administrators can override default emoji.</string>
+    <string name="custom_emoji_override_title">Override default emoji?</string>
+    <string name="custom_emoji_override_action">Override</string>
+    <string name="custom_emoji_override_text">The name “<xliff:g id="name">%s</xliff:g>” will no longer work for the default emoji.</string>
+    <string name="custom_emoji_picture">Image</string>
+    <string name="custom_emoji_picture_limits">PNG, GIF, JPEG, WebP or AVIF\nUp to <xliff:g id="limit">%d</xliff:g> MB</string>
+    <string name="custom_emoji_picture_missing">An emoji needs an image.</string>
+    <string name="custom_emoji_picture_too_big">The file is too big. The limit is <xliff:g id="limit">%d</xliff:g> MB.</string>
+    <string name="custom_emoji_picture_type">This file type isn\'t supported. Use PNG, GIF, JPEG, WebP or AVIF.</string>
+    <!-- "Animated GIF" -->
+    <string name="custom_emoji_picture_animated">Animated <xliff:g id="type">%s</xliff:g></string>
+    <string name="custom_emoji_picture_remove">Remove image</string>
+    <string name="custom_emoji_cancel_upload">Cancel upload</string>
+</resources>
