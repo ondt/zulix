@@ -194,7 +194,6 @@ private fun ChannelBar(
 ) {
     val realm by viewModel.realm.collectWithoutUnreads()
     val status by viewModel.status.collectAsStateWithLifecycle()
-    val motion by viewModel.motion.collectAsStateWithLifecycle()
     val channel = shownChannel(channelId, realm, status).channel
     // From halfway through a swipe, it's the other one.
     val page = pages[switching.pager.currentPage]
@@ -211,7 +210,7 @@ private fun ChannelBar(
         },
         navigationIcon = { AppIconButton(R.drawable.ic_symbol_arrow_back, stringResource(R.string.back), onBack) },
         actions = {
-            ForBar { ViewSwitch(switching, motion) }
+            ForBar { ViewSwitch(switching) }
             var isOpen by remember { mutableStateOf(false) }
             var canPin by remember { mutableStateOf(false) }
             val open = {
@@ -244,13 +243,11 @@ private fun ChannelBar(
 }
 
 @HiltViewModel
-class ChannelBarViewModel @Inject constructor(motions: SwitchMotions, shown: ShownLogin, private val homeShortcuts: HomeShortcuts) :
-    ViewModel() {
+class ChannelBarViewModel @Inject constructor(shown: ShownLogin, private val homeShortcuts: HomeShortcuts) : ViewModel() {
     private val login = shown.get()
     private val session = login.session
     val realm: StateFlow<RealmState?> = session.state
     val status: StateFlow<ConnectionStatus> = session.status
-    val motion: StateFlow<SwitchMotion> = motions.chosen
 
     fun link(channelId: Int): String? = realm.value?.let { Narrow.InChannel(channelId).toLink(login.account.realmUrl, it) }
 

@@ -33,8 +33,6 @@ import dev.ondt.zulix.push.ShortcutNamesViewModel
 import dev.ondt.zulix.ui.LinkBrowser
 import dev.ondt.zulix.ui.LinkBrowserViewModel
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.channel.SwitchMotion
-import dev.ondt.zulix.ui.channel.SwitchMotionViewModel
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupChoice
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -115,7 +113,6 @@ fun AppSettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     inboxIndent: InboxIndentViewModel = hiltViewModel(),
     themes: ThemeViewModel = hiltViewModel(),
-    switchMotions: SwitchMotionViewModel = hiltViewModel(),
     newMessageLayouts: NewMessageLayoutViewModel = hiltViewModel(),
     profileLooks: ProfileLookViewModel = hiltViewModel(),
     launcherIcons: LauncherIconViewModel = hiltViewModel(),
@@ -143,7 +140,6 @@ fun AppSettingsScreen(
     val profileLook by profileLooks.chosen.collectAsStateWithLifecycle()
     val launcherIcon by launcherIcons.chosen.collectAsStateWithLifecycle()
     val channelTap by viewModel.channelTap.collectAsStateWithLifecycle()
-    val switchMotion by switchMotions.chosen.collectAsStateWithLifecycle()
     val newMessageLayout by newMessageLayouts.chosen.collectAsStateWithLifecycle()
     val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
     val theme by themes.chosen.collectAsStateWithLifecycle()
@@ -161,8 +157,6 @@ fun AppSettingsScreen(
         inboxIndent::set,
         channelTap ?: ChannelAction.TOPICS,
         viewModel::setChannelTap,
-        switchMotion,
-        switchMotions::choose,
         launcherIcon,
         launcherIcons::choose,
         hasShortNames,
@@ -212,8 +206,6 @@ fun AppSettingsContent(
     onSetInboxIndented: (Boolean) -> Unit = {},
     channelTap: ChannelAction = ChannelAction.TOPICS,
     onSetChannelTap: (ChannelAction) -> Unit = {},
-    switchMotion: SwitchMotion = SwitchMotion.SLIDE,
-    onChooseSwitchMotion: (SwitchMotion) -> Unit = {},
     launcherIcon: LauncherIcon? = LauncherIcon.ZULIX,
     onChooseLauncherIcon: (LauncherIcon) -> Unit = {},
     hasShortNames: Boolean = true,
@@ -295,7 +287,6 @@ fun AppSettingsContent(
             summary = stringResource(R.string.settings_topic_links_summary),
         )
         ChannelTapRow(channelTap, onSetChannelTap)
-        SwitchMotionRow(switchMotion, onChooseSwitchMotion)
         NewMessageLayoutRow(newMessageLayout, onChooseNewMessageLayout)
         ProfileLookRow(profileLook, onChooseProfileLook)
     }
@@ -527,35 +518,6 @@ private fun ChannelTapRow(selected: ChannelAction, onSelect: (ChannelAction) -> 
     },
     onSelect,
     setting = AppSetting.CHANNEL_TAP,
-)
-
-/** The same for how a tap switches between a channel's topics and its feed. */
-@Composable
-private fun SwitchMotionRow(selected: SwitchMotion, onSelect: (SwitchMotion) -> Unit) = DialogChoiceRow(
-    stringResource(R.string.settings_switch_motion),
-    selected,
-    SwitchMotion.entries,
-    name = {
-        stringResource(
-            when (it) {
-                SwitchMotion.SLIDE -> R.string.settings_switch_motion_slide
-                SwitchMotion.SLIDE_FROM_HALF -> R.string.settings_switch_motion_half
-                SwitchMotion.SLIDE_FROM_FULL -> R.string.settings_switch_motion_full
-                SwitchMotion.SMALL -> R.string.settings_switch_motion_small
-            },
-        )
-    },
-    onSelect,
-    summary = {
-        stringResource(
-            when (it) {
-                SwitchMotion.SLIDE -> R.string.settings_switch_motion_slide_summary
-                SwitchMotion.SLIDE_FROM_HALF -> R.string.settings_switch_motion_half_summary
-                SwitchMotion.SLIDE_FROM_FULL -> R.string.settings_switch_motion_full_summary
-                SwitchMotion.SMALL -> R.string.settings_switch_motion_small_summary
-            },
-        )
-    },
 )
 
 /** The same for how New message lists channels and people. */

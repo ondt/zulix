@@ -28,7 +28,7 @@ private val KINDS: Map<String, Kind> = buildMap {
         "look last_tab last_screens last_channels last_use start_tab after_switch choice account_theme sort browser home_tabs",
     )
     all(Kind.TEXTS, "descending folded off people_folded")
-    all(Kind.TEXT, "channels motion filter direct_kind browse_sort quick_reactions tiles custom_reactions")
+    all(Kind.TEXT, "channels filter direct_kind browse_sort quick_reactions tiles custom_reactions")
     all(Kind.TEXT, "counted_reactions layout end people_style")
 }
 
@@ -40,7 +40,11 @@ internal fun ExportedValue.fits(file: String, name: String): Boolean {
         // By account.
         RecentSearches.FILE, EmojiPickStore.FILE -> Kind.TEXT
 
-        DebugOptions.FILE -> if (name == DebugOptions.SPEED_NAME) Kind.FRACTION else Kind.SWITCH
+        DebugOptions.FILE -> when (name) {
+            DebugOptions.SPEED_NAME -> Kind.FRACTION
+            in DebugOptions.VARIANT_NAMES -> Kind.TEXT
+            else -> Kind.SWITCH
+        }
 
         // By account and channel.
         ChoiceFile.TOPIC_LISTS.fileName -> Kind.TEXTS

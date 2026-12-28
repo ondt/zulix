@@ -40,9 +40,9 @@ class AnimationSpeed @Inject constructor(@ApplicationContext context: Context, o
 
     override val scaleFactor get() = system / speed
 
-    /** The same, but with Android's setting counting as [least] if it's less. With animations turned off it's still 0. */
-    fun atLeast(least: Float) = object : MotionDurationScale {
-        override val scaleFactor get() = if (system == 0f) 0f else system.coerceAtLeast(least) / speed
+    /** The same, but with Android's setting counting as 1 if it's less. With animations turned off it's still 0. */
+    val neverFaster = object : MotionDurationScale {
+        override val scaleFactor get() = if (system == 0f) 0f else system.coerceAtLeast(1f) / speed
     }
 
     init {

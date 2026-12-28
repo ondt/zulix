@@ -54,7 +54,6 @@ enum class ChoiceFile(
 
     /** The Inbox had a choice of its own up to 0.153, which nothing reads any more. */
     CHANNEL_TAPS("channel_touch", isOfPhone = { it == "inbox" }),
-    SWITCH_MOTION("topics_feed_motion"),
     NEW_MESSAGE("new_message"),
     PROFILE_LOOK("profile_look"),
     BOUNCY_ANIMATIONS("bouncy_animations"),

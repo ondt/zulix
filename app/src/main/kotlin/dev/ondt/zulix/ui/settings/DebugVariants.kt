@@ -1,0 +1,43 @@
+package dev.ondt.zulix.ui.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import dev.ondt.zulix.R
+import dev.ondt.zulix.data.DebugSettings
+import dev.ondt.zulix.ui.channel.SwitchMotion
+import dev.ondt.zulix.ui.components.Group
+import dev.ondt.zulix.ui.components.GroupHeading
+
+/** The debug page's choices between two looks or motions of a part of the app. */
+@Composable
+internal fun DebugVariants(settings: DebugSettings, viewModel: DebugViewModel) {
+    GroupHeading(stringResource(R.string.debug_variants))
+    Group {
+        SwitchMotionRow(settings.switchMotion, viewModel::choose)
+    }
+}
+
+/** How a tap switches between a channel's topics and its feed. */
+@Composable
+private fun SwitchMotionRow(selected: SwitchMotion, onSelect: (SwitchMotion) -> Unit) = DialogChoiceRow(
+    stringResource(R.string.debug_switch_motion),
+    selected,
+    SwitchMotion.entries,
+    name = {
+        stringResource(
+            when (it) {
+                SwitchMotion.SMALL -> R.string.debug_switch_motion_small
+                SwitchMotion.SLIDE -> R.string.debug_switch_motion_slide
+            },
+        )
+    },
+    onSelect,
+    summary = {
+        stringResource(
+            when (it) {
+                SwitchMotion.SMALL -> R.string.debug_switch_motion_small_summary
+                SwitchMotion.SLIDE -> R.string.debug_switch_motion_slide_summary
+            },
+        )
+    },
+)

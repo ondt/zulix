@@ -13,14 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.graphicsLayer
-import dev.ondt.zulix.ui.AnimationSpeed
 import dev.ondt.zulix.ui.ScreenMotion
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /** Which of a channel's two views is open, and how a tap goes from one to the other, by a [SwitchMotion]. */
@@ -65,9 +61,7 @@ internal class ViewSwitching(val pager: PagerState) {
         val to = if (pager.targetPage == TOPICS) FEED else TOPICS
         // One that's still sliding, as after a swipe, goes on from where it is.
         if (motion == SwitchMotion.SMALL && (isFading || !pager.isScrollInProgress)) return fadeTo(to)
-        val speed = currentCoroutineContext()[MotionDurationScale] as? AnimationSpeed
-        val scale = speed?.atLeast(motion.leastScale) ?: return pager.animateScrollToPage(to, animationSpec = slide)
-        withContext(scale) { pager.animateScrollToPage(to, animationSpec = slide) }
+        pager.animateScrollToPage(to, animationSpec = slide)
     }
 
     private suspend fun fadeTo(to: Int) {

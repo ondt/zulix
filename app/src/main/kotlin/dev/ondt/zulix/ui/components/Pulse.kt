@@ -39,7 +39,7 @@ internal class Pulse {
             delay(STILL)
             tint.snapTo(0f)
         } else {
-            withContext((scale as? AnimationSpeed)?.atLeast(1f) ?: currentCoroutineContext()) {
+            withContext((scale as? AnimationSpeed)?.neverFaster ?: currentCoroutineContext()) {
                 tint.animateTo(1f, tween(RISE_MILLIS, easing = LinearOutSlowInEasing))
                 tint.animateTo(0f, tween(FALL_MILLIS, delayMillis = HOLD_MILLIS))
             }

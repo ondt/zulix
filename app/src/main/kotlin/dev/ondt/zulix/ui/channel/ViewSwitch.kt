@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.isLargeFont
@@ -41,8 +42,9 @@ import kotlin.math.roundToInt
  * it's the same button in both views, with the open one as its state.
  */
 @Composable
-internal fun ViewSwitch(switching: ViewSwitching, by: SwitchMotion) {
+internal fun ViewSwitch(switching: ViewSwitching) {
     val scope = rememberCoroutineScope()
+    val by = LocalDebugOptions.current.switchMotion
     val motion = SteadyMotion.defaultSpatialSpec<Float>()
     val names = listOf(stringResource(R.string.channel_topics), stringResource(R.string.channel_feed_short))
     val open = switching.pager.targetPage
