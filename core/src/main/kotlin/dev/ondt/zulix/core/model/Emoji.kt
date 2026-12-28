@@ -186,7 +186,8 @@ fun List<EmojiChoice>.search(query: String, preferred: Set<Emoji> = emptySet()):
     val cleaned = query.trim().trim(':').lowercase()
     if (cleaned.isEmpty()) return this
     val terms = cleaned.split(' ')
-    val characters = cleaned.withoutLook()
+    // Every emoji has a character beyond ASCII.
+    val characters = cleaned.withoutLook().takeIf { text -> text.any { it.code > 0x7F } }
     val wanted = cleaned.replace(' ', '_')
 
     class Found(val choice: EmojiChoice, val name: String) {
@@ -194,8 +195,8 @@ fun List<EmojiChoice>.search(query: String, preferred: Set<Emoji> = emptySet()):
     }
     val found = flatMap { choice ->
         val byName = choice.names.firstOrNull { name -> terms.all { it in name } }?.let { Found(choice, it) }
-        val literal = choice.emoji.text?.withoutLook()
-        val byEmoji = Found(choice, choice.names.first()).takeIf { literal != null && literal in characters }
+        val literal = if (characters == null) null else choice.emoji.text?.withoutLook()
+        val byEmoji = if (literal != null && literal in characters.orEmpty()) Found(choice, choice.names.first()) else null
         listOfNotNull(byName, byEmoji)
     }
 
@@ -210,7 +211,10 @@ fun List<EmojiChoice>.search(query: String, preferred: Set<Emoji> = emptySet()):
         wordStart.containsMatchIn(name) -> 2
         else -> 3
     }
-    val (matches, unmatched) = rest.sortedBy { group(it.name) }.partition { group(it.name) < 3 }
+    // A letter finds hundreds, so not in the comparisons.
+    val groups = rest.groupBy { group(it.name) }
+    val matches = (0..2).flatMap { groups[it].orEmpty() }
+    val unmatched = groups[3].orEmpty()
     fun List<Found>.ownFirst() = filter { it.isOwn } + filterNot { it.isOwn }
 
     // The same emoji can be found twice, and your organization's emoji replace standard ones of the same name.

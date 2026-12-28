@@ -75,6 +75,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -254,7 +255,9 @@ internal fun EmojiPicker(
     var named by remember { mutableStateOf<Emoji?>(null) }
     LaunchedEffect(choices, columns) { choices.load(columns) }
     LaunchedEffect(typed) { named = null }
-    val picker = Picker(realm, yours, onPick, onShowName = { named = it })
+    val pick by rememberUpdatedState(onPick)
+    // The same one while something is typed, or every emoji would be composed again for each letter.
+    val picker = remember(realm, yours) { Picker(realm, yours, onPick = { pick(it) }, onShowName = { named = it }) }
     val grid = rememberLazyGridState() // kept here, so clearing the field returns to where you were
 
     // A reaction has the emoji's own name, whichever found it.
@@ -303,15 +306,25 @@ internal fun EmojiPicker(
         }
         Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(ending), contentAlignment = Alignment.Center) {
             ServerContentView(choices.sections, Modifier.fillMaxSize()) {
-                if (typed.isNotBlank()) {
-                    FoundEmoji(found, typed, mark, realm, ::pickFound, ending = ending)
-                } else if (catalog != null) {
-                    EmojiCatalog(catalog, width, picker, hasTabs = !isShort, ending = ending)
+                val isFinding = typed.isNotBlank()
+                // Building it takes more than a frame, so it stays while something is typed.
+                Box {
+                    if (catalog != null) {
+                        val shown = if (isFinding) Modifier.outOfSight() else Modifier
+                        EmojiCatalog(catalog, width, picker, shown, hasTabs = !isShort, ending = ending.takeIf { !isFinding })
+                    }
+                    if (isFinding) FoundEmoji(found, typed, mark, realm, ::pickFound, ending = ending)
                 }
             }
             EmojiName(named, realm, Modifier.align(Alignment.BottomCenter), onDone = { named = null })
         }
     }
+}
+
+/** Laid out, but neither drawn nor there for touches and TalkBack. */
+private fun Modifier.outOfSight() = layout { measurable, constraints ->
+    val content = measurable.measure(constraints)
+    layout(content.width, content.height) {}
 }
 
 /** For the names of emoji, which aren't words that the keyboard knows. Enter takes the first one found. */
