@@ -125,6 +125,7 @@ import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.components.Tile
 import dev.ondt.zulix.ui.components.Tiles
 import dev.ondt.zulix.ui.components.rememberFullSheetState
+import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.sheetInsets
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
@@ -321,12 +322,11 @@ fun MessageActionsSheet(
 ) = SheetWindow(onDismiss, shrinksOnBack = { !pressed.isNextOpen }) { backShrinking ->
     val scope = rememberCoroutineScope()
     val picker = pressed.picker
-    val sheet = if (picker == null) rememberMenuSteps() else rememberMenuSteps(rememberFullSheetState(), opensInFull = true)
     val fieldUse = rememberFieldUse(startsInField = picker != null)
-    remember(sheet) {
-        sheet.first.showsMessage = picker == null
-        sheet.keyboard.isKept = fieldUse.opensKeyboard
-        sheet.keyboard.opens = fieldUse.opensKeyboard
+    val sheet = rememberMenuSteps(if (picker == null) rememberHalfSheetState() else rememberFullSheetState(), opensInFull = picker != null) {
+        this.first.showsMessage = picker == null
+        keyboard.isKept = fieldUse.opensKeyboard
+        keyboard.opens = fieldUse.opensKeyboard
     }
     val screen = LocalEntryTransition.current
 

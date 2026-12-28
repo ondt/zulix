@@ -185,12 +185,17 @@ internal class MenuSteps(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun rememberMenuSteps(first: SheetState = rememberHalfSheetState(), opensInFull: Boolean = false): MenuSteps {
+internal fun rememberMenuSteps(
+    first: SheetState = rememberHalfSheetState(),
+    opensInFull: Boolean = false,
+    /** What they have from the start. */
+    setUp: MenuSteps.() -> Unit = {},
+): MenuSteps {
     // It has no half-open stop, and starts out open, where the first was.
     val step = rememberBottomSheetState(SheetValue.Expanded, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
     val count = rememberStepCount()
-    val steps = remember(first, step) { MenuSteps(scope, first, step, count.intValue, opensInFull) }
+    val steps = remember(first, step) { MenuSteps(scope, first, step, count.intValue, opensInFull).apply(setUp) }
     KeepStepCount(steps, count)
     NoteKeyboard(steps)
     return steps
