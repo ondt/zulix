@@ -37,7 +37,6 @@ object ZulixTheme {
 @Composable
 fun ZulixTheme(
     scheme: ColorScheme = ColorScheme.AUTOMATIC,
-    counterLook: CounterLook = CounterLook.STEP,
     isBouncy: Boolean = false,
     differences: Differences = Differences(),
     content: @Composable () -> Unit,
@@ -49,9 +48,7 @@ fun ZulixTheme(
     }
     val density = LocalDensity.current
     CompositionLocalProvider(
-        LocalZulixColors provides remember(isDark, counterLook) {
-            ZulixColors(if (isDark) DarkPalette else LightPalette, counterLook)
-        },
+        LocalZulixColors provides if (isDark) DarkColors else LightColors,
         LocalMessageLine provides remember(density) { messageTextStyle.drawnLine(density) },
         LocalDifferences provides differences,
     ) {

@@ -27,10 +27,8 @@ internal class Palette(
     val unread: Color,
     /** A shape on [unread]. */
     val unreadMore: Color,
-    /** What says that something is new: the @, the time, the strip, the dot, a counter on a tab. */
+    /** What says that something is new: the strip, the dot, a counter on a tab. */
     val unreadMark: Color,
-    /** Behind the number of unread messages. */
-    val unreadFill: Color,
     /** Thin lines. */
     val line: Color,
     /** Edges that matter, and neutral dots. */
@@ -115,7 +113,6 @@ internal val DarkPalette = Palette(
     unread = Color(0xFF2B2A39),
     unreadMore = Color(0xFF3F3E53),
     unreadMark = Color(0xFFA9A4E0),
-    unreadFill = Color(0xFF52506F),
     line = Color(0xFF4A4A50),
     outline = Color(0xFF7F7F89),
     mutedText = Color(0xFF8E8E8E),
@@ -157,7 +154,6 @@ internal val LightPalette = Palette(
     unread = Color(0xFFE9E6FD),
     unreadMore = Color(0xFFD1CCED),
     unreadMark = Color(0xFF61589B),
-    unreadFill = Color(0xFFC3BFD7),
     line = Color(0xFFCECCD5),
     outline = Color(0xFF7B7A86),
     mutedText = Color(0xFF666666),

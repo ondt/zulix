@@ -20,9 +20,8 @@ The values are in OKLCH steps, so change one only together with its neighbors.
 | sheet | bottom sheets, and on light also menus |
 | raised | what's on a sheet, dialogs, pickers, a field at rest on dark |
 | raisedMore | one step further: fields in dialogs, buttons that are off, floating notes, suggestions, menus on dark |
-| unread, unreadMore | a row with something unread, and a shape on it |
-| unreadMark | what's new: the @, the time, the strip beside a message, the dot of another organization, counters on tabs |
-| unreadFill | behind the number of unread messages |
+| unread, unreadMore | a row with something unread, and a shape on it, such as the unread number |
+| unreadMark | what's new: the strip beside a message, the dot of another organization, counters on tabs |
 | line | thin lines: dividers, quotes, tables, spoilers |
 | outline | edges that matter, and neutral marks: offline, bots, boxes to tick |
 | mutedText, mutedIcon | what's muted, without any hue |
@@ -103,12 +102,7 @@ its name or a shape of its own beside it.
   splash screen's background has to be the same as page.
 - Masks for fading something out are black, but no black is drawn.
 
-## A choice in the settings
+## Unread numbers and Material's components
 
-`CounterLook` (unread numbers) chooses among palette colors.
-
-Unread numbers, with their @ and time, are by default one step from what they're on: violet on rows with something unread,
-gray elsewhere. In the other look they have unreadFill and unreadMark everywhere.
-The counters on tabs are unreadMark in both looks, as they lie on gray icons.
-
-It's temporary, and the look that stays goes into `ZulixColors`.
+Unread numbers are one step from what they're on: violet (unreadMore) on rows with something unread, gray (raisedMore)
+elsewhere. Their @ and time are quietText. The counters on tabs are unreadMark, as they lie on gray icons.

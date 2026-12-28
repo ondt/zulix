@@ -189,7 +189,6 @@ import dev.ondt.zulix.ui.settings.UploadsScreen
 import dev.ondt.zulix.ui.settings.rememberDataImport
 import dev.ondt.zulix.ui.statistics.StatisticsScreen
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
-import dev.ondt.zulix.ui.theme.CounterLookViewModel
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
 import dev.ondt.zulix.ui.theme.SplashTheme
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -436,13 +435,12 @@ private fun RemoveDialog(account: Account, organizations: OrganizationsUi, onRem
 /** The theme with the choices of the account that's open, if one is: [isAnyOpen] is also true for one whose [login] ended. */
 @Composable
 private fun ThemeOf(login: SessionState.LoggedIn?, isAnyOpen: Boolean, content: @Composable () -> Unit) {
-    val counterLook by hiltViewModel<CounterLookViewModel>().chosen.collectAsStateWithLifecycle()
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
     val differences by hiltViewModel<DifferencesViewModel>().chosen.collectAsStateWithLifecycle()
     val realm = login?.session?.state?.collectWithoutUnreadsAndColors()?.value
     val scheme = chosenScheme(if (isAnyOpen) realm?.settings?.colorScheme else ColorScheme.AUTOMATIC)
     SplashTheme(scheme)
-    ZulixTheme(scheme ?: ColorScheme.AUTOMATIC, counterLook, isBouncy, differences) {
+    ZulixTheme(scheme ?: ColorScheme.AUTOMATIC, isBouncy, differences) {
         SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
         content()
     }
@@ -492,7 +490,6 @@ private fun LoggedInApp(
     val debugOptions by hiltViewModel<DebugViewModel>().effective.collectAsStateWithLifecycle()
     val isBouncy by hiltViewModel<BouncyAnimationsViewModel>().isOn.collectAsStateWithLifecycle()
     val differences by hiltViewModel<DifferencesViewModel>().chosen.collectAsStateWithLifecycle()
-    val counterLook by hiltViewModel<CounterLookViewModel>().chosen.collectAsStateWithLifecycle()
     val hasNameLinks by hiltViewModel<NameLinksViewModel>().isOn.collectAsStateWithLifecycle()
     val realm by state.session.state.collectWithoutUnreadsAndColors()
 
@@ -718,7 +715,7 @@ private fun LoggedInApp(
     val ownSheets = rememberOwnSheets(state, { realmOfSheets }, people, { rememberHere() }, ::navigate)
 
     val scheme = chosenScheme(realm?.settings?.colorScheme) ?: ColorScheme.AUTOMATIC
-    ZulixTheme(scheme, counterLook, isBouncy, differences) {
+    ZulixTheme(scheme, isBouncy, differences) {
         // The app does it for whichever account is open, as another one's screens may still be fading out.
         if (bubble != null) SystemBarIcons(isDarkTheme = ZulixTheme.colors.isDark)
         val startup =

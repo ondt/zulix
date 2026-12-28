@@ -2084,11 +2084,6 @@
     <string name="settings_differences_note">When off, Zulix behaves like the web app.</string>
     <string name="settings_topics_follow_channel">Mute icon on topics of muted channels</string>
     <string name="settings_topics_follow_channel_summary">The web app shows it only on topics you muted yourself</string>
-    <string name="settings_counter_look">Unread counters</string>
-    <string name="settings_counter_look_step">Violet and gray</string>
-    <string name="settings_counter_look_step_summary">Violet only on rows with something unread</string>
-    <string name="settings_counter_look_everywhere">Violet</string>
-    <string name="settings_counter_look_everywhere_summary">Everywhere, with the \@ and the time</string>
     <string name="settings_switch_motion">Switching topics and feed</string>
     <string name="settings_switch_motion_slide">Full slide</string>
     <string name="settings_switch_motion_slide_summary">Follows Android\'s animation scale</string>

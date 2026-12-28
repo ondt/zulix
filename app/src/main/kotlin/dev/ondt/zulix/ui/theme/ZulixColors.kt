@@ -24,7 +24,7 @@ import kotlin.math.sin
  * are for messages.
  */
 @Immutable
-class ZulixColors internal constructor(private val palette: Palette, counterLook: CounterLook = CounterLook.STEP) {
+class ZulixColors internal constructor(private val palette: Palette) {
     val isDark = palette.isDark
 
     // Messages, and what's around them in a feed.
@@ -80,8 +80,15 @@ class ZulixColors internal constructor(private val palette: Palette, counterLook
         mention = palette.mutedIcon,
         time = palette.mutedText,
     )
-    private val counter = counterLook.colors(palette, isOnUnread = false)
-    private val counterOnUnread = counterLook.colors(palette, isOnUnread = true)
+
+    /** One step from what it's on: violet on [unreadCard], which is violet too, and gray elsewhere. */
+    private val counter = CounterColors(
+        fill = palette.raisedMore,
+        digits = palette.text,
+        mention = palette.quietText,
+        time = palette.quietText,
+    )
+    private val counterOnUnread = counter.copy(fill = palette.unreadMore)
 
     /** Of an unread counter that's on [background], fainter if it only counts what's muted. */
     fun counter(isMuted: Boolean = false, background: Color = Color.Unspecified): CounterColors = when {
@@ -384,6 +391,6 @@ private fun darkenedHsl(color: Color, amount: Float): Color {
     return Color.hsl(hue, saturation.coerceIn(0f, 1f), (lightness - amount).coerceIn(0f, 1f))
 }
 
-/** Without what's chosen in the settings, for where there's no [ZulixTheme], such as notifications. */
+/** [ZulixTheme] has one of them. Only for where there's none, such as notifications. */
 val LightColors = ZulixColors(LightPalette)
 val DarkColors = ZulixColors(DarkPalette)

@@ -67,8 +67,6 @@ import dev.ondt.zulix.ui.person.ProfileLookViewModel
 import dev.ondt.zulix.ui.search.SearchLookViewModel
 import dev.ondt.zulix.ui.search.SearchStart
 import dev.ondt.zulix.ui.theme.BouncyAnimationsViewModel
-import dev.ondt.zulix.ui.theme.CounterLook
-import dev.ondt.zulix.ui.theme.CounterLookViewModel
 import dev.ondt.zulix.ui.theme.Differences
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
 import dev.ondt.zulix.ui.theme.ThemeChoice
@@ -121,7 +119,6 @@ fun AppSettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     inboxIndent: InboxIndentViewModel = hiltViewModel(),
     themes: ThemeViewModel = hiltViewModel(),
-    counterLooks: CounterLookViewModel = hiltViewModel(),
     switchMotions: SwitchMotionViewModel = hiltViewModel(),
     resolvedChecks: ResolvedCheckViewModel = hiltViewModel(),
     newMessageLayouts: NewMessageLayoutViewModel = hiltViewModel(),
@@ -159,7 +156,6 @@ fun AppSettingsScreen(
     val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
     val theme by themes.chosen.collectAsStateWithLifecycle()
     val desktopTheme by viewModel.desktopTheme.collectAsStateWithLifecycle()
-    val counterLook by counterLooks.chosen.collectAsStateWithLifecycle()
     val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
     val readsOnlyWhole by viewModel.readsOnlyWhole.collectAsStateWithLifecycle()
     val desktopMarkReadOnScroll by viewModel.desktopMarkReadOnScroll.collectAsStateWithLifecycle()
@@ -171,8 +167,6 @@ fun AppSettingsScreen(
         desktopMarkReadOnScroll,
         isInboxIndented,
         inboxIndent::set,
-        counterLook,
-        counterLooks::choose,
         channelTap ?: ChannelAction.TOPICS,
         viewModel::setChannelTap,
         switchMotion,
@@ -228,8 +222,6 @@ fun AppSettingsContent(
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
     isInboxIndented: Boolean = true,
     onSetInboxIndented: (Boolean) -> Unit = {},
-    counterLook: CounterLook = CounterLook.STEP,
-    onChooseCounterLook: (CounterLook) -> Unit = {},
     channelTap: ChannelAction = ChannelAction.TOPICS,
     onSetChannelTap: (ChannelAction) -> Unit = {},
     switchMotion: SwitchMotion = SwitchMotion.SLIDE,
@@ -318,7 +310,6 @@ fun AppSettingsContent(
             onSetNameLinks,
             summary = stringResource(R.string.settings_topic_links_summary),
         )
-        CounterLookRow(counterLook, onChooseCounterLook)
         ChannelTapRow(channelTap, onSetChannelTap)
         SwitchMotionRow(switchMotion, onChooseSwitchMotion)
         ResolvedCheckRow(resolvedCheck, onSetResolvedCheck)
@@ -554,31 +545,6 @@ private fun ChannelTapRow(selected: ChannelAction, onSelect: (ChannelAction) -> 
     },
     onSelect,
     setting = AppSetting.CHANNEL_TAP,
-)
-
-/** The same for the color of unread counters and of what goes with them. */
-@Composable
-private fun CounterLookRow(selected: CounterLook, onSelect: (CounterLook) -> Unit) = DialogChoiceRow(
-    stringResource(R.string.settings_counter_look),
-    selected,
-    CounterLook.entries,
-    name = {
-        stringResource(
-            when (it) {
-                CounterLook.STEP -> R.string.settings_counter_look_step
-                CounterLook.EVERYWHERE -> R.string.settings_counter_look_everywhere
-            },
-        )
-    },
-    onSelect,
-    summary = {
-        stringResource(
-            when (it) {
-                CounterLook.STEP -> R.string.settings_counter_look_step_summary
-                CounterLook.EVERYWHERE -> R.string.settings_counter_look_everywhere_summary
-            },
-        )
-    },
 )
 
 /** The same for how a tap switches between a channel's topics and its feed. */
