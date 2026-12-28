@@ -9,6 +9,10 @@ import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.UnreadPart
+import dev.ondt.zulix.core.session.mayHaveUnread
+import dev.ondt.zulix.core.session.unreadIn
+import dev.ondt.zulix.ui.components.MenuAction
 import dev.ondt.zulix.ui.components.Question
 import dev.ondt.zulix.ui.components.QuestionDialog
 
@@ -16,20 +20,44 @@ import dev.ondt.zulix.ui.components.QuestionDialog
 internal fun RealmState.mayHaveUnread(narrow: Narrow) = oldUnreadsMissing ||
     unreads.byConversation.keys.any { !isMuted(it) && (narrow == Narrow.CombinedFeed || it is Conversation.Direct) }
 
+/** What asks before [this] is marked read. */
+internal val UnreadPart.question get() = when (this) {
+    UnreadPart.ALL -> Question.MARK_ALL_READ
+    UnreadPart.MUTED -> Question.MARK_MUTED_READ
+    UnreadPart.NOT_FOLLOWED -> Question.MARK_NOT_FOLLOWED_READ
+}
+
+/** In menus that mark everything read, for less than that, as the web app's choices. They stay without anything to mark, disabled. */
+@Composable
+internal fun partsToRead(realm: RealmState?, onAsk: (UnreadPart) -> Unit): List<MenuAction> =
+    listOf(UnreadPart.MUTED to R.string.mark_muted_read, UnreadPart.NOT_FOLLOWED to R.string.mark_not_followed_read).map { (part, label) ->
+        val hasUnread = remember(realm?.unreads, realm?.topicVisibility, realm?.channels) {
+            realm?.mayHaveUnread(part) == true
+        }
+        MenuAction(stringResource(label), R.drawable.ic_symbol_mark_chat_read, hasUnread) { onAsk(part) }
+    }
+
 /** Asks before many conversations are marked read at once, with how much that is, as in the web app. */
 @Composable
 internal fun MarkAllReadDialog(
     realm: RealmState,
     /**
-     * [Question.MARK_ALL_READ] for everything, also what the Inbox doesn't show, such as muted topics. Otherwise the one of
-     * the feed that is marked.
+     * [Question.MARK_ALL_READ] for everything, also what the Inbox doesn't show, such as muted topics, or that of an
+     * [UnreadPart]. Otherwise the one of the feed that is marked.
      */
     question: Question,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) = QuestionDialog(
     question,
-    stringResource(if (question == Question.MARK_DIRECT_MESSAGES_READ) R.string.mark_read_title_direct else R.string.mark_read_title),
+    stringResource(
+        when (question) {
+            Question.MARK_DIRECT_MESSAGES_READ -> R.string.mark_read_title_direct
+            Question.MARK_MUTED_READ -> R.string.mark_read_title_muted
+            Question.MARK_NOT_FOLLOWED_READ -> R.string.mark_read_title_not_followed
+            else -> R.string.mark_read_title
+        },
+    ),
     stringResource(R.string.mark_read_confirm),
     onConfirm,
     onDismiss,
@@ -42,6 +70,8 @@ internal fun MarkAllReadDialog(
         // Archived channels and ones you left aren't in the Inbox either.
         when (question) {
             Question.MARK_ALL_READ -> all to all - realm.inbox().unread
+            Question.MARK_MUTED_READ -> realm.unreadIn(UnreadPart.MUTED).size to 0
+            Question.MARK_NOT_FOLLOWED_READ -> realm.unreadIn(UnreadPart.NOT_FOLLOWED).size.let { it to all - it }
             Question.MARK_DIRECT_MESSAGES_READ -> others.filter { it.key is Conversation.Direct }.sumOf { it.value.size } to 0
             else -> shown to all - shown
         }
@@ -52,6 +82,7 @@ internal fun MarkAllReadDialog(
         Text(
             when (question) {
                 Question.MARK_ALL_READ -> pluralStringResource(R.plurals.mark_read_hidden, left, left)
+                Question.MARK_NOT_FOLLOWED_READ -> stringResource(R.string.mark_read_followed_stay)
                 else -> stringResource(R.string.mark_read_muted_stay)
             },
         )

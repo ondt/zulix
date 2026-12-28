@@ -22,6 +22,7 @@ import dev.ondt.zulix.core.session.InboxView
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.core.session.Task
+import dev.ondt.zulix.core.session.UnreadPart
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.ui.UnseenFailures
 import dev.ondt.zulix.ui.components.Question
@@ -214,11 +215,12 @@ class HomeViewModel @Inject constructor(
 
     fun endWelcome() = welcomeBack.end(login.account.key)
 
-    fun markEverythingRead() {
-        endWelcome()
+    fun markEverythingRead(part: UnreadPart = UnreadPart.ALL) {
+        // It offers to mark everything, which a part of it leaves to do.
+        if (part == UnreadPart.ALL) endWelcome()
         viewModelScope.launch {
             try {
-                session.markEverythingRead()
+                session.markEverythingRead(part)
             } catch (_: IOException) {
                 // Only if nothing is known to be unread, so nothing looks different either.
             } catch (_: ZulipException) {

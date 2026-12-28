@@ -201,6 +201,8 @@ import dev.ondt.zulix.ui.home.StartContentShown
 import dev.ondt.zulix.ui.home.StartupSteps
 import dev.ondt.zulix.ui.home.TopicSheet
 import dev.ondt.zulix.ui.home.conversationTitle
+import dev.ondt.zulix.ui.home.partsToRead
+import dev.ondt.zulix.ui.home.question
 import dev.ondt.zulix.ui.home.rememberHeld
 import dev.ondt.zulix.ui.invite.rememberShare
 import dev.ondt.zulix.ui.move.TellMoves
@@ -413,6 +415,19 @@ fun FeedScreen(
     TellMoves(viewModel, snackbar, onNavigate)
     TellSent(viewModel, snackbar, onNavigate, onBack)
     val realmToRead = state?.realm
+    val partToRead = viewModel.partToRead
+    if (partToRead != null && realmToRead != null) {
+        val close = { viewModel.partToRead = null }
+        MarkAllReadDialog(
+            realmToRead,
+            partToRead.question,
+            onConfirm = {
+                close()
+                viewModel.markPartRead(partToRead)
+            },
+            onDismiss = close,
+        )
+    }
     val markAllReadQuestion = viewModel.markAllReadQuestion
     if (viewModel.asksToMarkAllRead && markAllReadQuestion != null && realmToRead != null) {
         val close = { viewModel.asksToMarkAllRead = false }
@@ -535,6 +550,10 @@ fun FeedScreen(
                     link = viewModel::link,
                     onTitle = { showsAbout = true },
                     onUnstarAll = { viewModel.asksToUnstarAll = true },
+                    partsToRead = {
+                        val shown by viewModel.uiState.collectAsStateWithLifecycle()
+                        partsToRead(shown?.realm) { viewModel.partToRead = it }
+                    },
                     loadUpdates = viewModel::loadUpdates,
                     subscribe = viewModel::subscribe,
                     hasLeftHere = viewModel::hasLeftHere,
@@ -694,6 +713,8 @@ class FeedActions(
     /** The name of a topic or of a group conversation in the top bar was tapped. */
     val onTitle: () -> Unit = {},
     val onUnstarAll: () -> Unit = {},
+    /** What marks less than everything read, for the menu of the combined feed. */
+    val partsToRead: @Composable () -> List<MenuAction> = { emptyList() },
     /** For a channel you aren't subscribed to. */
     val loadUpdates: () -> Unit = {},
     val subscribe: () -> Unit = {},
@@ -1074,7 +1095,7 @@ private fun FeedMenu(narrow: Narrow, channel: Channel?, actions: FeedActions, on
             nextUnreadActions(narrow, isOpen, onNavigate) + listOfNotNull(
                 searchHereAction(narrow) { onNavigate(Screen.Search(narrow)) },
                 MenuAction(stringResource(R.string.mark_all_read), R.drawable.ic_symbol_mark_chat_read, onClick = actions.markAllRead),
-            ).map { it.inGroup(1) } + listOfNotNull(
+            ).plus(if (narrow == Narrow.CombinedFeed) actions.partsToRead() else emptyList()).map { it.inGroup(1) } + listOfNotNull(
                 topic?.takeIf { channel?.isGeneralChatOnly != true }?.let {
                     MenuAction(stringResource(R.string.channel_topic_list), R.drawable.ic_symbol_topic) {
                         onNavigate(Screen.ChannelTopics(it.channelId))

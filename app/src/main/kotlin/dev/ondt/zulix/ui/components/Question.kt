@@ -53,6 +53,8 @@ enum class Question(
 
     /** From the Inbox tab, also what's muted. */
     MARK_ALL_READ(isOffAtFirst = true),
+    MARK_MUTED_READ(isOffAtFirst = true),
+    MARK_NOT_FOLLOWED_READ(isOffAtFirst = true),
     MARK_COMBINED_FEED_READ(isOffAtFirst = true),
 
     /** From the feed of all direct messages. */

@@ -42,6 +42,7 @@ import dev.ondt.zulix.core.session.MessageMove
 import dev.ondt.zulix.core.session.OutgoingMessage
 import dev.ondt.zulix.core.session.Presence
 import dev.ondt.zulix.core.session.RealmState
+import dev.ondt.zulix.core.session.UnreadPart
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.data.MarkReadStore
@@ -676,6 +677,11 @@ class FeedViewModel @AssistedInject constructor(
     var asksToMarkAllRead by mutableStateOf(false)
 
     fun markAllRead() = if (markAllReadQuestion != null && mayHaveUnread()) asksToMarkAllRead = true else markRead()
+
+    /** What of everything unread was asked to be marked read, from the menu of the combined feed, while that waits for a yes. */
+    var partToRead by mutableStateOf<UnreadPart?>(null)
+
+    fun markPartRead(part: UnreadPart) = attempt { session.markEverythingRead(part) }
 
     /** How many unread messages a channel had when marking all of it read was asked for below its feed, while that waits for a yes. */
     var channelUnreadToRead by mutableStateOf<Int?>(null)

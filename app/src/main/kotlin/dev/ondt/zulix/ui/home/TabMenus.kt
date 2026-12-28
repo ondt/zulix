@@ -10,6 +10,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Narrow
+import dev.ondt.zulix.core.session.UnreadPart
 import dev.ondt.zulix.ui.Screen
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppMenu
@@ -69,7 +70,7 @@ internal fun tabActions(view: HomeView, viewModel: HomeViewModel, show: () -> Un
                 Question.MARK_ALL_READ,
                 realm?.unreads?.ids?.isNotEmpty() == true,
             ),
-        )
+        ) + partsToRead(realm) { viewModel.asked = it.question }
 
         HomeView.RECENT -> recentActions(show)
 
@@ -89,7 +90,7 @@ internal fun tabActions(view: HomeView, viewModel: HomeViewModel, show: () -> Un
                 Question.MARK_COMBINED_FEED_READ,
                 realm?.mayHaveUnread(Narrow.CombinedFeed) == true,
             ),
-        )
+        ) + partsToRead(realm) { viewModel.asked = it.question }
 
         HomeView.STARRED ->
             listOf(ask(R.string.unstar_all, R.drawable.ic_symbol_star, Question.UNSTAR_ALL, realm?.starred?.isNotEmpty() == true))
@@ -116,6 +117,8 @@ internal fun TabQuestion(viewModel: HomeViewModel) {
             Question.MARK_DIRECT_MESSAGES_READ -> viewModel.markAllRead(Narrow.AllDirect)
             Question.UNSTAR_ALL -> viewModel.unstarAll()
             Question.DELETE_ALL_DRAFTS -> viewModel.deleteAllDrafts()
+            Question.MARK_MUTED_READ -> viewModel.markEverythingRead(UnreadPart.MUTED)
+            Question.MARK_NOT_FOLLOWED_READ -> viewModel.markEverythingRead(UnreadPart.NOT_FOLLOWED)
             else -> viewModel.markEverythingRead()
         }
     }

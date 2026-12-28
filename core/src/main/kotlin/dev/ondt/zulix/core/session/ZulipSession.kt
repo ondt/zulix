@@ -16,14 +16,11 @@ import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.EmojiPick
 import dev.ondt.zulix.core.model.EmojiSection
-import dev.ondt.zulix.core.model.IsKind
 import dev.ondt.zulix.core.model.MarkReadOnScroll
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.Reaction
-import dev.ondt.zulix.core.model.Search
-import dev.ondt.zulix.core.model.SearchTerm
 import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.model.User
 import dev.ondt.zulix.core.model.UserSettings
@@ -2865,10 +2862,10 @@ class ZulipSession(
         _state.value?.let { store.loadOlder(api, it.selfUserId) }
     }
 
-    /** The same for everything that's unread, muted or not (unread_ops.ts mark_all_as_read). */
-    suspend fun markEverythingRead() = withContext(confined + NonCancellable) {
-        val known = _state.value?.unreads?.ids?.toSet() ?: return@withContext
-        if (_status.value == ConnectionStatus.LIVE) markNarrowRead(EVERYTHING_UNREAD, known) else read(known)
+    /** The same for [part] of everything that's unread, muted or not (unread_ops.ts mark_all_as_read). */
+    suspend fun markEverythingRead(part: UnreadPart = UnreadPart.ALL) = withContext(confined + NonCancellable) {
+        val known = _state.value?.unreadIn(part)?.toSet() ?: return@withContext
+        if (_status.value == ConnectionStatus.LIVE) markNarrowRead(part.narrow, known) else read(known)
     }
 
     /**
@@ -3387,8 +3384,6 @@ class ZulipSession(
     // endregion
 
     private companion object {
-        val EVERYTHING_UNREAD = Narrow.Search(Search(listOf(SearchTerm.Is(IsKind.UNREAD))))
-
         /** About a year of reacting for most people. */
         const val MAX_PICKS = 1000
 

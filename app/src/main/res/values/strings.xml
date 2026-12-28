@@ -1187,6 +1187,10 @@
     <!-- In the menu of the Inbox tab, and the question that it and the feeds of many conversations ask -->
     <string name="inbox_mark_all_read">Mark all as read</string>
     <string name="mark_read_title">Mark all as read?</string>
+    <string name="mark_muted_read">Mark muted topics as read</string>
+    <string name="mark_read_title_muted">Mark muted topics as read?</string>
+    <string name="mark_not_followed_read">Mark unfollowed topics as read</string>
+    <string name="mark_read_title_not_followed">Mark unfollowed topics as read?</string>
     <string name="mark_all_dms_read">Mark all DMs as read</string>
     <string name="mark_read_title_direct">Mark all DMs as read?</string>
     <string name="mark_read_confirm">Mark as read</string>
@@ -1227,6 +1231,7 @@
         <item quantity="other"><xliff:g id="count">%d</xliff:g> of them aren\'t in the Inbox, such as muted ones.</item>
     </plurals>
     <string name="mark_read_muted_stay">Muted ones stay unread.</string>
+    <string name="mark_read_followed_stay">Followed topics and direct messages stay unread.</string>
     <string name="mark_all_read">Mark all messages as read</string>
     <string name="count_read_title">Mark <xliff:g id="conversation">%s</xliff:g> as read?</string>
     <string name="mark_all_unread">Mark all messages as unread</string>
