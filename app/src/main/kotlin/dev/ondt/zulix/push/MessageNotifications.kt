@@ -605,6 +605,8 @@ class MessageNotifications @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setWhen(time)
+            // For launchers that show how many there are on the app's icon. Without it, each conversation counts as one.
+            .setNumber(unread)
             .setAutoCancel(true)
             .setSilent(isSilent)
             .setOnlyAlertOnce(isRead)

@@ -64,6 +64,7 @@ fun NotificationSettingsContent(realm: RealmState?, editor: AccountEditor?, onBa
         with(editor) {
             Triggers(realm.exceptions().size, onNavigate)
             Pushes()
+            Badge()
             Topics()
             Emails(realm.realmName)
         }
@@ -186,6 +187,24 @@ private fun AccountEditor.Pushes() {
     Group { Switch(setting, stringResource(R.string.settings_pushes_while_online), isEnabled = rules.hasPushes) }
     Errors(setting)
     PartVisibility(!isOn) { GroupNote(stringResource(R.string.settings_pushes_while_online_off)) }
+}
+
+/** What the number counts. The numbers are the web app's (desktop_icon_count_display_values). */
+private val BADGES = mapOf(
+    1 to R.string.badge_all,
+    2 to R.string.badge_followed,
+    3 to R.string.badge_direct,
+    4 to R.string.badge_none,
+)
+
+@Composable
+private fun AccountEditor.Badge() {
+    val setting = AccountSettings.BADGE
+    if (!has(setting)) return
+    GroupHeading(stringResource(R.string.notify_desktop_heading))
+    Group { Choice(setting, stringResource(R.string.notify_badge), BADGES) }
+    Errors(setting)
+    GroupNote(stringResource(R.string.notify_badge_note))
 }
 
 /** When a topic is followed or unmuted by itself. The numbers are the web app's (automatically_follow_or_unmute_topics_policy_values). */

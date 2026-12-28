@@ -50,6 +50,9 @@ object AccountSettings {
     )
     val PUSHES_WHILE_ONLINE = flag("enable_online_push_notifications")
 
+    /** Which unread messages the number on the icon of the desktop app counts. Android's own number only knows notifications. */
+    val BADGE = number("desktop_icon_count_display")
+
     val FOLLOW_TOPICS = number("automatically_follow_topics_policy")
     val UNMUTE_TOPICS = number("automatically_unmute_topics_in_muted_streams_policy")
     val FOLLOW_WHERE_MENTIONED = flag("automatically_follow_topics_where_mentioned")

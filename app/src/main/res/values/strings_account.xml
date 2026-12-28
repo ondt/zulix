@@ -39,6 +39,13 @@
     <string name="notify_silence_text">This disables all notifications for direct messages, mentions and alert words.</string>
     <string name="notify_silence_confirm">Disable</string>
     <string name="notify_phone_heading">Mobile</string>
+    <string name="notify_desktop_heading">Web and desktop</string>
+    <string name="notify_badge">Unread count badge</string>
+    <string name="notify_badge_note">On Android, the badge counts the messages in your notifications.</string>
+    <string name="badge_all">All unread messages</string>
+    <string name="badge_followed">DMs, mentions, and followed topics</string>
+    <string name="badge_direct">DMs and mentions</string>
+    <string name="badge_none">None</string>
     <string name="notify_topics_heading">Topics</string>
     <string name="notify_follow">Automatically follow topics</string>
     <string name="notify_follow_mentioned">Automatically follow topics where you\'re mentioned</string>
