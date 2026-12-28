@@ -77,7 +77,6 @@ import dev.ondt.zulix.ui.feed.topicBar
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.sheet
-import dev.ondt.zulix.ui.theme.MessageFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.Dispatchers
@@ -202,7 +201,7 @@ private fun Version(version: MessageVersion, realm: RealmState) = Column(Modifie
         realm,
         Modifier.topicBar().opensHeld(realm.users[version.userId]?.sheet()),
     )
-    CompositionLocalProvider(LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface)) {
+    CompositionLocalProvider(LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface)) {
         Column(
             Modifier.fillMaxWidth()
                 .background(colors.messageBackground)

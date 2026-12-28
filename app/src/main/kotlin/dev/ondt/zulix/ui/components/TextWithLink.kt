@@ -21,8 +21,8 @@ import androidx.compose.ui.text.withLink
 import dev.ondt.zulix.ui.content.forEachPiece
 import dev.ondt.zulix.ui.content.opensNearLinks
 import dev.ondt.zulix.ui.content.underline
+import dev.ondt.zulix.ui.theme.WEB_EM
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.webEm
 
 /** A [text] of the app's own whose part [link] opens something. It looks like a link in a message, and has the touch area of one. */
 @Composable
@@ -50,7 +50,7 @@ fun TextWithLink(
     val underlined = Modifier.drawBehind {
         // Compose lays the text out with the link's styles added, so only the characters are the same.
         val shown = layout?.takeIf { it.layoutInput.text.text == text } ?: return@drawBehind
-        val em = shown.layoutInput.style.run { fontSize.toPx() * webEm }
+        val em = shown.layoutInput.style.run { fontSize.toPx() * WEB_EM }
         shown.forEachPiece(start, end) { line, left, right, _, _ ->
             val place = underline(left, right, shown.getLineBaseline(line), em)
             drawRect(colors.linkUnderline(), place.topLeft, place.size)

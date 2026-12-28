@@ -1973,7 +1973,7 @@
     <string name="credits_fonts">Fonts</string>
     <string-array name="credits_fonts_texts">
         <item>Roboto by Google, under the SIL Open Font License.</item>
-        <item>Fonts by Adobe and math fonts from KaTeX by Khan Academy and Design Science, under the SIL Open Font License.</item>
+        <item>Source Code Pro by Adobe and math fonts from KaTeX by Khan Academy and Design Science, under the SIL Open Font License.</item>
     </string-array>
     <string name="credits_emoji">Emoji</string>
     <string-array name="credits_emoji_texts">
@@ -2077,8 +2077,6 @@
     <string name="settings_short_names">Short names in shortcuts</string>
     <string name="settings_short_names_summary">“Alice N.” instead of “Alice Novak”, for group conversations</string>
     <string name="settings_inbox_indent">Indent topics in the Inbox</string>
-    <string name="settings_source_sans">Source Sans in messages</string>
-    <string name="settings_source_sans_summary">The font of Zulip\'s web app</string>
     <string name="settings_topic_links">Links in topic names</string>
     <string name="settings_topic_links_summary">In feeds and the top bar. A topic\'s menu always lists them.</string>
     <string name="settings_bouncy_animations">Bouncy animations</string>

@@ -61,7 +61,6 @@ import dev.ondt.zulix.ui.EdgeFade
 import dev.ondt.zulix.ui.LocalEdgeFade
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.messageFont
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -507,8 +506,8 @@ private const val LENGTH_MILLIS = 300
 private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /**
- * Roboto has no small caps, so its capitals stand in for them, as tall and as wide as Source Sans 3's: 0.518em
- * of the web app's text, against 0.711em.
+ * Roboto has no small caps, so its capitals stand in for them, as tall and as wide as the web app's in Source Sans
+ * 3: 0.518em of its text, against 0.711em.
  */
 private const val SMALL_CAPS_SIZE = 0.777f
 private const val SMALL_CAPS_SPACING = 0.075f
@@ -523,7 +522,6 @@ private fun lengthToggleHeight(): Dp = em() * 1.714f
 @Composable
 private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val style = LocalTextStyle.current
-    val hasSmallCaps = style.messageFont.hasSmallCaps
     val text = stringResource(if (isCondensed) R.string.show_more else R.string.show_less)
     val shape = RoundedCornerShape(4.dp)
     val presses = remember { MutableInteractionSource() }
@@ -539,16 +537,12 @@ private fun LengthToggle(isCondensed: Boolean, modifier: Modifier = Modifier, on
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            if (hasSmallCaps) text else text.uppercase(),
-            style = if (hasSmallCaps) {
-                style.copy(fontFeatureSettings = "c2sc, smcp", textAlign = TextAlign.Center)
-            } else {
-                style.copy(
-                    fontSize = style.fontSize * SMALL_CAPS_SIZE,
-                    letterSpacing = SMALL_CAPS_SPACING.em,
-                    textAlign = TextAlign.Center,
-                )
-            },
+            text.uppercase(),
+            style = style.copy(
+                fontSize = style.fontSize * SMALL_CAPS_SIZE,
+                letterSpacing = SMALL_CAPS_SPACING.em,
+                textAlign = TextAlign.Center,
+            ),
             color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

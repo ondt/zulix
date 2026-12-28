@@ -40,6 +40,7 @@ import dev.ondt.zulix.ui.absoluteUrl
 import dev.ondt.zulix.ui.components.EmojiImage
 import dev.ondt.zulix.ui.components.tapArea
 import dev.ondt.zulix.ui.content.InterelementSpace
+import dev.ondt.zulix.ui.theme.MessageStyles
 import dev.ondt.zulix.ui.theme.MessageTypography
 import dev.ondt.zulix.ui.theme.ZulixTheme
 
@@ -151,7 +152,7 @@ private fun ReactionChip(chip: ReactionChip, motion: ReactionMotion, onToggle: (
             Text(
                 ":${chip.emoji.name}:",
                 Modifier.padding(horizontal = ReactionItemMargin).widthIn(max = 160.dp),
-                style = ZulixTheme.messageFont.small,
+                style = MessageStyles.small,
                 color = colors.reactionText,
             )
         } else {
@@ -201,16 +202,10 @@ private fun ReactionLabel(chip: ReactionChip, modifier: Modifier = Modifier) {
     Text(
         reactionText(chip),
         modifier,
-        style = ZulixTheme.messageFont.reactionCount,
+        style = MessageStyles.reactionCount,
         color = colors.reactionText,
-        fontWeight = when {
-            !chip.isYours -> FontWeight.Normal
-
-            // The web app's --font-weight-message-reaction. Roboto's nearest is SemiBold.
-            colors.isDark -> FontWeight(550)
-
-            else -> FontWeight.SemiBold
-        },
+        // In dark the web app has 550 (--font-weight-message-reaction), which is SemiBold among [Roboto]'s weights here.
+        fontWeight = if (chip.isYours) FontWeight.SemiBold else FontWeight.Normal,
     )
 }
 

@@ -79,13 +79,12 @@ import dev.ondt.zulix.ui.components.checkStyle
 import dev.ondt.zulix.ui.components.sharpIconMask
 import dev.ondt.zulix.ui.components.tapSpots
 import dev.ondt.zulix.ui.theme.CodeColors
-import dev.ondt.zulix.ui.theme.MessageFont
+import dev.ondt.zulix.ui.theme.Marks
 import dev.ondt.zulix.ui.theme.SourceCode
+import dev.ondt.zulix.ui.theme.WEB_EM
 import dev.ondt.zulix.ui.theme.WebFont
 import dev.ondt.zulix.ui.theme.ZulixColors
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.messageFont
-import dev.ondt.zulix.ui.theme.webEm
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
@@ -108,17 +107,16 @@ fun InlineText(
     val message = LocalMessageContext.current
     val textColor = style.color.takeOrElse { LocalContentColor.current }
     val isSelectable = LocalSelectable.current != null
-    val font = style.messageFont
-    val written = remember(inlines, colors, environment, math, message, textColor, font, isSelectable) {
-        InlineWriter(colors, environment, math, message, textColor, font, isSelectable).write(inlines)
+    val written = remember(inlines, colors, environment, math, message, textColor, isSelectable) {
+        InlineWriter(colors, environment, math, message, textColor, isSelectable).write(inlines)
     }
     // In whole pixels, as the text rounds it.
     val emojiSide =
-        with(LocalDensity.current) { ceil((style.fontSize.takeIf { it.isSp } ?: 16.sp).toPx() * EmojiImages.EMOJI_EM * font.webEm).toDp() }
-    val inlineContent = remember(written, environment, math, font, emojiSide) {
+        with(LocalDensity.current) { ceil((style.fontSize.takeIf { it.isSp } ?: 16.sp).toPx() * EmojiImages.EMOJI_EM * WEB_EM).toDp() }
+    val inlineContent = remember(written, environment, math, emojiSide) {
         // As the web app sizes them: a little taller than the line, which they overlap
         // instead of pushing the lines apart, because the text style fixes the line height.
-        val emojiSize = (EmojiImages.EMOJI_EM * font.webEm).em
+        val emojiSize = (EmojiImages.EMOJI_EM * WEB_EM).em
         val emoji = if (environment.showsEmojiAsText) {
             emptyMap()
         } else {
@@ -145,7 +143,7 @@ fun InlineText(
                 }
             }
         }
-        val icons = written.icons.associate { it.key to it.content(font.webEm) }
+        val icons = written.icons.associate { it.key to it.content() }
         emoji + math.inlineContent + icons
     }
     // Images in the line (MediaPreviews.kt) make it taller, which a fixed line height wouldn't allow.
@@ -204,14 +202,14 @@ private val Inline.key get() = when (this) {
 }
 
 /*
- * Sizes from the web app's rendered_markdown.css, in em of its text ([webEm]). Its pixel sizes are for
+ * Sizes from the web app's rendered_markdown.css, in em of its text ([WEB_EM]). Its pixel sizes are for
  * its old 14px base, so here a pixel is 1/14 of that: they grow with the text as the web app's em sizes do.
  */
 private const val WEB_PX = 1f / 14
 
 /**
  * Room the web app's padding and margins take beside a mention, time or inline code. Each is a
- * U+202F NARROW NO-BREAK SPACE, 0.12em wide in [MessageFont.marks], with letter spacing making up the
+ * U+202F NARROW NO-BREAK SPACE, 0.12em wide in [Marks], with letter spacing making up the
  * rest. Unlike an inline placeholder, which the line breaker sees as U+FFFC and may break on
  * either side of, it is glue (UAX #14 class GL): no break after it, nor before it unless a space
  * comes first. So the padding stays with its text, a line can still break at the space before a
@@ -232,16 +230,15 @@ private enum class Padding(val em: Float) {
     TIME(0.2f),
     ;
 
-    /** Beside text in [font]. */
-    fun style(font: MessageFont) = SpanStyle(
-        fontFamily = font.marks,
+    val style = SpanStyle(
+        fontFamily = Marks,
         fontWeight = FontWeight.Normal,
         fontStyle = FontStyle.Normal,
-        letterSpacing = (em * font.webEm - NARROW_SPACE_EM).em,
+        letterSpacing = (em * WEB_EM - NARROW_SPACE_EM).em,
     )
 }
 
-/** U+202F's advance in [MessageFont.marks], either way. */
+/** U+202F's advance in [Marks]. */
 private const val NARROW_SPACE_EM = 0.12f
 
 /** U+2060 WORD JOINER: no line break on either side of it (UAX #14 class WJ). */
@@ -281,8 +278,8 @@ private data class InlineIcon(
 ) {
     val key = "icon:$id:$size:$middle:${color.value}:$before:$after"
 
-    fun content(webEm: Float) = InlineTextContent(
-        Placeholder(((before + size + after) * webEm).em, (size * webEm).em, PlaceholderVerticalAlign.AboveBaseline),
+    fun content() = InlineTextContent(
+        Placeholder(((before + size + after) * WEB_EM).em, (size * WEB_EM).em, PlaceholderVerticalAlign.AboveBaseline),
     ) {
         val context = LocalContext.current
         Spacer(
@@ -323,8 +320,8 @@ private class Background(
 ) : Mark
 
 /**
- * A box font's size in em of the web app's text ([webEm]), and its ascent and descent in em of itself: the web
- * app's font's ([WebFont]), whatever font the text is in, or Source Code Pro's from its hhea table (984, -273).
+ * A box font's size in em of the web app's text ([WEB_EM]), and its ascent and descent in em of itself: the web
+ * app's font's ([WebFont]), or Source Code Pro's from its hhea table (984, -273).
  * Mentions and times are 0.95em, code 0.825em with 0.0714em of its own above and below.
  */
 private enum class BoxFont(val size: Float, val ascent: Float, val descent: Float, val padding: Float = 0f) {
@@ -343,8 +340,6 @@ private class InlineWriter(
     private val message: MessageContext,
     /** The text's color, for icons drawn in it. */
     private val textColor: Color,
-    /** The text's. */
-    private val font: MessageFont,
     /** Says how to copy it, and leaves links out (see [LocalSelectable]). */
     private val isSelectable: Boolean = false,
 ) {
@@ -518,7 +513,7 @@ private class InlineWriter(
         emoji += start until out.length
     }
 
-    private fun pad(padding: Padding) = out.withStyle(padding.style(font)) { glue('\u202F') }
+    private fun pad(padding: Padding) = out.withStyle(padding.style) { glue('\u202F') }
 
     /**
      * An icon is a placeholder, U+FFFC to the line breaker, which allows a break on either side:
@@ -624,7 +619,7 @@ private class InlineWriter(
             out.withStyle(
                 SpanStyle(
                     fontFamily = SourceCode,
-                    fontSize = (0.825f * font.webEm).em,
+                    fontSize = (0.825f * WEB_EM).em,
                     color = if (inLink) Color.Unspecified else changeColor ?: colors.codeText,
                 ),
             ) {
@@ -767,7 +762,7 @@ private fun Modifier.drawMarks(written: Written, press: MentionPress?, layout: (
         val result = layout()?.takeIf { it.layoutInput.text.text == written.text.text }
         if (result != null) {
             val size = result.layoutInput.style.fontSize.takeIf { it.isSpecified } ?: 16.sp
-            val em = size.toPx() * result.layoutInput.style.webEm
+            val em = size.toPx() * WEB_EM
             val px = em * WEB_PX
             for (mark in written.marks) {
                 result.forEachPiece(mark.start, mark.end) { line, left, right, isStart, isEnd ->
@@ -1028,12 +1023,11 @@ internal fun inlineTextForTest(
     message: MessageContext = MessageContext(),
     textColor: Color = Color.Black,
 ): InlineTextForTest {
-    val font = MessageFont.ROBOTO
-    val written = InlineWriter(colors, environment, InlineMath.None, message, textColor, font).write(inlines)
+    val written = InlineWriter(colors, environment, InlineMath.None, message, textColor).write(inlines)
     val icons = written.icons.associateBy { it.key }
     val placeholders = written.text.getStringAnnotations(INLINE_CONTENT_TAG, 0, written.text.length).mapNotNull { range ->
         val icon = icons[range.item] ?: return@mapNotNull null
-        AnnotatedString.Range(icon.content(font.webEm).placeholder, range.start, range.end)
+        AnnotatedString.Range(icon.content().placeholder, range.start, range.end)
     }
     val pills = written.marks.filterIsInstance<Background>().filter { it.radius > 0f }.map { it.start until it.end }
     return InlineTextForTest(written.text, placeholders, pills)

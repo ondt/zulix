@@ -55,7 +55,7 @@ import dev.ondt.zulix.ui.content.HeldLink
 import dev.ondt.zulix.ui.content.HoldMenuSheet
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.MessageContentView
-import dev.ondt.zulix.ui.theme.MessageFont
+import dev.ondt.zulix.ui.theme.messageTextStyle
 import kotlinx.coroutines.delay
 import java.io.IOException
 import java.time.DateTimeException
@@ -212,7 +212,7 @@ private fun FormattedFact(@DrawableRes icon: Int, html: String, label: String) =
     below = { Text(label) },
 ) {
     CompositionLocalProvider(
-        LocalTextStyle provides MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface),
+        LocalTextStyle provides messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
         // Its pictures have no place on the screen below.
         LocalContainerTransform provides remember { ContainerTransform() },
     ) { MessageContentView(remember(html) { parseMessageContent(html) }) }

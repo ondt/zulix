@@ -18,8 +18,8 @@ private fun variable(resource: Int, weight: FontWeight, style: FontStyle = FontS
 )
 
 /**
- * What Zulix writes everything in, except code, math, notifications and, if chosen, messages ([MessageFont]). Bundled,
- * because a phone's own font isn't always Roboto: Samsung's phones have theirs, and one you can choose.
+ * What Zulix writes everything in, except code, math and notifications. Bundled, because a phone's own font isn't
+ * always Roboto: Samsung's phones have theirs, and one you can choose.
  */
 val Roboto = FontFamily(
     variable(R.font.roboto, FontWeight.Normal),
@@ -39,25 +39,10 @@ val SourceCode = FontFamily(
 /** The bullets of lists and the narrow no-break space, which Roboto doesn't have (tools/generate-marks-font.py). */
 val Marks = FontFamily(Font(R.font.marks))
 
-/** Source Sans 3, the web app's font, in the version it uses. Its files are read once some text is in it. */
-val SourceSans = FontFamily(
-    // The web app's own weight for the time of a message.
-    variable(R.font.source_sans, FontWeight(350)),
-    variable(R.font.source_sans, FontWeight.Normal),
-    variable(R.font.source_sans, FontWeight.Medium),
-    // And for the count of a reaction with yours, in dark.
-    variable(R.font.source_sans, FontWeight(550)),
-    variable(R.font.source_sans, FontWeight.SemiBold),
-    variable(R.font.source_sans, FontWeight.Bold),
-    variable(R.font.source_sans_italic, FontWeight.Normal, FontStyle.Italic),
-    variable(R.font.source_sans_italic, FontWeight.SemiBold, FontStyle.Italic),
-    variable(R.font.source_sans_italic, FontWeight.Bold, FontStyle.Italic),
-)
-
 /**
  * The measures of the web app's font, Source Sans 3, in em, from the upright font at weight 400: what's drawn
- * around or beside a message's text by hand has the web app's size and place with them, whatever font the text is in.
- * They're in ems of the web app's text, so each is times [webEm].
+ * around or beside a message's text by hand has the web app's size and place with them, though the text is in [Roboto].
+ * They're in ems of the web app's text, so each is times [WEB_EM].
  */
 object WebFont {
     /** How far a line's own height reaches above and below the baseline (the hhea table). */

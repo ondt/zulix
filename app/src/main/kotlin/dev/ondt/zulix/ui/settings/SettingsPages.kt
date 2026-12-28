@@ -73,8 +73,6 @@ import dev.ondt.zulix.ui.theme.Differences
 import dev.ondt.zulix.ui.theme.DifferencesViewModel
 import dev.ondt.zulix.ui.theme.FeedLook
 import dev.ondt.zulix.ui.theme.FeedLookViewModel
-import dev.ondt.zulix.ui.theme.MessageFont
-import dev.ondt.zulix.ui.theme.MessageFontViewModel
 import dev.ondt.zulix.ui.theme.ThemeChoice
 import dev.ondt.zulix.ui.theme.ThemeViewModel
 
@@ -125,7 +123,6 @@ fun AppSettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     inboxIndent: InboxIndentViewModel = hiltViewModel(),
     themes: ThemeViewModel = hiltViewModel(),
-    messageFonts: MessageFontViewModel = hiltViewModel(),
     feedLooks: FeedLookViewModel = hiltViewModel(),
     counterLooks: CounterLookViewModel = hiltViewModel(),
     switchMotions: SwitchMotionViewModel = hiltViewModel(),
@@ -165,7 +162,6 @@ fun AppSettingsScreen(
     val isInboxIndented by inboxIndent.isOn.collectAsStateWithLifecycle()
     val theme by themes.chosen.collectAsStateWithLifecycle()
     val desktopTheme by viewModel.desktopTheme.collectAsStateWithLifecycle()
-    val messageFont by messageFonts.chosen.collectAsStateWithLifecycle()
     val feedLook by feedLooks.chosen.collectAsStateWithLifecycle()
     val counterLook by counterLooks.chosen.collectAsStateWithLifecycle()
     val markReadOnScroll by viewModel.markReadOnScroll.collectAsStateWithLifecycle()
@@ -179,8 +175,6 @@ fun AppSettingsScreen(
         desktopMarkReadOnScroll,
         isInboxIndented,
         inboxIndent::set,
-        messageFont == MessageFont.SOURCE_SANS,
-        messageFonts::setSourceSans,
         feedLook,
         feedLooks::choose,
         counterLook,
@@ -240,8 +234,6 @@ fun AppSettingsContent(
     desktopMarkReadOnScroll: MarkReadOnScroll? = null,
     isInboxIndented: Boolean = true,
     onSetInboxIndented: (Boolean) -> Unit = {},
-    hasSourceSans: Boolean = false,
-    onSetSourceSans: (Boolean) -> Unit = {},
     feedLook: FeedLook = FeedLook.MESSAGES,
     onChooseFeedLook: (FeedLook) -> Unit = {},
     counterLook: CounterLook = CounterLook.STEP,
@@ -322,12 +314,6 @@ fun AppSettingsContent(
             stringResource(R.string.settings_inbox_indent),
             isInboxIndented,
             onSetInboxIndented,
-        )
-        GroupSwitch(
-            stringResource(R.string.settings_source_sans),
-            hasSourceSans,
-            onSetSourceSans,
-            summary = stringResource(R.string.settings_source_sans_summary),
         )
         GroupSwitch(
             stringResource(R.string.settings_bouncy_animations),

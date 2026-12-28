@@ -1295,11 +1295,11 @@ private fun MessageList(
     }
 
     // For keeping an edge of a message in place as it grows or shrinks.
-    val shape = with(LocalDensity.current) { listOf(room.width, height, density, fontScale, ZulixTheme.messageFont) }
+    val shape = with(LocalDensity.current) { listOf(room.width, height, density, fontScale) }
     val stuckBar = rememberStuckBar(list, bar, barGap, items, rowsBefore)
     val covered by rememberUpdatedState(bar + noticeHeight)
     // What the heights of the rows depend on.
-    val width = with(LocalDensity.current) { "${room.width} $density $fontScale ${ZulixTheme.messageFont}" }
+    val width = with(LocalDensity.current) { "${room.width} $density $fontScale" }
     LaunchedEffect(list) { actions.onList(list) }
     val place = FeedPlace.remember(list)
     if (found != null) {

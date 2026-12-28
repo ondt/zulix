@@ -132,11 +132,12 @@ import dev.ondt.zulix.ui.history.editHistory
 import dev.ondt.zulix.ui.history.editHistoryAction
 import dev.ondt.zulix.ui.home.InboxRowHeight
 import dev.ondt.zulix.ui.home.menuLabel
+import dev.ondt.zulix.ui.theme.MessageStyles
 import dev.ondt.zulix.ui.theme.MessageTypography
+import dev.ondt.zulix.ui.theme.WEB_EM
 import dev.ondt.zulix.ui.theme.ZulixTheme
 import dev.ondt.zulix.ui.theme.drawnLine
 import dev.ondt.zulix.ui.theme.messageTextStyle
-import dev.ondt.zulix.ui.theme.webEm
 import dev.ondt.zulix.ui.widget.MessageBody
 import java.time.LocalDate
 import kotlin.math.abs
@@ -578,11 +579,11 @@ private fun EditNotice(@StringRes text: Int, actions: EditNoticeActions?, modifi
     overflow = TextOverflow.Ellipsis,
     softWrap = false,
     autoSize = if (fits) {
-        TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = ZulixTheme.messageFont.notice.fontSize, stepSize = 0.5.sp)
+        TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = MessageStyles.notice.fontSize, stepSize = 0.5.sp)
     } else {
         null
     },
-    style = ZulixTheme.messageFont.notice,
+    style = MessageStyles.notice,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
@@ -701,7 +702,7 @@ private fun MessageLayout(
                                     StatusEmojiView(
                                         statusEmoji,
                                         Modifier.align(Alignment.CenterVertically).padding(start = 3.5.dp),
-                                        fontSize = messageTextStyle.fontSize * messageTextStyle.webEm,
+                                        fontSize = messageTextStyle.fontSize * WEB_EM,
                                     )
                                 }
                                 if (isBot) {
@@ -732,7 +733,7 @@ private fun MessageLayout(
                             time,
                             Modifier.padding(start = 8.dp).alignByBaseline(),
                             maxLines = 1,
-                            style = ZulixTheme.messageFont.time,
+                            style = MessageStyles.time,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -848,10 +849,10 @@ fun OutgoingRow(
             if (error != null) {
                 Text(
                     stringResource(R.string.send_failed, errorMessage(error)),
-                    style = MessageTypography.bodySmall.copy(fontFamily = messageTextStyle.fontFamily),
+                    style = MessageTypography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
-                val button = MessageTypography.labelLarge.copy(fontFamily = messageTextStyle.fontFamily)
+                val button = MessageTypography.labelLarge
                 Row {
                     TextButton(onRetry) { Text(stringResource(R.string.retry), style = button) }
                     TextButton(onDiscard) { Text(stringResource(R.string.discard), style = button) }

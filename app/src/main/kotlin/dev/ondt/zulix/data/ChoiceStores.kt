@@ -61,7 +61,6 @@ enum class ChoiceFile(
     PROFILE_LOOK("profile_look"),
     FEED_LOOK("feed_look"),
     COUNTER_LOOK("counter_look"),
-    MESSAGE_FONT("message_font"),
     BOUNCY_ANIMATIONS("bouncy_animations"),
     DIFFERENCES("web_differences"),
     INBOX_INDENT("inbox_indent"),

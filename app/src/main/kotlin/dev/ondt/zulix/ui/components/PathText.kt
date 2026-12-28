@@ -62,8 +62,8 @@ import dev.ondt.zulix.core.model.TopicVisibility
 import dev.ondt.zulix.core.session.shownVisibility
 import dev.ondt.zulix.ui.content.forEachPiece
 import dev.ondt.zulix.ui.content.underline
+import dev.ondt.zulix.ui.theme.WEB_EM
 import dev.ondt.zulix.ui.theme.ZulixTheme
-import dev.ondt.zulix.ui.theme.webEm
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -343,7 +343,7 @@ private class Fitted(val text: TextLayoutResult, val markLeft: Int? = null, val 
     val links: List<LinkPiece> by lazy(LazyThreadSafetyMode.NONE) {
         val shown = text.layoutInput.text
         val style = text.layoutInput.style
-        val em = with(text.layoutInput.density) { style.fontSize.takeOrElse { 16.sp }.toPx() } * style.webEm
+        val em = with(text.layoutInput.density) { style.fontSize.takeOrElse { 16.sp }.toPx() } * WEB_EM
         buildList {
             for (link in shown.getStringAnnotations(NAME_LINK, 0, shown.length)) {
                 text.forEachPiece(link.start, link.end) { line, left, right, _, _ ->

@@ -19,7 +19,7 @@ private enum class Kind(val isIn: (ExportedValue) -> Boolean) {
  */
 private val KINDS: Map<String, Kind> = buildMap {
     fun all(kind: Kind, names: String) = names.split(' ').forEach { put(it, kind) }
-    all(Kind.SWITCH, "short topics_follow_channel is_on is_source_sans include_dms shows_muted unread followed participated")
+    all(Kind.SWITCH, "short topics_follow_channel is_on include_dms shows_muted unread followed participated")
     all(Kind.SWITCH, "channels_unread channels_mentions direct_unread direct_mentions browse_grouped enter_sends needs_whole")
     all(Kind.SWITCH, "opens_long pause swipe knows_hold people_offline")
     all(Kind.NUMBER, "folder channels_folder")

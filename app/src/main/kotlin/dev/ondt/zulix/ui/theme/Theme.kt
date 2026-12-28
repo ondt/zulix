@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.Dp
 import dev.ondt.zulix.core.model.ColorScheme
 
 private val LocalZulixColors = staticCompositionLocalOf { LightColors }
-private val LocalMessageFont = staticCompositionLocalOf { MessageFont.ROBOTO }
 
 /** Computed once here rather than in each message. */
 private val LocalMessageLine = staticCompositionLocalOf<Dp> { error("No theme") }
@@ -23,10 +22,6 @@ object ZulixTheme {
     val colors: ZulixColors
         @Composable @ReadOnlyComposable
         get() = LocalZulixColors.current
-
-    val messageFont: MessageFont
-        @Composable @ReadOnlyComposable
-        get() = LocalMessageFont.current
 
     /** How high a line of a message's text is. */
     val messageLine: Dp
@@ -44,7 +39,6 @@ fun ZulixTheme(
     scheme: ColorScheme = ColorScheme.AUTOMATIC,
     feedLook: FeedLook = FeedLook.MESSAGES,
     counterLook: CounterLook = CounterLook.STEP,
-    messageFont: MessageFont = MessageFont.ROBOTO,
     isBouncy: Boolean = false,
     differences: Differences = Differences(),
     content: @Composable () -> Unit,
@@ -59,8 +53,7 @@ fun ZulixTheme(
         LocalZulixColors provides remember(isDark, feedLook, counterLook) {
             ZulixColors(if (isDark) DarkPalette else LightPalette, feedLook, counterLook)
         },
-        LocalMessageFont provides messageFont,
-        LocalMessageLine provides remember(messageFont, density) { messageFont.text.drawnLine(density) },
+        LocalMessageLine provides remember(density) { messageTextStyle.drawnLine(density) },
         LocalDifferences provides differences,
     ) {
         MaterialTheme(

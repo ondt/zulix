@@ -62,7 +62,7 @@ import dev.ondt.zulix.ui.home.Figure
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.opensHeld
 import dev.ondt.zulix.ui.person.sheet
-import dev.ondt.zulix.ui.theme.MessageFont
+import dev.ondt.zulix.ui.theme.messageTextStyle
 import java.text.Collator
 import java.time.Instant
 
@@ -98,7 +98,7 @@ internal fun ChannelSummary(channel: Channel) {
             if (channel.description.isNotBlank() && start.isNotEmpty()) {
                 InlineText(
                     start,
-                    style = MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface),
+                    style = messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     onLayout = { isCut = it.hasVisualOverflow },
@@ -173,7 +173,7 @@ private fun DescriptionSheet(channel: Channel, content: MessageContent?, onDismi
 /** A description in a sheet, with what's in it, or the plain [text] of it without that. */
 @Composable
 internal fun DescriptionText(text: String, content: MessageContent?) {
-    val style = MessageFont.ROBOTO.text.copy(color = MaterialTheme.colorScheme.onSurface)
+    val style = messageTextStyle.copy(color = MaterialTheme.colorScheme.onSurface)
     if (content == null) {
         Text(text, style = style)
     } else {
