@@ -3,13 +3,17 @@ package dev.ondt.zulix.ui.components
 import android.graphics.Rect
 import android.view.WindowManager.LayoutParams
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuGroup
@@ -27,12 +31,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -46,7 +52,14 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
@@ -88,18 +101,25 @@ class MenuAction(
  * off has a switch and leaves the menu open, to show the change. A menu that doesn't fit on the screen scrolls, and has no gaps
  * between its groups then, as Material says. An open keyboard stays open. With [isAbove], it's over the button if there's room.
  * One that [staysClear] never covers what it's for: where it would, it's lower and scrolls.
+ * Otherwise a key of the keyboard only closes it. One that [allowsTyping] stays open, and the key is for the field behind it.
  */
 @Composable
-fun AppMenu(isOpen: Boolean, onDismiss: () -> Unit, actions: List<MenuAction>, isAbove: Boolean = false, staysClear: Boolean = isAbove) =
-    MenuPopup(isOpen, onDismiss, if (isAbove) MenuAnchorPosition.Above else MenuAnchorPosition.Below, staysClear) { scrolls ->
-        val groups = if (scrolls) listOf(actions) else menuGroups(actions)
-        groups.forEachIndexed { place, group ->
-            if (place > 0) Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            MenuGroup(shapes = MenuDefaults.groupShape(place, groups.size)) {
-                group.forEachIndexed { index, action -> ActionItem(action, MenuDefaults.itemShape(index, group.size).shape, onDismiss) }
-            }
+fun AppMenu(
+    isOpen: Boolean,
+    onDismiss: () -> Unit,
+    actions: List<MenuAction>,
+    isAbove: Boolean = false,
+    staysClear: Boolean = isAbove,
+    allowsTyping: Boolean = false,
+) = MenuPopup(isOpen, onDismiss, if (isAbove) MenuAnchorPosition.Above else MenuAnchorPosition.Below, staysClear, allowsTyping) { scrolls ->
+    val groups = if (scrolls) listOf(actions) else menuGroups(actions)
+    groups.forEachIndexed { place, group ->
+        if (place > 0) Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+        MenuGroup(shapes = MenuDefaults.groupShape(place, groups.size)) {
+            group.forEachIndexed { index, action -> ActionItem(action, MenuDefaults.itemShape(index, group.size).shape, onDismiss) }
         }
     }
+}
 
 /** Two groups of a single action each are one, as a gap would only part what stands alone anyway. */
 private fun menuGroups(actions: List<MenuAction>): List<List<MenuAction>> {
@@ -205,6 +225,7 @@ private fun MenuPopup(
     onDismiss: () -> Unit,
     position: MenuAnchorPosition = MenuAnchorPosition.Below,
     staysClear: Boolean = false,
+    allowsTyping: Boolean = false,
     /** Gets whether it scrolls. */
     groups: @Composable ColumnScope.(scrolls: Boolean) -> Unit,
 ) {
@@ -224,13 +245,18 @@ private fun MenuPopup(
             },
         )
     }
+    if (allowsTyping && isOpen && !isShortWindow()) TapsAboveKeyboard(onDismiss)
     WhileShown {
         DropdownMenuPopup(
             isOpen && (!staysClear || room != null),
             onDismiss,
             popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(position),
             // Beside a keyboard on a phone on its side there's no room for a menu.
-            properties = if (isShortWindow()) MenuDefaults.DefaultMenuProperties else BesideKeyboard,
+            properties = when {
+                isShortWindow() -> MenuDefaults.DefaultMenuProperties
+                allowsTyping -> WhileTyping
+                else -> BesideKeyboard
+            },
         ) {
             // Opens at the end that's at the button.
             val scroll = rememberScrollState(if (position == MenuAnchorPosition.Above) Int.MAX_VALUE else 0)
@@ -249,6 +275,40 @@ private fun MenuPopup(
  * everything above it jumps down, and up again after the menu.
  */
 private val BesideKeyboard = PopupProperties(LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+
+/**
+ * Material's window takes every touch, also those on the keyboard, whose keys would only close it. This one leaves them to what's
+ * there, and [TapsAboveKeyboard] closes the menu.
+ */
+private val WhileTyping = PopupProperties(LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+
+/** Takes the touches on the app, down to the keyboard, so that they do nothing but close the menu. */
+@Composable
+private fun TapsAboveKeyboard(onDismiss: () -> Unit) {
+    val dismiss by rememberUpdatedState(onDismiss)
+    val view = LocalView.current
+    val seen = remember(view) { Rect().also(view::getWindowVisibleDisplayFrame) }
+    Popup(WindowCorner, properties = PopupProperties(focusable = false)) {
+        val size = with(LocalDensity.current) { DpSize(seen.width().toDp(), seen.height().toDp()) }
+        Box(
+            Modifier.size(size).pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown().consume()
+                    dismiss()
+                }
+            },
+        )
+    }
+}
+
+private object WindowCorner : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ) = IntOffset.Zero
+}
 
 /** The menu itself, for one that is part of the screen instead of opening over it. */
 @Composable

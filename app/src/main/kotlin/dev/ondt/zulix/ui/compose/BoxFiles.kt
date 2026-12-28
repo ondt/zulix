@@ -312,7 +312,7 @@ internal fun FileMenu(
             if (link == null && problem == null) R.drawable.ic_symbol_close else R.drawable.ic_symbol_delete,
         ) { message.remove(character) },
     )
-    AppMenu(isOpen = true, onDismiss, actions)
+    AppMenu(isOpen = true, onDismiss, actions, allowsTyping = true)
 }
 
 private fun ContentEnvironment.open(file: AttachedFile, url: String) {

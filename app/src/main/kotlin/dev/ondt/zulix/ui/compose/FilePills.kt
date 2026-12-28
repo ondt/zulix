@@ -234,8 +234,8 @@ private val PillEnd = 10.dp
 private class Dragged(val character: Char, val grip: Offset, val finger: Offset)
 
 /**
- * The files of [message], each where its character is in the text under them. A tap opens a file's menu, and holding it
- * drags it to another place, which a line shows.
+ * The files of [message], each where its character is in the text under them. A tap is for [onTap], which selects
+ * the file and opens its menu, and holding it drags it to another place, which a line shows.
  */
 @Composable
 internal fun FilePills(
@@ -245,7 +245,7 @@ internal fun FilePills(
     scroll: ScrollState,
     isEnabled: Boolean,
     openMenuOf: Char?,
-    onMenu: (Char?) -> Unit,
+    onTap: (Char) -> Unit,
     modifier: Modifier = Modifier,
     menu: @Composable (Char, AttachedFile) -> Unit,
 ) {
@@ -305,7 +305,7 @@ internal fun FilePills(
                                         true
                                     } == true
                                     interactions.tryEmit(if (isTap) PressInteraction.Release(press) else PressInteraction.Cancel(press))
-                                    if (isTap) onMenu(character)
+                                    if (isTap) onTap(character)
                                     if (isOver) return@awaitEachGesture
                                     val start = corner() ?: return@awaitEachGesture
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -327,7 +327,7 @@ internal fun FilePills(
                                 if (isEnabled) {
                                     customActions = actions
                                     onClick {
-                                        onMenu(character)
+                                        onTap(character)
                                         true
                                     }
                                 }
@@ -336,7 +336,7 @@ internal fun FilePills(
                     ) {
                         FilePill(
                             file,
-                            isMarked = message.marked == character || openMenuOf == character,
+                            isMarked = message.marked == character,
                             Modifier.padding(vertical = if (isAlone) 4.dp else 1.dp).fillMaxSize(),
                             interactions,
                         )
@@ -439,7 +439,10 @@ private fun MessageText.move(character: Char, place: FilePlace) {
 internal fun MessageText.moveByLine(character: Char, up: Boolean): (() -> Unit)? {
     val text = field.text.toString()
     val moved = moveFileByLine(text, text.indexOf(character).takeIf { it >= 0 } ?: return null, up) ?: return null
-    return { field.write(moved) }
+    return {
+        marked = null
+        field.write(moved)
+    }
 }
 
 /** What its menu has, for TalkBack to do without it. */

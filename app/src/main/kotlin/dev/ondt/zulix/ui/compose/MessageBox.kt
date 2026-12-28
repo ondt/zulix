@@ -46,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -74,6 +75,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -121,6 +123,7 @@ import dev.ondt.zulix.ui.InPartsWhileThere
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.AppIconButton
 import dev.ondt.zulix.ui.components.BackBeforeKeyboard
+import dev.ondt.zulix.ui.components.BackspaceInterceptor
 import dev.ondt.zulix.ui.components.DateTimePicker
 import dev.ondt.zulix.ui.components.LoadingSpinner
 import dev.ondt.zulix.ui.components.LocalKeyboardTurn
@@ -191,7 +194,7 @@ class MessageBoxUse(
  * emoji. It can also take the whole screen. The text field stays the same one in every size and behind the preview,
  * so that what's selected, the keyboard and what can be undone stay too.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun MessageBox(
     message: MessageText,
@@ -239,6 +242,8 @@ fun MessageBox(
     val roomAbove = remember { RoomAbove() }
     val scope = rememberCoroutineScope()
     var openMenuOf by remember { mutableStateOf<Char?>(null) }
+    // Typing goes on beside the menu, and may delete its file.
+    LaunchedEffect(message.marked) { if (message.marked != openMenuOf) openMenuOf = null }
     var renamed by remember { mutableStateOf<AttachedFile?>(null) }
     val waitsFor = whyNotSendable(message) ?: use.waitsFor
     val emojiNames = remember(suggestions, realm.customEmoji, suggestions.hasEmoji) { suggestions.emojiNames(realm) }
@@ -644,99 +649,122 @@ fun MessageBox(
             } else {
                 PaddingValues(vertical = TextPadding)
             }
+            val menuKeys = remember(message) {
+                BackspaceInterceptor(
+                    onBackspace = {
+                        val isForFile = openMenuOf != null && message.marked == openMenuOf
+                        if (isForFile) {
+                            message.backspace()
+                            onTyped(message.field.text.isBlank())
+                        }
+                        isForFile
+                    },
+                    takesKeys = true,
+                )
+            }
             ShowAddedFiles(message, { layout?.invoke() }, scroll)
             Box(propagateMinConstraints = true) {
                 CompositionLocalProvider(LocalClipboard provides remember(clipboard, message) { MessageClipboard(clipboard, message) }) {
-                    BasicTextField(
-                        text,
-                        Modifier.focusRequester(focus)
-                            // Something else wants to write in the message, such as an answer. What's typed must not go there unseen.
-                            .onFocusChanged { if (it.isFocused) state.finding = null }
-                            .contentReceiver(receiver)
-                            .beforeTap { message.marked = null }
-                            .backBeforeKeyboard(suggesting::close) { canSuggest && suggesting.shown != null }
-                            .onPreviewKeyEvent { event ->
-                                val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
-                                (isEnter && message.isEnterForPick(event.nativeKeyEvent.downTime)) ||
-                                    (canSuggest && suggesting.takeKey(event, isAboveField = !isExpanded, ::useEnter)) ||
-                                    text.takeKey(event, entersSend, ::use, ::send) { use.isReadOnly }
-                            }
-                            .semantics {
-                                contentDescription = use.label
-                                if (inText != null) stateDescription = inText
+                    InterceptPlatformTextInput(menuKeys) {
+                        BasicTextField(
+                            text,
+                            Modifier.focusRequester(focus)
+                                // Something else wants to write in the message, such as an answer. What's typed must not go there unseen.
+                                .onFocusChanged { if (it.isFocused) state.finding = null }
+                                .contentReceiver(receiver)
+                                .beforeTap { message.marked = null }
+                                .backBeforeKeyboard(suggesting::close) { canSuggest && suggesting.shown != null }
+                                .onPreviewKeyEvent { event ->
+                                    val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
+                                    (isEnter && message.isEnterForPick(event.nativeKeyEvent.downTime)) ||
+                                        (canSuggest && suggesting.takeKey(event, isAboveField = !isExpanded, ::useEnter)) ||
+                                        text.takeKey(event, entersSend, ::use, ::send) { use.isReadOnly }
+                                }
+                                .semantics {
+                                    contentDescription = use.label
+                                    if (inText != null) stateDescription = inText
+                                },
+                            readOnly = use.isReadOnly,
+                            inputTransformation = help,
+                            textStyle = typed,
+                            keyboardOptions = KeyboardOptions(
+                                KeyboardCapitalization.Sentences,
+                                imeAction = if (entersSend) ImeAction.Send else ImeAction.Default,
+                                showKeyboardOnFocus = !staysClosed,
+                            ),
+                            onKeyboardAction = { default ->
+                                if (!entersSend) {
+                                    default()
+                                } else if (!message.isEnterForPick() && !useEnter()) {
+                                    send()
+                                }
                             },
-                        readOnly = use.isReadOnly,
-                        inputTransformation = help,
-                        textStyle = typed,
-                        keyboardOptions = KeyboardOptions(
-                            KeyboardCapitalization.Sentences,
-                            imeAction = if (entersSend) ImeAction.Send else ImeAction.Default,
-                            showKeyboardOnFocus = !staysClosed,
-                        ),
-                        onKeyboardAction = { default ->
-                            if (!entersSend) {
-                                default()
-                            } else if (!message.isEnterForPick() && !useEnter()) {
-                                send()
-                            }
-                        },
-                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (isExpanded) Int.MAX_VALUE else MAX_LINES),
-                        onTextLayout = { result ->
-                            layout = result
-                            result()?.let {
-                                lines = it.lineCount
-                                width = it.layoutInput.constraints.maxWidth
-                            }
-                        },
-                        cursorBrush = cursorBrush(message.marked == null, if (left < 0) MaterialTheme.colorScheme.error else primary),
-                        outputTransformation = remember(message, primary, findingColor, selectionColor, emojiInText) {
-                            WrittenLook(message, primary, findingColor, selectionColor, emojiInText, { latestSizes }) { state.finding }
-                        },
-                        scrollState = scroll,
-                        decorator = { field ->
-                            Box(Modifier.padding(padding).markFinding(state.finding, { layout?.invoke() }, scroll)) {
-                                EmojiPictures(
-                                    message,
-                                    emojiInText,
-                                    state.finding,
-                                    sizes,
-                                    { layout?.invoke() },
-                                    scroll,
-                                    realm,
-                                    Modifier.matchParentSize(),
-                                )
-                                // A text only as wide as it needs would keep the cursor at its end over its last emoji.
-                                Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) { field() }
-                                FilePills(
-                                    message,
-                                    sizes,
-                                    { layout?.invoke() },
-                                    scroll,
-                                    isEnabled = !use.isReadOnly,
-                                    openMenuOf,
-                                    { openMenuOf = it },
-                                    Modifier.matchParentSize(),
-                                ) { character, file ->
-                                    FileMenu(
+                            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (isExpanded) Int.MAX_VALUE else MAX_LINES),
+                            onTextLayout = { result ->
+                                layout = result
+                                result()?.let {
+                                    lines = it.lineCount
+                                    width = it.layoutInput.constraints.maxWidth
+                                }
+                            },
+                            cursorBrush = cursorBrush(message.marked == null, if (left < 0) MaterialTheme.colorScheme.error else primary),
+                            outputTransformation = remember(message, primary, findingColor, selectionColor, emojiInText) {
+                                WrittenLook(message, primary, findingColor, selectionColor, emojiInText, { latestSizes }) { state.finding }
+                            },
+                            scrollState = scroll,
+                            decorator = { field ->
+                                Box(Modifier.padding(padding).markFinding(state.finding, { layout?.invoke() }, scroll)) {
+                                    EmojiPictures(
                                         message,
-                                        character,
-                                        file,
-                                        onDescribe = { renamed = file },
-                                        onRetry = { message.retry(listOf(file), realm.uploadLimit) },
-                                    ) { openMenuOf = null }
-                                }
-                                if (text.text.isEmpty() && state.finding?.field?.text.isNullOrEmpty()) {
-                                    Text(
-                                        if (isFinding) AnnotatedString(stringResource(R.string.emoji_find)) else use.placeholder,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = typed,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        emojiInText,
+                                        state.finding,
+                                        sizes,
+                                        { layout?.invoke() },
+                                        scroll,
+                                        realm,
+                                        Modifier.matchParentSize(),
                                     )
+                                    // A text only as wide as it needs would keep the cursor at its end over its last emoji.
+                                    Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) { field() }
+                                    FilePills(
+                                        message,
+                                        sizes,
+                                        { layout?.invoke() },
+                                        scroll,
+                                        isEnabled = !use.isReadOnly,
+                                        openMenuOf,
+                                        {
+                                            // As a tap in the text does. The next backspace is for the file.
+                                            stopFinding()
+                                            message.select(it)
+                                            openMenuOf = it
+                                        },
+                                        Modifier.matchParentSize(),
+                                    ) { character, file ->
+                                        FileMenu(
+                                            message,
+                                            character,
+                                            file,
+                                            onDescribe = { renamed = file },
+                                            onRetry = {
+                                                message.marked = null
+                                                message.retry(listOf(file), realm.uploadLimit)
+                                            },
+                                        ) { openMenuOf = null }
+                                    }
+                                    if (text.text.isEmpty() && state.finding?.field?.text.isNullOrEmpty()) {
+                                        Text(
+                                            if (isFinding) AnnotatedString(stringResource(R.string.emoji_find)) else use.placeholder,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = typed,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
-                            }
-                        },
-                    )
+                            },
+                        )
+                    }
                 }
                 state.finding?.let { finding ->
                     EmojiFindField(
@@ -871,7 +899,13 @@ fun MessageBox(
         }
     }
     renamed?.let { file ->
-        FileNameForm(file, { message.uploads.rename(file, it) }) { renamed = null }
+        FileNameForm(
+            file,
+            {
+                message.marked = null
+                message.uploads.rename(file, it)
+            },
+        ) { renamed = null }
     }
     state.form?.let { form ->
         WidgetFormSheet(

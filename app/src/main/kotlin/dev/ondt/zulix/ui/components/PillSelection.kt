@@ -37,7 +37,7 @@ import androidx.compose.ui.text.TextRange
  *
  * Unlike in the web app, removing one doesn't select the one before it, and typing goes on in the text.
  *
- * The files in a message work the same way, see [dev.ondt.zulix.ui.compose.selectsFile].
+ * The files in a message work the same way, see [dev.ondt.zulix.ui.compose.selectsFile]. A tap on one also opens its menu.
  */
 @Stable
 internal class PillSelection(private val text: TextFieldState, private val count: () -> Int, private val onRemove: (Int) -> Unit) :

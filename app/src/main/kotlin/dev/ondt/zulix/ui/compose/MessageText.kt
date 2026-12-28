@@ -70,7 +70,7 @@ class MessageText(
     internal var turn by mutableIntStateOf(0)
         private set
 
-    /** The selected file, which the next backspace removes. */
+    /** The selected file, which the next backspace removes. A tap selects it, and so does deleting up to it. */
     internal var marked by mutableStateOf<Char?>(null)
 
     /** Counts the times files were added. */
@@ -345,7 +345,15 @@ class MessageText(
         return field.selection.min > 0
     }
 
-    /** After a change that no key made. A file stays selected only with the cursor beside it, where deleting selected it. */
+    /** Selects the file with the cursor right behind it, as keyboards send no backspace from the start of the text. */
+    internal fun select(character: Char) {
+        val at = field.text.indexOf(character)
+        if (at < 0) return
+        marked = character
+        field.edit { selection = TextRange(at + 1) }
+    }
+
+    /** After a change that no key made. A file stays selected only with the cursor beside it, where selecting it left it. */
     internal fun dropStaleMark() {
         val at = marked?.let(field.text::indexOf) ?: return
         val cursor = field.selection
@@ -355,9 +363,12 @@ class MessageText(
     internal fun isFirst(character: Char) = field.text.startsWith(character) && isAloneOnLine(field.text, 0)
 
     /** Starts a line above the file that comes first. */
-    internal fun writeAbove() = field.edit {
-        replace(0, 0, "\n")
-        selection = TextRange.Zero
+    internal fun writeAbove() {
+        marked = null
+        field.edit {
+            replace(0, 0, "\n")
+            selection = TextRange.Zero
+        }
     }
 
     /**
@@ -390,6 +401,7 @@ class MessageText(
         val text = field.text.toString()
         val at = text.indexOf(character)
         if (at < 0) return
+        if (marked == character) marked = null
         val isLine = (at == 0 || text[at - 1] == '\n') && text.getOrNull(at + 1) == '\n'
         field.edit { replace(at, if (isLine) at + 2 else at + 1, "") }
     }
