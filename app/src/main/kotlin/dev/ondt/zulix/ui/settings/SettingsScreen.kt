@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.settings
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
@@ -58,6 +57,7 @@ import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.GroupRow
 import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.NoticeCard
 import dev.ondt.zulix.ui.components.PageTopBar
 import dev.ondt.zulix.ui.components.PartVisibility
 import dev.ondt.zulix.ui.components.UserPicture
@@ -333,27 +333,23 @@ private fun PushProblemCard(
     isRegistering: Boolean,
     onRetry: () -> Unit,
     onOpenAndroidSettings: () -> Unit,
-) = Group {
-    GroupRow(
-        // Beside the title: in the middle it would be next to the button.
-        verticalAlignment = Alignment.Top,
-        lead = { AppIcon(R.drawable.ic_symbol_notifications_off, tint = MaterialTheme.colorScheme.error) },
-        below = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    when (problem) {
-                        PushProblem.BLOCKED -> stringResource(R.string.settings_push_blocked)
-                        PushProblem.FAILED if obstacle == null -> stringResource(R.string.settings_push_error, error.orEmpty())
-                        PushProblem.FAILED, PushProblem.MISSING -> stringResource(obstacle ?: R.string.settings_push_missing)
-                    },
-                )
-                when (problem) {
-                    PushProblem.BLOCKED -> MainButton(stringResource(R.string.settings_open_android), onOpenAndroidSettings)
-                    PushProblem.FAILED, PushProblem.MISSING -> MainButton(stringResource(R.string.retry), onRetry, isBusy = isRegistering)
-                }
-            }
+) = NoticeCard(
+    stringResource(R.string.settings_push_title),
+    icon = { AppIcon(R.drawable.ic_symbol_notifications_off, tint = MaterialTheme.colorScheme.error) },
+    buttons = {
+        when (problem) {
+            PushProblem.BLOCKED -> MainButton(stringResource(R.string.settings_open_android), onOpenAndroidSettings)
+            PushProblem.FAILED, PushProblem.MISSING -> MainButton(stringResource(R.string.retry), onRetry, isBusy = isRegistering)
+        }
+    },
+) {
+    Text(
+        when (problem) {
+            PushProblem.BLOCKED -> stringResource(R.string.settings_push_blocked)
+            PushProblem.FAILED if obstacle == null -> stringResource(R.string.settings_push_error, error.orEmpty())
+            PushProblem.FAILED, PushProblem.MISSING -> stringResource(obstacle ?: R.string.settings_push_missing)
         },
-    ) { Text(stringResource(R.string.settings_push_title)) }
+    )
 }
 
 /** Whether Android lets Zulix show notifications, checked again each time the screen comes back. */

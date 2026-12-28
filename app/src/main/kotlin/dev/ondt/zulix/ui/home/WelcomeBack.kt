@@ -1,26 +1,13 @@
 package dev.ondt.zulix.ui.home
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.ondt.zulix.R
@@ -29,8 +16,8 @@ import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.ChoiceFile
 import dev.ondt.zulix.data.ChoiceStores
 import dev.ondt.zulix.data.SessionState
-import dev.ondt.zulix.ui.components.GroupMargin
-import dev.ondt.zulix.ui.components.TextAction
+import dev.ondt.zulix.ui.components.MainButton
+import dev.ondt.zulix.ui.components.NoticeCard
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -90,38 +77,16 @@ class WelcomeBack @Inject constructor(stores: ChoiceStores) {
 }
 
 /** At the top of the Inbox: see [WelcomeBack]. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun WelcomeBackCard(realm: RealmState, onMarkRead: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) = Card(
-    modifier.fillMaxWidth().padding(start = GroupMargin, end = GroupMargin, top = 4.dp, bottom = GroupMargin),
-    colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer),
+internal fun WelcomeBackCard(realm: RealmState, onMarkRead: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = NoticeCard(
+    stringResource(R.string.welcome_back),
+    modifier.padding(top = 4.dp),
+    onClose = onClose,
+    buttons = { MainButton(stringResource(R.string.inbox_mark_all_read), onMarkRead) },
 ) {
     val count = realm.unreads.ids.size
-    // The buttons have 4 dp of their own touch area below them.
-    Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 12.dp), Arrangement.spacedBy(4.dp)) {
-        Text(
-            stringResource(R.string.welcome_back),
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
-            // The server lists only the newest ones if there are very many.
-            pluralStringResource(
-                if (realm.oldUnreadsMissing) R.plurals.welcome_back_at_least else R.plurals.welcome_back_count,
-                count,
-                count,
-            ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        FlowRow(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            TextAction(stringResource(R.string.dismiss), onDismiss)
-            Button(onMarkRead, ButtonDefaults.shapes()) { Text(stringResource(R.string.inbox_mark_all_read)) }
-        }
-    }
+    // The server lists only the newest ones if there are very many.
+    Text(pluralStringResource(if (realm.oldUnreadsMissing) R.plurals.welcome_back_at_least else R.plurals.welcome_back_count, count, count))
 }
 
 /** Brings the card into view as it comes, but only as long as the list wasn't scrolled. Otherwise it's above what's being read. */
