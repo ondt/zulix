@@ -44,6 +44,8 @@ data class Message(
     val isMoved: Boolean = false,
     /** What the server made links of in its topic's name. Only filled in for the newest message of a topic in the lists. */
     val topicLinks: List<LinkedText> = emptyList(),
+    /** How often its content was edited since it was loaded, for a feed to show that it changes. */
+    val timesEdited: Int = 0,
 ) {
     val isRead get() = MessageFlag.READ in flags
     val isStarred get() = MessageFlag.STARRED in flags

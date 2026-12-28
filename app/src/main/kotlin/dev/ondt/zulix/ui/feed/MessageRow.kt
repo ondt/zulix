@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.feed
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -352,6 +354,7 @@ private fun MessageRowContent(
     val holdAreas = remember { HoldAreas() }
     val longPress = { (holdAreas.atPress() ?: onLongPress)() }
     val tapAreas = remember { TapAreas() }
+    val fade = Modifier.fadesInOnceEdited(message.timesEdited)
     Row(
         Modifier
             .fillMaxWidth()
@@ -403,11 +406,12 @@ private fun MessageRowContent(
                 hasRoomForStar = hasRoomForStar,
                 isBeingEdited = isBeingEdited && !isHidden,
                 onOpenSender = openPerson?.let { { it(message.senderId) } },
+                meModifier = fade,
             ) {
                 if (isHidden) {
                     HiddenMessage(Modifier.bodyTop())
                 } else if (!message.isMeMessage && !isContentHidden) {
-                    val top = (if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier).bodyTop()
+                    val top = (if (item.showSender) Modifier.padding(top = SenderToContent) else Modifier).bodyTop().then(fade)
                     CollapsibleMessage(isCollapsed, onExpand, background, top) {
                         if (length == null) {
                             MessageBody(message, onLongPress)
@@ -423,6 +427,22 @@ private fun MessageRowContent(
         }
     }
 }
+
+/**
+ * An edit that comes while the message shows fades in over a second, as in the web app (message_row.css .fade-in-message), but
+ * only the content does. Everything is in its place from the start.
+ */
+@Composable
+private fun Modifier.fadesInOnceEdited(times: Int): Modifier {
+    val timesAtFirst = remember { times }
+    if (times <= timesAtFirst) return this
+    // Invisible in the very frame in which the new content comes.
+    val alpha = remember(times) { Animatable(0f) }
+    LaunchedEffect(alpha) { alpha.animateTo(1f, tween(EDIT_FADE_TIME)) }
+    return graphicsLayer { this.alpha = alpha.value }
+}
+
+private const val EDIT_FADE_TIME = 1000
 
 /** For TalkBack, to which the whole message is one thing: the cards and groups that taps on its sender and mentions open, and the menus of what can be held. */
 @Composable
@@ -583,7 +603,8 @@ private fun MessageLayout(
     /** EDITED, MOVED or SAVING. */
     @StringRes notice: Int?,
     meMessage: MessageContent?,
-    meAlpha: Float = 1f,
+    /** For the text of a /me message. */
+    meModifier: Modifier = Modifier,
     statusEmoji: StatusEmoji? = null,
     noticeActions: EditNoticeActions? = null,
     /** Leaves the room beside the text that the star takes in a message without a sender line. */
@@ -627,7 +648,7 @@ private fun MessageLayout(
                     Row(if (meMessage != null) Modifier.padding(top = meMessageTop()).bodyTop() else Modifier) {
                         if (meMessage != null) {
                             MeLine(notice, noticeActions, Modifier.weight(1f).alignByBaseline()) {
-                                Box(Modifier.alpha(meAlpha)) { MessageContentView(meMessage.withoutMeCommand(name)) }
+                                Box(meModifier) { MessageContentView(meMessage.withoutMeCommand(name)) }
                             }
                         } else {
                             // The name gets what the rest leaves, down to nothing: the picture opens the person's card too.
@@ -785,7 +806,7 @@ fun OutgoingRow(
         val meMessage = if (message.isMeMessage) MessageContent(listOf(Block.Paragraph(listOf(Inline.Text(message.content))))) else null
         MessageLayout(
             item.showSender, self?.name.orEmpty(), self?.avatarUrl, isBot = false, time = "", isStarred = false,
-            notice = null, meMessage, alpha, statusEmoji,
+            notice = null, meMessage, meModifier = Modifier.alpha(alpha), statusEmoji = statusEmoji,
         ) {
             if (meMessage == null) {
                 Text(message.content, Modifier.padding(top = if (item.showSender) SenderToContent else 0.dp).alpha(alpha))

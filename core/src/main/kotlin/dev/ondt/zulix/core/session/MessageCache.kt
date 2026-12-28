@@ -191,6 +191,7 @@ internal fun Message.reduce(event: Event): Message? = when (event) {
                 // An edit changes the mentions; read and starred stay as they are.
                 val kept = flags.filter { MessageFlags.bit(it)?.let { bit -> bit and MessageFlags.FROM_CONTENT == 0 } ?: true }
                 updated = updated.copy(
+                    timesEdited = timesEdited + 1,
                     flags = kept.toSet() + event.flags.filter {
                         MessageFlags.bit(it)?.let { bit -> bit and MessageFlags.FROM_CONTENT != 0 } == true
                     },
