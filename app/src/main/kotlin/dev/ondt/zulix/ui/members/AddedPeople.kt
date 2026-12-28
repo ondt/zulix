@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.members
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -69,6 +70,10 @@ class AddedPeople(private val selfUserId: Int, private val first: List<Added>, s
     internal var people by mutableStateOf<List<Choice<AddedPerson>>?>(null)
         private set
 
+    /** How many more it would be, who are in it already. */
+    var alreadyIn by mutableIntStateOf(0)
+        private set
+
     val hasChanged: Boolean get() = added != first
 
     /** Whether some of them aren't known yet. */
@@ -125,7 +130,12 @@ class AddedPeople(private val selfUserId: Int, private val first: List<Added>, s
         states.filterNotNull().distinctUntilChanged { old, new -> old.users === new.users && old.userGroups === new.userGroups },
         present,
     ) { _, realm, present -> realm to present }.collectLatest { (realm, present) ->
-        people = withContext(Dispatchers.Default) { people(realm, present).map { Choice(it, it.user.name.folded()) } }
+        val (new, old) = withContext(Dispatchers.Default) {
+            val all = people(realm)
+            all.filter { it.user.id !in present }.map { Choice(it, it.user.name.folded()) } to all.count { it.user.id in present }
+        }
+        people = new
+        alreadyIn = old
     }
 
     /** Asks for the subscribers of [channel], unless they're known. */

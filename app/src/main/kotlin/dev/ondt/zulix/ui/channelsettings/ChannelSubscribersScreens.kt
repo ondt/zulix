@@ -123,7 +123,13 @@ fun AddSubscribersScreen(
                 realm,
                 choices,
                 stringResource(R.string.new_channel_add),
-                { count -> if (people.added.isEmpty()) null else stringResource(R.string.invite_chosen, count) },
+                { count ->
+                    when {
+                        people.added.isEmpty() -> null
+                        people.alreadyIn == 0 -> stringResource(R.string.invite_chosen, count)
+                        else -> stringResource(R.string.channel_chosen_and_subscribed, count, people.alreadyIn)
+                    }
+                },
                 viewModel::add,
                 viewModel::retry,
                 Modifier.weight(1f),

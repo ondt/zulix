@@ -890,6 +890,7 @@
     <!-- "3 of 24 subscribers", while they're filtered. -->
     <string name="members_matching"><xliff:g id="shown">%1$d</xliff:g> of <xliff:g id="all">%2$s</xliff:g></string>
     <string name="channel_add_subscribers">Add subscribers</string>
+    <string name="channel_chosen_and_subscribed"><xliff:g id="count">%1$d</xliff:g> selected, <xliff:g id="subscribed">%2$d</xliff:g> already subscribed</string>
     <string name="channel_add_subscribers_action">Add</string>
     <string name="channel_tell_new_subscribers">Send notification message to newly subscribed users</string>
     <string name="channel_add_nobody">Select at least one person, group or channel.</string>
