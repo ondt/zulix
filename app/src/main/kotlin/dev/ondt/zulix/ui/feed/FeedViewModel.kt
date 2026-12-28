@@ -561,8 +561,8 @@ class FeedViewModel @AssistedInject constructor(
      * by now, so that it's never at another place than if it opened only as it shows.
      */
     suspend fun followFirstUnread() {
-        val channel = (narrow as? Narrow.InChannel)?.channelId ?: return
-        session.state.filterNotNull().map { it.unreads.firstIn(channel) to it.oldUnreadsMissing }.distinctUntilChanged()
+        val channel = narrow as? Narrow.InChannel ?: return
+        session.state.filterNotNull().map { it.firstUnreadIn(channel) to it.oldUnreadsMissing }.distinctUntilChanged()
             .collectLatest { (first, isIncomplete) ->
                 // Messages are often read or sent several at a time.
                 delay(UNTIL_SETTLED)

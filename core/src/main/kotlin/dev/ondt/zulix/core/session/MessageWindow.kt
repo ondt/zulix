@@ -8,6 +8,7 @@ import dev.ondt.zulix.core.model.MessageFlag
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.store.Change
 import dev.ondt.zulix.core.store.LIVE
+import dev.ondt.zulix.core.store.MessageFlags
 import dev.ondt.zulix.core.store.NarrowKey
 import dev.ondt.zulix.core.store.RowFilter
 import dev.ondt.zulix.core.store.Span
@@ -22,6 +23,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -67,6 +69,8 @@ data class FeedState(
     val error: Throwable? = null,
     /** Whether [error] is about messages newer than what shows, not older ones. */
     val isErrorNewer: Boolean = false,
+    /** Whether there are messages, but all of those found so far are left out because you muted them. Only without [messages]. */
+    val hidesMuted: Boolean = false,
     /** Where the words searched for are in the topics of [messages], by message. */
     val topicMatches: Map<Long, List<IntRange>> = emptyMap(),
 ) {
@@ -112,6 +116,9 @@ class MessageWindow internal constructor(
     // Everything below is only touched on session.confined.
     private var lo = 0L
     private var hi = -1L
+
+    /** As of [FeedState.hidesMuted]. */
+    private var hidesMuted = false
 
     /** What's shown, by ID. */
     private var ids: List<Long> = emptyList()
@@ -178,6 +185,7 @@ class MessageWindow internal constructor(
                         publish()
                     }
                 }
+                launch { followMuting() }
                 startOpening()
                 awaitCancellation()
             } finally {
@@ -193,6 +201,12 @@ class MessageWindow internal constructor(
             }
         }
     }
+
+    /** Reads again once you mute or unmute something, as that changes what [RealmState.leavesOut] says. */
+    private suspend fun followMuting() =
+        session.state.filterNotNull().distinctUntilChanged { old, new -> new.mutesAs(old) }.drop(1).collect {
+            if (opened) requeryLater()
+        }
 
     private val isSticky get() = narrow == Narrow.Starred || narrow == Narrow.Mentions || narrow == Narrow.Reactions
 
@@ -282,7 +296,7 @@ class MessageWindow internal constructor(
         val found = when (val narrow = narrow) {
             is Narrow.InConversation -> unreads.ids(narrow.conversation).minOrNull()
 
-            is Narrow.InChannel -> unreads.firstIn(narrow.channelId)
+            is Narrow.InChannel -> realm.firstUnreadIn(narrow)
 
             Narrow.Mentions -> unreads.mentions.minOrNull()
 
@@ -451,8 +465,9 @@ class MessageWindow internal constructor(
             }
             lo = found.bound ?: span.first
             requery()
-            publish { it.copy(isLoadingOlder = false, error = null) }
-            prefetchNearEdge()
+            val goesOn = goesOnWhileEmpty()
+            publish { it.copy(isLoadingOlder = goesOn, error = null) }
+            if (goesOn) loadOlder() else prefetchNearEdge()
             return@launch
         }
         if (isSaved) {
@@ -470,8 +485,14 @@ class MessageWindow internal constructor(
             }
         }
         _state.update { it.copy(isLoadingOlder = true, error = null) }
-        fetchServer(Fetch.OLDER, Anchor.At(lo), PAGE, 0, includeAnchor = false)
+        fetchServer(Fetch.OLDER, Anchor.At(lo), if (ids.isEmpty()) EMPTY_PAGE else PAGE, 0, includeAnchor = false)
     }
+
+    /**
+     * Whether older messages load without being asked for, as everything found so far is muted: a feed with nothing in it can't be
+     * scrolled to its edge.
+     */
+    private fun goesOnWhileEmpty() = ids.isEmpty() && lo > 0 && hi >= lo && session.state.value?.leavesAnyOut(narrow) == true
 
     override fun loadNewer(): Job = scope.launch(session.confined) {
         val state = _state.value
@@ -620,7 +641,9 @@ class MessageWindow internal constructor(
             // One op per batch, so that writes go on in between.
             val (batch, muted) = session.store.readAt {
                 val batch = ids(filter, first, last, descending, COMBINED_BATCH)
-                batch to get(batch).filter { realm.leavesOut(it.conversation, narrow) }.mapTo(HashSet()) { it.id }
+                batch to get(batch).filter {
+                    realm.leavesOut(it.conversation, narrow, it.flags and MessageFlags.MENTIONS != 0)
+                }.mapTo(HashSet()) { it.id }
             }.first
             for (id in batch) {
                 if (id in muted) continue
@@ -724,16 +747,17 @@ class MessageWindow internal constructor(
                 requery()
                 opened = true
                 retriedInShortTrouble = false
+                val goesOn = goesOnWhileEmpty()
                 publish {
                     it.copy(
                         isLoaded = true,
-                        isLoadingOlder = false,
+                        isLoadingOlder = goesOn,
                         isLoadingNewer = false,
                         initialAnchor = if (kind == Fetch.INITIAL) openingAfterFetch(returned) else it.initialAnchor,
                     )
                 }
                 if (fetch == self) fetch = null
-                prefetchNearEdge()
+                if (goesOn) loadOlder() else prefetchNearEdge()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -812,8 +836,13 @@ class MessageWindow internal constructor(
             session.loadIntoCache(found)
             arrived.values.removeAll { it <= seq }
             val shown = found.filter { id -> session.cache[id]?.let { realm.shows(it, narrow) } == true }.toHashSet()
-            if (isSticky) ids.filterTo(shown) { it in session.cache && it in lo..hi }
+            if (isSticky) {
+                ids.filterTo(shown) { id ->
+                    id in lo..hi && session.cache[id]?.let { !realm.leavesOut(it.conversation, narrow, it.isMentioned) } == true
+                }
+            }
             shown += arrived.keys
+            hidesMuted = shown.isEmpty() && found.isNotEmpty()
             ids = shown.sorted()
             holdShown()
         } finally {
@@ -1042,6 +1071,7 @@ class MessageWindow internal constructor(
         _state.update {
             change(it).copy(
                 messages = messages,
+                hidesMuted = hidesMuted && messages.isEmpty(),
                 newestTopic = newestTopic,
                 hasOldest = lo <= 0 && hi >= lo,
                 hasNewest = hasNewest,
@@ -1058,13 +1088,16 @@ class MessageWindow internal constructor(
         const val AFTER = 100
         const val PAGE = 100
 
+        /** Where all that came so far is muted, so that a long run of such messages takes few requests. */
+        const val EMPTY_PAGE = 1000
+
         /** How near the edge of what's known the next page is fetched ahead. */
         const val PREFETCH_MARGIN = 50
 
         /** How long opening waits for the first events of a run before going by what's saved. */
         val CURRENT_WAIT = 2.seconds
 
-        /** How many rows the combined feed reads at a time, muted ones included. */
+        /** How many rows a feed that leaves out what's muted reads at a time, those included. */
         const val COMBINED_BATCH = 200
     }
 }

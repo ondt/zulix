@@ -223,7 +223,17 @@ internal fun RealmState.unreadIn(narrow: Narrow): Sequence<Long> = when (narrow)
 internal fun RealmState.unreadShownIn(narrow: Narrow): Sequence<Long> = when (narrow) {
     Narrow.Mentions -> unreads.mentions.asSequence().filter { id -> unreads.conversationOf(id)?.let { !leavesOut(it, narrow) } == true }
     Narrow.Starred -> starred.asSequence().filter { it in unreads }
-    else -> unreads.byConversation.keys.asSequence().filter { showsAllOf(it, narrow) }.flatMap(unreads::ids)
+
+    else -> unreads.byConversation.keys.asSequence().flatMap { conversation ->
+        when {
+            showsAllOf(conversation, narrow) -> unreads.ids(conversation)
+
+            // Of a muted topic, the feed of its channel has only what mentions you.
+            showsMentionsOf(conversation, narrow) -> unreads.ids(conversation).filter { it in unreads.mentions }
+
+            else -> emptyList()
+        }
+    }
 }
 
 /** Reading a conversation changes what's unread several times in a row. */

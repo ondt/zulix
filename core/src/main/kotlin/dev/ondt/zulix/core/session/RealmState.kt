@@ -210,20 +210,31 @@ data class RealmState(
     }
 
     /** Whether a live message should appear in a feed. */
-    fun shows(message: Message, narrow: Narrow): Boolean = narrow.contains(message) && !leavesOut(message.conversation, narrow) &&
+    fun shows(message: Message, narrow: Narrow): Boolean = narrow.contains(message) &&
+        !leavesOut(message.conversation, narrow, message.isMentioned) &&
         (narrow != Narrow.Reactions || message.senderId == selfUserId) && (narrow !is Narrow.Search || mayFind(message, narrow.search))
 
     /**
-     * Whether a feed leaves [conversation] out because you muted it: the combined feed any, and the
-     * others of several conversations those with nobody but people you muted (filter.ts
-     * excludes_muted_users). Starred messages and what one person sent stay. What a search leaves
-     * out depends on the message, see [mayFind].
+     * Whether a feed leaves [conversation] out because you muted it: the combined feed any. A channel's feed, your messages with
+     * reactions and what one person sent leave out topics that are muted themselves, and not only with their channel, except for
+     * messages that mention you, for which [isMentioned] is true (filter.ts excludes_muted_topics, message_list_data.ts
+     * messages_filtered_for_topic_mutes). Feeds of several conversations leave out those with nobody but people you muted
+     * (filter.ts excludes_muted_users), but not what one person sent. Starred messages all stay. What a search leaves
+     * out depends on more of the message, see [mayFind].
      */
-    fun leavesOut(conversation: Conversation, narrow: Narrow): Boolean = when (narrow) {
+    fun leavesOut(conversation: Conversation, narrow: Narrow, isMentioned: Boolean = false): Boolean = when (narrow) {
         Narrow.CombinedFeed -> isMuted(conversation)
-        Narrow.Mentions, Narrow.AllDirect, Narrow.Reactions -> conversation is Conversation.Direct && isMuted(conversation)
+        Narrow.Mentions, Narrow.AllDirect -> conversation is Conversation.Direct && isMuted(conversation)
+        Narrow.Reactions -> if (conversation is Conversation.Topic) isMutedItself(conversation) && !isMentioned else isMuted(conversation)
+        is Narrow.InChannel, is Narrow.SentBy -> conversation is Conversation.Topic && isMutedItself(conversation) && !isMentioned
         else -> false
     }
+
+    private fun isMutedItself(topic: Conversation.Topic) = visibility(topic) == TopicVisibility.MUTED
+
+    /** Whether [other] mutes the same as this, so that [leavesOut] is the same too. */
+    internal fun mutesAs(other: RealmState) =
+        topicVisibility === other.topicVisibility && mutedUserIds === other.mutedUserIds && channels === other.channels
 
     /** Whether a feed shows whatever is written to [conversation]. False where that depends on more than the conversation. */
     fun showsAllOf(conversation: Conversation, narrow: Narrow): Boolean = !leavesOut(conversation, narrow) && when (narrow) {
@@ -234,12 +245,28 @@ data class RealmState(
         else -> false
     }
 
+    /** Whether a channel's feed shows what mentions you in [conversation], also where [showsAllOf] is false. */
+    fun showsMentionsOf(conversation: Conversation, narrow: Narrow): Boolean =
+        narrow is Narrow.InChannel && (conversation as? Conversation.Topic)?.channelId == narrow.channelId
+
     /** Whether [leavesOut] may be true for any conversation. */
     fun leavesAnyOut(narrow: Narrow): Boolean = when (narrow) {
         Narrow.CombinedFeed -> true
-        Narrow.Mentions, Narrow.AllDirect, Narrow.Reactions -> mutedUserIds.isNotEmpty()
+        Narrow.Mentions, Narrow.AllDirect -> mutedUserIds.isNotEmpty()
+        Narrow.Reactions -> mutedUserIds.isNotEmpty() || TopicVisibility.MUTED in topicVisibility.values
+        is Narrow.SentBy -> TopicVisibility.MUTED in topicVisibility.values
+        is Narrow.InChannel -> topicVisibility.any { (topic, own) -> own == TopicVisibility.MUTED && topic.channelId == narrow.channelId }
         else -> false
     }
+
+    /**
+     * The oldest unread message that the feed of a channel shows, or null if there's none among those known
+     * ([oldUnreadsMissing]).
+     */
+    fun firstUnreadIn(narrow: Narrow.InChannel): Long? = unreads.byConversation.asSequence()
+        .filter { (conversation, _) -> (conversation as? Conversation.Topic)?.channelId == narrow.channelId }
+        .flatMap { (conversation, ids) -> ids.asSequence().filter { !leavesOut(conversation, narrow, it in unreads.mentions) } }
+        .minOrNull()
 
     /** Your set of emoji pictures, or the first the server offers if it no longer has yours. */
     val emojiset: Emojiset

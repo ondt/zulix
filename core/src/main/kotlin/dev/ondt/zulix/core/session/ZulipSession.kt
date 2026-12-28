@@ -2128,7 +2128,7 @@ class ZulipSession(
         if (narrow is Narrow.Search) return SearchWindow(this, narrow, anchor.takeIf { it != Anchor.FirstUnread }, scope)
         val prepared = if (anchor == Anchor.FirstUnread && awaitShown == null) claimPrepared(narrow, scope) else null
         val mayShowLast = anchor == Anchor.FirstUnread && awaitShown == null && isNewestTrusted(narrow)
-        val page = if (mayShowLast) synchronized(pages) { pages[narrow] } else null
+        val page = if (mayShowLast) synchronized(pages) { pages[narrow] }?.takeIf { isStillShown(narrow, it) } else null
         val window = prepared ?: MessageWindow(this, narrow, anchor, scope, page?.let(::reopened), awaitShown = awaitShown)
         if (narrow is Narrow.InConversation) {
             if (awaitShown == null) {
@@ -2190,6 +2190,12 @@ class ZulipSession(
     private fun isNewestTrusted(narrow: Narrow): Boolean {
         val realm = _state.value ?: return false
         return (isStoreCurrent || showsSaved) && store.trusted(narrow, realm).find(LIVE) != null
+    }
+
+    /** Whether nothing of a page shown before was muted since. */
+    private fun isStillShown(narrow: Narrow, page: FeedState): Boolean {
+        val realm = _state.value ?: return true
+        return !realm.leavesAnyOut(narrow) || page.messages.none { realm.leavesOut(it.conversation, narrow, it.isMentioned) }
     }
 
     /** A page shown before, opening at the first message unread by now. */
@@ -2521,7 +2527,7 @@ class ZulipSession(
 
     private suspend fun savedSince(narrow: Narrow, start: Instant, realm: RealmState): Long? {
         // It leaves out what's muted, which the store doesn't tell apart.
-        if (narrow == Narrow.CombinedFeed) return null
+        if (realm.leavesAnyOut(narrow)) return null
         val spans = store.trusted(narrow, realm).list
         val filter = RowFilter.of(narrow, realm.selfUserId)
         return try {
