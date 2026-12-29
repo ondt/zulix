@@ -12,16 +12,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,7 @@ import dev.ondt.zulix.core.content.sendsLoginTo
 import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.DownloadProgress
 import dev.ondt.zulix.data.LocalDebugOptions
+import dev.ondt.zulix.ui.components.CenteredLoadingIndicator
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.content.file
 import dev.ondt.zulix.ui.home.loadingSemantics
@@ -91,7 +93,7 @@ internal fun ImagePage(
     url: String,
     /** The feed's small picture, shown until the full one is loaded. */
     thumbnail: String?,
-    /** Whether to load the full picture yet: once it's asked for, it goes on loading. */
+    /** Whether to load the full picture now. A download under way ends with it, unless it's almost done. */
     loadsFull: Boolean,
     /** Whether the pager rests at it, rather than at another page or on the way from here to one. */
     isSettled: Boolean,
@@ -116,8 +118,9 @@ internal fun ImagePage(
     val context = LocalPlatformContext.current
     val description = title.ifEmpty { stringResource(R.string.image) }
     var wantsFull by remember(url) { mutableStateOf(loadsFull) }
-    LaunchedEffect(loadsFull) { if (loadsFull) wantsFull = true }
-    val request = remember(url, placeholder, thumbnail, wantsFull) {
+    // How often it was tried again after a failure, by hand or as the connection came back.
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    val request = remember(url, placeholder, thumbnail, wantsFull, attempt) {
         if (!wantsFull) return@remember null
         ImageRequest.Builder(context).data(url).apply {
             placeholder?.let { placeholderMemoryCacheKey(it) }
@@ -126,12 +129,23 @@ internal fun ImagePage(
         }.build()
     }
     var state by remember(request) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
-    val thumbnailRequest = remember(thumbnail) {
+    val thumbnailRequest = remember(thumbnail, attempt) {
         thumbnail?.let { ImageRequest.Builder(context).data(it).crossfade(false).build() }
     }
     var thumbnailState by remember(thumbnailRequest) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
     val full = (state as? AsyncImagePainter.State.Success)?.result
+    LaunchedEffect(url, isWaiting) {
+        if (!isWaiting && (state is AsyncImagePainter.State.Error || thumbnailState is AsyncImagePainter.State.Error)) attempt++
+    }
     val hasFull = full != null
+    val bytes by remember(url) { DownloadProgress.watch(url) }.collectAsState(null)
+    LaunchedEffect(loadsFull) {
+        if (loadsFull) {
+            wantsFull = true
+        } else if (!hasFull && bytes?.isAlmostDone != true) {
+            wantsFull = false
+        }
+    }
     val sharp = rememberSharpPicture(url, full, zoom, place, isSettled)
     val hasThumbnail = thumbnailState is AsyncImagePainter.State.Success
     // Until the picture's own size is known, the small picture's, the one it grows from, then the whole room.
@@ -167,45 +181,48 @@ internal fun ImagePage(
             onDoubleTap = { onAnimateZoom(latest.toggled(room.toSize(), picture, it - place.origin)) },
             notice = { noticeRoom.value },
         ) {
-            if (thumbnailRequest != null && !hasFull) {
-                AsyncImage(
-                    model = thumbnailRequest,
-                    contentDescription = null,
-                    contentScale = WholePixelFit,
-                    onState = { thumbnailState = it },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            if (request != null) {
-                AsyncImage(
-                    model = request,
-                    contentDescription = null,
-                    contentScale = WholePixelFit,
-                    onState = {
-                        state = it
-                        if (it is AsyncImagePainter.State.Success) it.result.memoryCacheKey?.let(onPicture)
-                    },
-                    modifier = Modifier.fillMaxSize().drawWithContent {
-                        // Scaled far down, as on the way into the message, the sharp one would flicker.
-                        val isShrinking = morph?.isRunning == true
-                        if (sharp == null || zoom.scale <= Zoom.MIN || isShrinking) return@drawWithContent drawContent()
-                        // Exactly where the picture it replaces is drawn, rounded as Coil does: half
-                        // a pixel here is 8 at the largest zoom.
-                        val fitted = fit(intrinsic, size).size
-                        val at = Alignment.Center.align(fitted.roundToIntSize(), size.roundToIntSize(), layoutDirection)
-                        when (sharp) {
-                            is Sharp.Whole -> translate(at.x.toFloat(), at.y.toFloat()) { with(sharp.painter) { draw(fitted) } }
+            // Coil takes the same request again for the one that failed.
+            key(attempt) {
+                if (thumbnailRequest != null && !hasFull) {
+                    AsyncImage(
+                        model = thumbnailRequest,
+                        contentDescription = null,
+                        contentScale = WholePixelFit,
+                        onState = { thumbnailState = it },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (request != null) {
+                    AsyncImage(
+                        model = request,
+                        contentDescription = null,
+                        contentScale = WholePixelFit,
+                        onState = {
+                            state = it
+                            if (it is AsyncImagePainter.State.Success) it.result.memoryCacheKey?.let(onPicture)
+                        },
+                        modifier = Modifier.fillMaxSize().drawWithContent {
+                            // Scaled far down, as on the way into the message, the sharp one would flicker.
+                            val isShrinking = morph?.isRunning == true
+                            if (sharp == null || zoom.scale <= Zoom.MIN || isShrinking) return@drawWithContent drawContent()
+                            // Exactly where the picture it replaces is drawn, rounded as Coil does: half
+                            // a pixel here is 8 at the largest zoom.
+                            val fitted = fit(intrinsic, size).size
+                            val at = Alignment.Center.align(fitted.roundToIntSize(), size.roundToIntSize(), layoutDirection)
+                            when (sharp) {
+                                is Sharp.Whole -> translate(at.x.toFloat(), at.y.toFloat()) { with(sharp.painter) { draw(fitted) } }
 
-                            is Sharp.Part -> translate(at.x.toFloat(), at.y.toFloat()) {
-                                with(sharp.part) {
-                                    drawOver(fitted) {
-                                        translate(-at.x.toFloat(), -at.y.toFloat()) { this@drawWithContent.drawContent() }
+                                is Sharp.Part -> translate(at.x.toFloat(), at.y.toFloat()) {
+                                    with(sharp.part) {
+                                        drawOver(fitted) {
+                                            translate(-at.x.toFloat(), -at.y.toFloat()) { this@drawWithContent.drawContent() }
+                                        }
                                     }
                                 }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             }
         }
         // Something to see: the full picture, the small one, or the message's while loading.
@@ -222,7 +239,6 @@ internal fun ImagePage(
             delay(STATUS_DELAY_MILLIS)
             isLate = true
         }
-        val bytes by remember(url) { DownloadProgress.watch(url) }.collectAsState(null)
         val isMoving = morph?.isRunning == true
         when {
             error != null && !isDrawn -> Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -241,7 +257,10 @@ internal fun ImagePage(
                         textAlign = TextAlign.Center,
                     )
                     // These say all there is to say; the status and path only for the unexpected.
-                    if (refusal == null) FailureCause(remember(error) { failureCause(error) })
+                    if (refusal == null) {
+                        FailureCause(remember(error) { failureCause(error) })
+                        TextButton({ attempt++ }) { Text(stringResource(R.string.retry), color = OnPicture.text) }
+                    }
                 }
             }
 
@@ -262,7 +281,8 @@ internal fun ImagePage(
             hasFull -> {}
 
             else -> {
-                if (!isDrawn) Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = OnPicture.text) }
+                val isLoading = !isDrawn && !isMoving
+                if (isLoading) Box(Modifier.fillMaxSize(), Alignment.Center) { CenteredLoadingIndicator(color = OnPicture.text) }
                 if (request != null && (!isDrawn || isLate) && !isMoving) {
                     StatusLine(frame) {
                         Text(
@@ -282,6 +302,9 @@ internal fun ImagePage(
         }
     }
 }
+
+/** Whether a page that's left lets the download end rather than having all of it again later. */
+private val DownloadProgress.Bytes.isAlmostDone get() = total != null && received >= 0.8f * total
 
 /** What a zoomed page shows in more detail than the picture fitted to the screen: all of it, or a part. */
 private sealed interface Sharp {

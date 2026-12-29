@@ -1,14 +1,17 @@
 package dev.ondt.zulix.ui.media
 
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Message
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.FeedState
+import dev.ondt.zulix.core.session.MediaMessages
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.push.ShortcutOwner
 import dev.ondt.zulix.ui.Screen
@@ -19,14 +22,17 @@ import dev.ondt.zulix.ui.feed.OpenFeeds
 import dev.ondt.zulix.ui.feed.ViewedMedia
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.util.TreeMap
-import kotlin.time.Duration.Companion.seconds
 
 /** Whether there may be more images and videos past one end of the gallery. */
 enum class GalleryEnd {
@@ -44,14 +50,9 @@ enum class GalleryEnd {
 data class Gallery(val messages: List<Message>, val older: GalleryEnd, val newer: GalleryEnd)
 
 /**
- * The media viewer's view of the feed it was opened from ([OpenFeeds]): the images and
- * videos of the feed's loaded messages, which grow as its window does. Near an end, the feed pages there as
- * scrolling would. Where paging finds no more, the server is asked for the next message
- * with one ([FeedViewModel.nextWithMedia]), and the feed is opened again there if paging doesn't reach it at
- * once. So the gallery may hold those of what several windows showed; it's contiguous all
- * the same, as the server said there's none in between. Where you swipe to one whose
- * message the window doesn't show, the feed is opened again there, so that it's there
- * when you go back.
+ * The media viewer's view of the feed it was opened from ([OpenFeeds]): the images and videos of the feed's loaded messages, and past
+ * those what [MediaMessages] finds, well before you get there. The feed itself isn't paged along. Where you stop at an item whose
+ * message its window doesn't show, it's opened again there, so that it's there when you go back.
  */
 @HiltViewModel(assistedFactory = MediaViewerViewModel.Factory::class)
 class MediaViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.MediaViewer, shown: ShownLogin, openFeeds: OpenFeeds) :
@@ -69,7 +70,7 @@ class MediaViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
     /** The messages with images or videos seen in the feed's windows, by ID, without those the feed hides. */
     private val known = TreeMap<Long, Message>()
 
-    /** From here to [newerBound], every message with an image or video is in [known], or in the window opening there. */
+    /** From here to [newerBound], every message with an image or video is in [known]. */
     private var olderBound = Long.MAX_VALUE
     private var newerBound = Long.MIN_VALUE
     private var older = GalleryEnd.MORE
@@ -87,6 +88,7 @@ class MediaViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
         if (feed != null) {
             feed.focus = null
             take(feed.window.value)
+            screen.media.firstNotNullOfOrNull { it.messageId }?.let { feed.media.open(feed.currentNarrow, it) }
             viewModelScope.launch { feed.window.collect(::take) }
             // Keeps the feed's own state current under the viewer, so that it shows the window
             // it has by then from the first frame when it comes back.
@@ -133,70 +135,83 @@ class MediaViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
         publish()
     }
 
-    private fun edgeMedia(older: Boolean): Long? = if (known.isEmpty()) {
-        null
-    } else if (older) {
-        known.firstKey()
-    } else {
-        known.lastKey()
+    /** What the viewer needs past each end of the gallery ([keepAhead]). */
+    data class Need(
+        /** Whether there are to be more items before the first and after the last. */
+        val before: Boolean,
+        val after: Boolean,
+        /** Whether the filmstrip or the pages were moved, or the end is next. Until then, the server is asked only once for each end. */
+        val isUrgentBefore: Boolean,
+        val isUrgentAfter: Boolean,
+    ) {
+        companion object {
+            val None = Need(before = false, after = false, isUrgentBefore = false, isUrgentAfter = false)
+        }
     }
 
-    /**
-     * Brings more at one end, for as long as it's called (the viewer cancels it when you
-     * move away from that end), until there's one more, there are no more, or it can't go on.
-     */
-    suspend fun extend(older: Boolean) {
-        val feed = feed ?: return
-        if (end(older) == GalleryEnd.DONE) return
-        if (feed.windowNow.error != null) {
-            if (feed.status.value != ConnectionStatus.LIVE) return setEnd(older, GalleryEnd.STOPPED)
-            feed.retry()
-        }
-        setEnd(older, GalleryEnd.MORE)
-        val edge = edgeMedia(older)
-        // Pages that brought nothing since the last one did.
-        var emptyPages = 0
-        var idle = 0
-        try {
-            while (end(older) == GalleryEnd.MORE && idle < IDLE_LIMIT) {
-                val state = feed.windowNow
-                if (!state.isLoaded) {
-                    take(feed.awaitWindow { it.isLoaded || it.error != null })
-                    continue
-                }
-                if (state.error != null) return setEnd(older, GalleryEnd.STOPPED)
-                val messages = state.messages
-                if (messages.isEmpty()) return
-                val windowEdge = if (older) messages.first().id else messages.last().id
-                val reachesBound = if (older) windowEdge <= olderBound else windowEdge >= newerBound
-                if (!reachesBound || emptyPages == 0) {
-                    take(feed.page(older))
-                    if (edgeMedia(older) != edge) return
-                    if (reachesBound) emptyPages++
-                } else {
-                    if (feed.status.value != ConnectionStatus.LIVE) return setEnd(older, GalleryEnd.STOPPED)
-                    val next = feed.nextWithMedia(windowEdge, older) ?: return setEnd(older, GalleryEnd.DONE)
-                    // The server said there's none in between.
-                    if (older) olderBound = minOf(olderBound, next) else newerBound = maxOf(newerBound, next)
-                    // Within about a page, paging gets there; further, the feed opens again there.
-                    take(feed.page(older))
-                    if (!feed.windowNow.shows(next)) {
-                        feed.reopenAt(next)
-                        withTimeoutOrNull(REOPEN_WAIT) { feed.awaitWindow { it.error != null || (it.isLoaded && it.shows(next)) } }
-                            ?.let(::take)
-                    }
-                    emptyPages = 0
-                    if (edgeMedia(older) != edge) return
-                }
-                val after = feed.windowNow
-                if (after.error != null) return setEnd(older, GalleryEnd.STOPPED)
-                if (after.messages == state.messages) idle++ else idle = 0
+    /** One end of the gallery and what's asked about it. */
+    private inner class Side(val older: Boolean) {
+        private var hasAsked = false
+
+        /** Whether to try even while there seems to be no connection. */
+        var isRetry = false
+
+        fun wants(need: Need) = end(older) == GalleryEnd.MORE &&
+            (if (older) need.before else need.after) && (!hasAsked || if (older) need.isUrgentBefore else need.isUrgentAfter)
+
+        suspend fun extend() {
+            val feed = feed ?: return
+            if (olderBound == Long.MAX_VALUE) {
+                val opened = feed.awaitWindow { it.isLoaded || it.error != null }
+                take(opened)
+                if (olderBound == Long.MAX_VALUE) return setEnd(older, GalleryEnd.STOPPED)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            setEnd(older, GalleryEnd.STOPPED)
+            val isLive = feed.status.value == ConnectionStatus.LIVE || isRetry
+            isRetry = false
+            val page = feed.media.next(feed.currentNarrow, older, if (older) olderBound else newerBound, mayAsk = isLive)
+                ?: return setEnd(older, GalleryEnd.STOPPED)
+            hasAsked = hasAsked || page.isFromServer
+            if (older) olderBound = minOf(olderBound, page.reach) else newerBound = maxOf(newerBound, page.reach)
+            for (message in page.messages) if (!feed.hides(message)) known.putIfAbsent(message.id, feed.withSender(message))
+            if (page.isEnd) if (older) this@MediaViewerViewModel.older = GalleryEnd.DONE else newer = GalleryEnd.DONE
+            publish()
         }
+    }
+
+    private val sides = listOf(Side(older = true), Side(older = false))
+
+    /** Brings more at the ends as [need] says, one page after another, for as long as it's called. */
+    suspend fun keepAhead(need: () -> Need) = coroutineScope {
+        val feed = feed ?: return@coroutineScope
+        // Back online, it tries again by itself.
+        launch {
+            feed.status.drop(1).filter { it == ConnectionStatus.LIVE }.collect {
+                for (side in sides) if (end(side.older) == GalleryEnd.STOPPED) setEnd(side.older, GalleryEnd.MORE)
+            }
+        }
+        for (side in sides) {
+            launch {
+                while (true) {
+                    combine(snapshotFlow(need), gallery) { now, _ -> side.wants(now) }.first { it }
+                    try {
+                        side.extend()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: IOException) {
+                        setEnd(side.older, GalleryEnd.STOPPED)
+                    } catch (_: ZulipException) {
+                        setEnd(side.older, GalleryEnd.STOPPED)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Tries again at an end that has stopped, also while there seems to be no connection. */
+    fun retry(older: Boolean) {
+        if (end(older) != GalleryEnd.STOPPED) return
+        sides.first { it.older == older }.isRetry = true
+        setEnd(older, GalleryEnd.MORE)
     }
 
     private var following: Job? = null
@@ -205,12 +220,16 @@ class MediaViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
     private var followed: ViewedMedia? = null
     private var followedIn: FeedState? = null
 
+    /** The message the feed was last opened again at, and which opening that was. */
+    private var reopened: Pair<Long, Int>? = null
+
     /**
      * The viewer shows [media]: the feed is to show it when you go back, opened again at its
      * message if its window doesn't have it. Unless [scroll], the list only moves if the feed had
-     * to open again. Returns whether that's something new for the feed.
+     * to open again. If it's [leaving], nothing else the feed is just opening at matters any more. Returns whether that's
+     * something new for the feed.
      */
-    fun follow(media: ViewerMedia, scroll: Boolean = true): Boolean {
+    fun follow(media: ViewerMedia, scroll: Boolean = true, leaving: Boolean = false): Boolean {
         val feed = feed ?: return false
         val id = media.messageId ?: return false
         val viewed = ViewedMedia(id, media.spotKey)
@@ -222,7 +241,7 @@ class MediaViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
         followedIn = null
         if (scroll) feed.focus = viewed
         following?.cancel()
-        if (now.isLoaded || now.error != null) {
+        if (now.isLoaded || now.error != null || leaving) {
             goTo(feed, now, viewed)
         } else {
             following = viewModelScope.launch { goTo(feed, feed.awaitWindow { it.isLoaded || it.error != null }, viewed) }
@@ -241,15 +260,11 @@ class MediaViewerViewModel @AssistedInject constructor(@Assisted screen: Screen.
     private fun goTo(feed: FeedViewModel, state: FeedState, media: ViewedMedia) {
         if (state.shows(media.messageId)) return
         feed.focus = media
+        // Again would only cancel the request that's under way.
+        if (!state.isLoaded && state.error == null && reopened == (media.messageId to feed.openingNow)) return
         feed.reopenAt(media.messageId)
+        reopened = media.messageId to feed.openingNow
     }
 
     private fun FeedState.shows(id: Long) = messages.isNotEmpty() && id in messages.first().id..messages.last().id
-
-    private companion object {
-        /** Pages in a row that change nothing before it gives up for now. */
-        const val IDLE_LIMIT = 3
-
-        val REOPEN_WAIT = 30.seconds
-    }
 }

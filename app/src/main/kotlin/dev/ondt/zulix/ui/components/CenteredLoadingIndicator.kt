@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.center
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -58,8 +59,7 @@ import kotlinx.coroutines.launch
 // TODO: Use the library's LoadingIndicator again once both are fixed there. They aren't in 1.6.0-alpha03.
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CenteredLoadingIndicator(modifier: Modifier = Modifier) {
-    val color = LoadingIndicatorDefaults.indicatorColor
+fun CenteredLoadingIndicator(modifier: Modifier = Modifier, color: Color = LoadingIndicatorDefaults.indicatorColor) {
     val morphProgress = remember { Animatable(0f) }
     val globalRotation = remember { Animatable(0f) }
     var morphsDone by remember { mutableIntStateOf(0) }

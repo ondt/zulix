@@ -137,6 +137,8 @@ data class ContentEnvironment(
     val onOpenHeld: (held: HasSheet, hadKeyboard: Boolean) -> Unit = { _, _ -> },
     /** Opens the media viewer at an image or video of a message, with the others of the feed it's in. */
     val onOpenInViewer: (ViewerMedia) -> Unit = {},
+    /** A picture for the viewer is touched, or, with null, it turned out to be no tap. */
+    val onMediaTouched: ((Image?) -> Unit)? = null,
     /** Opens a video where it can play; isFile is for a video file rather than a page such as YouTube's. */
     val onOpenVideo: (url: String, isFile: Boolean) -> Unit = { url, _ -> onOpenLink(url) },
     /** Opens an image or video file of a message with the others around it in the media viewer, or null to open it alone. */

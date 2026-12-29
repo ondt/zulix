@@ -2724,42 +2724,6 @@ class ZulipSession(
         }
     }
 
-    /**
-     * The ID of the message of [narrow] with an image or video next to [from], older or newer, or null
-     * if there's none, for the media viewer to skip stretches without any.
-     * The server's has:image counts images and the previews of sites' videos, but not a message with only
-     * an uploaded video. That one is looked for among the messages with files, up to the next image, by [hasMedia].
-     * It's saved like other single messages ([MessageStore.saveFetched]): such an answer
-     * shows nothing about the narrow's other messages, so it proves no span.
-     */
-    suspend fun nextWithMedia(narrow: Narrow, from: Long, older: Boolean, hasMedia: (Message) -> Boolean): Long? = coroutineScope {
-        val self = state.filterNotNull().first().selfUserId
-        fun List<ApiMessage>.past(id: Long) = filter { if (older) it.id < id else it.id > id }
-        fun List<ApiMessage>.nearest() = if (older) maxByOrNull { it.id } else minByOrNull { it.id }
-
-        suspend fun fetch(from: Long, count: Int, has: String, hasNo: String?) =
-            api.messages(narrow, self, Anchor.At(from), if (older) count else 0, if (older) 0 else count, includeAnchor = false, has, hasNo)
-
-        suspend fun files(from: Long) = fetch(from, FILES_PAGE, has = "attachment", hasNo = "image")
-        val firstFiles = async { files(from) }
-        val image = fetch(from, 1, has = "image", hasNo = null).messages.past(from).nearest()
-        var page = firstFiles.await()
-        var at = from
-        var video: ApiMessage? = null
-        while (true) {
-            val messages = page.messages.past(at)
-            val nearer = messages.filter { image == null || if (older) it.id > image.id else it.id < image.id }
-            video = withContext(Dispatchers.Default) { nearer.filter { hasMedia(it.toMessage(self)) } }.nearest()
-            val isEnd = if (older) page.foundOldest else page.foundNewest
-            if (video != null || nearer.size < messages.size || messages.isEmpty() || isEnd) break
-            at = if (older) messages.minOf { it.id } else messages.maxOf { it.id }
-            page = files(at)
-        }
-        val found = video ?: image
-        if (narrow !is Narrow.Search) store.saveFetched(listOfNotNull(found), self)
-        found?.id
-    }
-
     /** The messages with images or videos of a feed, for the media viewer. */
     fun mediaMessages(scope: CoroutineScope, hasMedia: (Message) -> Boolean) = MediaMessages(this, scope, hasMedia)
 
@@ -3565,9 +3529,6 @@ class ZulipSession(
 
         /** The server takes more, but the IDs have to fit in a URL. */
         const val ID_BATCH_SIZE = 200
-
-        /** Messages with files looked through at a time for a video. */
-        const val FILES_PAGE = 100
 
         /** How many topics are asked for their newest message at once, when it doesn't come by ID. */
         const val PREVIEW_REQUESTS_AT_ONCE = 4

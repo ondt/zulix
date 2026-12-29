@@ -133,17 +133,16 @@ val LocalMessageInFeed = staticCompositionLocalOf<MessageInFeed?> { null }
 /**
  * The picture the media viewer goes back to, in the message being drawn: [spotKey] is its
  * [dev.ondt.zulix.ui.ViewerMedia.spotKey]. The message opens as far as needed for it
- * ([LongMessage]), and then [onPlaced] gets its place once, for the feed to scroll it into view,
- * all before the first frame is drawn. In a closed spoiler, the spoiler stands in for it: what's
- * hidden on purpose stays hidden.
+ * ([LongMessage]), and then [onPlaced] gets its place once, for the feed to scroll it into view, as
+ * soon as it [canShow]. In a closed spoiler, the spoiler stands in for it: what's hidden on purpose stays hidden.
  */
-class PictureToShow(val spotKey: String, private val onPlaced: (LayoutCoordinates) -> Unit) {
+class PictureToShow(val spotKey: String, private val canShow: () -> Boolean, private val onPlaced: (LayoutCoordinates) -> Unit) {
     /** Until it's placed, or [giveUp]. */
     var isPending = true
         private set
 
     internal fun place(coordinates: LayoutCoordinates) {
-        if (!isPending) return
+        if (!isPending || !canShow()) return
         isPending = false
         onPlaced(coordinates)
     }
@@ -398,9 +397,8 @@ private fun feedHeight(): () -> Int {
  *   start moves down to it. Nothing scrolls afterwards. Drag the feed meanwhile and your scroll
  *   wins: the change finishes at once, still from the same edge, so "Show more" adds the rest
  *   below the start where your drag has put it.
- * - Coming back from the media viewer to a picture in the part cut off ([LocalPictureToShow]), it's
- *   whole from its first layout on, as if "Show more" had been tapped. The picture counts as cut
- *   off when its middle is.
+ * - Coming back from the media viewer to a picture in it ([LocalPictureToShow]), it's whole from its
+ *   first layout on, as if "Show more" had been tapped.
  */
 @Composable
 fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -458,8 +456,7 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
                     val condensed = min(body.height, (8.5f * em).roundToInt())
                     val whole = body.height + lastMargin
                     if (length.isCondensed && pictureToShow?.isPending == true) {
-                        val middle = body[PictureMiddle]
-                        if (middle != AlignmentLine.Unspecified && middle > condensed) {
+                        if (body[PictureMiddle] != AlignmentLine.Unspecified) {
                             length.isCondensed = false
                             fold.jump(isOpen = true)
                         }

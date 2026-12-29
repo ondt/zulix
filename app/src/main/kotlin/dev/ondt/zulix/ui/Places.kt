@@ -92,6 +92,9 @@ internal class Place(
         private set
     private var isRehearsed = false
 
+    /** Whether what's in it has a place on the screen, seen or not. Otherwise it's measured at most. */
+    val isPlaced: Boolean get() = isShown || isRehearsing
+
     /** Whether it was built only because it may come next. Until it shows, it asks the server nothing. */
     var isBeside = false
     val isAhead: Boolean get() = isBeside && !isShown && !firstShown.hasCome
@@ -156,9 +159,10 @@ internal class Place(
         ownReturns++
     }
 
-    /** Puts it back to rest, as it didn't show after all. */
-    fun rest() {
+    /** Puts it back to rest, as it didn't show after all, or with [isOutdated] to wake and [rehearse] it again. */
+    fun rest(isOutdated: Boolean = false) {
         isWoken = false
+        if (isOutdated) isRehearsed = false
     }
 
     fun show(isNowUp: Boolean) {
@@ -327,9 +331,12 @@ internal class Places<K : Any>(val canBuildAhead: Boolean, private val outer: Pl
         below?.let { wake(it) }
     }
 
-    /** Something changed for the screen below that it only takes in as it comes back from rest: it does that again. */
-    fun outdateBelow() {
-        below?.takeIf { it in kept }?.let { this[it].rest() }
+    /**
+     * Something changed for the screen below that it only takes in as it comes back from rest: it does that again. With [hasTime]
+     * it's also placed unseen, so that it scrolls to where it's to be before it shows.
+     */
+    fun outdateBelow(hasTime: Boolean) {
+        below?.takeIf { it in kept }?.let { this[it].rest(isOutdated = hasTime) }
     }
 
     /** Puts back to rest what was woken but didn't show after all. */

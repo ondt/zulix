@@ -123,6 +123,7 @@ class AppStorage @Inject constructor(
         place(StoragePart.EMOJI, EmojiImages.loader(context).diskCache),
         Place(StoragePart.EMOJI, CacheFile.folder(context)),
         Place(StoragePart.PICTURES, FileDownloads.folder(context)),
+        Place(StoragePart.PICTURES, StripCopies.folder(context), StripCopies.MAX_BYTES),
         Place(StoragePart.VIDEO_FRAMES, VideoFrameFetcher.folder(context)),
         Place(StoragePart.ACCOUNT, accounts.folder),
         Place(StoragePart.ACCOUNT, accounts.unsentFolder),

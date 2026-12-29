@@ -318,6 +318,8 @@ sealed interface Screen : NavKey {
     val kind: MediaKind = MediaKind.IMAGE,
     /** For YouTube's larger pictures of a video ([dev.ondt.zulix.core.content.Image.youTubeId]). */
     val youTubeId: String? = null,
+    /** Its width over its height, where the message says so. */
+    val aspect: Float? = null,
 )
 
 fun Conversation.toScreen(isFromList: Boolean = false) = Screen.Feed(Narrow.InConversation(this), isFromList = isFromList)

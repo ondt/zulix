@@ -474,16 +474,6 @@ class FeedViewModel @AssistedInject constructor(
         }
     }
 
-    /**
-     * Pages older or newer as scrolling there would, and returns once what it fetched shows, or
-     * the fetch failed.
-     */
-    suspend fun page(older: Boolean): FeedState {
-        val feed = openFeed.value.feed
-        (if (older) feed.loadOlder() else feed.loadNewer()).join()
-        return feed.state.first { !it.isLoadingOlder && !it.isLoadingNewer && !it.isCheckingOlder }
-    }
-
     /** What the open window shows now: [window] follows it a moment later. */
     val windowNow: FeedState get() = openFeed.value.feed.state.value
 
@@ -493,6 +483,9 @@ class FeedViewModel @AssistedInject constructor(
     /** Whether the feed hides [message], as it's from someone you muted and you didn't reveal it. */
     fun hides(message: Message): Boolean =
         message.senderId in session.state.value?.mutedUserIds.orEmpty() && !changes.of(message).isRevealed
+
+    /** Counts the times the feed was opened again ([reopenAt]). The state may still be of an earlier one. */
+    val openingNow: Int get() = openFeed.value.opening
 
     /** Waits for the open window, whichever it is by then, to show what [predicate] wants. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -508,10 +501,26 @@ class FeedViewModel @AssistedInject constructor(
         open(Anchor.At(messageId), old.opening + 1, isElsewhere = true)
     }
 
-    suspend fun nextWithMedia(from: Long, older: Boolean): Long? = session.nextWithMedia(narrow, from, older, ::hasViewerMedia)
+    /** The feed's messages with images or videos. */
+    val media by lazy { session.mediaMessages(viewModelScope, ::hasViewerMedia) }
+
+    /** A picture of the message is touched, so the media viewer may open there. With null, it was no tap after all. */
+    fun onMediaTouched(messageId: Long?) {
+        if (messageId == null) return media.cancelPrepare()
+        if (session.status.value == ConnectionStatus.LIVE) media.prepare(currentNarrow, messageId)
+    }
+
+    /** [narrow], or the place its whole conversation was moved to. */
+    val currentNarrow: Narrow get() = wentTo?.let(Narrow::InConversation) ?: narrow
 
     /** The image the media viewer showed last, for the list to show when it comes back, until the list has its message. */
     @Volatile var focus: ViewedMedia? = null
+
+    /** [focus] for the list of an [opening]: only the newest, as one that's about to be replaced would take it in vain. */
+    fun focusIn(opening: Int): ViewedMedia? = focus.takeIf { openingNow == opening }
+
+    /** Whether the media viewer closes onto a newer opening than this one, whose messages would only flash up. */
+    fun isPassedOver(opening: Int): Boolean = focus != null && openingNow != opening
 
     fun takeFocus(): ViewedMedia? = focus.also { focus = null }
 

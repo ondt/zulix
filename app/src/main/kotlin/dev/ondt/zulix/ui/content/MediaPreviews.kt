@@ -6,7 +6,10 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +50,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -318,6 +322,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
                 .triedAgain(tries)
                 .size(outer)
                 .leavesLongPress()
+                .tellsTouch(image, environment.onMediaTouched.takeIf { image.kind == MediaKind.IMAGE || image.kind == MediaKind.VIDEO })
                 .tapArea(tap)
                 .clickable(tap != null, onClickLabel = tapLabel, role = Role.Image) { tap?.invoke() }
                 .semantics { contentDescription = description },
@@ -578,6 +583,7 @@ internal fun Image.toViewer(environment: ContentEnvironment) = ViewerMedia(
     thumbnail = pictureUrl(this, environment).takeUnless { isLoading },
     kind = kind,
     youTubeId = youTubeId,
+    aspect = width?.let { w -> height?.takeIf { it > 0 }?.let { w.toFloat() / it } }?.takeIf { it > 0f },
 )
 
 /**
@@ -591,12 +597,41 @@ internal val Image.viewerSource: String?
         return viewerUrl.takeIf { it != originalUrl && !ownsHeic }
     }
 
+/** Tells of a touch at once, and of its end if it becomes a scroll or a long press ([ContentEnvironment.onMediaTouched]). */
+private fun Modifier.tellsTouch(image: Image, onTouched: ((Image?) -> Unit)?): Modifier {
+    onTouched ?: return this
+    return pointerInput(image, onTouched) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+            onTouched(image)
+            var isTap = false
+            try {
+                isTap = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    waitForUpOrCancellation(PointerEventPass.Initial)
+                } != null
+            } finally {
+                if (!isTap) onTouched(null)
+            }
+        }
+    }
+}
+
 /** Whether [message] has images or videos for the viewer. */
 internal fun hasViewerMedia(message: Message): Boolean {
     var found = false
     message.content.blocks.forEachViewerMedia {
         found = true
         false
+    }
+    return found
+}
+
+/** Whether it's this very [image] that [message] shows: the same picture can be in two messages. */
+internal fun hasThisImage(message: Message, image: Image): Boolean {
+    var found = false
+    message.content.blocks.forEachViewerMedia {
+        found = it === image
+        !found
     }
     return found
 }

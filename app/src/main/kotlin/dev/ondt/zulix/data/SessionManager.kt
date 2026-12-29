@@ -89,6 +89,7 @@ class SessionManager @Inject constructor(
     private val pushRegistrar: Lazy<PushRegistrar>,
     private val draftStores: DraftStores,
     private val recentSearches: RecentSearches,
+    private val stripCopies: StripCopies,
     private val accountChoices: AccountChoices,
     private val emojiPreloader: EmojiPreloader,
     private val emojiPicks: EmojiPickStore,
@@ -399,6 +400,7 @@ class SessionManager @Inject constructor(
         withContext(NonCancellable) {
             sessions.logOut(key, onLoggedOut) { account ->
                 recentSearches.clear(account)
+                stripCopies.forget(key)
                 withTimeoutOrNull(10.seconds) { pushRegistrar.get().unregister(account) }
             }
         }

@@ -72,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -200,6 +201,7 @@ import dev.ondt.zulix.ui.content.LocalMessageInFeed
 import dev.ondt.zulix.ui.content.LocalPictureToShow
 import dev.ondt.zulix.ui.content.PictureToShow
 import dev.ondt.zulix.ui.content.RowFocus
+import dev.ondt.zulix.ui.content.hasThisImage
 import dev.ondt.zulix.ui.content.toViewer
 import dev.ondt.zulix.ui.content.viewerMedia
 import dev.ondt.zulix.ui.fabLook
@@ -558,8 +560,10 @@ fun FeedScreen(
                     isFirstInView = { viewModel.isFirstInView },
                     onFirstLaidOut = viewModel::onFirstLaidOut,
                     openAt = viewModel::reopenAt,
-                    focus = { viewModel.focus },
+                    focus = viewModel::focusIn,
+                    isPassedOver = viewModel::isPassedOver,
                     takeFocus = viewModel::takeFocus,
+                    onMediaTouched = viewModel::onMediaTouched,
                     onList = { shownList.value = it },
                     onOpenReminder = viewModel::openReminder,
                     expand = { viewModel.setCollapsed(it, false) },
@@ -715,8 +719,11 @@ class FeedActions(
     val pickReaction: (Message) -> Unit = {},
     val onShowReactors: (Message, Emoji) -> Unit = { _, _ -> },
     /** The image the media viewer showed last, for the list to show it as it comes back, until [takeFocus]. */
-    val focus: () -> ViewedMedia? = { null },
+    val focus: (opening: Int) -> ViewedMedia? = { null },
     val takeFocus: () -> ViewedMedia? = { null },
+    val isPassedOver: (opening: Int) -> Boolean = { false },
+    /** An image or video of the message is touched, or, with null, it was no tap after all. */
+    val onMediaTouched: (messageId: Long?) -> Unit = {},
     /** The list the messages show in, as it comes. */
     val onList: (LazyListState) -> Unit = {},
     val onOpenReminder: (Reminder) -> Unit = {},
@@ -1394,7 +1401,7 @@ private fun MessageList(
     val returns = screen?.returns
     val isOpened = remember(list, width) { booleanArrayOf(false) }
     // At rest, the rows are still those from before the viewer, which may have paged on or opened the feed elsewhere since.
-    val wanted = if (Snapshot.withoutReadObservation { screen?.isAtRest } == true) null else actions.focus()
+    val wanted = if (Snapshot.withoutReadObservation { screen?.isAtRest } == true) null else actions.focus(state.opening)
     val wantedIndex = if (wanted == null) -1 else items.indexOfFirst { it is FeedItem.Posted && it.message.id == wanted.messageId }
     val timesFound = remember(list) { intArrayOf(0) }
     if (wantedIndex >= 0) timesFound[0]++
@@ -1425,7 +1432,8 @@ private fun MessageList(
 
     // Until it shows, a feed built ahead is wherever it would open now, and then at the place it was left at.
     val hasShown = page?.hasShown != false
-    val kept = remember(list, width) { Kept(list, items, rowsBefore) }
+    // Or at the picture to go back to, which it may only hear about once it's partly built.
+    val kept = remember(list, width, focus) { Kept(list, items, rowsBefore) }
     val latestBefore by rememberUpdatedState(rowsBefore)
     val latestOpening by rememberUpdatedState(openingIndex to openingOffset)
     val goToPlace = { part: Float ->
@@ -1570,12 +1578,24 @@ private fun MessageList(
     // An image opens with the others in the feed, to swipe through.
     val environment = LocalContentEnvironment.current
     val feedEnvironment = remember(environment) {
-        environment.copy(onOpenWithOthers = { image -> openWithOthers(image, shownItems, environment) })
+        environment.copy(
+            onOpenWithOthers = { image -> openWithOthers(image, shownItems, environment) },
+            onMediaTouched = { image ->
+                actions.onMediaTouched(
+                    image?.let {
+                        shownItems.firstNotNullOfOrNull { item ->
+                            (item as? FeedItem.Posted)?.message?.takeIf { hasThisImage(it, image) }?.id
+                        }
+                    },
+                )
+            },
+        )
     }
     CompositionLocalProvider(LocalFeedViewportHeight provides viewportHeight, LocalContentEnvironment provides feedEnvironment) {
         LazyColumn(
             Modifier.nestedScroll(pull).nestedScroll(scrolls).graphicsLayer { translationY = -pull.shift }
                 .sliced(slices, fromBottom = true).fillMaxSize().background(background)
+                .drawWithContent { if (!viewport.isOnItsWay && !actions.isPassedOver(state.opening)) drawContent() }
                 .onPlaced { viewport.coordinates = it }
                 .onGloballyPositioned {
                     if (!isInPlace) return@onGloballyPositioned
@@ -1638,11 +1658,15 @@ private fun MessageList(
                             val inFeed = remember(viewport, item.key) { viewport.message(item.key) }
                             val toShow = remember(viewport, item.key, focus) {
                                 focus?.takeIf { it.messageId == item.message.id }?.spotKey
-                                    ?.let { spotKey -> PictureToShow(spotKey) { viewport.bringIntoView(item.key, it) } }
+                                    ?.let { spotKey ->
+                                        // Each slice of a feed that's still being built goes back to where it opens.
+                                        PictureToShow(spotKey, canShow = { slices.isWhole }) { viewport.bringIntoView(item.key, it) }
+                                    }
                             }
                             if (toShow != null) {
                                 LaunchedEffect(toShow) {
-                                    // Laid out by then, if it's there.
+                                    // Laid out by then, if it's there. Until all of the feed has its place, nothing in it does.
+                                    snapshotFlow { screen?.isPlaced != false && slices.isWhole }.first { it }
                                     repeat(2) { withFrameNanos {} }
                                     toShow.giveUp()
                                 }

@@ -2595,9 +2595,6 @@
     <string name="image_loading_full_received">Loading the full image\n<xliff:g id="size">%s</xliff:g></string>
     <string name="image_loading_full_of">Loading the full image\n<xliff:g id="size">%1$s</xliff:g> of <xliff:g id="total">%2$s</xliff:g></string>
     <string name="image_waiting_network">Waiting for the network</string>
-    <!-- Past the end of the media viewer's images and videos while more load. -->
-    <string name="loading_older_media">Loading older media…</string>
-    <string name="loading_newer_media">Loading newer media…</string>
     <!-- The media viewer's row of thumbnails, for TalkBack, and which of them shows. -->
     <string name="media_strip">Thumbnails</string>
     <string name="media_place"><xliff:g id="place">%1$d</xliff:g> of <xliff:g id="count">%2$d</xliff:g></string>

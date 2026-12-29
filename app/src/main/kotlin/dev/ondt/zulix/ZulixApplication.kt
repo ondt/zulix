@@ -33,6 +33,7 @@ import dev.ondt.zulix.data.DebugOptions
 import dev.ondt.zulix.data.DownloadProgress
 import dev.ondt.zulix.data.OriginalEmoji
 import dev.ondt.zulix.data.SettingsReset
+import dev.ondt.zulix.data.StripCopies
 import dev.ondt.zulix.data.UploadAuthInterceptor
 import dev.ondt.zulix.data.VideoFrameFetcher
 import dev.ondt.zulix.data.VideoFrameKeyer
@@ -164,6 +165,8 @@ class ZulixApplication :
                 // First frames of videos in messages, read with the same login as images.
                 add(VideoFrameKeyer())
                 add(VideoFrameFetcher.Factory(this@ZulixApplication, client, VideoFrameFetcher.folder(this@ZulixApplication)))
+                add(StripCopies.CopyKeyer)
+                add(StripCopies.FetcherFactory(this@ZulixApplication))
                 // For EmojiImages.loader, which is built from this one.
                 add(OriginalEmoji.Keyer)
                 add(OriginalEmoji.Fetcher)

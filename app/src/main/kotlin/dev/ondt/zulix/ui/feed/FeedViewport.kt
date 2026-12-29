@@ -20,7 +20,6 @@ import dev.ondt.zulix.ui.content.FeedChanges
 import dev.ondt.zulix.ui.content.MessageInFeed
 import dev.ondt.zulix.ui.content.RowFocus
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -59,6 +58,10 @@ internal class FeedViewport(
     var isHolding by mutableStateOf(false)
         private set
 
+    /** Whether the feed is about to scroll to a picture ([bringIntoView]). Until then it's at the wrong place, and isn't drawn. */
+    var isOnItsWay by mutableStateOf(false)
+        private set
+
     /** The list itself, for places in it. */
     var coordinates: LayoutCoordinates? = null
 
@@ -66,20 +69,21 @@ internal class FeedViewport(
     val top: Float get() = coordinates?.takeIf { it.isAttached }?.positionInWindow()?.y ?: 0f
 
     /**
-     * Scrolls the [picture] in the row with [key] to the middle of the feed, unless all of it is
-     * in view; one taller than the feed shows from its top. It's laid out there when this returns,
-     * so called while the feed is laid out for the first time, nothing shows anywhere else first.
+     * Scrolls the [picture] in the row with [key] to the middle of the feed; one taller than the feed shows from its top.
+     *
+     * It's called while Compose tells all nodes where they were placed. Laying the list out again right then would take away nodes
+     * that this still goes through, and crash. So it scrolls once that's done, before the next frame, and isn't drawn until then
+     * ([isOnItsWay]).
      */
     fun bringIntoView(key: Any, picture: LayoutCoordinates) {
         val feed = coordinates?.takeIf { it.isAttached && picture.isAttached } ?: return
         val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
         val place = feed.localBoundingBoxOf(picture, clipBounds = false)
         val height = feed.size.height
-        if (place.top >= barHeight && place.bottom <= height) return
         val down = barHeight + ((height - barHeight - place.height) / 2).coerceAtLeast(0f) - place.top
-        // scrollToItem lays the list out before it returns, unlike requestScrollToItem. The feed is
-        // reversed, so a larger offset moves the row down.
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { list.scrollToItem(row.index, down.roundToInt() - row.offset) }
+        // The feed is reversed, so a larger offset moves the row down.
+        isOnItsWay = true
+        scope.launch { list.scrollToItem(row.index, down.roundToInt() - row.offset) }.invokeOnCompletion { isOnItsWay = false }
     }
 
     /** The message whose row has [key]. */

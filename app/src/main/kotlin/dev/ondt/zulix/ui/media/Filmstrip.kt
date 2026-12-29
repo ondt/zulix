@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.calculateTargetValue
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -48,9 +49,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -65,6 +68,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.MediaKind
+import dev.ondt.zulix.data.StripCopy
 import dev.ondt.zulix.data.VideoFrame
 import dev.ondt.zulix.ui.ViewerMedia
 import dev.ondt.zulix.ui.components.AppIcon
@@ -79,6 +83,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.round
 import kotlin.math.roundToInt
+import kotlin.math.sign
 import kotlin.math.sqrt
 
 /**
@@ -111,6 +116,21 @@ internal class Scrubbing(private val scope: CoroutineScope) {
     var isMoving by mutableStateOf(false)
         private set
 
+    /** Where it will stop, known as soon as it's let go or tapped. Before the first item and after the last one if more may be there. */
+    val heading: Int? get() = ownHeading?.plus(origin)
+    private var ownHeading by mutableStateOf<Int?>(null)
+
+    /** How many empty places there are before the first item and after the last one, for those not known yet. */
+    var placesBefore = 0
+    var placesAfter = 0
+
+    /** Whether it only stops at an end, as more may come there, or bounces off it. */
+    var hasMoreBefore = false
+    var hasMoreAfter = false
+
+    /** Whether it rests on an empty place, until that has its item. */
+    private var isWaiting = false
+
     /** Has the pager at the item in its next layout, and ends whatever moves it. */
     var onArrive: (index: Int) -> Unit = {}
     private var job: Job? = null
@@ -121,9 +141,19 @@ internal class Scrubbing(private val scope: CoroutineScope) {
 
     /** Where it is among the items [within] with [origin] as the caller has it, and the pager at [paged]. */
     fun position(origin: Int, within: ClosedFloatingPointRange<Float>, paged: () -> Float): Float =
-        own?.plus(origin)?.coerceIn(within.start - PAST, within.endInclusive + PAST) ?: (paged().coerceIn(within) + lean)
+        own?.plus(origin) ?: (paged().coerceIn(within) + lean)
 
-    private fun range() = -origin.toFloat()..(count - 1 - origin).toFloat().coerceAtLeast(-origin.toFloat())
+    private fun range(): ClosedFloatingPointRange<Float> {
+        val first = -(origin + placesBefore).toFloat()
+        return first..(count - 1 - origin + placesAfter).toFloat().coerceAtLeast(first)
+    }
+
+    /** [value] within the [range]. Where that got shorter meanwhile, as the end was found, it stays where it is until it's let go. */
+    private fun kept(value: Float): Float {
+        val range = range()
+        val at = own ?: value
+        return value.coerceIn(minOf(range.start, at), maxOf(range.endInclusive, at))
+    }
 
     /** A finger is on the picture, or no longer is. Returns whether that stopped the strip. */
     fun touch(isDown: Boolean): Boolean {
@@ -133,8 +163,9 @@ internal class Scrubbing(private val scope: CoroutineScope) {
 
     /** Ends its movement with the item in its middle, and leaves the rest to the pager. */
     fun stop(): Boolean {
-        val at = own ?: return false
+        val at = own?.takeUnless { isWaiting } ?: return false
         arrive()
+        if (isWaiting) return true
         val rest = at - at.roundToInt()
         lean = rest
         job = scope.launch {
@@ -147,8 +178,31 @@ internal class Scrubbing(private val scope: CoroutineScope) {
         job?.cancel()
         isMoving = false
         isByHand = false
-        own?.let { onArrive(it.roundToInt() + origin) }
+        val at = own?.roundToInt() ?: return
+        isWaiting = at + origin !in 0..<count
+        if (isWaiting) {
+            own = at.toFloat()
+            ownHeading = at
+            return
+        }
+        ownHeading = null
+        onArrive(at + origin)
         own = null
+    }
+
+    /** More items are known, or an end: an empty place it rests on now has its item, or isn't there and it goes back to the last one. */
+    fun onItemsChanged() {
+        val at = own?.takeIf { isWaiting } ?: return
+        val range = range()
+        if (at.roundToInt() + origin in 0..<count) return arrive()
+        if (at in range) return
+        isWaiting = false
+        isMoving = true
+        ownHeading = at.coerceIn(range).roundToInt()
+        job = scope.launch {
+            withContext(FullDuration) { animate(at, at.coerceIn(range), animationSpec = ReturnSpec) { value, _ -> own = value } }
+            arrive()
+        }
     }
 
     /** Takes over from the pager, which is at [from]. */
@@ -159,6 +213,8 @@ internal class Scrubbing(private val scope: CoroutineScope) {
             own = (from - origin).coerceIn(range())
             lean = 0f
         }
+        ownHeading = null
+        isWaiting = false
         isMoving = true
     }
 
@@ -169,18 +225,19 @@ internal class Scrubbing(private val scope: CoroutineScope) {
     }
 
     fun moveBy(items: Float) {
-        own = own?.plus(items)?.coerceIn(range())
+        own = own?.plus(items)?.let(::kept)
     }
 
     /** Let go at [velocity] items a second: it runs on and snaps to an item. */
     fun release(velocity: Float) {
         val from = own ?: return
+        ownHeading = landingOf(from, velocity).roundToInt()
         job = scope.launch {
             withContext(FullDuration) {
                 var speed = velocity
                 if (abs(speed) > SNAP_SPEED) {
                     AnimationState(from, speed).animateDecay(exponentialDecay(FLING_FRICTION)) {
-                        own = value.coerceIn(range())
+                        own = kept(value)
                         speed = this.velocity
                         if (abs(speed) <= SNAP_SPEED || own != value) cancelAnimation()
                     }
@@ -191,9 +248,24 @@ internal class Scrubbing(private val scope: CoroutineScope) {
         }
     }
 
+    /** About where [release] ends: the fling as far as it goes, and then on to the next item. */
+    private fun landingOf(from: Float, velocity: Float): Float {
+        val speed = abs(velocity)
+        if (speed < HELD_SPEED) return from
+        val fling = exponentialDecay<Float>(FLING_FRICTION)
+        val way = if (speed > SNAP_SPEED) fling.calculateTargetValue(0f, speed) - fling.calculateTargetValue(0f, SNAP_SPEED) else 0f
+        return from + (way + 0.5f + minOf(speed, SNAP_SPEED) / sqrt(SNAP_STIFFNESS)) * sign(velocity)
+    }
+
     /** Goes to the item it's heading for at [speed], which stays the one whichever way the spring swings. */
     private suspend fun snap(speed: Float, hasMoved: Boolean) {
         val at = own ?: return
+        val end = at.coerceIn(range())
+        if (abs(at - end) >= 1f) {
+            // The end was found nearer than it went.
+            ownHeading = end.roundToInt()
+            return animate(at, end, animationSpec = ReturnSpec) { value, _ -> own = value }
+        }
         // The least a spring needs to stop from that speed without a jolt or, without a bounce, going too far.
         val soonest = at + speed / sqrt(SNAP_STIFFNESS)
         val target = when {
@@ -204,10 +276,11 @@ internal class Scrubbing(private val scope: CoroutineScope) {
         val bounce = bounce
         // Already at the end, it only bounces off it if it came from elsewhere.
         if (at == target && (bounce == null || !hasMoved)) return
-        val past = if (bounce == null) 0f else PAST
+        val before = if (bounce == null || hasMoreBefore) 0f else PAST
+        val after = if (bounce == null || hasMoreAfter) 0f else PAST
         animate(at, target, speed, bounce ?: SnapSpec) { value, _ ->
             val range = range()
-            own = value.coerceIn(range.start - past, range.endInclusive + past)
+            own = value.coerceIn(minOf(range.start - before, at), maxOf(range.endInclusive + after, at))
         }
     }
 
@@ -215,8 +288,9 @@ internal class Scrubbing(private val scope: CoroutineScope) {
         if (isPictureTouched) return
         take(from)
         isByHand = false
+        ownHeading = index - origin
         job = scope.launch {
-            animate(own ?: return@launch, (index - origin).toFloat(), animationSpec = spec) { value, _ -> own = value.coerceIn(range()) }
+            animate(own ?: return@launch, (index - origin).toFloat(), animationSpec = spec) { value, _ -> own = kept(value) }
             arrive()
         }
     }
@@ -245,6 +319,9 @@ internal class Scrubbing(private val scope: CoroutineScope) {
         /** The most it may go past the ends, in items: less than half, where the next one would be the one shown. */
         const val PAST = 0.4f
 
+        /** Back over empty places to the last item, without a hurry. */
+        val ReturnSpec = spring(dampingRatio = 1f, stiffness = 120f, visibilityThreshold = 0.004f)
+
         /** Until within half a pixel. */
         val SnapSpec = spring(stiffness = SNAP_STIFFNESS, visibilityThreshold = 0.004f)
     }
@@ -259,10 +336,16 @@ internal class Scrubbing(private val scope: CoroutineScope) {
 internal fun Filmstrip(
     media: List<ViewerMedia>,
     keys: List<String>,
+    /** Whether there may be more past each end, which has a tile of its own then. */
+    older: GalleryEnd,
+    newer: GalleryEnd,
+    pictures: StripPictures,
     current: Int,
     position: () -> Float,
     scrubbing: Scrubbing,
     onTap: (Int) -> Unit,
+    /** To try again at an end that has [stopped][GalleryEnd.STOPPED]. */
+    onRetry: (older: Boolean) -> Unit,
     /** A small picture's key in Coil's memory cache, once it's loaded. */
     onPicture: (key: String, picture: MemoryCache.Key) -> Unit,
     /** The video that plays, by its key, which has no play icon then. */
@@ -277,17 +360,33 @@ internal fun Filmstrip(
     var width by remember { mutableIntStateOf(0) }
     val latestPosition by rememberUpdatedState(position)
     val latestTap by rememberUpdatedState(onTap)
+    val latestTileTap by rememberUpdatedState { index: Int ->
+        val end = if (index < 0) older else newer
+        if (index !in keys.indices && end == GalleryEnd.STOPPED) onRetry(index < 0) else latestTap(index)
+    }
+    val retry = stringResource(R.string.retry)
 
     // From the middle of the strip to that of the item [distance] items on.
     fun centerOf(distance: Float) = distance * pitch + distance.coerceIn(-1f, 1f) * aside
 
     val aroundIt = ceil((width / 2f + abs(shift)) / pitch).toInt()
-    val latestWindow by remember(keys, aroundIt, position) {
+    // With those not known yet, or the one that says it stopped, before the first item and after the last one.
+    val all = -older.places..keys.lastIndex + newer.places
+    val latestWindow by remember(all, aroundIt, position) {
         derivedStateOf {
             val middle = position().roundToInt()
-            (middle - aroundIt).coerceAtLeast(0)..(middle + aroundIt).coerceAtMost(keys.lastIndex)
+            (middle - aroundIt).coerceAtLeast(all.first)..(middle + aroundIt).coerceAtMost(all.last)
         }
     }
+    LaunchedEffect(pictures, media, position, aroundIt) {
+        snapshotFlow {
+            val middle = position().roundToInt()
+            // Not for each one it passes.
+            val near = if (scrubbing.isMoving) middle.floorDiv(WANT_EVERY) * WANT_EVERY else middle
+            StripPictures.Place(near, scrubbing.heading, scrubbing.isMoving)
+        }.collect { pictures.want(media, keys, it, aroundIt + WANT_EVERY) }
+    }
+    LaunchedEffect(pictures) { pictures.load() }
     // The one composed, for the layout below.
     val window = latestWindow
     val haptics = LocalHapticFeedback.current
@@ -308,11 +407,15 @@ internal fun Filmstrip(
     Layout(
         content = {
             for (index in window) {
-                val item = media[index]
+                val item = media.getOrNull(index)
+                if (item == null) {
+                    key(index) { EndTile(isStopped = (if (index < 0) older else newer) == GalleryEnd.STOPPED) }
+                    continue
+                }
                 key(keys[index]) {
                     // How near the middle it is, from 0 to 1.
                     val near = { (1f - abs(index - position())).coerceAtLeast(0f) }
-                    SmallPicture(item, keys[index], scrubbing.isMoving, hasIcon = keys[index] != playing, near, onPicture)
+                    SmallPicture(item, keys[index], pictures, hasIcon = keys[index] != playing, near, onPicture)
                 }
             }
         },
@@ -332,12 +435,22 @@ internal fun Filmstrip(
                     onTap(to)
                     true
                 }
+                if (older == GalleryEnd.STOPPED || newer == GalleryEnd.STOPPED) {
+                    customActions = listOf(
+                        CustomAccessibilityAction(retry) {
+                            if (older == GalleryEnd.STOPPED) onRetry(true)
+                            if (newer == GalleryEnd.STOPPED) onRetry(false)
+                            true
+                        },
+                    )
+                }
             }
             .pointerInput(pitch, aside, shift, keys, position) {
                 detectTapGestures { at ->
                     val now = latestPosition()
                     val distance = at.x - size.width / 2f - shift
-                    latestWindow.minByOrNull { abs(centerOf(it - now) - distance) }?.let(latestTap)
+                    val tapped = latestWindow.minByOrNull { abs(centerOf(it - now) - distance) } ?: return@detectTapGestures
+                    latestTileTap(tapped)
                 }
             }
             .draggable(
@@ -376,7 +489,7 @@ internal fun Filmstrip(
 private fun SmallPicture(
     media: ViewerMedia,
     key: String,
-    isWaiting: Boolean,
+    pictures: StripPictures,
     hasIcon: Boolean,
     near: () -> Float,
     onPicture: (String, MemoryCache.Key) -> Unit,
@@ -393,7 +506,12 @@ private fun SmallPicture(
             .background(OnPicture.track),
         contentAlignment = Alignment.Center,
     ) {
-        SmallImage(media, isWaiting, ContentScale.Crop, onLoad = { onPicture(key, it) })
+        val copy = if (pictures.has(key)) pictures.copyOf(key) else null
+        if (copy != null) {
+            StripCopyImage(copy) { pictures.dropCopy(key) }
+        } else {
+            SmallImage(media, pictures.has(key), ContentScale.Crop, onLoad = { onPicture(key, it) })
+        }
         if (media.kind.isVideo && hasIcon) {
             Box(Modifier.size(Badge).clip(RoundedCornerShape(percent = 50)).background(OnPicture.bar), Alignment.Center) {
                 AppIcon(R.drawable.ic_symbol_play_arrow_filled, size = BadgeIcon, tint = OnPicture.text)
@@ -402,14 +520,39 @@ private fun SmallPicture(
     }
 }
 
+/** The [copy] at the strip's size. It's square, so it never stands in for the picture itself. */
+@Composable
+private fun StripCopyImage(copy: StripCopy, onError: () -> Unit) {
+    val context = LocalPlatformContext.current
+    val request = remember(copy) { ImageRequest.Builder(context).data(copy).crossfade(false).build() }
+    AsyncImage(request, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { onError() })
+}
+
+/** Past the last item at an end: an empty one for each that may still come, or the one that says they can't and a tap tries again. */
+@Composable
+private fun EndTile(isStopped: Boolean) = Box(
+    Modifier.fillMaxSize().background(OnPicture.track.copy(alpha = if (isStopped) OnPicture.track.alpha else EMPTY)),
+    Alignment.Center,
+) {
+    if (isStopped) AppIcon(R.drawable.ic_symbol_refresh, size = EndIcon, tint = OnPicture.text)
+}
+
+/** The empty places past an end: more than any fling passes, or the one to try again. */
+internal val GalleryEnd.places
+    get() = when (this) {
+        GalleryEnd.MORE -> 300
+        GalleryEnd.STOPPED -> 1
+        GalleryEnd.DONE -> 0
+    }
+
 /**
- * The small picture of [media]. While it [isWaiting], as the strip runs past, no video is read for its frame: only a frame kept from
- * before shows, and the others follow once the strip stops. What's in memory as [kept] shows at once.
+ * The small picture of [media], from what's kept on the phone. [StripPictures] fetches the others, and [isFetched] says when that's
+ * done. Until then, what's in memory as [kept] shows.
  */
 @Composable
 internal fun SmallImage(
     media: ViewerMedia,
-    isWaiting: Boolean,
+    isFetched: Boolean,
     contentScale: ContentScale,
     kept: MemoryCache.Key? = null,
     onLoad: (MemoryCache.Key) -> Unit = {},
@@ -417,14 +560,13 @@ internal fun SmallImage(
     val context = LocalPlatformContext.current
     var attempt by remember(media) { mutableIntStateOf(0) }
     var hasFailed by remember(media, attempt) { mutableStateOf(false) }
-    if (hasFailed && !isWaiting && attempt == 0) LaunchedEffect(media) { attempt++ }
-    // Coil takes requests that differ only in their policy for the same one.
+    if (hasFailed && isFetched && attempt == 0) LaunchedEffect(media) { attempt++ }
+    // Coil takes the same request again for the one that failed.
     key(media, attempt) {
         val request = remember {
             media.smallPicture()?.let {
-                ImageRequest.Builder(context).data(it).crossfade(false).placeholderMemoryCacheKey(kept).apply {
-                    if (isWaiting && media.kind == MediaKind.VIDEO) networkCachePolicy(CachePolicy.DISABLED)
-                }.build()
+                ImageRequest.Builder(context).data(it).crossfade(false).placeholderMemoryCacheKey(kept)
+                    .networkCachePolicy(CachePolicy.DISABLED).build()
             }
         }
         AsyncImage(
@@ -443,10 +585,19 @@ internal fun SmallImage(
  * under the same key as in messages.
  */
 internal fun ViewerMedia.smallPicture(): Any? = thumbnail?.let {
-    if (kind == MediaKind.VIDEO) VideoFrame(it) else it.replace(MovingThumbnail, "$1")
+    if (kind == MediaKind.VIDEO) {
+        VideoFrame(it)
+    } else if ("-anim." in it) {
+        it.replace(MovingThumbnail, "$1")
+    } else {
+        it
+    }
 }
 
 private val MovingThumbnail = Regex("-anim(\\.[a-z]+)$")
+
+/** After how many items a strip that moves asks for other pictures. */
+private const val WANT_EVERY = 4
 
 /** A fast fling would run the ticks into one long buzz. */
 private const val TICK_GAP_NANOS = 50_000_000L
@@ -461,5 +612,14 @@ private val CurrentGap = 8.dp
 private const val DIMMED = 0.45f
 private val Badge = 24.dp
 private val BadgeIcon = 16.dp
+
+/** About 24 dp once the tile is made smaller, like all but the one in the middle. */
+private val EndIcon = 32.dp
+
+/** Of white, for a tile whose item isn't known: as dark as those not shown with nothing in them yet. */
+private const val EMPTY = 0.17f
+
+/** How large a small picture is needed at most. */
+internal val StripPictureSize = Large
 
 internal val FilmstripHeight = Large + 16.dp

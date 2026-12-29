@@ -30,6 +30,7 @@ import dev.ondt.zulix.data.SavedAccounts
 import dev.ondt.zulix.data.StoredDrafts
 import dev.ondt.zulix.data.StoredState
 import dev.ondt.zulix.data.StoredStateSerializer
+import dev.ondt.zulix.data.StripCopies
 import dev.ondt.zulix.data.preferencesFile
 import dev.ondt.zulix.data.replaceWith
 import dev.ondt.zulix.data.writePreferences
@@ -303,7 +304,7 @@ class DataImport @Inject constructor(
             val folder = waiting(context)
             if (!folder.exists()) return
             // It could belong to other logins, and loads again.
-            for (cached in listOf(MessageDatabases.folder(context), SavedAccounts.folder(context))) {
+            for (cached in listOf(MessageDatabases.folder(context), SavedAccounts.folder(context), StripCopies.folder(context))) {
                 if (!cached.deleteRecursively()) Log.w(TAG, "Couldn't delete ${cached.name}")
             }
             ChoiceStores.forgetReset(context)

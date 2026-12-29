@@ -162,12 +162,12 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
 
     /**
      * What the screen on top still has to tell the one below before [beforeBack], such as the media viewer which item to show.
-     * Going back then waits for both, but never longer than [PREPARE_LIMIT].
+     * Going back then waits for both, but not for long: [TELL_LIMIT] and [PREPARE_LIMIT].
      */
     var beforeLeaving: (suspend () -> Unit)? = null
 
-    /** Has the screen below brought up to date again, as something changed for it since it last was. */
-    var outdateBelow: () -> Unit = {}
+    /** Has the screen below brought up to date again, as something changed for it since it last was ([Places.outdateBelow]). */
+    var outdateBelow: (hasTime: Boolean) -> Unit = {}
 
     /** A gesture's start, until ScreenStack has been told after [beforeBack]. */
     private var unrelayed: NavigationEvent? = null
@@ -251,12 +251,13 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
         navigationEventDispatcher.addInput(relay)
     }
 
-    /** Before going back: what the screen on top has to tell, and then the screen below, as far as [PREPARE_LIMIT] allows. */
+    /**
+     * Before going back: what the screen on top has to tell, and then the screen below. That one is brought up to date even if
+     * the first took too long, so that it never shows what it had before.
+     */
     suspend fun prepare() {
-        withTimeoutOrNull(PREPARE_LIMIT) {
-            beforeLeaving?.invoke()
-            beforeBack()
-        }
+        beforeLeaving?.let { withTimeoutOrNull(TELL_LIMIT) { it() } }
+        withTimeoutOrNull(PREPARE_LIMIT) { beforeBack() }
     }
 
     /** Runs [goBack] at once, or for a screen with [beforeLeaving] once the screen below is ready. */
@@ -380,6 +381,9 @@ internal class ScreenBack(private val backScope: CoroutineScope) :
     private companion object {
         /** How long going back waits at most for the screen below to be up to date before it shows. */
         val PREPARE_LIMIT = 150.milliseconds
+
+        /** The same for [beforeLeaving]: enough for messages from the store, not for those from the server. */
+        val TELL_LIMIT = 150.milliseconds
     }
 }
 
@@ -388,7 +392,11 @@ internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
 
 /** Android's back for the screens, from the activity's back to [ScreenBack]'s own dispatcher. */
 @Composable
-internal fun rememberScreenBack(backStack: List<Any>, outdateBelow: () -> Unit = {}, beforeBack: suspend () -> Unit): ScreenBack {
+internal fun rememberScreenBack(
+    backStack: List<Any>,
+    outdateBelow: (hasTime: Boolean) -> Unit = {},
+    beforeBack: suspend () -> Unit,
+): ScreenBack {
     val scope = rememberCoroutineScope()
     val system = checkNotNull(LocalNavigationEventDispatcherOwner.current) { "No back dispatcher" }
     val back = remember(scope) { ScreenBack(scope) }

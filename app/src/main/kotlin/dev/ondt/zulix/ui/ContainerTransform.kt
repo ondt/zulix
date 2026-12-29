@@ -56,9 +56,11 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavEntryDecorator
 import coil3.memory.MemoryCache
 import dev.ondt.zulix.ui.theme.Veil
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.time.Duration.Companion.milliseconds
 
 /*
  * Material's container transform, for a screen that opens out of something on the screen below:
@@ -505,10 +507,17 @@ internal class EntryMorph internal constructor(
 
     /**
      * Where the spot is in the screen, or null without one to go back to. It waits until going back has started, which takes
-     * a few frames where the screen below has to be brought up to date first.
+     * a few frames where the screen below has to be brought up to date first. If the spot is only being laid out by then, it waits
+     * for that too, up to [SPOT_LIMIT]: a screen that moves itself there ([closesByDrag]) can still head for it.
      */
     suspend fun awaitSpotRect(): Rect? {
         while (resolvedFor != EnterExitState.PostExit) withFrameNanos {}
+        if (mode == Mode.WITHOUT_SPOT && transforms.dragClosing == screen) {
+            withTimeoutOrNull(SPOT_LIMIT) {
+                while (spot()?.placed == null || coordinates?.isAttached != true) withFrameNanos {}
+                mode = Mode.MORPH
+            }
+        }
         return coordinates?.let(::spotIn)?.whole
     }
 
@@ -544,6 +553,10 @@ internal class EntryMorph internal constructor(
             afterGesture = back.veil > 0f
         }
         return mode
+    }
+
+    private companion object {
+        val SPOT_LIMIT = 100.milliseconds
     }
 }
 
