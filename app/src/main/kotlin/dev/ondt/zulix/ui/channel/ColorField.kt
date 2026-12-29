@@ -17,15 +17,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -55,97 +52,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.toSize
-import dev.ondt.zulix.ui.theme.Lab
-import dev.ondt.zulix.ui.theme.Oklch
 import dev.ondt.zulix.ui.theme.contrast
 import kotlinx.coroutines.launch
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
-
-/** What an area shows at its present size and color, and where in it a color is. */
-internal interface FieldPlan {
-    val gradient: OklabGradient
-
-    /** The colors that sRGB has, or null if they fill the area. */
-    val edge: Path?
-
-    fun place(color: PickedColor): Offset
-
-    fun pick(color: PickedColor, at: Offset)
-
-    /** What the area shows that comes nearest to a color, or null if it has no place there. */
-    fun shown(lab: Lab): Lab?
-
-    /** Where that is. */
-    fun place(shown: Lab): Offset
-}
-
-/** One of the web app's colors, with its place in OKLab. */
-private class StandardColor(val color: Color, val lab: Lab)
-
-private val StandardColors by lazy { ChannelPalette.flatten().mapNotNull(::hexColor).map { StandardColor(it, Oklch.lab(it)) } }
-
-/** The mark of a [StandardColor]: how large it is, from 0 to 1 with the smallest at [LEAST_DOT], tells how near that is to the color at its place. */
-private class Dot(val color: Color, val place: Offset, val strength: Float)
-
-private fun FieldPlan.dots(): List<Dot> = StandardColors.mapNotNull { standard ->
-    val shown = shown(standard.lab) ?: return@mapNotNull null
-    val strength = dotStrength(standard, shown)
-    if (strength > GONE_DOT) Dot(standard.color, place(shown), strength) else null
-}
-
-private fun dotStrength(standard: StandardColor, shown: Lab) = (2 - 2 * standard.lab.differenceTo(shown) / DOT_REACH).coerceAtMost(1f)
-
-/** Whether [PlanePicker] has any dot at a [lightness]. The other areas always have some: a gray is in every hue. */
-internal fun hasDots(lightness: Float) = StandardColors.any { dotStrength(it, planeShown(lightness, it.lab)) > GONE_DOT }
-
-/** How different in OKLab the color at a dot's place may be. From half of it on, the dot gets smaller, and fades quickly at the end. */
-private const val DOT_REACH = 0.1f
-private const val LEAST_DOT = 0.4f
-private const val GONE_DOT = 0.3f
-
-/** The plan of an area and its dots, worked out again only for another [cut] or size, as that takes longer than drawing them. */
-private class FieldPlans(private val cut: () -> Float, private val plan: (cut: Float, size: Size) -> FieldPlan) {
-    private class Kept(val cut: Float, val size: Size, val plan: FieldPlan) {
-        val dots by lazy(LazyThreadSafetyMode.NONE) { plan.dots() }
-    }
-
-    private var kept: Kept? = null
-
-    private fun at(size: Size): Kept {
-        // Read each time, so that whoever draws it draws again when it changes.
-        val cut = cut()
-        return kept?.takeIf { it.cut == cut && it.size == size } ?: Kept(cut, size, plan(cut, size)).also { kept = it }
-    }
-
-    fun plan(size: Size) = at(size).plan
-
-    fun dots(size: Size) = at(size).dots
-}
 
 /** What of a color changes, from 0 to 1. */
 internal class ColorAxis(val name: String, val value: () -> Float, val text: () -> String, val change: (Float) -> Unit)
 
 /**
- * An area of colors with a handle that follows the finger, and a bubble above it, which the finger doesn't cover. [plan] gets its
- * size and the [cut], the one value of the color that changes what the area shows. The web app's colors are dots on it, and a tap on one picks exactly that color. For TalkBack it's one slider for each of the
- * two [axes], and arrow keys move it too.
+ * The area of a [CutField] with a handle that follows the finger, and a bubble above it, which the finger doesn't cover. The web app's
+ * colors are dots on it, and a tap on one picks exactly that color. For TalkBack it's one slider for each of the two [axes], and arrow
+ * keys move it too.
  */
 @Composable
-internal fun ColorField(
-    color: PickedColor,
-    height: Dp,
-    axes: List<ColorAxis>,
-    cut: () -> Float,
-    plan: (cut: Float, size: Size) -> FieldPlan,
-    modifier: Modifier = Modifier,
-) {
-    val now by rememberUpdatedState(remember(cut, plan) { FieldPlans(cut, plan) })
+internal fun ColorField(field: CutField, height: Dp, axes: List<ColorAxis>, modifier: Modifier = Modifier) {
+    val color = field.color
     val painter = remember { OklabPainter() }
     val outline = colorOutline()
     val haptics = LocalHapticFeedback.current
@@ -153,7 +78,6 @@ internal fun ColorField(
     val motion = MaterialTheme.motionScheme
     var isPressed by remember { mutableStateOf(false) }
     var isFocused by remember { mutableStateOf(false) }
-    var area by remember { mutableStateOf(IntSize.Zero) }
 
     /** How far the handle still is from its place, after a tap somewhere else. */
     val way = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
@@ -162,19 +86,19 @@ internal fun ColorField(
     val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     Box(
         modifier.fillMaxWidth().height(min(height, window * 0.4f)).onSizeChanged {
-            area = it
+            field.size = it.toSize()
         }.onFocusChanged { isFocused = it.isFocused }.onKeyEvent { event ->
             val direction = event.direction ?: return@onKeyEvent false
             if (event.type == KeyEventType.KeyDown) {
-                val field = now.plan(area.toSize())
-                field.pick(color, field.place(color) + direction * (area.width * KEY_STEP))
+                val plan = field.plan
+                field.step(plan.fit.point(plan.place(color) + direction * (field.size.width * KEY_STEP)))
             }
             true
-        }.focusable().pointerInput(color) {
+        }.focusable().pointerInput(field) {
             val ticks = Ticks(haptics)
 
             fun glide(from: Offset) {
-                val jump = from - now.plan(size.toSize()).place(color)
+                val jump = from - field.plan.place(color)
                 scope.launch {
                     way.snapTo(jump)
                     way.animateTo(Offset.Zero, motion.fastSpatialSpec())
@@ -184,9 +108,14 @@ internal fun ColorField(
                 // Taken from the first touch on, or a drag would scroll the sheet or pull it down.
                 val down = awaitFirstDown()
                 down.consume()
-                val before = now.plan(size.toSize()).place(color) + way.value
-                now.plan(size.toSize()).pick(color, down.position)
-                glide(before)
+                val before = field.plan.place(color) + way.value
+                // A touch of the handle doesn't move it yet.
+                val isHeld = (down.position - before).getDistance() <= HandleRadius.toPx()
+                var offset = if (isHeld) before - down.position else Offset.Zero
+                if (!isHeld) {
+                    field.plan.pick(color, down.position)
+                    glide(before)
+                }
                 ticks.start(axes)
                 isPressed = true
                 var isTap = true
@@ -194,18 +123,26 @@ internal fun ColorField(
                     while (true) {
                         val change = awaitPointerEvent().changes.find { it.id == down.id } ?: break
                         if (!change.pressed) {
-                            val dot = if (isTap) now.dots(size.toSize()).nearest(down.position, DotTouch.toPx()) else null
+                            // On the handle, only a dot that's clearly nearer than its middle.
+                            val reach = if (isHeld) offset.getDistance() / 2 else DotTouch.toPx()
+                            val dot = if (isTap) field.plan.dots.nearest(down.position, reach) else null
                             if (dot != null) {
-                                val from = now.plan(size.toSize()).place(color) + way.value
+                                val from = field.plan.place(color) + way.value
                                 color.set(dot.color)
                                 glide(from)
                             }
                             break
                         }
                         change.consume()
-                        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) isTap = false
-                        now.plan(size.toSize()).pick(color, change.position)
-                        ticks.move(axes)
+                        if (isTap && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                            isTap = false
+                            // It moves from where it is.
+                            if (isHeld) offset += down.position - change.position
+                        }
+                        if (!(isHeld && isTap) && change.position != change.previousPosition) {
+                            field.plan.pick(color, change.position + offset)
+                            ticks.move(axes)
+                        }
                     }
                 } finally {
                     isPressed = false
@@ -215,31 +152,16 @@ internal fun ColorField(
     ) {
         Box(
             Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawBehind {
-                val field = now.plan(size)
-                val brush = painter.brush(field.gradient, size)
-                val edge = field.edge
-                if (edge == null) {
-                    drawRoundRect(brush, cornerRadius = CornerRadius(FieldCorner.toPx()))
-                } else {
-                    drawPath(edge, brush)
-                }
-                // Half of it is outside and isn't drawn. The colors are as light at one height, and a gray's luminance is that cubed.
-                val line = Stroke(2.dp.toPx())
-                val around = Brush.verticalGradient(
-                    List(OUTLINE_STOPS) { outline(field.gradient.lab(0f, size.height * it / (OUTLINE_STOPS - 1)).lightness.pow(3)) },
-                    endY = size.height,
-                )
-                if (edge == null) {
-                    drawRoundRect(around, cornerRadius = CornerRadius(FieldCorner.toPx()), style = line, blendMode = BlendMode.SrcAtop)
-                } else {
-                    drawPath(edge, around, style = line, blendMode = BlendMode.SrcAtop)
-                }
+                val plan = field.plan
+                drawPath(plan.path, painter.brush(plan.gradient, size))
+                // Half of it is outside and isn't drawn.
+                drawPath(plan.path, plan.gradient.line(size, outline), style = Stroke(2.dp.toPx()), blendMode = BlendMode.SrcAtop)
             },
         )
         Box(
             Modifier.fillMaxSize().drawBehind {
-                now.dots(size).forEach { drawDot(it) }
-                val place = now.plan(size).place(color) + way.value
+                field.plan.dots.forEach { drawDot(it) }
+                val place = field.plan.place(color) + way.value
                 drawHandle(place, (HandleRadius * (1 + 0.25f * pressed)).toPx(), color.color)
                 if (isFocused) {
                     drawCircle(Color.Black, (HandleRadius + 5.dp).toPx(), place, alpha = 0.5f, style = Stroke(4.dp.toPx()))
@@ -376,114 +298,18 @@ internal fun colorOutline(): (Float) -> Color {
     return remember(soft, strong, sheet) { { if (contrast(it, sheet) < 3) strong else soft } }
 }
 
-/** The closed line through [points], fitted into the [size] with evenly round corners. [fit] says where a point of the same coordinates is then. */
-internal class RoundOutline(points: List<Offset>, size: Size, radius: Float, keepsRatio: Boolean) {
-    private val line: List<Offset>
-    val path = Path()
-    val fit: Fit
-
-    init {
-        val first = Fit.of(points, size, keepsRatio)
-        val even = evenlySpaced(points.map(first::place), OUTLINE_POINTS)
-        val length = even.indices.sumOf { (even[(it + 1) % even.size] - even[it]).getDistance().toDouble() }.toFloat()
-        var round = even
-        // The average of what's around each point, twice, leaves straight parts straight and bends corners.
-        repeat(2) { round = averaged(round, (radius / length * even.size).toInt()) }
-        val second = Fit.of(round, size, keepsRatio)
-        line = round.map(second::place)
-        line.forEachIndexed { index, point -> if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y) }
-        path.close()
-        fit = Fit(
-            first.scaleX * second.scaleX,
-            first.scaleY * second.scaleY,
-            Offset(first.start.x * second.scaleX, first.start.y * second.scaleY) + second.start,
-        )
-    }
-
-    /** The colors in the corners that the round line cuts off are on that line, or their handle would be beside the field. */
-    fun place(point: Offset): Offset {
-        val place = fit.place(point)
-        val (isInside, nearest) = beside(place)
-        return if (isInside) place else nearest
-    }
-
-    /** Whether a [place] in pixels is inside, and the nearest one on the line. */
-    private fun beside(place: Offset): Pair<Boolean, Offset> {
-        var isInside = false
-        var nearest = place
-        var least = Float.MAX_VALUE
-        for (index in line.indices) {
-            val from = line[index]
-            val to = line[(index + 1) % line.size]
-            if (from.y > place.y != to.y > place.y && place.x < from.x + (place.y - from.y) / (to.y - from.y) * (to.x - from.x)) {
-                isInside = !isInside
-            }
-            val way = to - from
-            val part =
-                ((place - from).let { it.x * way.x + it.y * way.y } / way.getDistanceSquared().coerceAtLeast(0.001f)).coerceIn(0f, 1f)
-            val on = from + way * part
-            val distance = (place - on).getDistanceSquared()
-            if (distance < least) {
-                least = distance
-                nearest = on
-            }
-        }
-        return isInside to nearest
+/** The colors of the line around an area, which go with the lightness: a gray's luminance is that cubed. */
+private fun OklabGradient.line(size: Size, outline: (Float) -> Color): Brush {
+    fun at(x: Float, y: Float) = outline(lab(x, y).lightness.coerceIn(0f, 1f).pow(3))
+    val parts = List(OUTLINE_STOPS) { it / (OUTLINE_STOPS - 1f) }
+    return if (lab(0f, 0f).lightness == lab(size.width, 0f).lightness) {
+        Brush.verticalGradient(parts.map { at(0f, size.height * it) }, endY = size.height)
+    } else {
+        Brush.horizontalGradient(parts.map { at(size.width * it, 0f) }, endX = size.width)
     }
 }
 
-/** From some coordinates to pixels. */
-internal class Fit(val scaleX: Float, val scaleY: Float, val start: Offset) {
-    fun place(point: Offset) = Offset(start.x + point.x * scaleX, start.y + point.y * scaleY)
-
-    fun point(place: Offset) = Offset((place.x - start.x) / scaleX, (place.y - start.y) / scaleY)
-
-    companion object {
-        fun of(points: List<Offset>, size: Size, keepsRatio: Boolean): Fit {
-            val left = points.minOf { it.x }
-            val top = points.minOf { it.y }
-            val width = points.maxOf { it.x } - left
-            val height = points.maxOf { it.y } - top
-            val x = size.width / width
-            val y = size.height / height
-            val scaleX = if (keepsRatio) min(x, y) else x
-            val scaleY = if (keepsRatio) min(x, y) else y
-            return Fit(
-                scaleX,
-                scaleY,
-                Offset((size.width - width * scaleX) / 2 - left * scaleX, -top * scaleY),
-            )
-        }
-    }
-}
-
-private fun evenlySpaced(points: List<Offset>, count: Int): List<Offset> {
-    val lengths = points.indices.map { (points[(it + 1) % points.size] - points[it]).getDistance() }
-    val step = lengths.sum() / count
-    var line = 0
-    var before = 0f
-    return List(count) {
-        val at = it * step
-        while (line < points.size - 1 && before + lengths[line] < at) before += lengths[line++]
-        val part = if (lengths[line] == 0f) 0f else ((at - before) / lengths[line]).coerceIn(0f, 1f)
-        lerp(points[line], points[(line + 1) % points.size], part)
-    }
-}
-
-private fun averaged(points: List<Offset>, around: Int): List<Offset> {
-    val count = points.size
-    var sum = Offset.Zero
-    for (index in -around..around) sum += points[index.mod(count)]
-    return List(count) {
-        val average = sum / (2f * around + 1)
-        sum += points[(it + around + 1) % count] - points[(it - around).mod(count)]
-        average
-    }
-}
-
-private const val OUTLINE_POINTS = 240
-private const val OUTLINE_STOPS = 17
-private val FieldCorner = 28.dp
+private const val OUTLINE_STOPS = 33
 private val HandleRadius = 16.dp
 private val DotRadius = 5.dp
 

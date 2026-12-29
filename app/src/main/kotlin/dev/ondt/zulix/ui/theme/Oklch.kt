@@ -7,6 +7,7 @@ import kotlin.math.cbrt
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
@@ -18,6 +19,7 @@ internal class Lab(val lightness: Float, val a: Float, val b: Float) {
 
     /** In degrees, from 0 to 360. */
     val hue get() = (atan2(b, a) * 180f / PI.toFloat()).mod(360f)
+    val lch get() = Lch(lightness, chroma, hue)
 
     /** How different the two look. */
     fun differenceTo(other: Lab): Float {
@@ -26,6 +28,11 @@ internal class Lab(val lightness: Float, val a: Float, val b: Float) {
         val lightness = lightness - other.lightness
         return sqrt(lightness * lightness + a * a + b * b)
     }
+}
+
+/** A place in OKLCH, with the hue in degrees. */
+internal class Lch(val lightness: Float, val chroma: Float, val hue: Float) {
+    val argb get() = Oklch.argb(lightness, chroma * cos(hue.radians), chroma * sin(hue.radians))
 }
 
 /**
@@ -66,16 +73,70 @@ internal object Oklch {
         )
     }
 
-    /** The strongest chroma of sRGB. */
-    fun maxChroma(lightness: Float, hue: Float): Float = maxChroma(lightness, cos(hue.radians), sin(hue.radians))
+    /** Red, yellow, green, cyan, blue and magenta, the furthest from gray. */
+    val corners = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta).map { lab(it).lch }
 
-    private fun maxChroma(lightness: Float, cos: Float, sin: Float): Float {
+    /** Magenta's. */
+    val MOST_CHROMA = corners.maxOf { it.chroma }
+
+    fun isInSrgb(color: Lch) =
+        isInSrgb(color.lightness, color.chroma * cos(color.hue.radians), color.chroma * sin(color.hue.radians), room(color.hue))
+
+    /** Which of red, green and blue ends sRGB at a [color] on its edge: 0 to 2 for the least of it, 3 to 5 for the most. */
+    fun limitAt(color: Lch): Int {
+        val a = color.chroma * cos(color.hue.radians)
+        val b = color.chroma * sin(color.hue.radians)
+        val l = cube(color.lightness + 0.39633778f * a + 0.21580376f * b)
+        val m = cube(color.lightness - 0.105561346f * a - 0.06385417f * b)
+        val s = cube(color.lightness - 0.08948418f * a - 1.2914855f * b)
+        val red = 4.0767417f * l - 3.3077116f * m + 0.23096994f * s
+        val green = -1.268438f * l + 2.6097574f * m - 0.34131938f * s
+        val blue = -0.0041960863f * l - 0.7034186f * m + 1.7076147f * s
+        val least = min(red, min(green, blue))
+        val most = max(red, max(green, blue))
+        return if (least < 1 - most) {
+            if (least == red) {
+                0
+            } else if (least == green) {
+                1
+            } else {
+                2
+            }
+        } else {
+            if (most == red) {
+                3
+            } else if (most == green) {
+                4
+            } else {
+                5
+            }
+        }
+    }
+
+    /** The strongest chroma of sRGB. */
+    fun maxChroma(lightness: Float, hue: Float): Float = maxChroma(lightness, cos(hue.radians), sin(hue.radians), room(hue))
+
+    private fun maxChroma(lightness: Float, cos: Float, sin: Float, room: Float): Float {
         if (lightness <= 0f || lightness >= 1f) return 0f
         var inside = 0f
         var outside = 0.4f
         repeat(CHROMA_STEPS) {
             val middle = (inside + outside) / 2
-            if (isInSrgb(lightness, middle * cos, middle * sin)) inside = middle else outside = middle
+            if (isInSrgb(lightness, middle * cos, middle * sin, room)) inside = middle else outside = middle
+        }
+        return inside
+    }
+
+    /** The last lightness on the way [from] one that sRGB has with this [chroma] and [hue]. */
+    fun lastLightness(from: Float, to: Float, chroma: Float, hue: Float): Float {
+        val a = chroma * cos(hue.radians)
+        val b = chroma * sin(hue.radians)
+        val room = room(hue)
+        var inside = from
+        var outside = to
+        repeat(LIGHTNESS_STEPS) {
+            val middle = (inside + outside) / 2
+            if (isInSrgb(middle, a, b, room)) inside = middle else outside = middle
         }
         return inside
     }
@@ -84,15 +145,16 @@ internal object Oklch {
     fun cusp(hue: Float): Pair<Float, Float> {
         val cos = cos(hue.radians)
         val sin = sin(hue.radians)
+        val room = room(hue)
         var low = 0f
         var high = 1f
         // Chroma only rises before it and only falls behind it.
         repeat(CUSP_STEPS) {
             val third = (high - low) / 3
-            if (maxChroma(low + third, cos, sin) < maxChroma(high - third, cos, sin)) low += third else high -= third
+            if (maxChroma(low + third, cos, sin, room) < maxChroma(high - third, cos, sin, room)) low += third else high -= third
         }
         val lightness = (low + high) / 2
-        return lightness to maxChroma(lightness, cos, sin)
+        return lightness to maxChroma(lightness, cos, sin, room)
     }
 
     /** The chroma of a [saturation]. */
@@ -165,12 +227,12 @@ internal object Oklch {
 
     private fun grayChroma(lightness: Float) = sqrt(1 / (1 / (lightness * 0.4f).pow(2) + 1 / ((1 - lightness) * 0.8f).pow(2)))
 
-    private fun isInSrgb(lightness: Float, a: Float, b: Float): Boolean {
+    private fun isInSrgb(lightness: Float, a: Float, b: Float, room: Float): Boolean {
         val l = cube(lightness + 0.39633778f * a + 0.21580376f * b)
         val m = cube(lightness - 0.105561346f * a - 0.06385417f * b)
         val s = cube(lightness - 0.08948418f * a - 1.2914855f * b)
-        // Relative to nearly black ones, or they'd get far more chroma than sRGB has.
-        val lowest = -min(ROOM, cube(lightness) * 0.01f)
+        // Relative to a gray of that lightness, or nearly black ones would get far more chroma than sRGB has.
+        val lowest = -room * cube(lightness)
         val highest = 1 + ROOM
         return (4.0767417f * l - 3.3077116f * m + 0.23096994f * s) in lowest..highest &&
             (-1.268438f * l + 2.6097574f * m - 0.34131938f * s) in lowest..highest &&
@@ -190,47 +252,44 @@ internal object Oklch {
         (encoded * 255 + 0.5f).toInt().toByte()
     }
 
-    /** How far linear light may be outside of sRGB: less than a step of the darkest colors. */
-    private const val ROOM = 0.0001f
+    /** How far linear light may be outside of sRGB: what rounding leaves of a color at its edge. */
+    private const val ROOM = 0.00002f
 
-    /** Halves the way often enough for a ten-thousandth of chroma. */
-    private const val CHROMA_STEPS = 12
+    /**
+     * The edge from black to blue isn't quite straight. For the hues right beside it sRGB ends, and begins again a bit further. Closing that
+     * gap adds less than a dp to a color picker's shape and gives each hue a single range of chromas and of lightnesses.
+     */
+    private const val BLUE_ROOM = 0.008f
+    private val besideBlue = 264.05f..264.21f
+
+    private fun room(hue: Float) = if (hue in besideBlue) BLUE_ROOM else ROOM
+
+    /** Halves the way often enough for less than a ten-thousandth of chroma. */
+    private const val CHROMA_STEPS = 14
     private const val CUSP_STEPS = 16
+    private const val LIGHTNESS_STEPS = 13
     private const val MIDDLE = 0.8f
 }
 
 /**
- * The strongest chroma of sRGB, the one at the saturation 0.8, and an even one, for every degree of hue and many lightnesses. Gradients
- * read it, as working it out for each of their colors would take longer than a frame. Making it takes some milliseconds, so that's
- * done before.
- * The even one is nearly the same for every hue, and bends to the limit of sRGB without a crease. At the limit itself, yellow, cyan and
- * magenta would stand out as bright stripes.
+ * The strongest chroma of sRGB and the one at the saturation 0.8, for every degree of hue and many lightnesses. Sliders read it, as
+ * working it out for each of their colors would take longer than a frame. Making it takes some milliseconds, so that's done before.
  */
 internal object SrgbLimits {
-    const val HUES = 360
-    const val LIGHTNESSES = 129
-    const val KINDS = 3
-    private const val EVEN = 0.145f
+    private const val HUES = 360
+    private const val LIGHTNESSES = 129
+    private const val KINDS = 2
 
-    /** How many degrees each way count for the even one. */
-    private const val AROUND = 25
-
-    /** The three of each place, row by row, a row for each lightness. */
+    /** The two of each place, row by row, a row for each lightness. */
     val chromas: FloatArray by lazy {
         val cusps = Array(HUES) { Oklch.cusp(it.toFloat()) }
         FloatArray(HUES * LIGHTNESSES * KINDS).also {
             for (row in 0 until LIGHTNESSES) {
                 val lightness = row / (LIGHTNESSES - 1f)
-                val middles = FloatArray(HUES) { hue -> Oklch.middleChroma(lightness, hue.toFloat(), cusps[hue]) }
                 for (hue in 0 until HUES) {
                     val at = (row * HUES + hue) * KINDS
-                    val most = Oklch.maxChroma(lightness, hue.toFloat())
-                    it[at] = most
-                    it[at + 1] = middles[hue]
-                    var around = 0f
-                    for (other in hue - AROUND..hue + AROUND) around += middles[other.mod(HUES)]
-                    around /= 2 * AROUND + 1
-                    it[at + 2] = min(most, around / sqrt(sqrt(1 + (around / EVEN).pow(4))))
+                    it[at] = Oklch.maxChroma(lightness, hue.toFloat())
+                    it[at + 1] = Oklch.middleChroma(lightness, hue.toFloat(), cusps[hue])
                 }
             }
         }
@@ -239,8 +298,6 @@ internal object SrgbLimits {
     fun max(lightness: Float, hue: Float) = at(lightness, hue, 0)
 
     fun middle(lightness: Float, hue: Float) = at(lightness, hue, 1)
-
-    fun even(lightness: Float, hue: Float) = at(lightness, hue, 2)
 
     private fun at(lightness: Float, hue: Float, which: Int): Float {
         val y = lightness.coerceIn(0f, 1f) * (LIGHTNESSES - 1)

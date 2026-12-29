@@ -97,7 +97,7 @@ private fun DrawScope.drawTrack(value: Float, outline: (Float) -> Color, painter
     val beside = (4.dp.roundToPx() / 2).toFloat()
     val gap = 8.dp.toPx()
     val handle = value * size.width
-    val colors = List(STOPS) { colorAt(it / (STOPS - 1f)) }
+    val colors = List(TRACK_STOPS) { colorAt(it / (TRACK_STOPS - 1f)) }
     val brush = painter.brush(LinearGradientShader(Offset.Zero, Offset(size.width, 0f), colors))
     val outer = CornerRadius(12.dp.toPx())
     val inner = CornerRadius(2.dp.toPx())
@@ -119,4 +119,5 @@ internal fun quickColor(lightness: Float, saturation: Float, hue: Float): Color 
     return Color(Oklch.argb(lightness, chroma * cos(hue.radians), chroma * sin(hue.radians)))
 }
 
-private const val STOPS = 49
+/** How many exact colors a track has. */
+internal const val TRACK_STOPS = 49

@@ -7,34 +7,37 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import dev.ondt.zulix.ui.theme.Lch
 import dev.ondt.zulix.ui.theme.Oklch
 import java.util.Locale
 
-/** With less chroma than this a color has no hue. */
-internal const val GRAY = 0.002f
+/** With less chroma than this a color has no hue. It's just enough for what rounding leaves of a gray. */
+internal const val GRAY = 0.0003f
 
 /**
- * A color by its [hue] in degrees, its [saturation] and its [lightness], see [Oklch].
+ * A color of sRGB by its [lightness], [chroma] and [hue], see [Oklch]. The sliders have the [saturation] instead of the chroma.
  * One that was typed or chosen before stays exactly as it is until one of them changes.
  */
-internal class PickedColor private constructor(hue: Float, saturation: Float, lightness: Float, strength: Float, exact: Color?) {
-    constructor(color: Color) : this(0f, 0f, 0f, 0f, null) {
+internal class PickedColor private constructor(place: Lch, wanted: Lch, saturation: Float, exact: Color?) {
+    constructor(color: Color) : this(Black, Black, 0f, null) {
         set(color)
     }
 
     private var exact by mutableStateOf(exact)
-    var hue by mutableStateOf(hue)
+    var lightness by mutableStateOf(place.lightness)
+        private set
+    var chroma by mutableStateOf(place.chroma)
+        private set
+    var hue by mutableStateOf(place.hue)
         private set
     var saturation by mutableStateOf(saturation)
         private set
-    var lightness by mutableStateOf(lightness)
-        private set
 
-    /** What [FieldPicker] has instead of the saturation, see [fieldChroma]. The other pickers leave it as it is, so see [beginField]. */
-    var strength by mutableStateOf(strength)
+    /** What was picked last in an area. Its slider may have led to where sRGB doesn't have that, and goes back to it. */
+    var wanted by mutableStateOf(wanted)
         private set
-    val chroma by derivedStateOf { Oklch.chroma(this.lightness, this.hue, this.saturation) }
-    val color by derivedStateOf { this.exact ?: Oklch.color(this.lightness, chroma, this.hue) }
+    val place get() = Lch(lightness, chroma, hue)
+    val color by derivedStateOf { this.exact ?: Color(this.place.argb) }
     val lab by derivedStateOf { Oklch.lab(color) }
 
     /** As the server has it, but without the #. */
@@ -45,43 +48,46 @@ internal class PickedColor private constructor(hue: Float, saturation: Float, li
         this.hue = hue
         this.saturation = saturation
         this.lightness = lightness
+        chroma = Oklch.chroma(lightness, hue, saturation)
+        settle()
     }
 
-    /**
-     * By its place in OKLCH. Where sRGB has less [chroma], it gets that. Nearly black and nearly white ones have too little of it to tell
-     * them apart, so it may be the one that the same saturation has at another lightness, [chromaAt].
-     */
-    fun moveTo(lightness: Float, chroma: Float, hue: Float, chromaAt: Float = lightness) {
-        val inside = chroma.coerceIn(0f, Oklch.maxChroma(chromaAt, hue))
-        val isGray = inside < GRAY
-        // White and black have no saturation, and grays no hue. They keep what was there.
-        val saturation = if (chromaAt < 0.01f || chromaAt > 0.99f) saturation else Oklch.saturation(chromaAt, hue, inside)
-        change(if (isGray) this.hue else hue, saturation, lightness)
+    /** To a [place] that sRGB has. */
+    fun moveTo(place: Lch) {
+        follow(place)
+        wanted = place
     }
 
-    fun moveInField(lightness: Float = this.lightness, hue: Float = this.hue, strength: Float = this.strength) {
-        moveTo(lightness, fieldChroma(lightness, hue, strength), hue)
-        // Also if it's gray at this strength.
-        this.hue = hue
-        this.strength = strength
+    /** The same for a slider that only takes the color along. */
+    fun follow(place: Lch) {
+        exact = null
+        lightness = place.lightness
+        chroma = place.chroma
+        hue = place.hue
+        // White and black have no saturation, and keep what was there.
+        if (lightness in 0.01f..0.99f) saturation = Oklch.saturation(lightness, hue, chroma)
     }
 
     fun set(color: Color) {
-        val lab = Oklch.lab(color)
-        moveTo(lab.lightness.coerceIn(0f, 1f), lab.chroma, lab.hue)
-        beginField()
+        val place = Oklch.lab(color).lch
+        moveTo(Lch(place.lightness.coerceIn(0f, 1f), place.chroma, if (place.chroma < GRAY) hue else place.hue))
         exact = color
     }
 
-    /** For going on with [FieldPicker] after another one. */
-    fun beginField() {
-        strength = fieldStrength(lightness, hue, chroma)
+    /** From now on, what was picked is what's there. */
+    fun settle() {
+        wanted = place
     }
 
     companion object {
+        private val Black = Lch(0f, 0f, 0f)
+        private val Lch.saved get() = floatArrayOf(lightness, chroma, hue)
+
+        private fun place(saved: Any?) = (saved as FloatArray).let { (lightness, chroma, hue) -> Lch(lightness, chroma, hue) }
+
         val Saver = listSaver<PickedColor, Any?>(
-            { listOf(it.hue, it.saturation, it.lightness, it.strength, it.exact?.toArgb()) },
-            { PickedColor(it[0] as Float, it[1] as Float, it[2] as Float, it[3] as Float, (it[4] as Int?)?.let(::Color)) },
+            { listOf(it.place.saved, it.wanted.saved, it.saturation, it.exact?.toArgb()) },
+            { PickedColor(place(it[0]), place(it[1]), it[2] as Float, (it[3] as Int?)?.let(::Color)) },
         )
     }
 }

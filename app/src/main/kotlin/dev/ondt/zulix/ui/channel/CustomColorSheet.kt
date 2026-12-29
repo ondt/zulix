@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -77,18 +78,18 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** How any other color is picked, as the menu lists them. */
-enum class ChannelColorPicker(@param:StringRes val label: Int) {
-    /** What sRGB has of one lightness, and a slider for that. */
-    ONE_LIGHTNESS(R.string.color_picker_lightness),
+enum class ChannelColorPicker(@param:StringRes val label: Int, internal val cut: ColorCut?) {
+    /** What sRGB has of a constant lightness, and a slider for that. */
+    CONSTANT_LIGHTNESS(R.string.color_picker_lightness, LightnessCut),
 
-    /** Hue and lightness in one saturation, and a slider for that. */
-    ONE_SATURATION(R.string.color_picker_saturation),
+    /** What sRGB has of a constant chroma, and a slider for that. */
+    CONSTANT_CHROMA(R.string.color_picker_chroma, ChromaCut),
 
-    /** What sRGB has of one hue, and a slider for that. */
-    ONE_HUE(R.string.color_picker_hue),
+    /** What sRGB has of a constant hue, and a slider for that. */
+    CONSTANT_HUE(R.string.color_picker_hue, HueCut),
 
     /** A slider for each of the three. */
-    SLIDERS(R.string.color_picker_sliders),
+    SLIDERS(R.string.color_picker_sliders, null),
 }
 
 /** Which of them was used last. Kept on this phone, whichever account you use. */
@@ -97,7 +98,7 @@ class ColorPickerSettings @Inject constructor(stores: ChoiceStores) {
     private val store = stores[ChoiceFile.COLOR_PICKER]
 
     val picker: StateFlow<ChannelColorPicker> = store.state { saved ->
-        ChannelColorPicker.entries.find { it.name == saved[PICKER] } ?: ChannelColorPicker.ONE_LIGHTNESS
+        ChannelColorPicker.entries.find { it.name == saved[PICKER] } ?: ChannelColorPicker.CONSTANT_LIGHTNESS
     }
 
     fun set(picker: ChannelColorPicker) = store.change { it[PICKER] = picker.name }
@@ -138,16 +139,12 @@ internal fun CustomColorSheet(
         ) {
             Previews(channel, color)
             PickerBar(picker, color) {
-                color.beginField()
+                color.settle()
                 onPicker(it)
             }
             Box(Modifier.padding(top = 12.dp)) {
-                when (picker) {
-                    ChannelColorPicker.ONE_LIGHTNESS -> PlanePicker(color)
-                    ChannelColorPicker.ONE_SATURATION -> FieldPicker(color)
-                    ChannelColorPicker.SLIDERS -> SlidersPicker(color)
-                    ChannelColorPicker.ONE_HUE -> SlicePicker(color)
-                }
+                val cut = picker.cut
+                if (cut == null) SlidersPicker(color) else key(cut) { CutPicker(cut, color) }
             }
             // 24 dp below the track: the slider's handle reaches 6 dp further, and the button's touch area is 4 dp higher than it.
             val save = {
@@ -175,18 +172,8 @@ private fun PickerBar(picker: ChannelColorPicker, color: PickedColor, onPicker: 
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    val hasDots by remember(picker, color) {
-        derivedStateOf {
-            when (picker) {
-                ChannelColorPicker.ONE_LIGHTNESS -> hasDots(color.lightness)
-
-                // On a line of its own each, a hue, a saturation or a lightness says too little about a color to mark it there.
-                ChannelColorPicker.SLIDERS -> false
-
-                else -> true
-            }
-        }
-    }
+    // On a line of its own each, a hue, a saturation or a lightness says too little about a color to mark it there.
+    val hasDots by remember(picker, color) { derivedStateOf { picker.cut?.hasDots(color) == true } }
     // The room above and below is for two lines, with large text.
     SmallNote(stringResource(R.string.color_dots), hasDots, Modifier.weight(1f).padding(vertical = 4.dp))
     var isOpen by remember { mutableStateOf(false) }

@@ -95,6 +95,8 @@ internal fun ChannelColorSheet(
         withContext(Dispatchers.Default) {
             prepareMorphs()
             SrgbLimits.chromas
+            LightnessCut.stops
+            ChromaCut.stops
         }
     }
     var chosen by remember { mutableStateOf(channel.color) }

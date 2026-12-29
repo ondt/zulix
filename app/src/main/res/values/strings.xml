@@ -1096,6 +1096,8 @@
     <string name="color_hue">Hue</string>
     <string name="color_saturation">Saturation</string>
     <string name="color_lightness">Lightness</string>
+    <string name="color_chroma">Chroma</string>
+    <string name="color_chroma_value">%1$.2f</string>
     <string name="color_degrees">%1$d°</string>
     <string name="color_percent">%1$d%%</string>
     <string name="color_hex">Hex code</string>
@@ -1106,10 +1108,10 @@
     <string name="color_darkened">Darkened for contrast</string>
     <string name="color_dots">Dots: Zulip\'s standard colors</string>
     <string name="color_picker">Color picker</string>
-    <string name="color_picker_lightness">One lightness</string>
-    <string name="color_picker_saturation">One saturation</string>
+    <string name="color_picker_lightness">Constant lightness</string>
+    <string name="color_picker_chroma">Constant chroma</string>
+    <string name="color_picker_hue">Constant hue</string>
     <string name="color_picker_sliders">Sliders</string>
-    <string name="color_picker_hue">One hue</string>
     <string name="channel_change_color">Change color</string>
     <!-- Read aloud, one for each color to choose from, in their order -->
     <string-array name="channel_color_names">
