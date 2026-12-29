@@ -35,6 +35,13 @@ object MessageCodec {
         else -> null
     }
 
+    /** Whether [key] is a conversation's, and not another narrow's such as `direct`. */
+    fun isConversation(key: String) = when (key.firstOrNull()) {
+        't' -> ':' in key
+        'd' -> key.drop(1).all { it.isDigit() || it == ',' }
+        else -> false
+    }
+
     /** The other people in a direct conversation, as text, or null for a topic. */
     fun directUsers(conversation: Conversation): String? = (conversation as? Conversation.Direct)?.otherUserIds?.joinToString(",")
 

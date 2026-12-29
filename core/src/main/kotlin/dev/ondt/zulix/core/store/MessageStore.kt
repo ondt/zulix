@@ -25,10 +25,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.completeWith
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -616,7 +619,11 @@ class MessageStore(
             edit?.let { edit ->
                 edit(event.messageId, edit)
                 val mentions = (edit.contentFlags ?: 0) and MessageFlags.MENTIONS != 0
-                if (mentions && missing(listOf(event.messageId)).isNotEmpty()) joinedUnseen(NarrowKey.MENTIONS, event.messageId)
+                val mayHaveFiles = "<img" in edit.content || "<video" in edit.content || "/user_uploads/" in edit.content
+                if ((mentions || mayHaveFiles) && missing(listOf(event.messageId)).isNotEmpty()) {
+                    if (mentions) joinedUnseen(NarrowKey.MENTIONS, event.messageId)
+                    if (mayHaveFiles) gotFilesUnseen(event.messageId)
+                }
             }
         }
         return effect to into?.holes
@@ -708,7 +715,14 @@ class MessageStore(
      * received, it's one you never did, which that view leaves out.
      */
     private fun MessageDb.joinedUnseen(key: String, id: Long) {
-        if (spanState[NarrowKey.ALL]?.find(id)?.checked != true) updateSpans(key) { it.removeIds(listOf(id)) }
+        if (spanState[NarrowKey.ALL]?.find(id)?.checked == true) return
+        updateSpans(key) { it.removeIds(listOf(id)) }
+        for (search in FileSearch.entries) updateSpans(search.key(key)) { it.removeIds(listOf(id)) }
+    }
+
+    /** An edit may have given files to a message that isn't saved. The event doesn't always say where it is. */
+    private fun MessageDb.gotFilesUnseen(id: Long) {
+        for (key in spanState.keys) if (FileSearch.narrowKey(key) != null) updateSpans(key) { it.removeIds(listOf(id)) }
     }
 
     // endregion
@@ -1012,7 +1026,8 @@ class MessageStore(
      * outside that, keeps the newest [HistoryLimits.extra], and of all, at most
      * [HistoryLimits.cap]. Whatever those say, the newest [HistoryLimits.openedKept] of each
      * conversation opened lately stay, and starred messages and what [loadOlder] fetched do. Spans are cut to what stays:
-     * a conversation's at its oldest message kept, the others' above everything pruned.
+     * a conversation's at its oldest message kept, the others' above everything pruned. Those of a [FileSearch] in a conversation or
+     * channel are cut above what was pruned there, as they reach far below the rest.
      *
      * It goes in short steps, so that whatever a screen asks for meanwhile waits for one at
      * most. The first cuts the history and the spans, so what's still to be deleted is only
@@ -1070,6 +1085,17 @@ class MessageStore(
         val oldestFirst = pruned.sorted()
         val highest = oldestFirst.lastOrNull() ?: return emptyList()
         for (narrow in spanState.keys - NarrowKey.ALL - NarrowKey.STARRED) {
+            val searched = FileSearch.narrowKey(narrow)
+            if (searched == NarrowKey.STARRED) continue
+            if (searched != null) {
+                val filter = when {
+                    MessageCodec.isConversation(searched) -> RowFilter.InConversation(searched)
+                    else -> NarrowKey.channelId(searched)?.let(RowFilter::InChannel)
+                }
+                val last = if (filter == null) highest else ids(filter, 0, highest, true, Int.MAX_VALUE).firstOrNull { it in pruned }
+                if (last != null) updateSpans(narrow) { it.clipBelow(last + 1) }
+                continue
+            }
             val oldestKept = keptOfOpened[narrow]?.lastOrNull()
             updateSpans(narrow) { it.clipBelow(if (oldestKept != null) minOf(oldestKept, highest + 1) else highest + 1) }
         }
@@ -1143,7 +1169,8 @@ class MessageStore(
         val newest = maxOf(newestId() ?: return, reached)
         val views = listOf(NarrowKey.ALL, NarrowKey.MENTIONS, NarrowKey.STARRED, NarrowKey.REACTIONS)
         for (narrow in spanState.keys) {
-            if (narrow in views || narrow.startsWith(NarrowKey.SENT_BY)) updateSpans(narrow) { it.markUnchecked(0, newest) }
+            val key = FileSearch.narrowKey(narrow) ?: narrow
+            if (key in views || key.startsWith(NarrowKey.SENT_BY)) updateSpans(narrow) { it.markUnchecked(0, newest) }
         }
         meta?.let { update(it.copy(unchecked = Unchecked(it.older?.first ?: it.from, newest))) }
     }
@@ -1306,6 +1333,10 @@ class MessageStore(
                     if (!range.isEmpty()) for (narrow in spanState.keys) updateSpans(narrow) { it.remove(range.first, range.last) }
                 } else {
                     replace(range, messages)
+                    // Below the batch, everything went, also what other fetches saved meanwhile.
+                    if (proven != null && range.first < proven.first) {
+                        for (narrow in spanState.keys - NarrowKey.ALL) updateSpans(narrow) { it.remove(range.first, proven.first - 1) }
+                    }
                     updateSpans(NarrowKey.ALL) { spans ->
                         val cleared = if (range.isEmpty()) spans else spans.remove(range.first, range.last)
                         if (proven == null || proven.isEmpty()) cleared else cleared.add(Span(proven.first, proven.last))
@@ -1369,6 +1400,86 @@ class MessageStore(
         val own = spans[NarrowKey.of(narrow)] ?: Spans.EMPTY
         val all = spans[NarrowKey.ALL] ?: Spans.EMPTY
         return own.checked().union(all.checked())
+    }
+
+    /** Where the store has every message of [narrow] that may have images or videos, as [trusted] says it of all its messages. */
+    fun trustedMedia(narrow: Narrow, realm: RealmState): Spans =
+        FileSearch.entries.map { trusted(it, narrow, realm) }.reduce(Spans::intersect).union(trusted(narrow, realm))
+
+    private fun trusted(search: FileSearch, narrow: Narrow, realm: RealmState): Spans {
+        val spans = spans.value
+        val received = received(narrow) { channelId ->
+            realm.channels[channelId]?.let { ChannelHistory(it.historyPublicToSubscribers, receivedFrom.value[channelId]) }
+        }
+        val own = spans[search.key(NarrowKey.of(narrow))]?.takeIf { isEventFed(narrow, realm.channels::containsKey) } ?: Spans.EMPTY
+        val found = trusted(own, spans[search.key(NarrowKey.ALL)] ?: Spans.EMPTY, received)
+        return if (narrow == Narrow.Starred) found.removeIds(starredHoles) else found
+    }
+
+    /**
+     * Fetches the messages around [at] that may have images or videos, [before] older and [after] newer ones, and saves them, with
+     * where they're now all known. Asks only for the [FileSearch]es that don't cover one of [lacking] yet. On [confined].
+     */
+    suspend fun fetchMedia(api: ZulipApi, narrow: Narrow, at: Long, before: Int, after: Int, lacking: List<Long>, realm: RealmState) =
+        coroutineScope {
+            FileSearch.entries.filter { search -> trusted(search, narrow, realm).let { known -> lacking.any { it !in known } } }
+                .map { async { fetchFiles(api, it, narrow, at, before, after, realm) } }
+                .awaitAll()
+        }
+
+    /**
+     * Saved messages that [search] should have found where it looked, but didn't, are fetched by ID before anything is written: gone
+     * ones go, moved ones move. The ones whose pictures came with a link's preview stay, as the server's search never finds those.
+     * As in [fetchNarrow], that's at most a request each way, and what lies past the last ones checked isn't vouched for.
+     */
+    private suspend fun fetchFiles(
+        api: ZulipApi,
+        search: FileSearch,
+        narrow: Narrow,
+        at: Long,
+        before: Int,
+        after: Int,
+        realm: RealmState,
+    ) = fetching {
+        val selfUserId = realm.selfUserId
+        // For the combined feed, muted ones too, so that the answer holds however muting changes.
+        val asked = narrow.takeIf { it != Narrow.CombinedFeed }
+        val includesAnchor = before > 0 && after > 0
+        do {
+            val fetched = tracked {
+                api.messages(asked, selfUserId, Anchor.At(at), before, after, includesAnchor, search.has, search.hasNo)
+            }
+            var span = proven(at, includesAnchor, before, after, fetched.messages, isEventFed(narrow, realm.channels::containsKey))
+            try {
+                if (span != null) {
+                    val (below, above) = unanswered(search, narrow, span, fetched, selfUserId).partition { it <= at }
+                    val low = below.dropLast(ID_BATCH).lastOrNull()?.plus(1) ?: 0
+                    val high = above.drop(ID_BATCH).firstOrNull()?.minus(1) ?: LIVE
+                    span = Spans.of(span).intersect(Spans.of(Span(low, high))).list.firstOrNull()
+                    val stale = below.takeLast(ID_BATCH) + above.take(ID_BATCH)
+                    if (stale.isNotEmpty()) checkById(api, stale, selfUserId)
+                }
+            } catch (e: Throwable) {
+                fetched.release()
+                throw e
+            }
+            // The events since the request count, those during the check too.
+            val isSaved = fetched.parsed(selfUserId) { rows, missed ->
+                upsert(rows)
+                span?.let { proven -> updateSpans(search.key(NarrowKey.of(narrow))) { it.add(proven) } }
+                missed.forEach { it() }
+            }
+        } while (!isSaved)
+    }
+
+    /** The saved messages of [narrow] in [span] that look like ones for [search] but aren't in the answer, oldest first. */
+    private suspend fun unanswered(search: FileSearch, narrow: Narrow, span: Span, fetched: Fetched, selfUserId: Int): List<Long> {
+        val returned = fetched.messages.messages.mapTo(HashSet()) { it.id }
+        return read { ids(RowFilter.of(narrow, selfUserId), span.first, span.last, false, Int.MAX_VALUE) }
+            .filter { it !in returned && it !in fetched.missed.came }
+            .chunked(500)
+            .flatMap { ids -> read { get(ids) }.filter { search.mayFind(it.content) }.map { it.id } }
+            .sorted()
     }
 
     /** Returns once the store has read what it saved, so that [spans] and the like are as saved. */
@@ -1705,8 +1816,10 @@ class MessageStore(
         }
 
     /** The keys of the channel's narrow and of its topics'. */
-    private fun channelKeys(channelId: Int): List<String> =
-        spanState.keys.filter { it == NarrowKey.channel(channelId) || it.startsWith("t$channelId:") }
+    private fun channelKeys(channelId: Int): List<String> = spanState.keys.filter {
+        val key = FileSearch.narrowKey(it) ?: it
+        key == NarrowKey.channel(channelId) || key.startsWith("t$channelId:")
+    }
 
     /**
      * Fetches saved messages by ID that may have changed unseen: what comes is saved, what
@@ -1944,6 +2057,8 @@ class MessageStore(
             val source = (spanState[MessageCodec.key(from)] ?: Spans.EMPTY)
                 .union((spanState[NarrowKey.ALL] ?: Spans.EMPTY).intersect(received(Narrow.InConversation(from), fromHistory)))
             updateSpans(topicKey) { it.intersect(source) }
+            // Not where only a search covered the topic they came from: its answer may be from after the move.
+            for (search in FileSearch.entries) updateSpans(search.key(topicKey)) { it.intersect(source) }
         }
         val have = move.ids.chunked(500).flatMapTo(HashSet()) { chunk -> get(chunk).map { it.id } }
         val missing = move.ids.filter { it !in have }
@@ -1951,12 +2066,17 @@ class MessageStore(
         val holes = move.holes
         synchronized(holes) {
             holes.missing += missing
-            fun cut(key: String) {
+            fun cutOne(key: String) {
                 val spans = spanState[key] ?: return
                 val inside = missing.filter { it in spans }
                 if (inside.isEmpty()) return
                 holes.cut.getOrPut(key, ::HashSet) += inside
                 updateSpans(key) { it.removeIds(inside) }
+            }
+
+            fun cut(key: String) {
+                cutOne(key)
+                for (search in FileSearch.entries) cutOne(search.key(key))
             }
             cut(topicKey)
             cut(NarrowKey.channel(to.channelId))
@@ -1965,8 +2085,8 @@ class MessageStore(
 
                 true -> {
                     val mark = receivedState[to.channelId] ?: return
-                    val all = spanState[NarrowKey.ALL] ?: return
-                    val vouched = missing.filter { it >= mark && it in all }
+                    val all = (listOf(NarrowKey.ALL) + FileSearch.entries.map { it.key(NarrowKey.ALL) }).mapNotNull(spanState::get)
+                    val vouched = missing.filter { id -> id >= mark && all.any { id in it } }
                     if (vouched.isEmpty()) return
                     if (holes.receivedRaisedTo == null) holes.receivedBefore = mark
                     holes.receivedRaisedTo = vouched.max() + 1

@@ -180,6 +180,38 @@ class MoveIntoNarrowTest {
         assertEquals(Spans.of(Span(0, LIVE)), spans["t7:lunch"])
     }
 
+    @Test fun anImageTheSearchOfItsOldTopicNoLongerFoundIsMissingWhereItWentOneMessage() = movedBeforeTheSearch("change_one")
+
+    @Test fun anImageTheSearchOfItsOldTopicNoLongerFoundIsMissingWhereItWentWholeTopic() = movedBeforeTheSearch("change_all")
+
+    /** The search of the old topic is answered after the move, but before its event comes. */
+    private fun movedBeforeTheSearch(mode: String) = test({
+        history += topicMessage(10)
+        history += topicMessage(30)
+        feeds["lunch"] = emptyList()
+        feeds["old"] = emptyList()
+        movedToLunch(20)
+    }) {
+        settle()
+        val old = Narrow.InConversation(Conversation.Topic(7, "old"))
+        for (narrow in listOf(Narrow.InConversation(lunch), old)) {
+            session.store.fetchMedia(server.api, narrow, 20, 10, 10, listOf(20), realm)
+        }
+        settle()
+        assertEquals(Spans.of(Span(0, LIVE)), spans["images/t7:lunch"])
+        assertEquals(Spans.of(Span(0, LIVE)), spans["images/t7:old"])
+        server.failures += "GET messages" to FakeServer.HttpResponseSpec(502, """{"result":"error","msg":"Bad gateway","code":"BAD"}""")
+        server.push(
+            """{"type":"update_message","message_id":20,"message_ids":[20],"stream_id":7,"orig_subject":"old",
+            "subject":"lunch","propagate_mode":"$mode","edit_timestamp":1700000500,"flags":[]}""",
+        )
+        settle()
+        assertNull(row(20))
+        assertNull(spans["images/t7:lunch"]?.find(20))
+        assertNull(spans["other_files/t7:lunch"]?.find(20))
+        assertNull(session.store.trustedMedia(Narrow.InConversation(lunch), realm).find(20))
+    }
+
     @Test fun theMarkFromWhichEverythingReachedYouStepsPastWhatsMissingUntilItsFetched() = test({
         history += topicMessage(10)
         history += topicMessage(30)

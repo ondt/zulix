@@ -164,6 +164,9 @@ class Spans private constructor(val list: List<Span>) {
 /**
  * The keys spans are kept under, one per narrow: `all`, `t7:lunch`, `d8,9`, `c7`, `mentions`,
  * `starred`, `reactions`. The combined feed has none of its own: it is `all`, less what's muted.
+ *
+ * Each may have two more, one for each [FileSearch], such as `images/t7:lunch`: where the store has every message of the narrow
+ * that this finds, but maybe not the others.
  */
 object NarrowKey {
     const val ALL = "all"
@@ -188,6 +191,40 @@ object NarrowKey {
     }
 
     fun channel(channelId: Int) = "c$channelId"
+
+    /** The channel whose narrow has this [key], or null if it's another narrow's. */
+    fun channelId(key: String): Int? = key.takeIf { it.startsWith("c") }?.drop(1)?.toIntOrNull()
+}
+
+/**
+ * What the media viewer asks the server for, together everything it may show. The server's has:image counts images and the previews
+ * of sites' videos, but not a message with only an uploaded video, which is one of the others with files. A message whose only media is
+ * a link to a video file elsewhere (.mp4, .webm, .mov) is neither for the server, although it embeds the video: the viewer has it only
+ * where the message is saved, and the spans don't say that it's missing.
+ */
+enum class FileSearch(val has: String, val hasNo: String?) {
+    IMAGES(has = "image", hasNo = null),
+    OTHER_FILES(has = "attachment", hasNo = "image"),
+    ;
+
+    private val prefix = "${name.lowercase()}/"
+
+    /** Whether a message with this HTML looks like one for this. Pictures from a link's preview may too, which the server never finds. */
+    fun mayFind(html: String): Boolean {
+        val hasImage = Picture.containsMatchIn(html)
+        return if (this == IMAGES) hasImage else !hasImage && "<video" in html
+    }
+
+    /** The key of the spans of what this finds in the narrow with [key]. */
+    fun key(key: String) = prefix + key
+
+    companion object {
+        /** An image that isn't an emoji. */
+        private val Picture = Regex("<img(?![^>]*\\bclass=\"[^\"]*\\bemoji\\b)")
+
+        /** The key of the narrow whose [FileSearch] spans are under [key], or null if it's a narrow's own. */
+        fun narrowKey(key: String): String? = entries.find { key.startsWith(it.prefix) }?.let { key.removePrefix(it.prefix) }
+    }
 }
 
 /** What a channel's settings say about its history, as far as the narrow rules need them. */

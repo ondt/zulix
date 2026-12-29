@@ -2760,6 +2760,9 @@ class ZulipSession(
         found?.id
     }
 
+    /** The messages with images or videos of a feed, for the media viewer. */
+    fun mediaMessages(scope: CoroutineScope, hasMedia: (Message) -> Boolean) = MediaMessages(this, scope, hasMedia)
+
     private var lookUps: Job? = null
 
     /**
