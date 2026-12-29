@@ -403,3 +403,23 @@ Comment: Values copied from the web app, so that Zulix looks like it.
 These aren't in the app. `core/src/test/resources/markdown_test_cases.json` is a copy of Zulip's
 `zerver/tests/fixtures/markdown_test_cases.json` (Apache-2.0). The KaTeX HTML in
 `core/src/test/resources/katex_*.json` and `app/src/androidTest` was made by KaTeX (MIT).
+
+Two pictures by others appear in the README's screenshots:
+
+```text
+Files: docs/images/media-*.webp (the video with three marshmallows)
+Source: "Habitable Zone Marshmallows Reel", https://svs.gsfc.nasa.gov/14800/, from the copy at
+ https://commons.wikimedia.org/wiki/File:Astrophysics_Holiday_Vertical_Video_(SVS14800_-_toasted_marshmallows_cropped).webm
+Copyright: none stated. Credit: NASA's Goddard Space Flight Center, Sara Mitchell
+License: Wikimedia Commons lists it as public domain, as a work of NASA. NASA's media usage guidelines
+ (https://www.nasa.gov/nasa-brand-center/images-and-media/) say that its content generally isn't
+ subject to copyright in the United States, and ask to name NASA as the source.
+Comment: Cropped and shortened. The screenshots show its first frame. NASA doesn't endorse Zulix.
+
+Files: docs/images/conversation-*.webp and docs/images/menu-*.webp (the photo of burnt toast)
+Source: "Two pieces of burnt toast", https://commons.wikimedia.org/wiki/File:Two_pieces_of_burnt_toast.jpg,
+ first published at https://www.flickr.com/photos/sheeppurple/3512658421/
+Copyright: Sheep purple
+License: CC-BY-2.0 (https://creativecommons.org/licenses/by/2.0/)
+Comment: Cropped and scaled down.
+```
