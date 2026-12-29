@@ -292,16 +292,26 @@ internal class InlineMath(
     /** Some piece is taller than a line, so lines with math must grow as they do in a browser. */
     private val tall: Boolean,
 ) {
-    /** Writes [math] into [out]; false if it can't be drawn, for the caller to show its source. */
-    fun append(out: AnnotatedString.Builder, math: Inline.Math, inLink: Boolean, colors: ZulixColors): Boolean {
+    /**
+     * Writes [math] into [out]; false if it can't be drawn, for the caller to show its source. Screen readers get the source
+     * too, unless it's to be [selected], where each piece is one character.
+     */
+    fun append(out: AnnotatedString.Builder, math: Inline.Math, inLink: Boolean, colors: ZulixColors, selected: Boolean): Boolean {
         if (math.isError) {
             out.withStyle(SpanStyle(color = colors.brokenMath)) { append(math.tex) }
             return true
         }
         val keys = math.katexHtml?.let { pieces[Triple(it, math.firstEquation, inLink)] } ?: return false
-        for (key in keys) {
-            // U+FFFC lets a line break before and after each piece, as between KaTeX's inline blocks.
-            if (key == null) out.append('\n') else out.appendInlineContent(key, "\uFFFC")
+        // A line break in it would break the line the piece is on.
+        val source = if (selected) "" else math.tex.trim().replace('\n', ' ')
+        // The widest piece has all of it: a table's column is at least as wide as each word of the text, and only the longest
+        // words are measured, which may all be from the source. Each measures as the piece it's on.
+        val spoken = keys.indices.filter { keys[it] != null }.maxByOrNull { inlineContent.getValue(keys[it]!!).placeholder.width.value }
+        keys.forEachIndexed { index, key ->
+            // U+FFFC lets a line break before and after each piece, as between KaTeX's inline blocks. In a layout, the source
+            // counts as that too.
+            val text = source.takeIf { index == spoken }.orEmpty().ifEmpty { "\uFFFC" }
+            if (key == null) out.append('\n') else out.appendInlineContent(key, text)
         }
         return true
     }

@@ -428,7 +428,7 @@ private class InlineWriter(
 
             is Inline.Math -> holds(HeldMath(inline.tex)) {
                 var isDrawn = false
-                copiedAs(inline.tex) { isDrawn = math.append(out, inline, inLink, colors) }
+                copiedAs(inline.tex) { isDrawn = math.append(out, inline, inLink, colors, isSelectable) }
                 if (!isDrawn) code(inline.tex)
             }
 
