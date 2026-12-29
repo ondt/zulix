@@ -80,9 +80,10 @@ fun FastScrollbar(
                 shown = false
             }
         }
-        val y = if (dragging) dragY else progress * track
-
-        FadeVisibility(shown && scrollable, Modifier.offset { IntOffset(0, y.roundToInt()) }.align(Alignment.TopEnd)) {
+        FadeVisibility(
+            shown && scrollable,
+            Modifier.offset { IntOffset(0, (if (dragging) dragY else progress * track).roundToInt()) }.align(Alignment.TopEnd),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                 if (dragging) {
                     FloatingNote { Text(label(state.firstVisibleItemIndex), style = MaterialTheme.typography.titleSmall, maxLines = 1) }
