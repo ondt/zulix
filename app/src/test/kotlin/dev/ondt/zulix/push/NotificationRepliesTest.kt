@@ -31,7 +31,7 @@ class NotificationRepliesTest {
     private class Notifications : RepliedTo {
         val replies = ArrayList<Triple<AccountKey, String, Boolean>>()
         override fun shownMessageIds(account: AccountKey, conversation: Conversation) = listOf(1L, 2L)
-        override fun showReply(owner: ShortcutOwner, conversation: Conversation, text: String, isSent: Boolean) {
+        override suspend fun showReply(owner: ShortcutOwner, conversation: Conversation, text: String, isSent: Boolean) {
             replies += Triple(owner.account, text, isSent)
         }
         override fun close(owner: ShortcutOwner, conversation: Conversation) = Unit

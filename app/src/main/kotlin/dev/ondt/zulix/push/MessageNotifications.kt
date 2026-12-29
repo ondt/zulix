@@ -79,6 +79,7 @@ import dev.ondt.zulix.ui.content.systemGroupNames
 import dev.ondt.zulix.ui.theme.DarkColors
 import dev.ondt.zulix.ui.theme.LightColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -89,6 +90,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
@@ -385,11 +387,13 @@ class MessageNotifications @Inject constructor(
         val person = Person.Builder()
             .setName(name)
             .setKey(userId.toString())
-            // Round, as Android would otherwise show it square.
-            .setIcon(picture?.let { IconCompat.createWithBitmap(round(it.bitmap)) })
+            .setIcon(picture?.let(::personIcon))
             .build()
         return Sender(person, picture)
     }
+
+    /** Round, as Android would otherwise show it square. */
+    private fun personIcon(picture: Picture) = IconCompat.createWithBitmap(round(picture.bitmap))
 
     private fun NotificationCompat.MessagingStyle.add(payload: PushPayload, messageId: Long, sender: Person) {
         val conversation = payload.conversation
@@ -506,20 +510,23 @@ class MessageNotifications @Inject constructor(
     private fun tags(account: AccountKey, conversation: Conversation) =
         AndroidNames(account).let { listOf(it.tag(conversation), it.testTag(conversation)) }
 
-    override fun showReply(owner: ShortcutOwner, conversation: Conversation, text: String, isSent: Boolean): Unit = synchronized(this) {
-        val (tag, testTag) = tags(owner.account, conversation)
-        val hasTest = active(testTag) != null
-        // Either may be the one replied from, and Android shows that one as busy until it's posted again.
-        if (hasTest) showReply(owner, testTag, conversation, text, isSent)
-        if (!hasTest || active(tag) != null) showReply(owner, tag, conversation, text, isSent)
+    override suspend fun showReply(owner: ShortcutOwner, conversation: Conversation, text: String, isSent: Boolean) {
+        val you = you(ownPicture(owner.account))
+        synchronized(this) {
+            val (tag, testTag) = tags(owner.account, conversation)
+            val hasTest = active(testTag) != null
+            // Either may be the one replied from, and Android shows that one as busy until it's posted again.
+            if (hasTest) showReply(owner, testTag, conversation, you, text, isSent)
+            if (!hasTest || active(tag) != null) showReply(owner, tag, conversation, you, text, isSent)
+        }
     }
 
-    private fun showReply(owner: ShortcutOwner, tag: String, conversation: Conversation, text: String, isSent: Boolean) {
+    private fun showReply(owner: ShortcutOwner, tag: String, conversation: Conversation, you: Person, text: String, isSent: Boolean) {
         val active = active(tag)
         val old = active?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
         if (old == null && isSent) return
         val reason = if (conversation is Conversation.Direct) NotificationReason.DIRECT_MESSAGE else NotificationReason.CHANNEL
-        val style = NotificationCompat.MessagingStyle(old?.user ?: you())
+        val style = NotificationCompat.MessagingStyle(you.takeIf { it.icon != null } ?: old?.user ?: you)
             .setConversationTitle(old?.conversationTitle)
             .setGroupConversation(old?.isGroupConversation ?: false)
         // A retried reply replaces its failed copy.
@@ -791,7 +798,9 @@ class MessageNotifications @Inject constructor(
             .putExtra(EXTRA_CONVERSATION, encodeConversation(conversation))
             .also(owner::putInto)
 
-    private fun you() = Person.Builder().setName(context.getString(R.string.you)).build()
+    /** The [picture] is only seen beside your replies, so [showReply] adds it. */
+    private fun you(picture: Picture? = null) =
+        Person.Builder().setName(context.getString(R.string.you)).setIcon(picture?.let(::personIcon)).build()
 
     private fun newStyle() = NotificationCompat.MessagingStyle(you())
 
@@ -1466,6 +1475,11 @@ class MessageNotifications @Inject constructor(
         val sharp = avatars.sharp(url, shortcutPixels)
         sharp?.takeIf { avatars.isStored(it) }?.let { picture(it, avatars.loader) }?.let { return Picture(it, url, isSharp = true) }
         return picture(url, SingletonImageLoader.get(context), CachePolicy.DISABLED)?.let { Picture(it, url, isSharp = sharp == null) }
+    }
+
+    /** Yours, if it's on the phone. Android shows the notification as busy until the reply is in it, so nothing is loaded for that. */
+    private suspend fun ownPicture(account: AccountKey): Picture? = withTimeoutOrNull(500.milliseconds) {
+        withContext(Dispatchers.IO) { names.ownPicture(account) }?.let { storedAvatar(resolveRealmUrl(account.realmUrl, it)) }
     }
 
     private suspend fun picture(data: Any, loader: ImageLoader, network: CachePolicy = CachePolicy.ENABLED): Bitmap? {

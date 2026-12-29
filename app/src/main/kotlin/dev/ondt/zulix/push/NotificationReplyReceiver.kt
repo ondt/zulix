@@ -90,7 +90,7 @@ interface RepliedTo {
      * you can reply again. One that failed stays in it with its text and a Try again button.
      * A reply that went through doesn't bring back a notification closed meanwhile.
      */
-    fun showReply(owner: ShortcutOwner, conversation: Conversation, text: String, isSent: Boolean)
+    suspend fun showReply(owner: ShortcutOwner, conversation: Conversation, text: String, isSent: Boolean)
 
     /** Ends [conversation]'s notification, and a test one. */
     fun close(owner: ShortcutOwner, conversation: Conversation)
