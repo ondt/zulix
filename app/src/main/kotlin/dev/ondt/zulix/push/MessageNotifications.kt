@@ -80,15 +80,21 @@ import dev.ondt.zulix.ui.theme.DarkColors
 import dev.ondt.zulix.ui.theme.LightColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import androidx.compose.ui.graphics.Color as ComposeColor
@@ -367,20 +373,20 @@ class MessageNotifications @Inject constructor(
         return channel?.importance?.takeUnless { isGroupOff } ?: NotificationManagerCompat.IMPORTANCE_NONE
     }
 
-    private class Sender(val person: Person, val picture: Bitmap?)
+    private class Sender(val person: Person, val picture: Picture?)
 
     private suspend fun sender(account: Account, payload: PushPayload) =
         sender(payload.senderId, payload.senderName, account.realmUrl, payload.senderAvatarUrl)
 
     private suspend fun sender(userId: Int, name: String, realmUrl: String, avatarUrl: String?): Sender =
-        sender(userId, name, avatar(realmUrl, avatarUrl))
+        sender(userId, name, avatarUrl?.let { avatar(resolveRealmUrl(realmUrl, it)) })
 
-    private fun sender(userId: Int, name: String, picture: Bitmap?): Sender {
+    private fun sender(userId: Int, name: String, picture: Picture?): Sender {
         val person = Person.Builder()
             .setName(name)
             .setKey(userId.toString())
             // Round, as Android would otherwise show it square.
-            .setIcon(picture?.let { IconCompat.createWithBitmap(round(it)) })
+            .setIcon(picture?.let { IconCompat.createWithBitmap(round(it.bitmap)) })
             .build()
         return Sender(person, picture)
     }
@@ -447,10 +453,11 @@ class MessageNotifications @Inject constructor(
     /**
      * The other people's names, in the Direct tab's order, and in a group shortened if [areShort]. Those whose names
      * aren't known, as after the cache was cleared, are counted: "Aaron and 2 others". [payload] has the sender's.
-     * Null if no name is known.
+     * Null if no name is known. Messages with yourself have your own.
      */
     private fun title(account: AccountKey, conversation: Conversation.Direct, areShort: Boolean, payload: PushPayload? = null): Title? {
         val others = conversation.otherUserIds
+        if (others.isEmpty()) return names.of(account, account.userId)?.let(::titleWithYourself)
         val people = others.mapNotNull { id ->
             val name = payload?.senderName?.takeIf { id == payload.senderId && it.isNotBlank() } ?: names.of(account, id)
             name?.let { Named(it, names.isPerson(account, id)) }
@@ -827,20 +834,24 @@ class MessageNotifications @Inject constructor(
             .setIntent(openIntent(owner, conversation))
             .apply {
                 if (symbol == null && person != null) setPerson(person.person)
-                setIcon(IconCompat.createWithAdaptiveBitmap(picture?.let(::filling) ?: filling(symbol ?: noPicture())))
-                // Without the picture, the next start of the app tries again.
+                setIcon(IconCompat.createWithAdaptiveBitmap(picture?.let { filling(it.bitmap) } ?: filling(symbol ?: noPicture())))
+                // Without the picture, [followPeople] tries again.
                 val isDrawn = symbol != null || picture != null
                 val look = (conversation as? Conversation.Topic)?.let { channelLooks.of(owner.account, it.channelId) }
-                setExtras((if (isDrawn) drawnExtras(look) else null).withName(title))
+                setExtras((if (isDrawn) drawnExtras(look, picture = picture) else null).withName(title))
             }
     }
 
-    /** What a shortcut remembers of how its icon was drawn. A topic's or channel's also has the channel's [look]. */
-    private fun drawnExtras(look: ChannelLooks.Look?, old: PersistableBundle? = null) =
+    /** What a shortcut remembers of how its icon was drawn. A topic's or channel's also has the channel's [look], a person's their [picture]. */
+    private fun drawnExtras(look: ChannelLooks.Look?, old: PersistableBundle? = null, picture: Picture? = null) =
         // Replaces all of them, and some versions of Android have more in there.
         PersistableBundle(old ?: PersistableBundle()).apply {
             putInt(EXTRA_LOOK, LOOK)
             if (look != null) putString(EXTRA_CHANNEL_LOOK, look.toString())
+            if (picture != null) {
+                putString(EXTRA_PICTURE, picture.url)
+                putBoolean(EXTRA_IS_SHARP, picture.isSharp)
+            }
         }
 
     /** With the name that [relabel] puts the organization behind. */
@@ -880,7 +891,7 @@ class MessageNotifications @Inject constructor(
                     .setLongLabel(longLabel(account.key, title, isNeeded = true)!!)
                     .setIntent(openIntent(owner, move.to))
                     .setIcon(Icon.createWithAdaptiveBitmap(filling(symbol(account.key, move.to)!!)))
-                    .setExtras(it.extras.withName(title))
+                    .setExtras(drawnExtras(channelLooks.of(account.key, move.to.channelId), it.extras).withName(title))
                     .build()
             }
             if (moved.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(moved)
@@ -921,17 +932,28 @@ class MessageNotifications @Inject constructor(
     /**
      * Has Android's share sheet offer [conversations] of [account], the first ones first, and none of its others. Those of other
      * organizations come after them, as far as there's room. Pictures that aren't on the phone are left out.
+     *
+     * A conversation on the home screen has the same shortcut there, so its picture is loaded if need be. Returns false if one was
+     * left out because its icon has another picture than [realm]'s, which [followPeople] settles, or one that can't be had now, or
+     * not as sharp.
      */
-    suspend fun setShareTargets(account: Account, conversations: List<Conversation>, realm: RealmState) {
+    suspend fun setShareTargets(account: Account, conversations: List<Conversation>, realm: RealmState): Boolean {
         val owner = ShortcutOwner(account.key, realm.realmName)
         val areNamesShort = shortcutNames.areShort.first()
+        val drawn = runCatching { picturesOnHomeScreen(account.key) }.getOrDefault(emptyMap())
         val people = conversations.filter { symbol(account.key, it) == null }.associateWith { conversation ->
             val user = realm.users[(conversation as Conversation.Direct).otherUserIds.firstOrNull() ?: realm.selfUserId]
-            user?.let { sender(it.id, it.name, storedAvatar(account.realmUrl, it.avatarUrl)) }
+            user?.let {
+                val url = it.avatarUrl?.let { url -> resolveRealmUrl(account.realmUrl, url) }
+                val picture = url?.let { storedAvatar(url) ?: if (drawn[conversation]?.url == url) avatar(url) else null }
+                sender(it.id, it.name, picture)
+            }
         }
+        var isComplete = true
         synchronized(this) {
-            if (isLoggedOut(account.key)) return
+            if (isLoggedOut(account.key)) return true
             runCatching {
+                val drawnNow = picturesOnHomeScreen(account.key)
                 val most = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)
                 val wanted = conversations.take(most).map { launcherId(account.key, it) to it }
                 val ids = wanted.map { it.first }
@@ -946,15 +968,35 @@ class MessageNotifications @Inject constructor(
                     .filter { (id, rank) -> ready[id]?.rank != rank }
                     .map { (id, rank) -> ShortcutInfo.Builder(context, id).setRank(rank).build() }
                 if (ranked.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(ranked)
-                val new = wanted.withIndex().filter { it.value.first !in ready }.map { (rank, target) ->
+                val new = wanted.withIndex().filter { it.value.first !in ready }.mapNotNull { (rank, target) ->
                     val conversation = target.second
+                    if (drawnNow[conversation]?.isKeptBy(people[conversation]?.picture) == false) {
+                        isComplete = false
+                        return@mapNotNull null
+                    }
                     val title = title(account.key, conversation, realm, areNamesShort)
                     launcherShortcut(owner, conversation, title, people[conversation]).setRank(rank).build()
                 }
                 if (new.isNotEmpty()) ShortcutManagerCompat.addDynamicShortcuts(context, new)
             }.onFailure { Log.w("MessageNotifications", "Couldn't set the share targets: ${it::class.simpleName}") }
         }
+        return isComplete
     }
+
+    /** What a person's icon was drawn with, as [drawnExtras] put it down. */
+    private class Drawn(val url: String, val isSharp: Boolean) {
+        /** Whether [picture] is the same, and no less sharp. */
+        fun isKeptBy(picture: Picture?) = picture?.url == url && (picture.isSharp || !isSharp)
+    }
+
+    /** Those of the account's shortcuts that are only on the home screen, and not among the dynamic ones yet. */
+    private fun picturesOnHomeScreen(account: AccountKey): Map<Conversation, Drawn> = shortcuts(account)
+        .filter { it.isPinned && !it.isDynamic }
+        .mapNotNull { shortcut ->
+            val conversation = conversation(shortcut.intent) ?: return@mapNotNull null
+            val url = shortcut.extras?.getString(EXTRA_PICTURE) ?: return@mapNotNull null
+            conversation to Drawn(url, shortcut.extras?.getBoolean(EXTRA_IS_SHARP) == true)
+        }.toMap()
 
     /** Tells Android that you wrote in [conversation], by which it orders the share sheet. */
     fun reportUsed(account: AccountKey, conversation: Conversation) {
@@ -1069,60 +1111,99 @@ class MessageNotifications @Inject constructor(
     ).distinctBy { it.id }
 
     /**
-     * Draws the icons of shortcuts again that an earlier version made, or that had to do without the person's
-     * picture. Those whose picture can't be had now, or that Android refuses to change, wait for the next start.
-     * Also brings your name and the organization's up to date, and then, for as long as the session runs, channels'
-     * names, colors and kinds. For other people's names there's [renameShortcuts].
+     * Draws the symbols of shortcuts again that an earlier version made, and brings the organization's name up to date.
+     * Then, for as long as the session runs, it does so with channels' names, colors and kinds. For people there's [followPeople].
      */
-    suspend fun refreshShortcuts(session: ZulipSession, account: Account) {
-        val realmUrl = account.realmUrl
+    suspend fun refreshShortcuts(session: ZulipSession, account: Account, isVisible: Flow<Boolean>) {
         val realm = session.state.filterNotNull().first()
         val owner = ShortcutOwner(account.key, realm.realmName)
-        try {
-            val redrawn = shortcuts(account.key).filter { it.extras?.getInt(EXTRA_LOOK) != LOOK }.mapNotNull { shortcut ->
-                val conversation = conversation(shortcut.intent) ?: return@mapNotNull null
-                val symbol = symbol(account.key, conversation)
-                val icon = if (symbol != null) {
-                    filling(symbol)
-                } else {
-                    val person = realm.users[(conversation as Conversation.Direct).otherUserIds.firstOrNull() ?: realm.selfUserId]
-                    awaitSharpAvatar(realmUrl, person?.avatarUrl)
-                    avatar(realmUrl, person?.avatarUrl)?.let(::filling) ?: return@mapNotNull null
-                }
-                ShortcutInfo.Builder(context, shortcut.id)
-                    .setIcon(Icon.createWithAdaptiveBitmap(icon))
-                    .setExtras(drawnExtras(look = null, shortcut.extras))
-                    .build()
-            }
-            synchronized(this) {
+        synchronized(this) {
+            runCatching {
                 val shortcutManager = context.getSystemService<ShortcutManager>()!!
+                val redrawn = shortcuts(account.key).filter { it.extras?.getInt(EXTRA_LOOK) != LOOK }.mapNotNull { shortcut ->
+                    val symbol = conversation(shortcut.intent)?.let { symbol(account.key, it) } ?: return@mapNotNull null
+                    ShortcutInfo.Builder(context, shortcut.id)
+                        .setIcon(Icon.createWithAdaptiveBitmap(filling(symbol)))
+                        .setExtras(drawnExtras(look = null, shortcut.extras))
+                        .build()
+                }
                 if (redrawn.isNotEmpty()) shortcutManager.updateShortcuts(redrawn)
-                val yourself = titleWithYourself(realm.userName(realm.selfUserId))
-                val relabeled = shortcuts(account.key)
-                    .filter { (conversation(it.intent) as? Conversation.Direct)?.otherUserIds?.isEmpty() == true }
-                    .filter { it.shortLabel.toString() != yourself.short }
-                    .map { shortcut ->
-                        ShortcutInfo.Builder(context, shortcut.id).setShortLabel(yourself.short)
-                            .apply { longLabel(account.key, yourself, shortcut.longLabel != null)?.let(::setLongLabel) }
-                            .setExtras(shortcut.extras.withName(yourself))
-                            .build()
-                    }
-                if (relabeled.isNotEmpty()) shortcutManager.updateShortcuts(relabeled)
                 val signed = shortcuts(account.key).filter { ShortcutOwner.of(it.intent) != owner }
                     .map { ShortcutInfo.Builder(context, it.id).setIntent(owner.putInto(Intent(it.intent))).build() }
                 if (signed.isNotEmpty()) shortcutManager.updateShortcuts(signed)
                 // Left in the launcher if the app ended while posting.
                 val left = shortcuts(account.key).filter { it.isDynamic && it.id.startsWith(GROUP_SHORTCUT) }.map { it.id }
                 if (left.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, left)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("MessageNotifications", "Couldn't redraw the conversations' shortcuts: ${e::class.simpleName}")
+            }.onFailure { Log.w("MessageNotifications", "Couldn't redraw the conversations' shortcuts: ${it::class.simpleName}") }
         }
-        session.state.filterNotNull()
-            .distinctUntilChanged { old, new -> old.channels === new.channels && old.otherChannels === new.otherChannels }
+        session.whenCurrent(isVisible) { old, new -> old.channels === new.channels && old.otherChannels === new.otherChannels }
             .collect { followChannels(account.key, it) }
+    }
+
+    /**
+     * Keeps the names and pictures on the shortcuts of direct conversations as they are in Zulip, yours included, for as long as
+     * the session runs. What couldn't be loaded, or Android refused to change, is tried again when the app comes back on screen.
+     */
+    suspend fun followPeople(session: ZulipSession, account: Account, isVisible: Flow<Boolean>) =
+        session.whenCurrent(isVisible) { old, new -> old.users === new.users }.collectLatest { realm ->
+            try {
+                renameShortcuts(account.key)
+                redrawPeople(account, realm)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("MessageNotifications", "Couldn't update the people's shortcuts: ${e::class.simpleName}")
+            }
+        }
+
+    /**
+     * The state whenever it isn't the [same] any more, and again each time the app comes back on screen, as Android may have refused
+     * a change before that. Never one from before the app was closed or disconnected: a push may have brought newer names
+     * and pictures since.
+     */
+    private fun ZulipSession.whenCurrent(isVisible: Flow<Boolean>, same: (RealmState, RealmState) -> Boolean): Flow<RealmState> {
+        val returns = isVisible.scan(0) { count, visible -> if (visible) count + 1 else count }.distinctUntilChanged()
+        return combine(state.filterNotNull().distinctUntilChanged(same), isCurrent, returns) { _, isCurrent, _ ->
+            state.value.takeIf { isCurrent }
+        }.filterNotNull()
+    }
+
+    private suspend fun redrawPeople(account: Account, realm: RealmState) {
+        val pictures = coroutineScope {
+            shortcuts(account.key).mapNotNull { shortcut ->
+                val conversation = conversation(shortcut.intent) as? Conversation.Direct ?: return@mapNotNull null
+                if (conversation.isGroup) return@mapNotNull null
+                val person = realm.users[conversation.otherUserIds.firstOrNull() ?: realm.selfUserId]
+                val url = person?.avatarUrl?.let { resolveRealmUrl(account.realmUrl, it) } ?: return@mapNotNull null
+                async { newPicture(shortcut, url)?.let { shortcut.id to it } }
+            }.awaitAll().filterNotNull().toMap()
+        }
+        if (pictures.isEmpty()) return
+        synchronized(this) {
+            if (isLoggedOut(account.key)) return
+            // Read again, as the names in the extras may have changed while the pictures loaded.
+            val redrawn = shortcuts(account.key).mapNotNull { shortcut ->
+                val picture = pictures[shortcut.id] ?: return@mapNotNull null
+                ShortcutInfo.Builder(context, shortcut.id)
+                    .setIcon(Icon.createWithAdaptiveBitmap(filling(picture.bitmap)))
+                    .setExtras(drawnExtras(look = null, shortcut.extras, picture))
+                    .build()
+            }
+            if (redrawn.isNotEmpty()) context.getSystemService<ShortcutManager>()!!.updateShortcuts(redrawn)
+        }
+    }
+
+    /** The picture at [url], if [shortcut] shows another one, or the same less sharp. Null too if it can't be had now. */
+    private suspend fun newPicture(shortcut: ShortcutInfoCompat, url: String): Picture? {
+        val extras = shortcut.extras
+        val isSame = extras?.getInt(EXTRA_LOOK) == LOOK && extras.getString(EXTRA_PICTURE) == url
+        if (isSame && extras.getBoolean(EXTRA_IS_SHARP)) return null
+        val avatars = AvatarStore.get(context)
+        val sharp = avatars.sharp(url, shortcutPixels)
+        // Nobody waits for a shortcut's icon, except the other shortcuts.
+        val hasSharp = sharp != null && (avatars.isStored(sharp) || withTimeoutOrNull(5.seconds) { avatars.fetchIfFree(sharp) } == true)
+        if (isSame && !hasSharp) return null
+        return avatar(url, patience = 5.seconds)?.takeIf { !isSame || it.isSharp }
     }
 
     private fun followChannels(account: AccountKey, realm: RealmState): Unit = synchronized(this) {
@@ -1359,37 +1440,32 @@ class MessageNotifications @Inject constructor(
     private fun activeStyle(tag: String): NotificationCompat.MessagingStyle? =
         active(tag)?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
 
+    /** Someone's profile picture. [isSharp] unless there's a sharper version of it than this. */
+    private class Picture(val bitmap: Bitmap, val url: String, val isSharp: Boolean)
+
     /**
-     * The sharp one ([AvatarStore]) if it's on the phone, else the usual one, and then the sharp one is
+     * The sharp one ([AvatarStore]) of the absolute [url] if it's on the phone, else the usual one, and then the sharp one is
      * fetched for the next notification. A late avatar isn't worth a late notification.
      */
-    private suspend fun avatar(realmUrl: String, avatarUrl: String?): Bitmap? {
-        val url = avatarUrl?.let { resolveRealmUrl(realmUrl, it) } ?: return null
+    private suspend fun avatar(url: String, patience: Duration = 2.seconds): Picture? {
         val avatars = AvatarStore.get(context)
         val sharp = avatars.sharp(url, shortcutPixels)
         if (sharp != null) {
-            withTimeoutOrNull(500.milliseconds) { if (avatars.isStored(sharp)) picture(sharp, avatars.loader) else null }?.let { return it }
+            withTimeoutOrNull(500.milliseconds) { if (avatars.isStored(sharp)) picture(sharp, avatars.loader) else null }
+                ?.let { return Picture(it, url, isSharp = true) }
             avatars.fetchAhead(sharp)
         }
-        return withTimeoutOrNull(2.seconds) { picture(url, SingletonImageLoader.get(context)) }
+        return withTimeoutOrNull(patience) { picture(url, SingletonImageLoader.get(context)) }?.let {
+            Picture(it, url, isSharp = sharp == null)
+        }
     }
 
     /** The best one that's on the phone. */
-    private suspend fun storedAvatar(realmUrl: String, avatarUrl: String?): Bitmap? {
-        val url = avatarUrl?.let { resolveRealmUrl(realmUrl, it) } ?: return null
+    private suspend fun storedAvatar(url: String): Picture? {
         val avatars = AvatarStore.get(context)
-        val sharp = avatars.sharp(url, shortcutPixels)?.takeIf { avatars.isStored(it) }
-        return sharp?.let { picture(it, avatars.loader) } ?: picture(url, SingletonImageLoader.get(context), CachePolicy.DISABLED)
-    }
-
-    /** Gives the sharp one time to be fetched, where data is free. Nobody waits for a shortcut's icon to be redrawn. */
-    private suspend fun awaitSharpAvatar(realmUrl: String, avatarUrl: String?) {
-        val avatars = AvatarStore.get(context)
-        val sharp = avatars.sharp(avatarUrl?.let { resolveRealmUrl(realmUrl, it) }, shortcutPixels) ?: return
-        withTimeoutOrNull(10.seconds) {
-            avatars.isUnmetered.first { it }
-            avatars.fetch(sharp)
-        }
+        val sharp = avatars.sharp(url, shortcutPixels)
+        sharp?.takeIf { avatars.isStored(it) }?.let { picture(it, avatars.loader) }?.let { return Picture(it, url, isSharp = true) }
+        return picture(url, SingletonImageLoader.get(context), CachePolicy.DISABLED)?.let { Picture(it, url, isSharp = sharp == null) }
     }
 
     private suspend fun picture(data: Any, loader: ImageLoader, network: CachePolicy = CachePolicy.ENABLED): Bitmap? {
@@ -1416,6 +1492,10 @@ class MessageNotifications @Inject constructor(
 
         /** The [ChannelLooks.Look] a topic's or channel's icon was drawn with. */
         private const val EXTRA_CHANNEL_LOOK = "channel_look"
+
+        /** The address of the picture that a person's icon was drawn with, which is another one after each change, and [Picture.isSharp]. */
+        private const val EXTRA_PICTURE = "picture"
+        private const val EXTRA_IS_SHARP = "is_sharp"
 
         /** The same as in res/xml/shortcuts.xml. */
         private const val CONVERSATION_CATEGORY = "dev.ondt.zulix.category.CONVERSATION"

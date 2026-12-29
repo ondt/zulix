@@ -298,7 +298,8 @@ class SessionManager @Inject constructor(
         launch { themes.keep(session) }
         launch { channelLooks.keep(account.key, session) }
         launch { peopleNames.keep(account.key, session) { notifications.renameShortcuts(account.key) } }
-        launch(Dispatchers.IO) { notifications.refreshShortcuts(session, account) }
+        launch(Dispatchers.IO) { notifications.refreshShortcuts(session, account, isVisible) }
+        launch(Dispatchers.IO) { notifications.followPeople(session, account, isVisible) }
         launch { shareTargets.keep(session, account, isVisible) }
         launch {
             // The server's first answer has them, so nothing of this holds up the start.

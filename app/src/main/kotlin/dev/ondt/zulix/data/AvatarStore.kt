@@ -146,9 +146,12 @@ class AvatarStore @Inject constructor(
         }.await()
     }
 
+    /** [fetch], only where data is free. */
+    suspend fun fetchIfFree(avatar: SharpAvatar): Boolean = connectivity.isUnmetered.first() && fetch(avatar)
+
     /** Fetches it for the next time, where data is free, without anyone waiting. */
     fun fetchAhead(avatar: SharpAvatar) {
-        scope.launch { if (connectivity.isUnmetered.first()) fetch(avatar) }
+        scope.launch { fetchIfFree(avatar) }
     }
 
     private suspend fun fetchNow(avatar: SharpAvatar) {

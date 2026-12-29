@@ -28,19 +28,26 @@ import kotlin.time.Duration.Companion.seconds
  */
 @Singleton
 class ShareTargets @Inject constructor(private val notifications: MessageNotifications) {
-    /** Only while the app is on screen, as Android limits how often it may change them otherwise. Asks the server for nothing. */
+    /**
+     * Only while the app is on screen, as Android limits how often it may change them otherwise. Loads at most the pictures of
+     * people on the home screen, see [MessageNotifications.setShareTargets].
+     */
     suspend fun keep(session: ZulipSession, account: Account, isVisible: Flow<Boolean>): Unit = coroutineScope {
         launch(Dispatchers.IO) { session.sent.collect { notifications.reportUsed(account.key, it.conversation) } }
         isVisible.collectLatest { visible ->
             if (!visible) return@collectLatest
             var last: List<Conversation>? = null
+            var tries = 0
             combine(session.state.filterNotNull(), session.store.newest.filterNotNull(), session.store.senders, session.store.from, ::Known)
                 .conflate()
                 .collect { known ->
                     val targets = withContext(Dispatchers.Default) { known.targets() }
                     if (targets != last) {
-                        withContext(Dispatchers.IO) { notifications.setShareTargets(account, targets, known.realm) }
-                        last = targets
+                        val isComplete = withContext(Dispatchers.IO) { notifications.setShareTargets(account, targets, known.realm) }
+                        // A few times, as a picture may never be had.
+                        val isDone = isComplete || ++tries == TRIES
+                        if (isDone) tries = 0
+                        last = targets.takeIf { isDone }
                     }
                     delay(PACE)
                 }
@@ -75,5 +82,6 @@ class ShareTargets @Inject constructor(private val notifications: MessageNotific
         val RECENT: Duration = Duration.ofDays(30)
 
         val PACE = 15.seconds
+        const val TRIES = 3
     }
 }

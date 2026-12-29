@@ -316,6 +316,12 @@ class ZulipSession(
      */
     val isSyncing: StateFlow<Boolean> field = MutableStateFlow(false)
 
+    /**
+     * Whether [state] has everything up to now: the server has answered with the events since the last run, and the connection
+     * hasn't failed since. Unlike [status], it's false whenever there's no connection, however short, and while not running.
+     */
+    val isCurrent: StateFlow<Boolean> field = MutableStateFlow(false)
+
     /** Whether [run] asks for what's missing: the account's state, or the events since the last answer. */
     private var isCatchingUpOnEvents = false
         set(value) {
@@ -771,6 +777,7 @@ class ZulipSession(
                         if (!isRegistered) onResumed()
                         queueCurrent.value = true
                         adoptState()
+                        isCurrent.value = true
                         downSince?.let {
                             onConnection(ConnectionEvent.Connected(isResumed, events.size, (now() - it).milliseconds, failuresSince))
                             downSince = null
@@ -797,6 +804,7 @@ class ZulipSession(
                         endTakingIn(e)
                         throw e
                     } catch (e: Exception) {
+                        isCurrent.value = false
                         endTakingIn()
                         failed.value++
                         noteAnswer(e)
@@ -888,6 +896,7 @@ class ZulipSession(
                     }
                 }
             } finally {
+                isCurrent.value = false
                 isCatchingUpOnEvents = false
                 endRefresh()
                 onConnection(ConnectionEvent.Closed)
