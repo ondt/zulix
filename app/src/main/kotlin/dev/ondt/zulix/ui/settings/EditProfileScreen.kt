@@ -263,7 +263,7 @@ private fun TimeZones(editor: AccountEditor, onChoose: () -> Unit) {
     PartVisibility(phone.takeIf { editor.settings[offers] == true && isOther(it, zone) }) { other ->
         Group {
             GroupRow(
-                stringResource(R.string.profile_time_zone_differs),
+                stringResource(if (zone.isEmpty()) R.string.notice_zone_unset else R.string.profile_time_zone_differs),
                 summary = if (zone.isEmpty()) {
                     stringResource(R.string.profile_time_zone_unset_text, zoneName(other))
                 } else {
