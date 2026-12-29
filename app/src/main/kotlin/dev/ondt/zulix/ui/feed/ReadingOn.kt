@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import dev.ondt.zulix.core.model.Message
+import dev.ondt.zulix.core.session.Unreads
 import dev.ondt.zulix.ui.content.FeedChanges
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -44,6 +45,15 @@ internal class ReadingMemory {
 
     /** While only the button marks messages as read, and not what's on the screen. */
     var isPaused by mutableStateOf(false)
+
+    /** From a hold that went past all unread messages until you scroll yourself, tap or write. The arrow is there at once meanwhile. */
+    var isHeld by mutableStateOf(false)
+
+    /** Which opening of the feed this is about, see [FeedUiState.opening]. */
+    var opening = 0
+
+    /** Those a hold went past that weren't loaded. */
+    val passed = HashSet<Long>()
 
     /** Whether there's room for the button below the newest message. */
     var hasRoom by mutableStateOf(false)
@@ -130,8 +140,8 @@ internal class ReadingOn(
     /** The unread messages that haven't been on the screen whole, the oldest first. */
     private var pending by mutableStateOf(LongArray(0))
 
-    /** Unread messages newer than those that are loaded. */
-    var beyond by mutableStateOf(emptyList<Long>())
+    /** Unread messages newer than those that are loaded, without those a hold went past. */
+    private var beyond by mutableStateOf(emptyList<Long>())
 
     /** [count] messages are below, also in part, without the focused one. [hasPart] if that one has more to show. */
     private data class Left(val count: Int, val hasPart: Boolean)
@@ -176,9 +186,13 @@ internal class ReadingOn(
         return to > from && parts.firstUnseen(id, to, row.size) == null
     }
 
-    /** While a tap still moves the list. */
-    var isGoing by mutableStateOf(false)
-        private set
+    private var isStepping by mutableStateOf(false)
+
+    /** What follows once the list got to its end on the way to the newest message. */
+    private var jump: (() -> Unit)? by mutableStateOf(null)
+
+    /** While the button still moves the list. */
+    val isGoing get() = isStepping || jump != null
 
     /** How many unread messages are below, also in part. The one a tap went to isn't among them. */
     val left get() = ahead.count
@@ -194,7 +208,7 @@ internal class ReadingOn(
     private var going: Step? = null
         set(value) {
             field = value
-            isGoing = value != null
+            isStepping = value != null
         }
 
     /** While a message that was cut short opens, which moves the list by itself. */
@@ -214,15 +228,34 @@ internal class ReadingOn(
             } else {
                 memory.fresh += message.id
                 // Marked as unread again, so it's as good as new.
-                if (memory.read.remove(message.id)) {
-                    memory.marked -= message.id
-                    memory.done -= message.id
-                    parts.forget(message.id)
-                    if (memory.focused == message.id) memory.focused = null
-                }
+                if (memory.read.remove(message.id)) startOver(message.id)
             }
         }
         refresh()
+    }
+
+    private fun startOver(id: Long) {
+        memory.marked -= id
+        memory.done -= id
+        memory.passed -= id
+        parts.forget(id)
+        if (memory.focused == id) memory.focused = null
+    }
+
+    /** [unread] are all unread messages newer than those that are loaded. */
+    fun updateBeyond(unread: List<Long>) {
+        beyond = if (memory.passed.isEmpty()) unread else unread.filter { it !in memory.passed }
+    }
+
+    /** What a hold went past counts again once it's unread after it was read, as when marking it has failed. */
+    fun followPassed(unreads: Unreads, unread: List<Long>) {
+        if (memory.passed.isEmpty()) return
+        val isAgain = { id: Long -> id in unreads && memory.read.remove(id) }
+        val again = memory.passed.filter { id -> id !in rows.indexes && isAgain(id) }
+        memory.passed.filterTo(memory.read) { it !in unreads }
+        if (again.isEmpty()) return
+        again.forEach(::startOver)
+        updateBeyond(unread)
     }
 
     private fun refresh() {
@@ -326,6 +359,7 @@ internal class ReadingOn(
         memory.hasUsed = true
         memory.taps++
         memory.isPaused = true
+        memory.isHeld = false
         makeRoom()
     }
 
@@ -464,21 +498,45 @@ internal class ReadingOn(
         if (abs(toGo) > 1) list.dispatchRawDelta(-toGo.toFloat())
     }
 
-    /** To the newest message, past all others, which stay unread. */
-    fun toNewest(jump: () -> Unit) {
+    /**
+     * To the newest message, past all others. If it [passes] the unread ones, it's as if a tap had gone to each: the last one is
+     * focused, and none are left. It only [marks] them read if the caller doesn't do that for the whole feed.
+     */
+    fun toNewest(passes: Boolean, marks: Boolean, jump: () -> Unit) {
         going?.job?.cancel()
         going = null
+        val from = below()
+        val further = beyond
+        val passed = if (passes) pending.filter { it >= from } + further else emptyList()
         start()
         memory.taps = 0
-        memory.focused = null
+        memory.focused = passed.maxOrNull()
+        // One that a tap was still on its way to isn't marked yet.
+        if (marks) passed.filter { it !in memory.marked }.takeIf { it.isNotEmpty() }?.let(onSeen)
+        memory.marked += passed
+        memory.done += passed
+        memory.passed += further.takeIf { passes }.orEmpty()
+        memory.isHeld = passed.isNotEmpty()
+        refresh()
+        if (passes) beyond = emptyList()
+        this.jump = jump
         scope.launch {
             try {
-                if (rows.items.isNotEmpty() && beyond.isEmpty()) list.animateScrollToItem(0)
+                if (rows.items.isNotEmpty() && further.isEmpty()) list.animateScrollToItem(0)
                 jump()
             } finally {
-                memory.isPaused = false
+                this@ReadingOn.jump = null
+                // After taps, only the button marks messages.
+                if (passed.isEmpty()) memory.isPaused = false
             }
         }
+    }
+
+    /** You leave before the list got to its newest message, so it's there when you come back. */
+    fun finishJump() {
+        val jump = jump ?: return
+        list.requestScrollToItem(0)
+        jump()
     }
 
     /** Below the newest message, without moving any. */
@@ -519,6 +577,7 @@ internal class ReadingOn(
     fun end() {
         if (!memory.isOn) return
         memory.isOn = false
+        memory.isHeld = false
         memory.isPaused = false
         memory.focused = null
         memory.taps = 0
@@ -532,6 +591,7 @@ internal class ReadingOn(
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             if (consumed.y != 0f && source == NestedScrollSource.UserInput) {
                 memory.isPaused = false
+                memory.isHeld = false
                 memory.focused = null
                 up = if (consumed.y > 0) up + consumed.y else 0f
                 if (up > slop) end()

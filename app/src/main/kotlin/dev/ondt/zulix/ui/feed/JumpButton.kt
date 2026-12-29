@@ -128,8 +128,7 @@ internal fun JumpButton(
     reading: ReadingOn,
     choices: GoingOnChoices,
     viewModel: NextUnreadViewModel,
-    /** For messages that aren't loaded. */
-    onJump: () -> Unit,
+    actions: FeedActions,
     onNavigate: (Screen) -> Unit,
     /** The screen this is on. */
     screen: Screen.Feed?,
@@ -137,12 +136,18 @@ internal fun JumpButton(
 ) {
     val trail = LocalConversationTrail.current
     val kind = narrow?.let(NextUnread::after)?.takeIf { choices.end == EndOfUnread.ARROW }
-    val following = remember(narrow, trail, viewModel) { narrow?.let { Following(it, trail, viewModel) } }
+    val following = remember(narrow, trail, viewModel) {
+        // After a hold the list may come anew, and the arrow stays.
+        narrow?.let { Following(it, trail, viewModel) }?.also { if (memory.isHeld && narrow != Narrow.AllDirect) it.find() }
+    }
     val isAtNewest by remember(isAtEnd) {
         derivedStateOf { isAtEnd && list.layoutInfo.totalItemsCount > 0 && !list.canScrollBackward }
     }
     val isAway by remember(isAtEnd) { derivedStateOf { !isAtEnd || list.firstVisibleItemIndex > 3 } }
-    val isDone = isAtNewest && reading.left == 0 && !reading.hasPart
+    // After a hold the arrow doesn't wait for the newest message. In the feed of all direct messages, what follows is known only
+    // once they're read.
+    val leadsEarly = memory.isHeld && kind != null && narrow != Narrow.AllDirect && following?.next != null
+    val isDone = (isAtNewest || leadsEarly) && reading.left == 0 && !reading.hasPart
     // One that's swiped in doesn't know yet what follows it.
     val leadsOn = kind != null && isDone && reading.leadsOn && trail?.isAt(narrow) != false
     if (leadsOn) {
@@ -156,9 +161,9 @@ internal fun JumpButton(
     if (!leadsOn && hasSaid) SideEffect { hasSaid = false }
     val next = following?.next
     val wanted = when {
-        !reading.isLaidOut -> null
+        !reading.isLaidOut && !leadsEarly -> null
         reading.left > 0 || reading.hasPart -> Look.Down(reading.left)
-        !isAtNewest -> Look.Newest.takeIf { isAway || reading.hasEnded || memory.isOn }
+        !isAtNewest && !(leadsEarly && leadsOn) -> Look.Newest.takeIf { isAway || reading.hasEnded || memory.isOn }
         !leadsOn -> null
         next != null -> Look.Next(next)
         memory.hasUsed && !hasSaid && following?.isKnown == true -> Look.Nothing(kind.nothing)
@@ -166,8 +171,9 @@ internal fun JumpButton(
     }
     var look by remember { mutableStateOf<Look?>(null) }
     LaunchedEffect(wanted) {
-        // What it is at the end of the way, it only becomes there.
-        if (look != null && (wanted as? Look.Down)?.count.let { it == null || it == 0 }) snapshotFlow { reading.isGoing }.first { !it }
+        // What it is at the end of the way, it only becomes there, except after a hold.
+        val waits = if (wanted is Look.Down) wanted.count == 0 else wanted !is Look.Next || !memory.isHeld
+        if (look != null && waits) snapshotFlow { reading.isGoing }.first { !it }
         // A message that has just arrived may only be about to come into view. And the end is passed on the way to another place.
         if (reading.isOpen && look is Look.Next && memory.isOn && !memory.isPaused) delay(UNTIL_FOLLOWED)
         look = wanted
@@ -186,25 +192,50 @@ internal fun JumpButton(
             if (narrow != null && next != null) viewModel.goOn(narrow, next, trail, isReading = true, onNavigate = onNavigate)
         }
     }
+    val hold by actions.hold.collectAsStateWithLifecycle()
+    val toNewest = { passes: Boolean, marks: Boolean ->
+        viewModel.setKnowsHold()
+        reading.toNewest(passes, marks) {
+            when {
+                isAtEnd -> Unit
+                memory.isHeld -> actions.jumpToNewestOnceLoaded { memory.isHeld }
+                else -> actions.jumpToNewest()
+            }
+        }
+        // At once, so that the button turns into the arrow without going away first.
+        if (memory.isHeld && narrow != Narrow.AllDirect) following?.find()
+    }
+    if (actions.goesToNewest()) {
+        LaunchedEffect(Unit) {
+            // First, as it needs to know what's unread.
+            toNewest(true, false)
+            actions.readToNewest()
+        }
+    }
     var held by remember { mutableStateOf<Narrow?>(null) }
     val knowsHold by viewModel.knowsHold.collectAsStateWithLifecycle()
     JumpButton(
         shown,
         name = (shown as? Look.Next)?.let { nameOf(it.next, realm) }.orEmpty(),
-        hasPause = choices.hasPause,
+        // It's for tapping fast, which a hold isn't.
+        hasPause = choices.hasPause && !memory.isHeld,
         tellsHold = !knowsHold && memory.taps >= TAPS_UNTIL_TOLD && reading.left >= LEFT_WHEN_TOLD,
         onTold = viewModel::setKnowsHold,
         onDown = reading::tap,
+        holdReads = hold == HoldToNewest.READS,
         onNewest = {
-            viewModel.setKnowsHold()
-            reading.toNewest { if (!isAtEnd) onJump() }
+            if (hold == HoldToNewest.READS && reading.left > 0) {
+                actions.askToReadToNewest()
+            } else {
+                toNewest(hold != HoldToNewest.LEAVES, hold == HoldToNewest.READS)
+            }
         },
         onNext = { to ->
             when {
                 // The next one is already on its way.
                 narrow == null || trail?.isAt(narrow) == false -> Unit
 
-                !reading.isOpen -> goesOn = true
+                !reading.isOpen && !memory.isHeld -> goesOn = true
 
                 else -> viewModel.goOn(narrow, to, trail, isReading = true, onNavigate = onNavigate)
             }
@@ -241,6 +272,8 @@ private fun JumpButton(
     tellsHold: Boolean,
     onTold: () -> Unit,
     onDown: () -> Unit,
+    /** Whether [onNewest] marks the unread messages read. */
+    holdReads: Boolean,
     onNewest: () -> Unit,
     onNext: (Narrow) -> Unit,
     onHoldNext: (Narrow) -> Unit,
@@ -291,7 +324,7 @@ private fun JumpButton(
             contentKey = { it::class },
         ) { now ->
             when (now) {
-                is Look.Down -> DownButton(now.count, tellsHold, onTold, onDown, onNewest)
+                is Look.Down -> DownButton(now.count, tellsHold, onTold, onDown, holdReads && now.count > 0, onNewest)
 
                 Look.Newest -> NewestButton(onNewest)
 
@@ -315,7 +348,7 @@ private fun JumpButton(
 }
 
 @Composable
-private fun DownButton(count: Int, tellsHold: Boolean, onTold: () -> Unit, onDown: () -> Unit, onNewest: () -> Unit) {
+private fun DownButton(count: Int, tellsHold: Boolean, onTold: () -> Unit, onDown: () -> Unit, holdReads: Boolean, onNewest: () -> Unit) {
     val hint = rememberHeldName()
     if (tellsHold) {
         LaunchedEffect(Unit) {
@@ -326,14 +359,14 @@ private fun DownButton(count: Int, tellsHold: Boolean, onTold: () -> Unit, onDow
     Box(contentAlignment = Alignment.Center) {
         val description =
             if (count > 0) pluralStringResource(R.plurals.unread_below, count, count) else stringResource(R.string.unread_part_below)
-        Pill(description, onDown, onNewest, stringResource(R.string.jump_to_newest)) {
+        Pill(description, onDown, onNewest, stringResource(if (holdReads) R.string.read_to_newest else R.string.jump_to_newest)) {
             if (count > 0) {
                 Text("$count")
                 Spacer(Modifier.width(ButtonDefaults.IconSpacing))
             }
             AppIcon(R.drawable.ic_symbol_keyboard_arrow_down, contentDescription = null)
         }
-        hint.Tooltip(stringResource(R.string.hold_to_newest), jumpButtonHeight())
+        hint.Tooltip(stringResource(if (holdReads) R.string.hold_to_read else R.string.hold_to_newest), jumpButtonHeight())
     }
 }
 

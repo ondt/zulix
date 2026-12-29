@@ -138,6 +138,18 @@ enum class UnreadReason {
     OLDER_UNREAD,
 }
 
+/** What holding the button over the messages does with the unread ones it goes past. */
+enum class HoldToNewest {
+    /** Marks them read, as tapping through them would. */
+    READS,
+
+    /** They count as gone through, but stay unread, as tapping doesn't mark them here either. */
+    PASSES,
+
+    /** They stay unread and are still to be gone through. */
+    LEAVES,
+}
+
 /** The question before [count] messages from [messageId] on are marked unread. The count is null if it's not known to be many. */
 data class UnreadToAsk(val messageId: Long, val count: String?)
 
@@ -625,6 +637,16 @@ class FeedViewModel @AssistedInject constructor(
         open(Anchor.Newest, old.opening + 1, isElsewhere = true)
     }
 
+    /** The same once the newest messages are loaded, if it's still wanted then. Until then, and if that fails, what shows stays. */
+    fun jumpToNewestOnceLoaded(isWanted: () -> Boolean) {
+        val old = openFeed.value
+        val new = open(Anchor.Newest, old.opening + 1, isElsewhere = true)
+        viewModelScope.launch {
+            val feed = new.feed.state.first { it.isLoaded || it.error != null }
+            if (feed.isLoaded && isWanted() && openFeed.compareAndSet(old, new)) old.scope.cancel() else new.scope.cancel()
+        }
+    }
+
     /**
      * For a channel's feed that's built but hasn't shown: opens it again where another message is the first unread one
      * by now, so that it's never at another place than if it opened only as it shows.
@@ -683,6 +705,65 @@ class FeedViewModel @AssistedInject constructor(
         if (!isReadingPaused.value) session.markSeen(narrow, messageIds)
     }
 
+    /** What to ask before all of this feed is marked read, where that's many conversations. A channel's is marked at once. */
+    val markAllReadQuestion = when (narrow) {
+        Narrow.CombinedFeed -> Question.MARK_COMBINED_FEED_READ
+        Narrow.AllDirect -> Question.MARK_DIRECT_MESSAGES_READ
+        else -> null
+    }
+
+    /** What holding the button over the messages does with the unread ones, besides going to the newest message. */
+    val hold: StateFlow<HoldToNewest> = combine(session.markReadOnScroll, session.state, isReadingPaused, ::holdOf)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            holdOf(session.markReadOnScroll.value, session.state.value, isReadingPaused.value),
+        )
+
+    private fun holdOf(policy: MarkReadOnScroll, realm: RealmState?, isPaused: Boolean) = when {
+        isPaused || !session.marksSeen(narrow, policy, realm) -> HoldToNewest.PASSES
+
+        // Of these feeds, there's a question to ask before all of it is marked, or it's a single conversation.
+        !screen.isFound && (conversation != null || narrow is Narrow.InChannel || markAllReadQuestion != null) -> HoldToNewest.READS
+
+        else -> HoldToNewest.LEAVES
+    }
+
+    /** Whether a hold on that button has the open question, which then also leads to the newest message. */
+    private var isHoldAsking = false
+
+    /** Whether the feed is to go to its newest message, and mark all of it read with [readToNewest]. */
+    var goesToNewest by mutableStateOf(false)
+        private set
+
+    /** Whether a hold on that button asks before it marks this conversation read. */
+    var asksToReadConversation by mutableStateOf(false)
+
+    /** Marks all of this feed read and goes to its newest message, after a question. */
+    fun askToReadToNewest() {
+        isHoldAsking = true
+        val conversation = conversation ?: return markAllReadBelow()
+        val realm = session.state.value
+        // What the button counts may be read already, only not all of it seen.
+        val hasUnread = realm != null && (realm.oldUnreadsMissing || realm.unreads.count(conversation) > 0)
+        if (hasUnread) asksToReadConversation = true else confirmRead()
+    }
+
+    /** All of this feed is to be marked read. */
+    fun confirmRead() {
+        if (isHoldAsking) goesToNewest = true else markRead()
+        isHoldAsking = false
+    }
+
+    fun dismissRead() {
+        isHoldAsking = false
+    }
+
+    fun readToNewest() {
+        goesToNewest = false
+        markRead()
+    }
+
     /** Whether a message counts as seen only once all of it was on the screen. */
     fun needsWhole() = markReads.needsWhole.value
 
@@ -734,17 +815,10 @@ class FeedViewModel @AssistedInject constructor(
     /** After a refusal the icon goes back to what it was. */
     fun setVisibility(topic: Conversation.Topic, visibility: TopicVisibility) = attempt { session.setTopicVisibility(topic, visibility) }
 
-    /** What to ask before all of this feed is marked read, where that's many conversations. A channel's is marked at once. */
-    val markAllReadQuestion = when (narrow) {
-        Narrow.CombinedFeed -> Question.MARK_COMBINED_FEED_READ
-        Narrow.AllDirect -> Question.MARK_DIRECT_MESSAGES_READ
-        else -> null
-    }
-
     /** Whether marking all read was asked for and [markAllReadQuestion] waits for a yes. */
     var asksToMarkAllRead by mutableStateOf(false)
 
-    fun markAllRead() = if (markAllReadQuestion != null && mayHaveUnread()) asksToMarkAllRead = true else markRead()
+    fun markAllRead() = if (markAllReadQuestion != null && mayHaveUnread()) asksToMarkAllRead = true else confirmRead()
 
     /** What of everything unread was asked to be marked read, from the menu of the combined feed, while that waits for a yes. */
     var partToRead by mutableStateOf<UnreadPart?>(null)
@@ -759,7 +833,7 @@ class FeedViewModel @AssistedInject constructor(
         val channelId = narrow.channelId.takeIf { conversation == null } ?: return markAllRead()
         val unreads = session.state.value?.unreads?.byConversation.orEmpty()
         val count = unreads.entries.sumOf { (it, ids) -> if ((it as? Conversation.Topic)?.channelId == channelId) ids.size else 0 }
-        if (count > 0) channelUnreadToRead = count else markRead()
+        if (count > 0) channelUnreadToRead = count else confirmRead()
     }
 
     fun turnOffUnreadNote() {
@@ -769,7 +843,7 @@ class FeedViewModel @AssistedInject constructor(
 
     /** From then on, messages seen here are marked read again where Settings say so. */
     fun markRead() = attempt {
-        session.markAllRead(narrow)
+        session.markAllRead(currentNarrow)
         resumeReading()
         onFirstReached()
         timesRead.update { it + 1 }

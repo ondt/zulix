@@ -2928,9 +2928,12 @@ class ZulipSession(
      * this: only a screen does.
      */
     fun markSeen(narrow: Narrow, messageIds: Collection<Long>) {
-        val desktop = _state.value?.settings?.desktopMarkReadOnScroll ?: MarkReadOnScroll.ofDesktop(null)
-        if (_markReadOnScroll.value.marksSeen(narrow, desktop)) markRead(messageIds)
+        if (marksSeen(narrow, _markReadOnScroll.value, _state.value)) markRead(messageIds)
     }
+
+    /** Whether [markSeen] marks anything in a feed of [narrow], with [policy] and the account's settings in [realm]. */
+    fun marksSeen(narrow: Narrow, policy: MarkReadOnScroll, realm: RealmState?): Boolean =
+        policy.marksSeen(narrow, realm?.settings?.desktopMarkReadOnScroll ?: MarkReadOnScroll.ofDesktop(null))
 
     /** Marks messages read, as [WaitingChanges], whatever [markReadOnScroll] says. */
     fun markRead(messageIds: Collection<Long>) {

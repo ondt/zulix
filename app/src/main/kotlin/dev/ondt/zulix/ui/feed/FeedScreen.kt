@@ -235,6 +235,7 @@ import dev.ondt.zulix.ui.toScreen
 import dev.ondt.zulix.ui.widget.LocalWidgetHost
 import dev.ondt.zulix.ui.widget.copyText
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -303,13 +304,22 @@ fun FeedScreen(
     val follows by viewModel.follows.collectAsStateWithLifecycle()
     val shownList = remember(viewModel) { mutableStateOf<LazyListState?>(null) }
     LaunchedEffect(follows) { follows?.let { onReplace(it.toScreen().at(shownList.value, viewModel.windowNow.hasNewest)) } }
+    val memory = hiltViewModel<NextUnreadViewModel>().memory
     LocalConversationTrail.current?.takeIf { NextUnread.after(screen.narrow) != null }?.Follow(
         screen,
-        remember(viewModel, screen) {
+        remember(viewModel, screen, memory) {
             {
                 val feed = viewModel.windowNow
                 val now = viewModel.conversation?.toScreen() ?: screen
-                ConversationTrail.Left(now.at(shownList.value, feed.hasNewest), feed.messages.lastOrNull()?.id)
+                // A hold may have gone past newer ones than those that are loaded.
+                val newest = listOfNotNull(feed.messages.lastOrNull()?.id, memory.passed.maxOrNull()).maxOrNull()
+                // The list may still be on its way there.
+                val left = if (memory.isHeld) {
+                    now.copy(messageId = null, place = null, opensAtNewest = true)
+                } else {
+                    now.at(shownList.value, feed.hasNewest)
+                }
+                ConversationTrail.Left(left, newest)
             }
         },
     )
@@ -451,9 +461,28 @@ fun FeedScreen(
             markAllReadQuestion,
             onConfirm = {
                 close()
-                viewModel.markRead()
+                viewModel.confirmRead()
             },
-            onDismiss = close,
+            onDismiss = {
+                close()
+                viewModel.dismissRead()
+            },
+        )
+    }
+    val conversationToRead = viewModel.conversation.takeIf { viewModel.asksToReadConversation }
+    if (conversationToRead != null && realmToRead != null) {
+        val close = { viewModel.asksToReadConversation = false }
+        ReadConversationDialog(
+            conversationToRead,
+            realmToRead,
+            onConfirm = {
+                close()
+                viewModel.confirmRead()
+            },
+            onDismiss = {
+                close()
+                viewModel.dismissRead()
+            },
         )
     }
     viewModel.channelUnreadToRead?.let { count ->
@@ -464,9 +493,12 @@ fun FeedScreen(
             stringResource(R.string.recent_mark_read),
             {
                 close()
-                viewModel.markRead()
+                viewModel.confirmRead()
             },
-            close,
+            {
+                close()
+                viewModel.dismissRead()
+            },
             titleNames = listOfNotNull(viewModel.narrow.channelId?.let { realmToRead?.channel(it) }?.let { channelInText(it) }),
         ) { Text(pluralStringResource(R.plurals.mark_read_count, count, count)) }
     }
@@ -550,6 +582,7 @@ fun FeedScreen(
                 FeedActions(
                     viewModel.presence,
                     viewModel::loadOlder, viewModel::loadNewer, viewModel::retry, viewModel::jumpToNewest,
+                    viewModel::jumpToNewestOnceLoaded,
                     viewModel::markAllRead, viewModel::markAllReadBelow, viewModel::onSeen, viewModel::retrySend, viewModel::discard,
                     viewModel::toggleReaction, viewModel::pickReaction, onShowReactors = { message, emoji ->
                         viewModel.reactorsOf = message.id to emoji
@@ -560,6 +593,10 @@ fun FeedScreen(
                     isFirstInView = { viewModel.isFirstInView },
                     onFirstLaidOut = viewModel::onFirstLaidOut,
                     openAt = viewModel::reopenAt,
+                    hold = viewModel.hold,
+                    askToReadToNewest = viewModel::askToReadToNewest,
+                    goesToNewest = { viewModel.goesToNewest },
+                    readToNewest = viewModel::readToNewest,
                     focus = viewModel::focusIn,
                     isPassedOver = viewModel::isPassedOver,
                     takeFocus = viewModel::takeFocus,
@@ -679,6 +716,30 @@ fun FeedScreen(
     }
 }
 
+/** Asks before a hold on the button over the messages marks all of [conversation] read. */
+@Composable
+private fun ReadConversationDialog(conversation: Conversation, realm: RealmState, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val (name, names) = rememberConversationNamer().of(conversation, realm)
+    QuestionDialog(
+        Question.MARK_CONVERSATION_READ_ON_HOLD,
+        stringResource(R.string.count_read_title, name),
+        stringResource(R.string.recent_mark_read),
+        onConfirm,
+        onDismiss,
+        titleNames = names,
+    ) {
+        // As it was on opening. The server lists only the newest ones if there are very many.
+        val count = remember { realm.unreads.ids(conversation).size.takeUnless { realm.oldUnreadsMissing } }
+        Text(
+            if (count == null) {
+                stringResource(R.string.mark_read_conversation)
+            } else {
+                pluralStringResource(R.plurals.mark_read_count, count, count)
+            },
+        )
+    }
+}
+
 /** About the topic or the group conversation that the top bar names. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -701,6 +762,8 @@ private fun AboutSheet(viewModel: FeedViewModel, realm: RealmState, onNavigate: 
     }
 }
 
+private val PassesOnHold: StateFlow<HoldToNewest> = MutableStateFlow(HoldToNewest.PASSES)
+
 class FeedActions(
     /** Who is around, asked for only while the title shows it. */
     val presence: StateFlow<Presence?> = NoPresence,
@@ -708,6 +771,8 @@ class FeedActions(
     val loadNewer: () -> Unit = {},
     val retry: () -> Unit = {},
     val jumpToNewest: () -> Unit = {},
+    /** The same, but what shows stays until then, and for good if that isn't wanted any more or fails. */
+    val jumpToNewestOnceLoaded: (isWanted: () -> Boolean) -> Unit = {},
     val markAllRead: () -> Unit = {},
     /** The same from the note below the messages. */
     val markAllReadBelow: () -> Unit = {},
@@ -758,6 +823,13 @@ class FeedActions(
     val onFirstLaidOut: (isInView: Boolean) -> Unit = {},
     /** Opens the feed again at a message that isn't loaded. */
     val openAt: (Long) -> Unit = {},
+    /** What holding the button over the messages does with the unread ones. */
+    val hold: StateFlow<HoldToNewest> = PassesOnHold,
+    /** The button was held where that marks all of the feed read. */
+    val askToReadToNewest: () -> Unit = {},
+    /** Whether that's to be done now: the feed goes to its newest message and calls [readToNewest]. */
+    val goesToNewest: () -> Boolean = { false },
+    val readToNewest: () -> Unit = {},
 )
 
 @Composable
@@ -1302,6 +1374,11 @@ private fun MessageList(
         memory.hasUsed = isReading
         memory.isPaused = isReading
     }
+    if (memory.opening != state.opening) {
+        memory.opening = state.opening
+        // Opened again at a chosen message, and not at the newest one by the hold itself.
+        if (feed.initialAnchor != null) memory.isHeld = false
+    }
     if (memory.isArriving && goingOnChoices.opensLong) {
         // Before it's measured for the first time, as it has to be at its place before anything shows.
         val first = items.lastOrNull { it is FeedItem.Posted && !it.message.isRead && it.message.id >= (feed.initialAnchor ?: 0) }
@@ -1492,9 +1569,11 @@ private fun MessageList(
         reading.hasArrow = hasNextArrow
     }
     val newestLoaded = (items.firstOrNull { it is FeedItem.Posted } as? FeedItem.Posted)?.message?.id ?: 0
-    reading.beyond = remember(state.realm.unreads, newestLoaded, feed.hasNewest) {
+    val beyond = remember(state.realm.unreads, newestLoaded, feed.hasNewest) {
         if (feed.hasNewest || found != null) emptyList() else state.realm.unreadShownIn(narrow).filter { it > newestLoaded }.toList()
     }
+    reading.updateBeyond(beyond)
+    SideEffect { reading.followPassed(state.realm.unreads, beyond) }
     WatchReading(
         reading,
         memory,
@@ -1783,7 +1862,7 @@ private fun MessageList(
         reading,
         goingOnChoices,
         goingOn,
-        actions.jumpToNewest,
+        actions,
         onNavigate,
         opened,
         Modifier.align(Alignment.BottomEnd).padding(FloatingMargin).offset { IntOffset(0, -buttonLift().roundToPx()) }
@@ -1809,7 +1888,12 @@ private fun WatchReading(reading: ReadingOn, memory: ReadingMemory, isInPlace: B
     val writes by rememberUpdatedState(isWriting)
     val place = LocalPlace.current
     if (place != null) {
-        LaunchedEffect(place, memory) { snapshotFlow { place.isShown }.drop(1).filter { !it }.collect { memory.focused = null } }
+        LaunchedEffect(place, memory, reading) {
+            snapshotFlow { place.isShown }.drop(1).filter { !it }.collect {
+                memory.focused = null
+                reading.finishJump()
+            }
+        }
     }
     LaunchedEffect(reading, owner, isInPlace) {
         if (!isInPlace) return@LaunchedEffect

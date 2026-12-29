@@ -48,6 +48,9 @@ enum class Question(
     /** From the unread count of a topic or direct conversation, in any list. */
     MARK_CONVERSATION_READ(isOffAtFirst = true),
 
+    /** From holding the button over the messages of a topic or direct conversation, which goes to the newest one too. */
+    MARK_CONVERSATION_READ_ON_HOLD(isOffAtFirst = true),
+
     /** From the unread count of a whole channel, in any list, and from below its feed. */
     MARK_CHANNEL_READ(isOffAtFirst = true),
 

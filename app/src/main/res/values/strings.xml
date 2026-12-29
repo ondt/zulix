@@ -1345,8 +1345,10 @@
     <string name="next_unread_channel_none">No more unread channels</string>
     <string name="previous_conversation">Previous conversation</string>
     <string name="jump_to_newest">Jump to the newest message</string>
+    <string name="read_to_newest">Mark all as read and go to the newest message</string>
     <string name="pull_let_go">Release for next unread</string>
     <string name="hold_to_newest">Touch &amp; hold to jump to the newest message</string>
+    <string name="hold_to_read">Touch &amp; hold to mark all as read</string>
     <plurals name="unread_below">
         <item quantity="one">%d unread message below, go to it</item>
         <item quantity="other">%d unread messages below, go to the next one</item>
@@ -1398,6 +1400,7 @@
         <item quantity="one">At least <xliff:g id="count">%d</xliff:g> message will be marked as read.</item>
         <item quantity="other">At least <xliff:g id="count">%d</xliff:g> messages will be marked as read.</item>
     </plurals>
+    <string name="mark_read_conversation">All unread messages in this conversation will be marked as read.</string>
     <plurals name="mark_read_hidden">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> of them isn\'t in the Inbox, such as a muted one.</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> of them aren\'t in the Inbox, such as muted ones.</item>
@@ -2155,7 +2158,7 @@
     <string name="going_on_step">Tapping the jump button</string>
     <string name="going_on_opens_long">Expand long messages</string>
     <string name="going_on_opens_long_summary">When the jump button reaches them</string>
-    <string name="going_on_hold_note">Touch &amp; hold the jump button to go to the newest message.</string>
+    <string name="going_on_hold_note">Touch &amp; hold the jump button to go to the newest message. Where messages are automatically marked as read, this marks all of them, except in views such as mentions and search results.</string>
     <string name="going_on_end">Next unread conversation</string>
     <string name="going_on_arrow">Arrow button</string>
     <string name="going_on_arrow_summary">Replaces the jump button at the end of a conversation</string>
