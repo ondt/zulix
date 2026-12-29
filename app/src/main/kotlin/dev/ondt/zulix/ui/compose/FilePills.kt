@@ -67,6 +67,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.coerceIn
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -199,11 +200,14 @@ internal class WrittenLook(
     override fun TextFieldBuffer.transformOutput() {
         val sizes = sizes()
         finding()?.let {
-            val range = it.range
-            insert(range.first, it.field.text.toString())
+            // This text can be a change behind the message, whose selection may be past its end then.
+            val typed = it.field.text.toString()
+            val at = it.range.first.coerceAtMost(length)
+            val selection = it.selection.coerceIn(0, length)
+            insert(at, typed)
             // What's still selected for it, without the field's own mark of that. After inserting, which would stretch it.
-            addStyle(SpanStyle(background = selectionColor), it.selection.min, it.selection.max)
-            if (!range.isEmpty()) addStyle(SpanStyle(findingColor), range.first, range.last + 1)
+            addStyle(SpanStyle(background = selectionColor), selection.min, selection.max)
+            if (typed.isNotEmpty()) addStyle(SpanStyle(findingColor), at, at + typed.length)
         }
         val text = asCharSequence()
         for (match in NAMED.findAll(text)) addStyle(SpanStyle(color), match.range.first, match.range.last + 1)
