@@ -1,14 +1,17 @@
 package dev.ondt.zulix.ui.channel
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,8 +23,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,12 +51,15 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ColorScheme
-import dev.ondt.zulix.data.LocalDebugOptions
+import dev.ondt.zulix.data.ChoiceFile
+import dev.ondt.zulix.data.ChoiceStores
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
+import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FormField
 import dev.ondt.zulix.ui.components.MainButton
@@ -60,66 +68,85 @@ import dev.ondt.zulix.ui.components.SheetTitle
 import dev.ondt.zulix.ui.components.channelSymbol
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberStepBack
-import dev.ondt.zulix.ui.theme.Lab
+import dev.ondt.zulix.ui.theme.DarkColors
+import dev.ondt.zulix.ui.theme.LightColors
 import dev.ondt.zulix.ui.theme.Oklch
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlinx.coroutines.flow.StateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
 
-/**
- * How any other color is picked.
- *
- * TODO: Only one of these will stay. Then this enum and its row on the debug page (DebugVariants.kt) go, with the pickers in
- *  ColorPickers.kt for the others and what only they need.
- */
-enum class ChannelColorPicker {
-    /** Hue and lightness in a field, saturation on a slider. */
-    FIELD,
+/** How any other color is picked, as the menu lists them. */
+enum class ChannelColorPicker(@param:StringRes val label: Int) {
+    /** What sRGB has of one lightness, and a slider for that. */
+    ONE_LIGHTNESS(R.string.color_picker_lightness),
 
-    /** A slider for each of the three. */
-    SLIDERS,
+    /** Hue and lightness in one saturation, and a slider for that. */
+    ONE_SATURATION(R.string.color_picker_saturation),
 
     /** What sRGB has of one hue, and a slider for that. */
-    ONE_HUE,
+    ONE_HUE(R.string.color_picker_hue),
 
-    /** What sRGB has of one lightness, and a slider for that. */
-    ONE_LIGHTNESS,
+    /** A slider for each of the three. */
+    SLIDERS(R.string.color_picker_sliders),
+}
+
+/** Which of them was used last. Kept on this phone, whichever account you use. */
+@Singleton
+class ColorPickerSettings @Inject constructor(stores: ChoiceStores) {
+    private val store = stores[ChoiceFile.COLOR_PICKER]
+
+    val picker: StateFlow<ChannelColorPicker> = store.state { saved ->
+        ChannelColorPicker.entries.find { it.name == saved[PICKER] } ?: ChannelColorPicker.ONE_LIGHTNESS
+    }
+
+    fun set(picker: ChannelColorPicker) = store.change { it[PICKER] = picker.name }
+
+    private companion object {
+        val PICKER = stringPreferencesKey("color_picker")
+    }
 }
 
 /**
- * Any color for a channel. Unlike the swatches, it counts only once it's saved, as every step of a drag would be another request.
- * [color] is kept by the step before, so that it's still there after going back. [subscribed] are the channels it should differ from.
+ * Any color for a channel, beginning with the [current] one each time. Unlike the swatches, it counts only once it's saved, as every step
+ * of a drag would be another request.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CustomColorSheet(
     channel: Channel,
-    subscribed: Collection<Channel>,
-    color: PickedColor,
+    current: String,
+    picker: ChannelColorPicker,
+    onPicker: (ChannelColorPicker) -> Unit,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val title = stringResource(R.string.channel_custom_color)
+    val color = rememberSaveable(saver = PickedColor.Saver) { PickedColor(hexColor(current) ?: Color.Gray) }
     var typesHex by rememberSaveable { mutableStateOf(false) }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
         val back = rememberStepBack()
         // The button is higher than the title's line, and the sheet would cut its outline off.
-        SheetTitle(AnnotatedString(title), Modifier.padding(top = 4.dp), end = { HexButton(color) { typesHex = true } })
+        SheetTitle(
+            AnnotatedString(title),
+            Modifier.padding(top = if (isTextLarge) 8.dp else 4.dp),
+            end = { HexButton(color) { typesHex = true } },
+        )
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
                 .padding(start = SheetMargin, top = 4.dp, end = SheetMargin, bottom = if (isTextLarge) 16.dp else 12.dp),
         ) {
             Previews(channel, color)
-            Box(Modifier.padding(top = 16.dp)) {
-                when (LocalDebugOptions.current.channelColorPicker) {
-                    ChannelColorPicker.FIELD -> FieldPicker(color)
-
+            PickerBar(picker, color) {
+                color.beginField()
+                onPicker(it)
+            }
+            Box(Modifier.padding(top = 12.dp)) {
+                when (picker) {
+                    ChannelColorPicker.ONE_LIGHTNESS -> PlanePicker(color)
+                    ChannelColorPicker.ONE_SATURATION -> FieldPicker(color)
                     ChannelColorPicker.SLIDERS -> SlidersPicker(color)
-
                     ChannelColorPicker.ONE_HUE -> SlicePicker(color)
-
-                    ChannelColorPicker.ONE_LIGHTNESS -> PlanePicker(
-                        color,
-                        remember(subscribed, channel.id) { subscribed.othersThan(channel) },
-                    )
                 }
             }
             // 24 dp below the track: the slider's handle reaches 6 dp further, and the button's touch area is 4 dp higher than it.
@@ -141,13 +168,50 @@ internal fun CustomColorSheet(
 /** Large text makes the button higher than its touch area, and leaves little room beside each other. */
 private val isTextLarge @Composable get() = LocalDensity.current.fontScale > 1.3f
 
-/** Another channel you're subscribed to, with the place of its color in OKLab. */
-internal class OtherChannel(val channel: Channel, val lab: Lab)
+/** What the dots of the [picker] are, if it has any, and a menu with the other pickers. */
+@Composable
+private fun PickerBar(picker: ChannelColorPicker, color: PickedColor, onPicker: (ChannelColorPicker) -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(top = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    val hasDots by remember(picker, color) {
+        derivedStateOf {
+            when (picker) {
+                ChannelColorPicker.ONE_LIGHTNESS -> hasDots(color.lightness)
 
-private fun Collection<Channel>.othersThan(channel: Channel): List<OtherChannel> =
-    filter { it.id != channel.id && !it.isArchived }.sortedBy { it.name.lowercase() }.mapNotNull { other ->
-        hexColor(other.color)?.let { OtherChannel(other, Oklch.lab(it)) }
+                // On a line of its own each, a hue, a saturation or a lightness says too little about a color to mark it there.
+                ChannelColorPicker.SLIDERS -> false
+
+                else -> true
+            }
+        }
     }
+    // The room above and below is for two lines, with large text.
+    SmallNote(stringResource(R.string.color_dots), hasDots, Modifier.weight(1f).padding(vertical = 4.dp))
+    var isOpen by remember { mutableStateOf(false) }
+    val height = ButtonDefaults.ExtraSmallContainerHeight
+    val label = stringResource(R.string.color_picker)
+    val name = stringResource(picker.label)
+    Box {
+        TextButton(
+            { isOpen = true },
+            ButtonDefaults.shapesFor(height),
+            // The arrow ends where everything else does.
+            Modifier.offset(x = 8.dp).heightIn(min = height).semantics {
+                contentDescription = label
+                stateDescription = name
+            },
+            // Gray, as it's needed far less than everything around it.
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+            contentPadding = PaddingValues(start = 12.dp, end = 4.dp),
+        ) {
+            Text(name, style = ButtonDefaults.textStyleFor(height))
+            AppIcon(R.drawable.ic_symbol_arrow_drop_down, size = 20.dp)
+        }
+        ChoiceMenu(isOpen, { isOpen = false }, ChannelColorPicker.entries.map { it to stringResource(it.label) }, picker, onPicker)
+    }
+}
 
 /** The channel as in a list, by the rules that each theme has for the colors of channels. */
 @Composable
@@ -169,23 +233,31 @@ private fun Previews(channel: Channel, color: PickedColor) {
 }
 
 @Composable
-private fun Preview(channel: Channel, color: PickedColor, scheme: ColorScheme, title: String, modifier: Modifier) = ZulixTheme(scheme) {
+private fun Preview(channel: Channel, color: PickedColor, scheme: ColorScheme, title: String, modifier: Modifier) =
+    Column(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
+        val isDark = scheme == ColorScheme.DARK
+        val icon = (if (isDark) DarkColors else LightColors).channelIconNow(color.color)
+        ZulixTheme(scheme) { PreviewCard(channel, icon, title) }
+        // TalkBack reads it as part of the preview, but doesn't announce it.
+        SmallNote(
+            stringResource(if (isDark) R.string.color_lightened else R.string.color_darkened),
+            color.lab.differenceTo(Oklch.lab(icon)) >= VISIBLE_DIFFERENCE,
+            Modifier.padding(horizontal = 16.dp),
+        )
+    }
+
+@Composable
+private fun PreviewCard(channel: Channel, icon: Color, title: String) {
     val shape = MaterialTheme.shapes.large
-    val icon = ZulixTheme.colors.channelIconNow(color.color)
     Column(
         // The sheet may have the same color.
-        modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer).semantics(mergeDescendants = true) {}
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 12.dp),
         Arrangement.spacedBy(4.dp),
     ) {
         Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(
-                channelSymbol(channel.isPrivate, channel.isWebPublic, channel.isArchived),
-                size = 20.dp,
-                tint = icon,
-            )
+            AppIcon(channelSymbol(channel.isPrivate, channel.isWebPublic, channel.isArchived), size = 20.dp, tint = icon)
             Text(
                 channel.name,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -194,18 +266,18 @@ private fun Preview(channel: Channel, color: PickedColor, scheme: ColorScheme, t
                 style = MaterialTheme.typography.bodyLarge,
             )
         }
-        val notice = if (scheme == ColorScheme.DARK) R.string.color_lightened else R.string.color_darkened
-        AdjustedNotice(stringResource(notice), color.lab.differenceTo(Oklch.lab(icon)) >= VISIBLE_DIFFERENCE)
     }
 }
 
-/** Always has its room, so that nothing moves in a drag. TalkBack reads it as part of the preview, but doesn't announce it. */
+/** Keeps its room while it isn't shown, so that nothing moves in a drag. */
 @Composable
-private fun AdjustedNotice(text: String, isShown: Boolean) {
+private fun SmallNote(text: String, isShown: Boolean, modifier: Modifier) {
     val alpha by animateFloatAsState(if (isShown) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
     Text(
         text,
-        Modifier.graphicsLayer { this.alpha = alpha }.then(if (isShown) Modifier else Modifier.clearAndSetSemantics {}),
+        modifier.graphicsLayer { this.alpha = alpha }.then(
+            if (isShown) Modifier else Modifier.clearAndSetSemantics {},
+        ),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall,
     )

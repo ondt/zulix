@@ -10,6 +10,9 @@ import androidx.compose.ui.graphics.toArgb
 import dev.ondt.zulix.ui.theme.Oklch
 import java.util.Locale
 
+/** With less chroma than this a color has no hue. */
+internal const val GRAY = 0.002f
+
 /**
  * A color by its [hue] in degrees, its [saturation] and its [lightness], see [Oklch].
  * One that was typed or chosen before stays exactly as it is until one of them changes.
@@ -27,7 +30,7 @@ internal class PickedColor private constructor(hue: Float, saturation: Float, li
     var lightness by mutableStateOf(lightness)
         private set
 
-    /** What [FieldPicker] has instead of the saturation, see [fieldChroma]. The other pickers leave it as it is. */
+    /** What [FieldPicker] has instead of the saturation, see [fieldChroma]. The other pickers leave it as it is, so see [beginField]. */
     var strength by mutableStateOf(strength)
         private set
     val chroma by derivedStateOf { Oklch.chroma(this.lightness, this.hue, this.saturation) }
@@ -66,13 +69,16 @@ internal class PickedColor private constructor(hue: Float, saturation: Float, li
     fun set(color: Color) {
         val lab = Oklch.lab(color)
         moveTo(lab.lightness.coerceIn(0f, 1f), lab.chroma, lab.hue)
-        strength = fieldStrength(lightness, hue, chroma)
+        beginField()
         exact = color
     }
 
-    companion object {
-        private const val GRAY = 0.002f
+    /** For going on with [FieldPicker] after another one. */
+    fun beginField() {
+        strength = fieldStrength(lightness, hue, chroma)
+    }
 
+    companion object {
         val Saver = listSaver<PickedColor, Any?>(
             { listOf(it.hue, it.saturation, it.lightness, it.strength, it.exact?.toArgb()) },
             { PickedColor(it[0] as Float, it[1] as Float, it[2] as Float, it[3] as Float, (it[4] as Int?)?.let(::Color)) },

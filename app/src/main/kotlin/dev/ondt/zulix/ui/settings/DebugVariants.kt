@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.ondt.zulix.R
 import dev.ondt.zulix.data.DebugSettings
-import dev.ondt.zulix.ui.channel.ChannelColorPicker
 import dev.ondt.zulix.ui.channel.SwitchMotion
 import dev.ondt.zulix.ui.components.Group
 import dev.ondt.zulix.ui.components.GroupHeading
@@ -21,7 +20,6 @@ internal fun DebugVariants(settings: DebugSettings, viewModel: DebugViewModel) {
         ProfileLookRow(settings.profileLook, viewModel::choose)
         NewMessageLayoutRow(settings.newMessageLayout, viewModel::choose)
         RecentSearchesLookRow(settings.recentSearchesLook, viewModel::choose)
-        ChannelColorPickerRow(settings.channelColorPicker, viewModel::choose)
     }
 }
 
@@ -122,35 +120,6 @@ private fun RecentSearchesLookRow(selected: RecentSearchesLook, onSelect: (Recen
                 RecentSearchesLook.PILLS -> R.string.debug_recent_searches_pills_summary
                 RecentSearchesLook.TEXT -> R.string.debug_recent_searches_text_summary
                 RecentSearchesLook.LINES -> R.string.debug_recent_searches_lines_summary
-            },
-        )
-    },
-)
-
-/** How any other color than the swatches is picked for a channel. */
-@Composable
-private fun ChannelColorPickerRow(selected: ChannelColorPicker, onSelect: (ChannelColorPicker) -> Unit) = DialogChoiceRow(
-    stringResource(R.string.debug_color_picker),
-    selected,
-    ChannelColorPicker.entries,
-    name = {
-        stringResource(
-            when (it) {
-                ChannelColorPicker.FIELD -> R.string.debug_color_picker_field
-                ChannelColorPicker.SLIDERS -> R.string.debug_color_picker_sliders
-                ChannelColorPicker.ONE_HUE -> R.string.debug_color_picker_hue
-                ChannelColorPicker.ONE_LIGHTNESS -> R.string.debug_color_picker_lightness
-            },
-        )
-    },
-    onSelect,
-    summary = {
-        stringResource(
-            when (it) {
-                ChannelColorPicker.FIELD -> R.string.debug_color_picker_field_summary
-                ChannelColorPicker.SLIDERS -> R.string.debug_color_picker_sliders_summary
-                ChannelColorPicker.ONE_HUE -> R.string.debug_color_picker_hue_summary
-                ChannelColorPicker.ONE_LIGHTNESS -> R.string.debug_color_picker_lightness_summary
             },
         )
     },

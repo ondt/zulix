@@ -39,7 +39,6 @@ import dev.ondt.zulix.data.SessionManager
 import dev.ondt.zulix.data.ShownLogin
 import dev.ondt.zulix.data.debug.Simulation
 import dev.ondt.zulix.ui.Screen
-import dev.ondt.zulix.ui.channel.ChannelColorPicker
 import dev.ondt.zulix.ui.channel.SwitchMotion
 import dev.ondt.zulix.ui.components.FadeVisibility
 import dev.ondt.zulix.ui.components.Group
@@ -104,8 +103,6 @@ class DebugViewModel @Inject constructor(
     fun choose(layout: NewMessageLayout) = options.choose(layout)
 
     fun choose(look: RecentSearchesLook) = options.choose(look)
-
-    fun choose(picker: ChannelColorPicker) = options.choose(picker)
 
     fun setAnimationSpeed(speed: Float) = options.setAnimationSpeed(speed)
 

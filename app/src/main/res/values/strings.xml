@@ -1104,6 +1104,12 @@
     <string name="color_preview_light">Light theme</string>
     <string name="color_lightened">Lightened for contrast</string>
     <string name="color_darkened">Darkened for contrast</string>
+    <string name="color_dots">Dots: Zulip\'s standard colors</string>
+    <string name="color_picker">Color picker</string>
+    <string name="color_picker_lightness">One lightness</string>
+    <string name="color_picker_saturation">One saturation</string>
+    <string name="color_picker_sliders">Sliders</string>
+    <string name="color_picker_hue">One hue</string>
     <string name="channel_change_color">Change color</string>
     <!-- Read aloud, one for each color to choose from, in their order -->
     <string-array name="channel_color_names">
@@ -2252,15 +2258,6 @@
     <string name="debug_recent_searches_text_summary">Words and filters as a sentence, cut after two lines</string>
     <string name="debug_recent_searches_lines">One line per filter</string>
     <string name="debug_recent_searches_lines_summary">Words as the title, filters below</string>
-    <string name="debug_color_picker">Channel color picker</string>
-    <string name="debug_color_picker_field">Field</string>
-    <string name="debug_color_picker_field_summary">Hue and lightness in a field, saturation on a slider</string>
-    <string name="debug_color_picker_sliders">Sliders</string>
-    <string name="debug_color_picker_sliders_summary">Hue, saturation and lightness, one slider each</string>
-    <string name="debug_color_picker_hue">One hue</string>
-    <string name="debug_color_picker_hue_summary">Saturation and lightness in a field, hue on a slider</string>
-    <string name="debug_color_picker_lightness">One lightness</string>
-    <string name="debug_color_picker_lightness_summary">Hue and saturation in a field, lightness on a slider</string>
     <string name="debug_options">Options</string>
     <string name="debug_options_reset">Reset debug options</string>
     <string name="debug_test_notification">Test notifications in the message menu</string>

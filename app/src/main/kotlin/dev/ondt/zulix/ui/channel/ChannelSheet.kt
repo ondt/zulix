@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
@@ -231,7 +232,10 @@ private fun ChannelActions(
         offer.deeds.forEach { GroupRow(stringResource(it.label), onClick = { act(it) }, icon = it.icon, end = it.end) }
     }
 
-    if (showsColors) ChannelColorSheet(channel, realm.channels.values, { viewModel.setColor(id, it) }) { showsColors = false }
+    if (showsColors) {
+        val picker by viewModel.colorPickers.picker.collectAsStateWithLifecycle()
+        ChannelColorSheet(channel, picker, viewModel.colorPickers::set, { viewModel.setColor(id, it) }) { showsColors = false }
+    }
     if (showsNotifications) {
         ChannelNotificationsSheet(id, realm, viewModel::setNotification, viewModel::resetNotifications) { showsNotifications = false }
     }
@@ -314,6 +318,7 @@ internal class ChannelSheetViewModel @Inject constructor(
     shown: ShownLogin,
     private val unseenFailures: UnseenFailures,
     private val homeShortcuts: HomeShortcuts,
+    val colorPickers: ColorPickerSettings,
 ) : ViewModel() {
     private val login = shown.get()
     private val session = login.session

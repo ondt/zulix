@@ -31,7 +31,7 @@ private val KINDS: Map<String, Kind> = buildMap {
     all(Kind.TEXT, "closed_notices")
     all(Kind.TEXTS, "descending folded off people_folded")
     all(Kind.TEXT, "channels filter direct_kind browse_sort quick_reactions tiles custom_reactions")
-    all(Kind.TEXT, "counted_reactions end people_line")
+    all(Kind.TEXT, "counted_reactions end people_line color_picker")
 }
 
 /** Whether this can be the preference [name] in the [file]. One that isn't known here can be anything: it may be newer than this list. */

@@ -67,6 +67,7 @@ enum class ChoiceFile(
     MARK_READ("mark_read"),
     UNREAD_NOTE("unread_note"),
     GOING_ON("going_on"),
+    COLOR_PICKER("color_picker"),
     LINKS("links"),
     TOPIC_LINKS("topic_links"),
     RECENT("recent_view"),

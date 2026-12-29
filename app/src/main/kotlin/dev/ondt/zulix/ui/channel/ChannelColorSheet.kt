@@ -83,7 +83,13 @@ internal val ChannelPalette = listOf(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChannelColorSheet(channel: Channel, subscribed: Collection<Channel>, onChoose: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun ChannelColorSheet(
+    channel: Channel,
+    picker: ChannelColorPicker,
+    onPicker: (ChannelColorPicker) -> Unit,
+    onChoose: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val title = stringResource(R.string.channel_change_color)
     LaunchedEffect(Unit) {
         withContext(Dispatchers.Default) {
@@ -109,31 +115,15 @@ internal fun ChannelColorSheet(channel: Channel, subscribed: Collection<Channel>
         }
     }
 
-    // Kept here, so that a color that isn't saved yet is still there after a look at the swatches.
-    val custom = rememberSaveable(saver = PickedColor.Saver) { PickedColor(hexColor(channel.color) ?: Color.Gray) }
-    var customStart by rememberSaveable { mutableStateOf(channel.color) }
     var showsCustom by rememberSaveable { mutableStateOf(false) }
-
-    /** Begins with the channel's color again if that has changed since. */
-    fun openCustom() {
-        if (!chosen.equals(customStart, ignoreCase = true)) {
-            hexColor(chosen)?.let(custom::set)
-            customStart = chosen
-        }
-        showsCustom = true
-    }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
         SheetTitle(AnnotatedString(title), start = { ChannelIcon(channel, size = 24.dp) })
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Swatches(chosen, ::choose)
-            Group { CustomColorRow(chosen, ::openCustom) }
+            Group { CustomColorRow(chosen) { showsCustom = true } }
         }
         if (showsCustom) {
-            val save = { color: String ->
-                customStart = color
-                choose(color)
-            }
-            CustomColorSheet(channel, subscribed, custom, save) { showsCustom = false }
+            CustomColorSheet(channel, chosen, picker, onPicker, ::choose) { showsCustom = false }
         }
     }
 }
