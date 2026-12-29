@@ -117,7 +117,9 @@ import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AccountKey
 import dev.ondt.zulix.data.AttachedFile
+import dev.ondt.zulix.data.DebugOption
 import dev.ondt.zulix.data.FileSource
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.BuiltInParts
 import dev.ondt.zulix.ui.InPartsWhileThere
 import dev.ondt.zulix.ui.components.AppIcon
@@ -239,6 +241,7 @@ fun MessageBox(
     val suggesting = rememberSuggesting(message, state, realm, suggestions) { hasRoomForPicker().also { if (it) emoji.renew() } }
     val canSuggest = !use.isReadOnly && !isPreviewing && state.finding == null
     val typedEmoji = suggesting.inPicker.takeIf { canSuggest }
+    val addsSpace = DebugOption.SPACE_AFTER_EMOJI in LocalDebugOptions.current
     var lines by remember { mutableIntStateOf(1) }
     var asksForLink by remember { mutableStateOf(false) }
     var showsEmojiSheet by remember { mutableStateOf(false) }
@@ -321,11 +324,11 @@ fun MessageBox(
     fun pickEmoji(it: Emoji) {
         if (typedEmoji != null) {
             val query = suggesting.emojiQuery() ?: return
-            message.insertEmoji(it, query.start, query.end)
+            message.insertEmoji(it, addsSpace, query.start, query.end)
             return written()
         }
         val selection = state.finding?.selection ?: return
-        message.insertEmoji(it, selection.min, selection.max)
+        message.insertEmoji(it, addsSpace, selection.min, selection.max)
         written()
         stopFinding()
     }
@@ -372,7 +375,11 @@ fun MessageBox(
         } else if (widget != null && use.sendIcon == null && text.text.substring(query.end).isBlank()) {
             openForm(widget)
         } else {
-            if (it is Suggestion.AnEmoji) message.insertEmoji(it.emoji, query.start, query.end) else text.complete(query, it)
+            if (it is Suggestion.AnEmoji) {
+                message.insertEmoji(it.emoji, addsSpace, query.start, query.end)
+            } else {
+                text.complete(query, it)
+            }
             written()
             checks.onPicked(message, it)
             state.asksToGoOn = it is Suggestion.InChannel
@@ -658,7 +665,8 @@ fun MessageBox(
                 hasUseForEnter().also { if (it) scope.launch { useEnter() } }
             }
             val onTyped by rememberUpdatedState(onWritten)
-            val help = remember(message) { WritingHelp(message, { onTyped(it) }) { takesEnter() } }
+            val latestAddsSpace by rememberUpdatedState(addsSpace)
+            val help = remember(message) { WritingHelp(message, { onTyped(it) }, { latestAddsSpace }) { takesEnter() } }
             val realmNow by rememberUpdatedState(realm)
             val addFiles by rememberUpdatedState(onAddFiles)
             val receiver = remember(message, help) { PasteReceiver(message, help, { realmNow }, scope) { addFiles(it) } }
@@ -957,7 +965,7 @@ fun MessageBox(
     if (showsEmojiSheet) {
         EmojiPickerSheet(realm, emptySet(), emoji, {
             val query = sheetQuery
-            if (query == null) message.insertEmoji(it) else message.insertEmoji(it, query.start, query.end)
+            if (query == null) message.insertEmoji(it, addsSpace) else message.insertEmoji(it, addsSpace, query.start, query.end)
             written()
         }, { showsEmojiSheet = false })
     }

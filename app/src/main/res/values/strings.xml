@@ -2279,6 +2279,8 @@
     <string name="debug_exact_sync_summary">Progress bar only while syncing. No 1 s delay, 0.8 s minimum duration or fade.</string>
     <string name="debug_color_pickers">Extra color pickers</string>
     <string name="debug_color_pickers_summary">Choose between seven pickers for a channel\'s custom color</string>
+    <string name="debug_emoji_space">Insert space after emoji</string>
+    <string name="debug_emoji_space_summary">In the message box, unless whitespace follows</string>
     <string name="debug_reset">Reset saved data</string>
     <string name="debug_reset_summary">Deletes saved messages and account state, then downloads them again</string>
     <string name="debug_reset_title">Reset saved data?</string>

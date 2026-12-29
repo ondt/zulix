@@ -86,6 +86,9 @@ class MessageText(
 
     internal val closedColons = ClosedColons()
 
+    /** The text and cursor right after an emoji brought a space. One typed next is that same space. */
+    internal var spaceAfterEmoji: Pair<String, Int>? = null
+
     /** What its box has to say. */
     internal var notice by mutableStateOf<BoxNotice?>(null)
 
@@ -306,13 +309,10 @@ class MessageText(
 
     private var pickedAt = 0L
 
-    /** Puts [emoji] in place of what's from [start] to [end]: what's selected, unless that's given. */
-    internal fun insertEmoji(emoji: Emoji, start: Int = field.selection.min, end: Int = field.selection.max) {
+    /** Puts [emoji] in place of what's from [start] to [end]: what's selected, unless that's given. As [putEmoji] otherwise. */
+    internal fun insertEmoji(emoji: Emoji, addsSpace: Boolean, start: Int = field.selection.min, end: Int = field.selection.max) {
         val text = textOf(emoji, start)
-        field.edit {
-            replace(start, end, text)
-            selection = TextRange(start + text.length)
-        }
+        field.edit { putEmoji(this@MessageText, text, start, end, addsSpace) }
         pickedNow()
     }
 
@@ -428,6 +428,24 @@ class MessageText(
 
     /** Whether everything in it is on the server, so that it can be sent. */
     val hasAllFiles: Boolean get() = shownFiles.all { it.second.link != null }
+}
+
+/** What stands right behind a word: punctuation, quotes, and the marks that end bold or struck text, which a space before them breaks. */
+private const val CLOSING = ".,;:!?…)]}\"'”’»*~"
+
+/**
+ * Puts [emoji] in place of what's from [start] to [end] of [message] with the cursor behind it. If it [addsSpace], that's behind
+ * the space after it, which may be there already. The end of a line needs none, nor does what closes a sentence.
+ */
+internal fun TextFieldBuffer.putEmoji(message: MessageText, emoji: String, start: Int, end: Int, addsSpace: Boolean) {
+    val next = if (end < length) charAt(end) else null
+    val hasSpace = next?.isWhitespace() == true
+    val getsSpace = addsSpace && !hasSpace && (next == null || next !in CLOSING)
+    replace(start, end, if (getsSpace) "$emoji " else emoji)
+    val isBehindSpace = getsSpace || (addsSpace && hasSpace && next != '\n')
+    val cursor = start + emoji.length + if (isBehindSpace) 1 else 0
+    selection = TextRange(cursor)
+    message.spaceAfterEmoji = if (isBehindSpace) asCharSequence().toString() to cursor else null
 }
 
 /** The start of what the server would read as an emoji's name. */

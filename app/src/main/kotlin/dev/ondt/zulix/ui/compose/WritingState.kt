@@ -117,14 +117,20 @@ class WritingHelp(
     private val message: MessageText,
     /** The text is about to change, to a blank one or not. */
     private val onWritten: (isBlank: Boolean) -> Unit = {},
+    private val addsSpaceAfterEmoji: () -> Boolean = { true },
     private val takesEnter: () -> Boolean = { false },
 ) : InputTransformation {
     /** Text about to be pasted, and what to write for it: this way undoing takes it back in one step. */
     internal var pasting: Pair<String, String>? = null
 
     override fun TextFieldBuffer.transformInput() {
+        val space = message.spaceAfterEmoji
         help()
-        if (changes.changeCount > 0 || selection != originalSelection) message.isTouched = true
+        if (changes.changeCount > 0 || selection != originalSelection) {
+            message.isTouched = true
+            // Only for what's typed right after it.
+            if (message.spaceAfterEmoji === space) message.spaceAfterEmoji = null
+        }
         // Moving the cursor comes here too.
         if (hasChanged()) onWritten(asCharSequence().isBlank())
     }
@@ -170,8 +176,12 @@ class WritingHelp(
             '\n' -> Writing(before, typedAt).newLineInList()?.let { write(it) }
 
             ':' -> message.emojiNamedBefore(asCharSequence().toString(), range.max)?.let { (start, emoji) ->
-                replace(start, range.max, emoji)
-                selection = TextRange(start + emoji.length)
+                putEmoji(message, emoji, start, range.max, addsSpaceAfterEmoji())
+            }
+
+            ' ' -> if (message.spaceAfterEmoji == before to typedAt) {
+                message.spaceAfterEmoji = null
+                revertAllChanges()
             }
 
             '>' -> if (WHOLE_CHANNEL.containsMatchIn(before.substring(0, typedAt))) {

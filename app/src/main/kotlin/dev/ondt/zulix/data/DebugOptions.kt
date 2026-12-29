@@ -29,10 +29,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The switches of the debug page under the main one, in its order, all off at first. An entry here is all a new one
- * needs to be shown and kept. [id] is what's saved, so it never changes.
+ * The switches of the debug page under the main one, in its order. An entry here is all a new one needs to be shown and
+ * kept. [id] is what's saved, so it never changes.
  */
-enum class DebugOption(val id: String, @param:StringRes val title: Int, @param:StringRes val summary: Int) {
+enum class DebugOption(
+    val id: String,
+    @param:StringRes val title: Int,
+    @param:StringRes val summary: Int,
+    /** How it is until it's switched, and for everybody while the main switch is off: on for what the app does normally. */
+    val isOnByDefault: Boolean = false,
+) {
     TEST_NOTIFICATION("test_notification", R.string.debug_test_notification, R.string.debug_test_notification_summary),
     MESSAGE_DETAILS("message_details", R.string.debug_message_details, R.string.debug_message_details_summary),
 
@@ -47,16 +53,19 @@ enum class DebugOption(val id: String, @param:StringRes val title: Int, @param:S
 
     /** All of [dev.ondt.zulix.ui.channel.ChannelColorPicker] instead of one. */
     EXTRA_COLOR_PICKERS("extra_color_pickers", R.string.debug_color_pickers, R.string.debug_color_pickers_summary),
+
+    /** After those that are picked for a message, or typed in it by their name. */
+    SPACE_AFTER_EMOJI("space_after_emoji", R.string.debug_emoji_space, R.string.debug_emoji_space_summary, isOnByDefault = true),
 }
 
 /**
  * What's on in the debug page. Everywhere but on that page it's [DebugOptions.effective], in which
- * nothing is on while the main switch is off.
+ * all is as at first while the main switch is off.
  */
 data class DebugSettings(
     /** The main switch. */
     val isOn: Boolean = false,
-    val options: Set<DebugOption> = emptySet(),
+    val options: Set<DebugOption> = DebugOption.entries.filterTo(LinkedHashSet()) { it.isOnByDefault },
     /** What [dev.ondt.zulix.data.debug.NetworkSimulation] does. Lasts until the app is started from scratch. */
     val simulation: Simulation = Simulation.NORMAL,
     /** Whether [simulation] stays for the next start from scratch, once. */
@@ -99,7 +108,7 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
 
     private val _effective = MutableStateFlow(DebugSettings())
 
-    /** What's on, with the main switch counted in: with that off, no option is. All off until [loaded]. */
+    /** What's on, with the main switch counted in: with that off, everything has its default, as it has until it's [loaded]. */
     val effective: StateFlow<DebugSettings> = _effective.asStateFlow()
 
     /** All of it as it's stored. Only touched [inOrder]. */
@@ -112,7 +121,7 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
         try {
             stored = store.data.first()
         } catch (_: IOException) {
-            return@launch // all off
+            return@launch // the defaults
         }
         stored = stored.toMutablePreferences().apply {
             // Only the start it was asked for has it, once.
@@ -199,7 +208,7 @@ class DebugOptions @Inject constructor(@ApplicationContext context: Context, @Ap
     /** What isn't stored has its default. */
     private fun read(stored: Preferences) = DebugSettings(
         isOn = stored[MAIN] == true,
-        options = DebugOption.entries.filterTo(LinkedHashSet()) { stored[key(it)] == true },
+        options = DebugOption.entries.filterTo(LinkedHashSet()) { stored[key(it)] ?: it.isOnByDefault },
         simulation = Simulation.entries.find { it.name == stored[SIMULATION] } ?: Simulation.NORMAL,
         isSimulationForNextStart = stored[SIMULATION_NEXT_START] == true,
         animationSpeed = stored[ANIMATION_SPEED]?.takeIf { it in AnimationSpeeds } ?: 1f,

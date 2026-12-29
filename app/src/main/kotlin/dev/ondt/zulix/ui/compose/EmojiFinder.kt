@@ -85,9 +85,9 @@ internal class TypedEmoji(first: Suggested) : EmojiPicking {
 }
 
 /**
- * An emoji being found for a message, after its button was pressed. What's typed for it is in a [field] of its own and only looks as if it was in the
- * message, at its cursor (see [WrittenLook]). So it's never sent or kept as a draft, undoing knows nothing of it, and the
- * keyboard can't join it with the word before it.
+ * An emoji being found for a message, after its button was pressed. What's typed for it is in a [field] of its own and only
+ * looks as if it was in the message, at its cursor (see [WrittenLook]). So it's never sent or kept as a draft, undoing knows
+ * nothing of it, and the keyboard can't join it with the word before it.
  */
 @Stable
 internal class EmojiFinding(private val message: MessageText) : EmojiPicking {
