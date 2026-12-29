@@ -385,7 +385,7 @@ internal fun SendToContent(
                     }
                 }
             }
-            groupItems(rows, key = { it.key }) { row, shapes ->
+            groupItems(rows, key = { it.key }, contentType = { it.javaClass }) { row, shapes ->
                 val onClick = { pick(row) }
                 val takesEnter = row === marked
                 when (row) {

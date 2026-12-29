@@ -565,7 +565,7 @@ private fun TopicAndOthers(
             }
             TopicNote(note, isProblem = problem != null, possible)
         }
-        groupItems(shown, key = { "topic ${it.value}" }) { topic, shapes ->
+        groupItems(shown, key = { "topic ${it.value}" }, contentType = { "topic" }) { topic, shapes ->
             val conversation = channel?.let { Conversation.Topic(it.id, topic.value) }
             GroupRow(
                 onClick = { conversation?.let(onOpen) },

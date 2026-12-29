@@ -151,9 +151,9 @@ private fun <T> ChoiceList(
     PickField(query, stringResource(hint), shown, mark, onPick, FieldPlace)
     LazyColumn(state = list, contentPadding = PaddingValues(top = 4.dp)) {
         if (words.isEmpty() && recent.isNotEmpty()) {
-            item { GroupHeading(stringResource(R.string.search_picker_recent)) }
+            item(contentType = "heading") { GroupHeading(stringResource(R.string.search_picker_recent)) }
             groupItems(recent, key = { "recent" + key(it) }) { item, shapes -> row(item, shapes, false) }
-            item { GroupHeading(stringResource(allHeading)) }
+            item(contentType = "heading") { GroupHeading(stringResource(allHeading)) }
         }
         groupItems(shown, key = { key(it) }) { item, shapes -> row(item, shapes, item === shown.getOrNull(mark.index)) }
         if (shown.isEmpty()) item { NoMatches() }
