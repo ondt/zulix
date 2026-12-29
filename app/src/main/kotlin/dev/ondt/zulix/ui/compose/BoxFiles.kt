@@ -53,6 +53,7 @@ import dev.ondt.zulix.core.compose.HUGE_PASTE
 import dev.ondt.zulix.core.compose.LONG_PASTE
 import dev.ondt.zulix.core.compose.Writing
 import dev.ondt.zulix.core.content.MediaKind
+import dev.ondt.zulix.core.content.mediaName
 import dev.ondt.zulix.core.session.RealmState
 import dev.ondt.zulix.data.AttachedFile
 import dev.ondt.zulix.data.FileSource
@@ -318,10 +319,12 @@ internal fun FileMenu(
 private fun ContentEnvironment.open(file: AttachedFile, url: String) {
     val address = absolute(url)
     when {
-        file.isPicture -> onOpenInViewer(ViewerMedia(address, file.label, thumbnail = absolute(thumbnailUrl(url))))
+        file.isPicture -> onOpenInViewer(
+            ViewerMedia(address, mediaName(file.label, url, MediaKind.IMAGE), thumbnail = absolute(thumbnailUrl(url))),
+        )
 
         file.type?.startsWith("video/") == true -> onOpenInViewer(
-            ViewerMedia(address, file.label, thumbnail = address, kind = MediaKind.VIDEO),
+            ViewerMedia(address, mediaName(file.label, url, MediaKind.VIDEO), thumbnail = address, kind = MediaKind.VIDEO),
         )
 
         else -> onOpenLink(address)

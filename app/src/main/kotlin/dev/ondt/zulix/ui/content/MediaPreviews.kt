@@ -93,6 +93,7 @@ import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.core.content.PreviewSource
 import dev.ondt.zulix.core.content.YOUTUBE_PREVIEW_HEIGHT
 import dev.ondt.zulix.core.content.YOUTUBE_PREVIEW_WIDTH
+import dev.ondt.zulix.core.content.name
 import dev.ondt.zulix.core.content.nextPreviewSource
 import dev.ondt.zulix.core.content.previewSources
 import dev.ondt.zulix.core.content.sendsLoginTo
@@ -293,7 +294,7 @@ private fun MediaPreview(image: Image, limit: Dp, em: Dp) {
     if (unsupported) return
     val tries = rememberPictureTries(url)
     val description = listOfNotNull(
-        image.described(image.title.ifEmpty { stringResource(if (image.kind.isVideo) R.string.video else R.string.image) }),
+        image.described(image.name.ifEmpty { stringResource(if (image.kind.isVideo) R.string.video else R.string.image) }),
         if (tries.isFailed && !image.kind.isVideo) stringResource(R.string.picture_failed) else null,
     ).joinToString(". ")
     val playLabel = stringResource(R.string.play_video)
@@ -578,7 +579,7 @@ internal fun viewerMedia(
 /** For the media viewer to show this alone, without the message it's in. */
 internal fun Image.toViewer(environment: ContentEnvironment) = ViewerMedia(
     originalUrl,
-    title,
+    name,
     source = viewerSource,
     thumbnail = pictureUrl(this, environment).takeUnless { isLoading },
     kind = kind,
@@ -757,7 +758,7 @@ internal fun pictureContent(inlines: List<Inline>, style: TextStyle): Map<String
                                 }
                             },
                             contentDescription = listOfNotNull(
-                                image.described(image.title.ifEmpty { stringResource(R.string.image) }),
+                                image.described(image.name.ifEmpty { stringResource(R.string.image) }),
                                 missing?.takeUnless { hasRoom }?.let { stringResource(it) },
                                 if (tries.isFailed && missing == null) stringResource(R.string.picture_failed) else null,
                             ).joinToString(". "),

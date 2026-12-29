@@ -263,7 +263,7 @@ fun Block.plainText(): String = when (this) {
 
     is Block.MathBlock -> tex
 
-    is Block.Images -> images.joinToString(" ") { it.title.ifEmpty { "[image]" } }
+    is Block.Images -> images.joinToString(" ") { it.name.ifEmpty { "[image]" } }
 
     is Block.Media -> title
 
@@ -287,7 +287,7 @@ fun List<Inline>.plainText(): String = joinToString("") { inline ->
         is Inline.CustomEmoji -> ":${inline.name}:"
         is Inline.Time -> inline.instant.toString()
         is Inline.Math -> inline.tex
-        is Inline.Picture -> inline.image.title.ifEmpty { "[image]" }
+        is Inline.Picture -> inline.image.name.ifEmpty { "[image]" }
         Inline.LineBreak -> "\n"
     }
 }

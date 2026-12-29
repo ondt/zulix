@@ -72,13 +72,14 @@ class FileTransfers @Inject constructor(@param:ApplicationContext private val co
     fun start(file: HeldFile, action: FileAction) {
         if (job?.isActive == true) return
         progress = null
-        running = Transfer(file.name, action)
+        val name = file.shownName(context.resources)
+        running = Transfer(name, action)
         job = viewModelScope.launch {
             try {
                 if (action == FileAction.SAVE) {
-                    toast(context.getString(R.string.file_saved, FileDownloads.save(context, file.url, file.name) { progress = it }))
+                    toast(context.getString(R.string.file_saved, FileDownloads.save(context, file.url, name) { progress = it }))
                 } else {
-                    ready = Ready(FileDownloads.share(context, file.url, file.name) { progress = it }, file.name, action)
+                    ready = Ready(FileDownloads.share(context, file.url, name) { progress = it }, name, action)
                 }
             } catch (e: IOException) {
                 // Not the message: it can have the address in it.

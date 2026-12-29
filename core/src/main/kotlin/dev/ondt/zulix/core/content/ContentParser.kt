@@ -283,15 +283,13 @@ private fun parseVideo(element: Element): Image? {
     return Image(
         thumbnailUrl = src,
         originalUrl = href ?: src,
-        title = link?.attr("title").orEmpty().ifEmpty { fileName(href ?: src).orEmpty() },
+        title = link?.attr("title").orEmpty(),
         width = null,
         height = null,
         isLoading = false,
         kind = MediaKind.VIDEO,
     )
 }
-
-private fun fileName(url: String) = url.substringBefore('?').substringAfterLast('/').takeIf { '.' in it }
 
 private val CSS_URL = Regex("""url\(["']?(.*?)["']?\)""")
 

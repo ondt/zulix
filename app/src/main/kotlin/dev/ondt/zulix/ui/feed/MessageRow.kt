@@ -505,7 +505,7 @@ private fun Modifier.partActions(message: Message, isHidden: Boolean, onOpen: (I
                 }
         val parts = if (isHidden) emptyList() else environment.heldParts(message.content).distinct().take(MAX_PART_ACTIONS)
         val partMenus = parts.map { part ->
-            CustomAccessibilityAction(resources.getString(R.string.held_options, part.spokenName)) {
+            CustomAccessibilityAction(resources.getString(R.string.held_options, part.spokenName(resources))) {
                 environment.onHold(part)
                 true
             }

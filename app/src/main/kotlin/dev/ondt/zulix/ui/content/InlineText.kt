@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.content.CodeToken
 import dev.ondt.zulix.core.content.Inline
+import dev.ondt.zulix.core.content.name
 import dev.ondt.zulix.core.content.parts
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.Emoji
@@ -460,7 +461,7 @@ private class InlineWriter(
                 }
             }
 
-            is Inline.Picture -> picture(inline.key, inline.image.title.ifEmpty { "image" })
+            is Inline.Picture -> picture(inline.key, inline.image.name.ifEmpty { "image" })
 
             Inline.LineBreak -> append('\n')
         }

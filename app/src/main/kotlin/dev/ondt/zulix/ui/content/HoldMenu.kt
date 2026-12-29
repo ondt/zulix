@@ -2,6 +2,7 @@ package dev.ondt.zulix.ui.content
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +32,7 @@ import dev.ondt.zulix.core.content.Image
 import dev.ondt.zulix.core.content.Inline
 import dev.ondt.zulix.core.content.MediaKind
 import dev.ondt.zulix.core.content.MessageContent
+import dev.ondt.zulix.core.content.name
 import dev.ondt.zulix.core.content.plainText
 import dev.ondt.zulix.core.content.resolveRealmUrl
 import dev.ondt.zulix.core.content.sendsLoginTo
@@ -55,9 +58,12 @@ data class HeldLink(val address: String, val text: String?) : Held
 
 /**
  * An uploaded file, or another site's picture or video. The [address] is the file's own, for people: it never says whose login to
- * use, as [url] does, from which the file is loaded.
+ * use, as [url] does, from which the file is loaded. The [name] is empty for a picture or video that has none.
  */
-data class HeldFile(val name: String, val address: String, val url: String, val isPicture: Boolean = false) : Held
+data class HeldFile(val name: String, val address: String, val url: String, val isPicture: Boolean = false) : Held {
+    /** As the media viewer calls it. */
+    fun shownName(resources: Resources): String = name.ifEmpty { resources.getString(if (isPicture) R.string.image else R.string.video) }
+}
 
 /** A piece of code, with the [language] of a code block. */
 data class HeldCode(val code: String, val language: String? = null) : Held
@@ -73,14 +79,14 @@ data class HeldEmoji(val emoji: Emoji, val imageUrl: String? = null) : Held
 
 internal fun ContentEnvironment.held(link: Inline.Link): Held {
     if (!isUpload(link.url)) return held(link.url, linkText(link))
-    return file(link.url, linkText(link))
+    return file(link.url, linkText(link).ifBlank { resolveRealmUrl(realmUrl, link.url) })
 }
 
 internal fun ContentEnvironment.held(preview: Block.LinkPreview): Held = held(preview.url, preview.title)
 
 /** A site's video, such as YouTube's, has no file. */
 internal fun ContentEnvironment.held(image: Image): Held = when (image.kind) {
-    MediaKind.IMAGE, MediaKind.VIDEO -> file(image.originalUrl, image.title, image.kind == MediaKind.IMAGE)
+    MediaKind.IMAGE, MediaKind.VIDEO -> file(image.originalUrl, image.name, image.kind == MediaKind.IMAGE)
     MediaKind.YOUTUBE, MediaKind.EMBED_VIDEO -> held(image.originalUrl, "")
 }
 
@@ -89,7 +95,7 @@ internal fun ContentEnvironment.heldMissing(image: Image): Held = held(image.ori
 
 internal fun ContentEnvironment.file(url: String, title: String, isPicture: Boolean = false): HeldFile {
     val address = resolveRealmUrl(realmUrl, url)
-    return HeldFile(FileDownloads.nameIn(address) ?: title.ifEmpty { address }, address, absolute(url), isPicture)
+    return HeldFile(FileDownloads.nameIn(address) ?: title, address, absolute(url), isPicture)
 }
 
 private fun ContentEnvironment.isUpload(url: String): Boolean = sendsLoginTo(resolveRealmUrl(realmUrl, url), realmUrl)
@@ -159,9 +165,9 @@ internal fun ContentEnvironment.heldParts(content: MessageContent): List<Held> {
 }
 
 /** What TalkBack calls it. */
-internal val Held.spokenName: String get() = when (this) {
+internal fun Held.spokenName(resources: Resources): String = when (this) {
     is HeldLink -> text ?: address
-    is HeldFile -> name
+    is HeldFile -> shownName(resources)
     is HeldCode -> code.trim().lineSequence().first().take(LONGEST_SPOKEN)
     is HeldMath -> tex.trim().take(LONGEST_SPOKEN)
     is HeldTime -> at.toString()
@@ -182,7 +188,7 @@ internal fun HoldMenuSheet(held: Held, onDismiss: () -> Unit) {
     val environment = LocalContentEnvironment.current
     val title = when (held) {
         is HeldLink -> stringResource(R.string.link)
-        is HeldFile -> held.name
+        is HeldFile -> held.shownName(LocalResources.current)
         is HeldCode -> stringResource(R.string.code)
         is HeldMath -> stringResource(R.string.math)
         is HeldTime -> Times.dateAndTime(held.at, environment.use24HourTime)
@@ -210,7 +216,7 @@ internal fun HoldMenuSheet(held: Held, onDismiss: () -> Unit) {
                 }
 
                 is HeldFile -> {
-                    Subject(held.name)
+                    Subject(title)
                     Group {
                         if (FileDownloads.canSave) {
                             Row(R.string.file_save, R.drawable.ic_symbol_download) { environment.onFile(held, FileAction.SAVE) }
