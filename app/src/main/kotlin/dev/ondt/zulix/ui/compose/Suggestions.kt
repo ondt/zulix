@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,15 +70,18 @@ import dev.ondt.zulix.ui.content.ContentDirectory
 import dev.ondt.zulix.ui.content.LocalContentEnvironment
 import dev.ondt.zulix.ui.feed.EmojiView
 import dev.ondt.zulix.ui.home.nameStyle
+import dev.ondt.zulix.ui.newconversation.lastUse
 import dev.ondt.zulix.ui.person.HasSheet
 import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.person.sheet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * As [SuggestionData.emojiNames], from what the session has without fetching anything. That's at least each one that the
@@ -181,7 +183,8 @@ class SuggestionData(
             subscribers = (conversation as? Conversation.Topic)?.let { subscribers[it.channelId] }.orEmpty(),
             topics = topics.toMap()::get,
             emoji = emoji.allChoices(),
-            frequentEmoji = emoji.find { it.category == EmojiCategory.FREQUENT }?.choices.orEmpty().mapTo(HashSet()) { it.emoji },
+            channelUse = { it.lastUse(session.store.newest.value.orEmpty(), session.store.senders.value).channels },
+            frequentEmoji = emoji.find { it.category == EmojiCategory.FREQUENT }?.choices.orEmpty().mapTo(LinkedHashSet()) { it.emoji },
             groupName = directory::groupName,
         )
     }
@@ -194,11 +197,61 @@ class SuggestionData(
 /** What there is to suggest for [query], and which of it Enter takes. */
 internal class Suggested(val query: Query, val list: List<Suggestion>, val mark: EnterMark)
 
-/** The suggestions for what's being typed in a message's [text]. */
+/** Where in a text the colons are that the emoji picker was closed for. They stay text, and don't open it again. */
+internal class ClosedColons {
+    private var places = emptySet<Int>()
+
+    /** What they are in. */
+    private var text = ""
+
+    fun add(place: Int, now: CharSequence) {
+        follow(now)
+        text = now.toString()
+        places += place
+    }
+
+    fun has(place: Int, now: CharSequence): Boolean {
+        follow(now)
+        return place in places
+    }
+
+    fun clear() {
+        places = emptySet()
+    }
+
+    /** Moves them with what was written before them, and forgets those that were deleted. */
+    fun follow(now: CharSequence) {
+        if (places.isEmpty() || now.contentEquals(text)) return
+        val new = now.toString()
+        val start = text.commonPrefixWith(new).length
+        val end = text.substring(start).commonSuffixWith(new.substring(start)).length
+        places = places.mapNotNullTo(HashSet()) { place ->
+            when {
+                place < start -> place
+                place >= text.length - end -> place + new.length - text.length
+                else -> null
+            }
+        }
+        text = new
+    }
+}
+
+/** The suggestions for what's being typed in a [message]. */
 @Stable
-internal class Suggesting(private val text: TextFieldState, private val state: MessageBoxState) {
+internal class Suggesting(
+    private val message: MessageText,
+    private val state: MessageBoxState,
+    /** Asked when emoji are about to show: whether the picker has room for them, which opens then. Otherwise they are a list. */
+    private val opensPicker: () -> Boolean,
+) {
+    private val text get() = message.field
+
     /** Null while there are none. */
     var shown by mutableStateOf<Suggested?>(null)
+        private set
+
+    /** What's [shown], if the emoji picker has it. Changes only when that opens and closes. */
+    var inPicker by mutableStateOf<TypedEmoji?>(null)
         private set
 
     /** What they were closed for. */
@@ -207,30 +260,63 @@ internal class Suggesting(private val text: TextFieldState, private val state: M
     /** What finds them. */
     private var find: ((Query) -> List<Suggestion>)? = null
 
-    private fun query(): Query? = text.selection.takeIf { it.collapsed }?.let { findQuery(text.text, it.start, state.asksToGoOn) }
+    /** Nothing opens by itself for a text that came as it is, such as a draft. */
+    private fun query(): Query? = text.selection.takeIf { it.collapsed && (message.isTouched || state.asksToGoOn) }
+        ?.let { findQuery(text.text, it.start, state.asksToGoOn) }
 
-    /** Until more is typed. */
+    /** The query to replace with an emoji from the picker. */
+    fun emojiQuery(): Query? = query()?.takeIf { it.kind == Query.Kind.EMOJI && !isClosed(it) }
+
+    /** Until more is typed, or for emoji until another colon is. */
     fun close() {
         closedFor = query()
+        closedFor?.let { if (it.kind == Query.Kind.EMOJI) message.closedColons.add(it.start, text.text) }
         state.asksToGoOn = false
-        shown = null
+        show(null)
+    }
+
+    /** Shows the emoji that are a list so far in the picker, which has room now. Returns whether there were any. */
+    fun moveToPicker(): Boolean {
+        val shown = shown?.takeIf { it.query.kind == Query.Kind.EMOJI } ?: return false
+        inPicker = TypedEmoji(shown)
+        return true
+    }
+
+    private fun isClosed(query: Query): Boolean =
+        query == closedFor || (query.kind == Query.Kind.EMOJI && message.closedColons.has(query.start, text.text))
+
+    private fun show(new: Suggested?) {
+        val hadEmoji = shown?.query?.kind == Query.Kind.EMOJI
+        shown = new
+        if (new?.query?.kind != Query.Kind.EMOJI) {
+            inPicker = null
+        } else if (!hadEmoji) {
+            inPicker = if (opensPicker()) TypedEmoji(new) else null
+        } else {
+            inPicker?.now = new
+        }
     }
 
     suspend fun follow(realm: () -> RealmState, data: SuggestionData, directory: () -> ContentDirectory) {
         find = { realm().suggest(it, data.source(it.kind, directory())) }
-        snapshotFlow { query()?.let { Triple(it, realm(), data.source(it.kind, directory())) } }.collectLatest { current ->
+        snapshotFlow {
+            message.closedColons.follow(text.text)
+            query()?.let { Triple(it, realm(), data.source(it.kind, directory())) }
+        }.collectLatest { current ->
             if (current?.first != closedFor) closedFor = null
-            if (current == null || current.first == closedFor) {
+            if (current == null || isClosed(current.first)) {
                 state.asksToGoOn = false
-                shown = null
+                show(null)
                 return@collectLatest
             }
             val (query, now, source) = current
             data.prepare(query, now)
+            // An emoticon typed in one go doesn't make the picker start to open.
+            if (query.kind == Query.Kind.EMOJI && query.text.isEmpty() && shown == null) delay(EMOTICON_TAKES)
             // There may be thousands of people.
             val list = withContext(Dispatchers.Default) { now.suggest(query, source) }
             // Otherwise it's from before the last letter, and those for that come next.
-            if (query() == query) shown = suggested(query, list)
+            if (query() == query && !isClosed(query)) show(suggested(query, list))
         }
     }
 
@@ -250,7 +336,9 @@ internal class Suggesting(private val text: TextFieldState, private val state: M
             close()
             return true
         }
-        if (shown?.mark?.takeKey(event, shown.list.size, isAboveField, onEnter) == true) return true
+        // With nothing typed, the picker has all emoji instead of the list.
+        val hasRows = inPicker == null || shown?.query?.text?.isNotBlank() == true
+        if (hasRows && shown?.mark?.takeKey(event, shown.list.size, isAboveField, onEnter) == true) return true
         return event.isPlainEnter && isAtLanguage && onEnter()
     }
 
@@ -261,10 +349,14 @@ internal class Suggesting(private val text: TextFieldState, private val state: M
     fun marked(): Pair<Query, Suggestion>? {
         val shown = shown ?: return null
         val query = query() ?: return null
+        if (isClosed(query)) return null
         val now = if (query == shown.query) shown else find?.let { suggested(query, it(query)) }
         return now?.list?.getOrNull(now.mark.index)?.let { query to it }
     }
 }
+
+/** From a colon to what makes it an emoticon, for someone who types fast. */
+private val EMOTICON_TAKES = 200.milliseconds
 
 /**
  * Whether Enter takes [best] for the [query] in [text]. It's for the message in a new code block, which can do without a
@@ -274,7 +366,7 @@ internal fun isMissing(text: CharSequence, query: Query, best: Suggestion): Bool
     val typed = text.substring(query.start, query.end)
     return when (best) {
         is Suggestion.Language -> query.text.isNotBlank() && (typed != best.insertion.trimEnd() || best.closing.isNotEmpty())
-        is Suggestion.AnEmoji -> typed != best.insertion.trimEnd()
+        is Suggestion.AnEmoji -> query.text.isNotBlank() && typed != best.insertion.trimEnd()
         Suggestion.Time -> !typed.endsWith('>')
         is Suggestion.Do -> typed != best.insertion.trimEnd()
         else -> true
@@ -282,8 +374,15 @@ internal fun isMissing(text: CharSequence, query: Query, best: Suggestion): Bool
 }
 
 @Composable
-internal fun rememberSuggesting(text: TextFieldState, state: MessageBoxState, realm: RealmState, data: SuggestionData): Suggesting {
-    val suggesting = remember(text, state) { Suggesting(text, state) }
+internal fun rememberSuggesting(
+    message: MessageText,
+    state: MessageBoxState,
+    realm: RealmState,
+    data: SuggestionData,
+    opensPicker: () -> Boolean,
+): Suggesting {
+    val latestOpensPicker by rememberUpdatedState(opensPicker)
+    val suggesting = remember(message, state) { Suggesting(message, state) { latestOpensPicker() } }
     val latestRealm by rememberUpdatedState(realm)
     val directory by rememberUpdatedState(LocalContentEnvironment.current.directory)
     LaunchedEffect(suggesting, data) { suggesting.follow({ latestRealm }, data) { directory } }

@@ -111,7 +111,7 @@ private const val MAX_SUGGESTIONS = 20
 
 private const val ENDS = ",.;?!()[]> \u00A0\"'\n\t"
 private const val STARTS = "\"'(/<[{"
-private val EMOTICON = Regex("^:-.?$|^:[^+a-z]?$")
+private val EMOTICON = Regex("^:-.?$|^:[^+a-z]$")
 private val TIME = Regex("<time(?::[^>]*>?)?$")
 
 private val TYPED_TOPIC = Regex("""#\*\*([^*>]+)>([^*\n]*)$""")
@@ -141,7 +141,7 @@ private fun tokenStart(before: CharSequence): Int {
 /**
  * What's being typed right before the cursor, as composebox_typeahead.ts get_candidates. [isAsked] says that
  * suggestions were asked for, or have just been given: then a code block needs no letter yet, and a whole
- * link to a channel can go on with a topic.
+ * link to a channel can go on with a topic. Unlike there, # and : alone are enough, as @ is.
  */
 fun findQuery(text: CharSequence, cursor: Int, isAsked: Boolean = false): Query? {
     // The cursor is inside of something finished.
@@ -160,7 +160,14 @@ fun findQuery(text: CharSequence, cursor: Int, isAsked: Boolean = false): Query?
         return query(Query.Kind.LANGUAGE, name, from = cursor - name.length)
     }
     when (token[0]) {
-        ':' -> return if (EMOTICON.matches(token) || token.startsWith(": ")) null else query(Query.Kind.EMOJI, token.drop(1))
+        ':' -> {
+            val name = token.drop(1)
+            // A name may have spaces, but not right after the colon or an emoticon, which is one letter too.
+            val word = token.takeWhile { !it.isWhitespace() }
+            val isEmoticon = EMOTICON.matches(word) || (word.length == 2 && word.length < token.length)
+            val isOver = name.firstOrNull()?.isWhitespace() == true || name.endsWith(' ') || '\n' in name || ':' in name
+            return if (isEmoticon || isOver) null else query(Query.Kind.EMOJI, name)
+        }
 
         '@' -> {
             val isSilent = token.startsWith("@_")
@@ -182,7 +189,7 @@ fun findQuery(text: CharSequence, cursor: Int, isAsked: Boolean = false): Query?
     }
     if (token[0] == '#') {
         val name = token.drop(1).removePrefix("**")
-        return if (token.length == 1 || name.startsWith(' ') || '\n' in name) null else query(Query.Kind.CHANNEL, name)
+        return if (name.startsWith(' ') || '\n' in name) null else query(Query.Kind.CHANNEL, name)
     }
     return if (TIME.containsMatchIn(before)) query(Query.Kind.TIME, "") else null
 }
@@ -209,6 +216,8 @@ class SuggestionSource(
     val topics: (channelId: Int) -> ShownTopics? = { null },
     val emoji: List<EmojiChoice> = emptyList(),
     val frequentEmoji: Set<Emoji> = emptySet(),
+    /** When you last wrote or read in a channel, by its ID: greater is later. Asked for only while nothing narrows them down. */
+    val channelUse: (RealmState) -> Map<Int, Long> = { emptyMap() },
     /** What a group is called, which for the built-in ones isn't their name. */
     val groupName: (UserGroup) -> String = { it.name },
 )
@@ -219,7 +228,7 @@ fun RealmState.suggest(query: Query, source: SuggestionSource = SuggestionSource
 
     Query.Kind.SILENT_MENTION -> suggestMentions(query.text, isSilent = true, source)
 
-    Query.Kind.CHANNEL -> suggestChannels(query.text, source.conversation)
+    Query.Kind.CHANNEL -> suggestChannels(query.text, source)
 
     Query.Kind.TOPIC -> suggestTopicLinks(query, source)
 
@@ -245,7 +254,7 @@ fun RealmState.suggest(query: Query, source: SuggestionSource = SuggestionSource
     }
 
     Query.Kind.TIME -> listOf(Suggestion.Time)
-}.take(MAX_SUGGESTIONS)
+}.let { if (query.kind == Query.Kind.EMOJI) it else it.take(MAX_SUGGESTIONS) }
 
 /** In [Suggestion.closing], the fence that the block started with. */
 internal const val FENCE_MARK = "\uE000"
@@ -357,10 +366,14 @@ private fun RealmState.suggestMentions(typed: String, isSilent: Boolean, source:
         .map { it.suggestion() }
 }
 
-/** Those whose name fits, then those whose description does (typeahead_helper.ts sort_streams). */
-private fun RealmState.suggestChannels(typed: String, conversation: Conversation?): List<Suggestion> {
+/**
+ * Those whose name fits, then those whose description does (typeahead_helper.ts sort_streams). With nothing typed, where all of
+ * them fit, those you used last come first.
+ */
+private fun RealmState.suggestChannels(typed: String, source: SuggestionSource): List<Suggestion> {
     val wanted = typed.replace('\u00A0', ' ').folded()
-    val here = (conversation as? Conversation.Topic)?.channelId
+    val here = (source.conversation as? Conversation.Topic)?.channelId
+    val lastUse = if (wanted.isEmpty()) source.channelUse(this) else emptyMap()
     return (channels.values + otherChannels.values.filter { canRead(it) }).mapNotNull { channel ->
         val byName = rank(channel.name.folded(), wanted)
         val byDescription = rank(channel.description.folded(), wanted)
@@ -373,6 +386,7 @@ private fun RealmState.suggestChannels(typed: String, conversation: Conversation
             .thenBy { (_, channel) -> channel.id != here }
             .thenBy { (_, channel) -> channel.isArchived }
             .thenBy { (_, channel) -> channel.id !in channels }
+            .thenByDescending { (_, channel) -> lastUse[channel.id] ?: 0L }
             .thenBy { (_, channel) -> !channel.isPinned }
             .thenBy { (_, channel) -> !channel.hasRecentActivity }
             .thenBy { (_, channel) -> channel.isMuted }
@@ -413,10 +427,15 @@ private fun RealmState.suggestTopicLinks(query: Query, source: SuggestionSource)
     }
 }
 
-private fun suggestEmoji(query: Query, source: SuggestionSource): List<Suggestion> =
-    source.emoji.find(query.text.replace(' ', '_'), source.frequentEmoji).take(MAX_SUGGESTIONS).map {
-        Suggestion.AnEmoji(it, ":${it.name}: ")
+/** All that are found, as in the picker. With nothing typed, those you use most. */
+private fun suggestEmoji(query: Query, source: SuggestionSource): List<Suggestion> {
+    val found = if (query.text.isEmpty()) {
+        (source.frequentEmoji + source.emoji.take(MAX_SUGGESTIONS).map { it.emoji }).take(MAX_SUGGESTIONS)
+    } else {
+        source.emoji.find(query.text.replace(' ', '_'), source.frequentEmoji)
     }
+    return found.map { Suggestion.AnEmoji(it, ":${it.name}: ") }
+}
 
 /** The emoji that [typed] finds, the best first, each with the name that fits, as it's also what you get. */
 internal fun List<EmojiChoice>.find(typed: String, frequent: Set<Emoji>): List<Emoji> {

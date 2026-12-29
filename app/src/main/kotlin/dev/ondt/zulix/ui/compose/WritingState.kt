@@ -124,6 +124,7 @@ class WritingHelp(
 
     override fun TextFieldBuffer.transformInput() {
         help()
+        if (changes.changeCount > 0 || selection != originalSelection) message.isTouched = true
         // Moving the cursor comes here too.
         if (hasChanged()) onWritten(asCharSequence().isBlank())
     }

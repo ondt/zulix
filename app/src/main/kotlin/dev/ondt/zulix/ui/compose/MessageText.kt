@@ -81,6 +81,11 @@ class MessageText(
     internal var blocks by mutableIntStateOf(0)
         private set
 
+    /** You typed in it or moved the cursor, since it came with the text it had, such as a draft's. */
+    internal var isTouched by mutableStateOf(false)
+
+    internal val closedColons = ClosedColons()
+
     /** What its box has to say. */
     internal var notice by mutableStateOf<BoxNotice?>(null)
 
@@ -158,6 +163,8 @@ class MessageText(
     fun show(markdown: String) {
         files.clear()
         marked = null
+        isTouched = false
+        closedColons.clear()
         notice = null
         warnings = emptyList()
         question = null

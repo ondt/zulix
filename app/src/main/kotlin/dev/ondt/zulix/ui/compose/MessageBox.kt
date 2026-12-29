@@ -232,14 +232,20 @@ fun MessageBox(
     val isSendable = use.isSendable && left >= 0
     val isPreviewing = state.preview != null
     val turn = rememberPreviewTurn(state.preview)
-    val suggesting = rememberSuggesting(text, state, realm, suggestions)
+    val roomAbove = remember { RoomAbove() }
+    val leastPicker = with(density) { LeastPicker.roundToPx() }
+
+    fun hasRoomForPicker() = roomAbove.height - room.fullHeight() >= leastPicker
+    val suggesting = rememberSuggesting(message, state, realm, suggestions) { hasRoomForPicker().also { if (it) emoji.renew() } }
     val canSuggest = !use.isReadOnly && !isPreviewing && state.finding == null
+    val typedEmoji = suggesting.inPicker.takeIf { canSuggest }
     var lines by remember { mutableIntStateOf(1) }
     var asksForLink by remember { mutableStateOf(false) }
     var showsEmojiSheet by remember { mutableStateOf(false) }
+    // What was typed for the emoji from that sheet.
+    var sheetQuery by remember { mutableStateOf<Query?>(null) }
     // The focus comes back to the text without opening the keyboard.
     var staysClosed by remember { mutableStateOf(false) }
-    val roomAbove = remember { RoomAbove() }
     val scope = rememberCoroutineScope()
     var openMenuOf by remember { mutableStateOf<Char?>(null) }
     // Typing goes on beside the menu, and may delete its file.
@@ -264,6 +270,8 @@ fun MessageBox(
 
     /** The message is as it was, with the keyboard as it is, or without it where something else [takesItsPlace]. */
     fun stopFinding(takesItsPlace: Boolean = false) {
+        // What's typed for it stays, as it's in the message.
+        if (typedEmoji != null) suggesting.close()
         val finding = state.finding ?: return
         finding.restoreSelection()
         // At once, as the next key is for the message. That opens the keyboard again if it's on its way out.
@@ -291,10 +299,18 @@ fun MessageBox(
     }
 
     fun findEmoji() {
-        if (state.finding != null) return stopFinding()
+        if (state.finding != null || typedEmoji != null) return stopFinding()
+        val query = suggesting.emojiQuery()
+        if (query != null && hasRoomForPicker()) {
+            if (suggesting.moveToPicker()) return emoji.renew()
+            // It opens for the colon in a moment.
+            if (query.text.isEmpty() && suggestions.hasEmoji) return
+        }
+        if (query != null) suggesting.close()
         emoji.renew()
         // Where the keyboard leaves no room, it's the sheet that reactions have.
-        if (with(density) { roomAbove.height - room.fullHeight() < LeastPicker.roundToPx() }) {
+        if (!hasRoomForPicker()) {
+            sheetQuery = query
             showsEmojiSheet = true
             return
         }
@@ -303,6 +319,11 @@ fun MessageBox(
     }
 
     fun pickEmoji(it: Emoji) {
+        if (typedEmoji != null) {
+            val query = suggesting.emojiQuery() ?: return
+            message.insertEmoji(it, query.start, query.end)
+            return written()
+        }
         val selection = state.finding?.selection ?: return
         message.insertEmoji(it, selection.min, selection.max)
         written()
@@ -504,6 +525,8 @@ fun MessageBox(
     LaunchedEffect(room.hasKeyboard) { if (room.hasKeyboard) staysClosed = false }
     // Turned or left, the screen has the message again.
     DisposableEffect(state) { onDispose { state.finding = null } }
+    // Nor do suggestions open again before anything is typed there.
+    DisposableEffect(message) { onDispose { message.isTouched = false } }
 
     fun endPreview(toKeyboard: Boolean = returnsToKeyboard) {
         state.preview = null
@@ -519,13 +542,14 @@ fun MessageBox(
     }
 
     val opened = remember { Animatable(0f) }
-    var last by remember { mutableStateOf<EmojiFinding?>(null) }
-    val finding = state.finding ?: last
+    var last by remember { mutableStateOf<EmojiPicking?>(null) }
+    val picking = state.finding ?: typedEmoji
+    val finding = picking ?: last
     var pickerParts by remember { mutableStateOf(BuiltInParts()) }
     val motion = SteadyMotion.defaultSpatialSpec<Float>()
-    LaunchedEffect(state.finding) {
-        if (state.finding != null) {
-            last = state.finding
+    LaunchedEffect(picking) {
+        if (picking != null) {
+            last = picking
             pickerParts.buildAndShow()
             opened.animateTo(1f, motion)
         } else {
@@ -534,7 +558,7 @@ fun MessageBox(
             pickerParts = BuiltInParts()
         }
     }
-    val isFinding = state.finding != null
+    val isFinding = picking != null
     // A second tap wasn't for what's going away, nor for what's behind it.
     val whileThere = if (isFinding) Modifier else Modifier.untouchable()
 
@@ -592,7 +616,7 @@ fun MessageBox(
             }
         },
         suggestions = {
-            InPartsWhileThere(suggesting.shown.takeIf { canSuggest }) { now ->
+            InPartsWhileThere(suggesting.shown.takeIf { canSuggest && suggesting.inPicker == null }) { now ->
                 SuggestionList(now, realm, suggestions, isAboveField = !isExpanded, onPick = { pickSuggestion(now.query, it) })
             }
         },
@@ -932,7 +956,8 @@ fun MessageBox(
     ) { text.insertTime(timeMarkdown(it), state.timeQuery) }
     if (showsEmojiSheet) {
         EmojiPickerSheet(realm, emptySet(), emoji, {
-            message.insertEmoji(it)
+            val query = sheetQuery
+            if (query == null) message.insertEmoji(it) else message.insertEmoji(it, query.start, query.end)
             written()
         }, { showsEmojiSheet = false })
     }

@@ -129,7 +129,7 @@ import dev.ondt.zulix.ui.components.rememberEnterMark
 import dev.ondt.zulix.ui.components.rememberFullSheetState
 import dev.ondt.zulix.ui.components.rememberHeldName
 import dev.ondt.zulix.ui.components.rememberTypingEnd
-import dev.ondt.zulix.ui.compose.EmojiFinding
+import dev.ondt.zulix.ui.compose.EmojiPicking
 import dev.ondt.zulix.ui.compose.EmojiRow
 import dev.ondt.zulix.ui.compose.find
 import dev.ondt.zulix.ui.compose.isShortWindow
@@ -338,13 +338,13 @@ internal val EmojiNameKeyboard = KeyboardOptions(KeyboardCapitalization.None, au
 internal fun EmojiPickerAbove(
     realm: RealmState,
     choices: EmojiChoices,
-    finding: EmojiFinding,
+    finding: EmojiPicking,
     isAboveField: Boolean,
     /** No row is cut at the bottom to show that there are more. */
     fadesBelow: () -> Boolean,
     onPick: (Emoji) -> Unit,
 ) = WithWidth(Modifier.fillMaxSize()) { width ->
-    val typed = finding.field.text.toString()
+    val typed = finding.typed
     val columns = columnsFor(width)
     var named by remember { mutableStateOf<Emoji?>(null) }
     LaunchedEffect(choices, columns) { choices.load(columns) }
@@ -362,7 +362,15 @@ internal fun EmojiPickerAbove(
         if (typed.isBlank()) {
             EmojiCatalog(rememberCatalog(it, columns, grid), width, picker, Modifier.padding(top = PANEL_TOP), fadesBelow)
         } else {
-            FoundEmoji(remember(it, typed) { it.find(typed) }, typed, finding.mark, realm, onPick, isInBox = true, isAboveField)
+            FoundEmoji(
+                finding.found ?: remember(it, typed) { it.find(typed) },
+                typed,
+                finding.mark,
+                realm,
+                onPick,
+                isInBox = true,
+                isAboveField,
+            )
         }
     }
     // Not over the emoji, which are few here.

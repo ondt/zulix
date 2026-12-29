@@ -49,6 +49,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.ui.components.BackspaceInterceptor
 import dev.ondt.zulix.ui.components.EnterMark
 import dev.ondt.zulix.ui.components.backBeforeKeyboard
@@ -60,13 +61,36 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
+/** What the emoji picker above a message box shows. */
+@Stable
+internal interface EmojiPicking {
+    val typed: String
+
+    /** Which of the [found] Enter takes. */
+    val mark: EnterMark
+
+    /** What [typed] finds. Null if the picker is to look for that itself. */
+    val found: List<Emoji>?
+}
+
+/** An emoji being found by its name in the message itself, from a colon to the cursor. It stays as it was last once that's over. */
+@Stable
+internal class TypedEmoji(first: Suggested) : EmojiPicking {
+    var now by mutableStateOf(first)
+        internal set
+
+    override val typed get() = now.query.text
+    override val mark get() = now.mark
+    override val found by derivedStateOf { now.list.mapNotNull { (it as? Suggestion.AnEmoji)?.emoji } }
+}
+
 /**
- * An emoji being found for a message. What's typed for it is in a [field] of its own and only looks as if it was in the
+ * An emoji being found for a message, after its button was pressed. What's typed for it is in a [field] of its own and only looks as if it was in the
  * message, at its cursor (see [WrittenLook]). So it's never sent or kept as a draft, undoing knows nothing of it, and the
  * keyboard can't join it with the word before it.
  */
 @Stable
-internal class EmojiFinding(private val message: MessageText) {
+internal class EmojiFinding(private val message: MessageText) : EmojiPicking {
     val field = TextFieldState()
 
     private val textBefore = message.field.text.toString()
@@ -82,8 +106,9 @@ internal class EmojiFinding(private val message: MessageText) {
         if (selection != message.field.selection) message.field.edit { this.selection = selection }
     }
 
-    /** Which of what's typed finds Enter takes. */
-    val mark by derivedStateOf { EnterMark(if (field.text.isBlank()) EnterMark.NONE else 0) }
+    override val typed get() = field.text.toString()
+    override val found: List<Emoji>? get() = null
+    override val mark by derivedStateOf { EnterMark(if (field.text.isBlank()) EnterMark.NONE else 0) }
 
     private var deletedAt = 0L
 
