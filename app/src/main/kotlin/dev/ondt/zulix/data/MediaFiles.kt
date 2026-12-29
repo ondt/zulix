@@ -52,6 +52,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
@@ -60,6 +62,8 @@ import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -119,7 +123,10 @@ object Media3 {
     }
 }
 
-/** Counts what [source] reads against [left], shared by every read of one file. */
+/**
+ * Counts what [source] reads against [left], shared by every read of one file. The player reads ahead as fast as it can, on a fast
+ * network a megabyte before it has decoded a frame that needs a fifth of that. So it pauses after each [PAUSE_EVERY].
+ */
 @OptIn(UnstableApi::class)
 private class LimitedDataSource(private val source: DataSource, private val left: AtomicLong) : DataSource by source {
     override fun open(dataSpec: DataSpec): Long {
@@ -131,8 +138,25 @@ private class LimitedDataSource(private val source: DataSource, private val left
         val allowed = left.get()
         if (allowed <= 0) throw ReadLimitException()
         val read = source.read(buffer, offset, minOf(length.toLong(), allowed).toInt())
-        if (read > 0) left.addAndGet(-read.toLong())
+        if (read <= 0) return read
+        left.addAndGet(-read.toLong())
+        sincePause += read
+        if (sincePause >= PAUSE_EVERY) {
+            sincePause = 0
+            try {
+                Thread.sleep(PAUSE_MILLIS)
+            } catch (_: InterruptedException) {
+                throw InterruptedIOException()
+            }
+        }
         return read
+    }
+
+    private var sincePause = 0
+
+    private companion object {
+        const val PAUSE_EVERY = 256 * 1024
+        const val PAUSE_MILLIS = 100L
     }
 }
 
@@ -182,7 +206,7 @@ class MediaClient @Inject constructor(okHttp: OkHttpClient, uploadAuth: UploadAu
 data class VideoFrame(val url: String)
 
 /** Videos this phone can't decode, as learned since the app started; see [UnsupportedVideoException]. */
-val unsupportedVideos: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+val unsupportedVideos: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
 class VideoFrameKeyer : Keyer<VideoFrame> {
     override fun key(data: VideoFrame, options: Options) = "video-frame:${data.url}"
@@ -217,7 +241,10 @@ class VideoFrameFetcher(
     private val folder: File,
     private val legacyMarkersCleared: AtomicBoolean,
 ) : Fetcher {
-    override suspend fun fetch(): FetchResult {
+    /** A message and the media viewer may want the same one at once: the second waits, and finds it kept. */
+    override suspend fun fetch(): FetchResult = underWay.getOrPut(data.url, ::Mutex).withLock { fetchAlone() }
+
+    private suspend fun fetchAlone(): FetchResult {
         val name = data.url.encodeUtf8().sha256().hex()
         val file = File(folder, "$name.jpg")
         val unsupported = File(folder, "$name.undecodable")
@@ -402,6 +429,7 @@ class VideoFrameFetcher(
     companion object {
         private const val TAG = "VideoFrame"
         private const val MAX_SIDE = 720
+        private val underWay = ConcurrentHashMap<String, Mutex>()
         const val MAX_FILES = 300
 
         fun folder(context: Context) = File(context.cacheDir, "video_frames")
