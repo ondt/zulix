@@ -1,36 +1,49 @@
 package dev.ondt.zulix.ui.channel
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Matrix
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
+import android.util.Half
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ShaderBrush
 import dev.ondt.zulix.ui.theme.Lab
 import dev.ondt.zulix.ui.theme.Oklch
+import dev.ondt.zulix.ui.theme.SrgbLimits
 import dev.ondt.zulix.ui.theme.radians
+import java.nio.ShortBuffer
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
  * An area whose colors are worked out in OKLab for every pixel, with noise of less than a step of a color, so that no steps show. What
- * sRGB doesn't have is cut off, which only matters for the outer half of the pixels at the edge of a shape.
+ * sRGB doesn't have is cut off, if it isn't limited before. That only matters for the outer half of the pixels at the edge of a shape.
  * Before Android 13, which has no shaders of an app's own, a small bitmap is stretched instead.
  */
 internal sealed interface OklabGradient {
     fun lab(x: Float, y: Float): Lab
 
-    /** Each pixel to the right or down is another [right] or [down] from [origin]. */
-    class Flat(val origin: Lab, val right: Lab, val down: Lab) : OklabGradient {
-        override fun lab(x: Float, y: Float) = Lab(
-            origin.lightness + right.lightness * x + down.lightness * y,
-            origin.a + right.a * x + down.a * y,
-            origin.b + right.b * x + down.b * y,
-        )
+    /**
+     * Each pixel to the right or down is another [right] or [down] from [origin]. If it [isLimited], what sRGB doesn't have is less strong
+     * instead of cut off.
+     */
+    class Flat(val origin: Lab, val right: Lab, val down: Lab, val isLimited: Boolean = false) : OklabGradient {
+        override fun lab(x: Float, y: Float): Lab {
+            val lab = Lab(
+                origin.lightness + right.lightness * x + down.lightness * y,
+                origin.a + right.a * x + down.a * y,
+                origin.b + right.b * x + down.b * y,
+            )
+            if (!isLimited) return lab
+            val chroma = lab.chroma
+            val most = SrgbLimits.max(lab.lightness, lab.hue)
+            return if (chroma <= most) lab else Lab(lab.lightness, lab.a * most / chroma, lab.b * most / chroma)
+        }
     }
 
     /** Hues from [left] on across and lightnesses from [top] on down, in one [chroma]. */
@@ -40,7 +53,40 @@ internal sealed interface OklabGradient {
             return Lab(top + downPerPixel * y, chroma * cos(hue.radians), chroma * sin(hue.radians))
         }
     }
+
+    /** The same in the chroma of one [strength], see [fieldChroma]. */
+    class EvenHues(val left: Float, val perPixel: Float, val top: Float, val downPerPixel: Float, val strength: Float) : OklabGradient {
+        override fun lab(x: Float, y: Float): Lab {
+            val hue = left + perPixel * x
+            val lightness = (top + downPerPixel * y).coerceIn(0f, 1f)
+            val chroma = fieldChroma(lightness, hue, strength)
+            return Lab(lightness, chroma * cos(hue.radians), chroma * sin(hue.radians))
+        }
+    }
 }
+
+/** At the strength [EVEN_STRENGTH] it's the same for nearly all hues, see [SrgbLimits]. More goes to the most that sRGB has, less to gray. */
+internal fun fieldChroma(lightness: Float, hue: Float, strength: Float): Float {
+    val even = SrgbLimits.even(lightness, hue)
+    return if (strength < EVEN_STRENGTH) {
+        even * strength / EVEN_STRENGTH
+    } else {
+        even + (SrgbLimits.max(lightness, hue) - even) * (strength - EVEN_STRENGTH) / (1 - EVEN_STRENGTH)
+    }
+}
+
+/** The other way round. */
+internal fun fieldStrength(lightness: Float, hue: Float, chroma: Float): Float {
+    val even = SrgbLimits.even(lightness, hue)
+    val most = SrgbLimits.max(lightness, hue)
+    return when {
+        even <= 0f -> EVEN_STRENGTH
+        chroma <= even || most <= even -> chroma / even * EVEN_STRENGTH
+        else -> EVEN_STRENGTH + (1 - EVEN_STRENGTH) * (chroma - even) / (most - even)
+    }.coerceIn(0f, 1f)
+}
+
+private const val EVEN_STRENGTH = 0.7f
 
 /** Adds the same noise to a gradient of one line, whose steps would show even more: they're as high as the line is thick. */
 internal class NoisePainter {
@@ -107,9 +153,14 @@ internal class OklabPainter {
 private class OklabShaders {
     private val flat by lazy { RuntimeShader(FLAT + COLOR) }
     private val hues by lazy { RuntimeShader(HUES + COLOR) }
+    private val limits by lazy {
+        BitmapShader(limitsBitmap, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR }
+    }
+    private val limited by lazy { RuntimeShader(LIMITED + COLOR).apply { setInputBuffer("limits", limits) } }
+    private val evenHues by lazy { RuntimeShader(EVEN_HUES + COLOR).apply { setInputBuffer("limits", limits) } }
 
     fun shader(gradient: OklabGradient): Shader = when (gradient) {
-        is OklabGradient.Flat -> flat.apply {
+        is OklabGradient.Flat -> (if (gradient.isLimited) limited else flat).apply {
             setFloatUniform("origin", gradient.origin.lightness, gradient.origin.a, gradient.origin.b)
             setFloatUniform("right", gradient.right.lightness, gradient.right.a, gradient.right.b)
             setFloatUniform("down", gradient.down.lightness, gradient.down.a, gradient.down.b)
@@ -120,9 +171,35 @@ private class OklabShaders {
             setFloatUniform("down", gradient.top, gradient.downPerPixel)
             setFloatUniform("chroma", gradient.chroma)
         }
+
+        is OklabGradient.EvenHues -> evenHues.apply {
+            setFloatUniform("across", gradient.left, gradient.perPixel)
+            setFloatUniform("down", gradient.top, gradient.downPerPixel)
+            setFloatUniform("strength", gradient.strength)
+        }
     }
 
     private companion object {
+        /** The buffer takes the bits of the halves as they are. */
+        @SuppressLint("HalfFloat")
+        private fun limitsAsHalves(): ShortBuffer {
+            val chromas = SrgbLimits.chromas
+            val halves = ShortBuffer.allocate(SrgbLimits.HUES * SrgbLimits.LIGHTNESSES * 4)
+            for (place in 0 until SrgbLimits.HUES * SrgbLimits.LIGHTNESSES) {
+                val at = place * SrgbLimits.KINDS
+                halves.put(Half.toHalf(chromas[at])).put(Half.toHalf(chromas[at + 2])).put(0).put(Half.toHalf(1f))
+            }
+            halves.rewind()
+            return halves
+        }
+
+        /** The most and the even chroma of [SrgbLimits] for a shader, which reads between its places by itself. */
+        val limitsBitmap: Bitmap by lazy {
+            Bitmap.createBitmap(SrgbLimits.HUES, SrgbLimits.LIGHTNESSES, Bitmap.Config.RGBA_F16).apply {
+                copyPixelsFromBuffer(limitsAsHalves())
+            }
+        }
+
         const val COLOR = ADD_NOISE + """
             half4 colorOf(float3 lab, float2 at) {
                 float3 lms = float3(
@@ -154,6 +231,38 @@ private class OklabShaders {
             half4 main(float2 at) {
                 float hue = radians(across.x + across.y * at.x);
                 return colorOf(float3(down.x + down.y * at.y, chroma * cos(hue), chroma * sin(hue)), at);
+            }
+        """
+        const val LIMITS = """
+            uniform shader limits;
+            float2 limitsAt(float hue, float lightness) { return limits.eval(float2(hue + 0.5, lightness * ${SrgbLimits.LIGHTNESSES - 1}.0 + 0.5)).rg; }
+            half4 colorOf(float3 lab, float2 at);
+        """
+        const val LIMITED = LIMITS + """
+            uniform float3 origin;
+            uniform float3 right;
+            uniform float3 down;
+            half4 main(float2 at) {
+                float3 lab = origin + right * at.x + down * at.y;
+                float chroma = length(lab.yz);
+                if (chroma > 0.0001) {
+                    float hue = mod(degrees(atan(lab.z, lab.y)), 360.0);
+                    lab.yz *= min(1.0, limitsAt(hue, lab.x).x / chroma);
+                }
+                return colorOf(lab, at);
+            }
+        """
+        const val EVEN_HUES = LIMITS + """
+            uniform float2 across;
+            uniform float2 down;
+            uniform float strength;
+            half4 main(float2 at) {
+                float hue = across.x + across.y * at.x;
+                float lightness = saturate(down.x + down.y * at.y);
+                float2 limit = limitsAt(mod(hue, 360.0), lightness);
+                float chroma = strength < $EVEN_STRENGTH ? limit.y * strength / $EVEN_STRENGTH
+                    : mix(limit.y, limit.x, (strength - $EVEN_STRENGTH) / (1.0 - $EVEN_STRENGTH));
+                return colorOf(float3(lightness, chroma * cos(radians(hue)), chroma * sin(radians(hue))), at);
             }
         """
     }

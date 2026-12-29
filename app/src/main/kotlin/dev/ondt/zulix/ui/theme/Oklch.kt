@@ -272,24 +272,37 @@ internal object Oklch {
 }
 
 /**
- * The strongest chroma of sRGB and the one at the saturation 0.8, for every degree of hue and many lightnesses. Sliders read it, as
- * working it out for each of their colors would take longer than a frame. Making it takes some milliseconds, so that's done before.
+ * The strongest chroma of sRGB, the one at the saturation 0.8, and an even one, for every degree of hue and many lightnesses. Sliders and
+ * gradients read it, as working it out for each of their colors would take longer than a frame. Making it takes some milliseconds, so
+ * that's done before.
+ * The even one is nearly the same for every hue, and bends to the limit of sRGB without a crease. At the limit itself, yellow, cyan and
+ * magenta would stand out as bright stripes.
  */
 internal object SrgbLimits {
-    private const val HUES = 360
-    private const val LIGHTNESSES = 129
-    private const val KINDS = 2
+    const val HUES = 360
+    const val LIGHTNESSES = 129
+    const val KINDS = 3
+    private const val EVEN = 0.145f
 
-    /** The two of each place, row by row, a row for each lightness. */
+    /** How many degrees each way count for the even one. */
+    private const val AROUND = 25
+
+    /** The three of each place, row by row, a row for each lightness. */
     val chromas: FloatArray by lazy {
         val cusps = Array(HUES) { Oklch.cusp(it.toFloat()) }
         FloatArray(HUES * LIGHTNESSES * KINDS).also {
             for (row in 0 until LIGHTNESSES) {
                 val lightness = row / (LIGHTNESSES - 1f)
+                val middles = FloatArray(HUES) { hue -> Oklch.middleChroma(lightness, hue.toFloat(), cusps[hue]) }
                 for (hue in 0 until HUES) {
                     val at = (row * HUES + hue) * KINDS
-                    it[at] = Oklch.maxChroma(lightness, hue.toFloat())
-                    it[at + 1] = Oklch.middleChroma(lightness, hue.toFloat(), cusps[hue])
+                    val most = Oklch.maxChroma(lightness, hue.toFloat())
+                    it[at] = most
+                    it[at + 1] = middles[hue]
+                    var around = 0f
+                    for (other in hue - AROUND..hue + AROUND) around += middles[other.mod(HUES)]
+                    around /= 2 * AROUND + 1
+                    it[at + 2] = min(most, around / sqrt(sqrt(1 + (around / EVEN).pow(4))))
                 }
             }
         }
@@ -298,6 +311,8 @@ internal object SrgbLimits {
     fun max(lightness: Float, hue: Float) = at(lightness, hue, 0)
 
     fun middle(lightness: Float, hue: Float) = at(lightness, hue, 1)
+
+    fun even(lightness: Float, hue: Float) = at(lightness, hue, 2)
 
     private fun at(lightness: Float, hue: Float, which: Int): Float {
         val y = lightness.coerceIn(0f, 1f) * (LIGHTNESSES - 1)

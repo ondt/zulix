@@ -1106,11 +1106,16 @@
     <string name="color_preview_light">Light theme</string>
     <string name="color_lightened">Lightened for contrast</string>
     <string name="color_darkened">Darkened for contrast</string>
-    <string name="color_dots">Dots: Zulip\'s standard colors</string>
+    <string name="color_dots">Dots are Zulip\'s standard channel colors</string>
+    <!-- A checkbox: dots for them in the picker's area -->
+    <string name="color_dots_shown">Zulip\'s colors</string>
     <string name="color_picker">Color picker</string>
     <string name="color_picker_lightness">Constant lightness</string>
     <string name="color_picker_chroma">Constant chroma</string>
     <string name="color_picker_hue">Constant hue</string>
+    <string name="color_picker_lightness_fitted">Constant lightness (fitted)</string>
+    <string name="color_picker_saturation">Constant saturation</string>
+    <string name="color_picker_hue_fitted">Constant hue (fitted)</string>
     <string name="color_picker_sliders">Sliders</string>
     <string name="channel_change_color">Change color</string>
     <!-- Read aloud, one for each color to choose from, in their order -->
@@ -2272,6 +2277,8 @@
     <string name="debug_image_errors_summary">The error and URL when an image can\'t be loaded</string>
     <string name="debug_exact_sync">Exact sync indicator</string>
     <string name="debug_exact_sync_summary">Progress bar only while syncing. No 1 s delay, 0.8 s minimum duration or fade.</string>
+    <string name="debug_color_pickers">Extra color pickers</string>
+    <string name="debug_color_pickers_summary">Choose between seven pickers for a channel\'s custom color</string>
     <string name="debug_reset">Reset saved data</string>
     <string name="debug_reset_summary">Deletes saved messages and account state, then downloads them again</string>
     <string name="debug_reset_title">Reset saved data?</string>

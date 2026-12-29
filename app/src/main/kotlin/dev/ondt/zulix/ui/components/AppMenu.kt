@@ -188,25 +188,34 @@ private fun Modifier.withoutHeight() = layout { measurable, constraints ->
 /** The same menu for choosing one of [options]. */
 @Composable
 fun <T> ChoiceMenu(isOpen: Boolean, onDismiss: () -> Unit, options: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) =
-    MenuPopup(isOpen, onDismiss) {
-        MenuGroup {
-            options.forEachIndexed { index, (option, label) ->
-                SelectableDropdownMenuItem(
-                    selected = option == chosen,
-                    onClick = {
-                        onDismiss()
-                        onChoose(option)
-                    },
-                    text = { Text(label) },
-                    shapes = MenuDefaults.itemShape(index, options.size),
-                    selectedLeadingIcon = { AppIcon(R.drawable.ic_symbol_check, size = MenuDefaults.LeadingIconSize) },
-                    colors = MenuDefaults.selectableItemColors(
-                        containerColor = menuColor,
-                        selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
+    GroupedChoiceMenu(isOpen, onDismiss, listOf(options), chosen, onChoose)
+
+/** The same with gaps between the groups of [options]. */
+@Composable
+fun <T> GroupedChoiceMenu(isOpen: Boolean, onDismiss: () -> Unit, options: List<List<Pair<T, String>>>, chosen: T, onChoose: (T) -> Unit) =
+    MenuPopup(isOpen, onDismiss) { scrolls ->
+        val groups = if (scrolls) listOf(options.flatten()) else options
+        groups.forEachIndexed { place, group ->
+            if (place > 0) Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+            MenuGroup(shapes = MenuDefaults.groupShape(place, groups.size)) {
+                group.forEachIndexed { index, (option, label) ->
+                    SelectableDropdownMenuItem(
+                        selected = option == chosen,
+                        onClick = {
+                            onDismiss()
+                            onChoose(option)
+                        },
+                        text = { Text(label) },
+                        shapes = MenuDefaults.itemShape(index, group.size),
+                        selectedLeadingIcon = { AppIcon(R.drawable.ic_symbol_check, size = MenuDefaults.LeadingIconSize) },
+                        colors = MenuDefaults.selectableItemColors(
+                            containerColor = menuColor,
+                            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    )
+                }
             }
         }
     }

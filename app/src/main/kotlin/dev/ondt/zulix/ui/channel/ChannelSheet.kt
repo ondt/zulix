@@ -233,8 +233,7 @@ private fun ChannelActions(
     }
 
     if (showsColors) {
-        val picker by viewModel.colorPickers.picker.collectAsStateWithLifecycle()
-        ChannelColorSheet(channel, picker, viewModel.colorPickers::set, { viewModel.setColor(id, it) }) { showsColors = false }
+        ChannelColorSheet(channel, viewModel.colorPickers, { viewModel.setColor(id, it) }) { showsColors = false }
     }
     if (showsNotifications) {
         ChannelNotificationsSheet(id, realm, viewModel::setNotification, viewModel::resetNotifications) { showsNotifications = false }

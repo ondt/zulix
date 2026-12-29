@@ -1,11 +1,7 @@
 package dev.ondt.zulix.ui.channel
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import dev.ondt.zulix.ui.theme.Lab
 import dev.ondt.zulix.ui.theme.Lch
@@ -22,7 +18,7 @@ import kotlin.math.sin
  * a scale that only depends on its size. So the shape of what sRGB has there grows, shrinks and moves with the slider, down to a point.
  * Points have the two values as coordinates, and [fit] turns them into pixels.
  */
-internal sealed class ColorCut {
+internal sealed class ColorCut : AreaKind {
     /** The slider's value goes from 0 to this. */
     abstract val most: Float
 
@@ -379,14 +375,20 @@ private class PointList {
 /** As far as from one side to the other with arrow keys. */
 private const val STEPS = 50
 
-/** What an area shows at one value of its slider: the shape, its colors and the dots on it. */
-internal class CutPlan(private val cut: ColorCut, val value: Float, val size: Size, side: Float) {
+/** What the area of a [cut] shows at one value of its slider. */
+internal class CutPlan(private val cut: ColorCut, val value: Float, size: Size, side: Float) : AreaPlan {
     val fit = cut.fit(size, side)
-    val gradient = cut.gradient(value, fit)
+    override val gradient = cut.gradient(value, fit)
     private val lines = cut.lines(value)
-    val dots by lazy(LazyThreadSafetyMode.NONE) { cut.dots(value, fit) }
+    override val dots: List<Dot> by lazy(LazyThreadSafetyMode.NONE) {
+        standardDots(
+            // A gray has no hue to stand at.
+            { if (cut == ChromaCut && it.place.chroma < GRAY) null else cut.distance(it.place, value) },
+            { fit.place(cut.point(it.place)) },
+        )
+    }
 
-    val path by lazy(LazyThreadSafetyMode.NONE) {
+    override val path by lazy(LazyThreadSafetyMode.NONE) {
         Path().apply {
             lines.forEach { line ->
                 for (index in line.points.indices step 2) {
@@ -398,10 +400,9 @@ internal class CutPlan(private val cut: ColorCut, val value: Float, val size: Si
         }
     }
 
-    fun place(color: PickedColor) = fit.place(cut.point(color.place))
+    override fun place(color: PickedColor) = fit.place(cut.point(color.place))
 
-    /** The color at a place, or the nearest one that's seen from there. */
-    fun pick(color: PickedColor, at: Offset) {
+    override fun pick(color: PickedColor, at: Offset) {
         val point = fit.point(at)
         // Never around the sides, or the handle would jump from the finger to the other one.
         val inTurn = cut.turn?.let { Offset(point.x.coerceIn(0f, it), point.y) } ?: point
@@ -415,22 +416,18 @@ internal class CutPlan(private val cut: ColorCut, val value: Float, val size: Si
     }
 }
 
-/**
- * A cut at the [color]'s place, and the last [CutPlan] of it, as working that out takes longer than drawing it. Left and right of the shape
- * [side] pixels of the area stay free.
- */
-internal class CutField(val cut: ColorCut, val color: PickedColor, private val side: Float) {
-    /** Of the area, in pixels. */
-    var size by mutableStateOf(Size.Zero)
-    private var kept: CutPlan? = null
+/** The area of a [cut]. Left and right of the shape [side] pixels of it stay free. */
+internal class CutArea(val cut: ColorCut, color: PickedColor, private val side: Float) : ColorArea<CutPlan>(color) {
     private var track = emptyList<Int>()
     private var trackOf: Lch? = null
     private var trackSize = Size.Zero
 
-    val plan: CutPlan get() = plan(cut.value(color))
+    override val value get() = cut.value(color)
+    override val isHandleHeld = true
 
-    private fun plan(value: Float): CutPlan =
-        kept?.takeIf { it.value == value && it.size == size } ?: CutPlan(cut, value, size, side).also { kept = it }
+    override fun newPlan(value: Float) = CutPlan(cut, value, size, side)
+
+    override fun move(way: Offset) = plan.let { step(it.fit.point(it.place(color) + way)) }
 
     /**
      * To a [point] of the cut, for steps in a direction. If the nearest that sRGB has there isn't on the way, it goes on until sRGB begins
@@ -468,35 +465,3 @@ internal class CutField(val cut: ColorCut, val color: PickedColor, private val s
         return track
     }
 }
-
-/** One of the web app's colors, with its place in OKLab. */
-private class StandardColor(val color: Color) {
-    val place = Oklch.lab(color).lch
-}
-
-private val StandardColors by lazy { ChannelPalette.flatten().mapNotNull(::hexColor).map(::StandardColor) }
-
-/** The mark of a [StandardColor]. How large it is, from 0 to 1 with the smallest at [LEAST_DOT], tells how near the cut is to that color. */
-internal class Dot(val color: Color, val place: Offset, val strength: Float)
-
-private fun ColorCut.dotStrength(standard: StandardColor, value: Float): Float {
-    // A gray has no hue to stand at.
-    if (this == ChromaCut && standard.place.chroma < GRAY) return 0f
-    return (2 - 2 * distance(standard.place, value) / DOT_REACH).coerceAtMost(1f)
-}
-
-private fun ColorCut.dots(value: Float, fit: Fit): List<Dot> = StandardColors.mapNotNull { standard ->
-    val strength = dotStrength(standard, value)
-    if (strength > GONE_DOT) Dot(standard.color, fit.place(point(standard.place)), strength) else null
-}
-
-/** Whether the cut at the [color]'s place has any. */
-internal fun ColorCut.hasDots(color: PickedColor): Boolean {
-    val value = value(color)
-    return StandardColors.any { dotStrength(it, value) > GONE_DOT }
-}
-
-/** How far in OKLab a dot's color may be from the cut. From half of it on, the dot gets smaller, and fades quickly at the end. */
-private const val DOT_REACH = 0.1f
-internal const val LEAST_DOT = 0.4f
-internal const val GONE_DOT = 0.3f

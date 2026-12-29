@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -64,13 +65,14 @@ import kotlin.math.sqrt
 internal class ColorAxis(val name: String, val value: () -> Float, val text: () -> String, val change: (Float) -> Unit)
 
 /**
- * The area of a [CutField] with a handle that follows the finger, and a bubble above it, which the finger doesn't cover. The web app's
- * colors are dots on it, and a tap on one picks exactly that color. For TalkBack it's one slider for each of the two [axes], and arrow
- * keys move it too.
+ * An [area] of colors with a handle that follows the finger, and a bubble above it, which the finger doesn't cover. If it
+ * [showsDots], the web app's colors are on it, and a tap on one picks exactly that color. For TalkBack it's one slider for each of the
+ * two [axes], and arrow keys move it too.
  */
 @Composable
-internal fun ColorField(field: CutField, height: Dp, axes: List<ColorAxis>, modifier: Modifier = Modifier) {
-    val color = field.color
+internal fun ColorField(area: ColorArea<*>, height: Dp, axes: List<ColorAxis>, showsDots: Boolean, modifier: Modifier = Modifier) {
+    val color = area.color
+    val hasDots by rememberUpdatedState(showsDots)
     val painter = remember { OklabPainter() }
     val outline = colorOutline()
     val haptics = LocalHapticFeedback.current
@@ -86,19 +88,18 @@ internal fun ColorField(field: CutField, height: Dp, axes: List<ColorAxis>, modi
     val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     Box(
         modifier.fillMaxWidth().height(min(height, window * 0.4f)).onSizeChanged {
-            field.size = it.toSize()
+            area.size = it.toSize()
         }.onFocusChanged { isFocused = it.isFocused }.onKeyEvent { event ->
             val direction = event.direction ?: return@onKeyEvent false
             if (event.type == KeyEventType.KeyDown) {
-                val plan = field.plan
-                field.step(plan.fit.point(plan.place(color) + direction * (field.size.width * KEY_STEP)))
+                area.move(direction * (area.size.width * KEY_STEP))
             }
             true
-        }.focusable().pointerInput(field) {
+        }.focusable().pointerInput(area) {
             val ticks = Ticks(haptics)
 
             fun glide(from: Offset) {
-                val jump = from - field.plan.place(color)
+                val jump = from - area.plan.place(color)
                 scope.launch {
                     way.snapTo(jump)
                     way.animateTo(Offset.Zero, motion.fastSpatialSpec())
@@ -108,12 +109,12 @@ internal fun ColorField(field: CutField, height: Dp, axes: List<ColorAxis>, modi
                 // Taken from the first touch on, or a drag would scroll the sheet or pull it down.
                 val down = awaitFirstDown()
                 down.consume()
-                val before = field.plan.place(color) + way.value
-                // A touch of the handle doesn't move it yet.
-                val isHeld = (down.position - before).getDistance() <= HandleRadius.toPx()
+                val before = area.plan.place(color) + way.value
+                // In some areas a touch of the handle doesn't move it yet.
+                val isHeld = area.isHandleHeld && (down.position - before).getDistance() <= HandleRadius.toPx()
                 var offset = if (isHeld) before - down.position else Offset.Zero
                 if (!isHeld) {
-                    field.plan.pick(color, down.position)
+                    area.plan.pick(color, down.position)
                     glide(before)
                 }
                 ticks.start(axes)
@@ -125,9 +126,9 @@ internal fun ColorField(field: CutField, height: Dp, axes: List<ColorAxis>, modi
                         if (!change.pressed) {
                             // On the handle, only a dot that's clearly nearer than its middle.
                             val reach = if (isHeld) offset.getDistance() / 2 else DotTouch.toPx()
-                            val dot = if (isTap) field.plan.dots.nearest(down.position, reach) else null
+                            val dot = if (isTap && hasDots) area.plan.dots.nearest(down.position, reach) else null
                             if (dot != null) {
-                                val from = field.plan.place(color) + way.value
+                                val from = area.plan.place(color) + way.value
                                 color.set(dot.color)
                                 glide(from)
                             }
@@ -140,7 +141,7 @@ internal fun ColorField(field: CutField, height: Dp, axes: List<ColorAxis>, modi
                             if (isHeld) offset += down.position - change.position
                         }
                         if (!(isHeld && isTap) && change.position != change.previousPosition) {
-                            field.plan.pick(color, change.position + offset)
+                            area.plan.pick(color, change.position + offset)
                             ticks.move(axes)
                         }
                     }
@@ -152,7 +153,7 @@ internal fun ColorField(field: CutField, height: Dp, axes: List<ColorAxis>, modi
     ) {
         Box(
             Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawBehind {
-                val plan = field.plan
+                val plan = area.plan
                 drawPath(plan.path, painter.brush(plan.gradient, size))
                 // Half of it is outside and isn't drawn.
                 drawPath(plan.path, plan.gradient.line(size, outline), style = Stroke(2.dp.toPx()), blendMode = BlendMode.SrcAtop)
@@ -160,8 +161,8 @@ internal fun ColorField(field: CutField, height: Dp, axes: List<ColorAxis>, modi
         )
         Box(
             Modifier.fillMaxSize().drawBehind {
-                field.plan.dots.forEach { drawDot(it) }
-                val place = field.plan.place(color) + way.value
+                if (hasDots) area.plan.dots.forEach { drawDot(it) }
+                val place = area.plan.place(color) + way.value
                 drawHandle(place, (HandleRadius * (1 + 0.25f * pressed)).toPx(), color.color)
                 if (isFocused) {
                     drawCircle(Color.Black, (HandleRadius + 5.dp).toPx(), place, alpha = 0.5f, style = Stroke(4.dp.toPx()))

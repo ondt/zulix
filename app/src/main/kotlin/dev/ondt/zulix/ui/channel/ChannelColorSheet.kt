@@ -55,6 +55,8 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
+import dev.ondt.zulix.data.DebugOption
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.components.ChannelIcon
@@ -83,20 +85,17 @@ internal val ChannelPalette = listOf(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChannelColorSheet(
-    channel: Channel,
-    picker: ChannelColorPicker,
-    onPicker: (ChannelColorPicker) -> Unit,
-    onChoose: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
+internal fun ChannelColorSheet(channel: Channel, pickers: ColorPickerSettings, onChoose: (String) -> Unit, onDismiss: () -> Unit) {
     val title = stringResource(R.string.channel_change_color)
-    LaunchedEffect(Unit) {
+    val hasExtraPickers = DebugOption.EXTRA_COLOR_PICKERS in LocalDebugOptions.current
+    LaunchedEffect(hasExtraPickers) {
         withContext(Dispatchers.Default) {
             prepareMorphs()
             SrgbLimits.chromas
-            LightnessCut.stops
-            ChromaCut.stops
+            if (hasExtraPickers) {
+                LightnessCut.stops
+                ChromaCut.stops
+            }
         }
     }
     var chosen by remember { mutableStateOf(channel.color) }
@@ -125,7 +124,7 @@ internal fun ChannelColorSheet(
             Group { CustomColorRow(chosen) { showsCustom = true } }
         }
         if (showsCustom) {
-            CustomColorSheet(channel, chosen, picker, onPicker, ::choose) { showsCustom = false }
+            CustomColorSheet(channel, chosen, pickers, ::choose) { showsCustom = false }
         }
     }
 }

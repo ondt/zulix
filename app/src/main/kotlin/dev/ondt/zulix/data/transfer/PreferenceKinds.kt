@@ -21,7 +21,7 @@ private val KINDS: Map<String, Kind> = buildMap {
     fun all(kind: Kind, names: String) = names.split(' ').forEach { put(it, kind) }
     all(Kind.SWITCH, "short topics_follow_channel is_on include_dms shows_muted unread followed participated")
     all(Kind.SWITCH, "channels_unread channels_mentions direct_unread direct_mentions browse_grouped enter_sends")
-    all(Kind.SWITCH, "enter_sends_as_desktop needs_whole")
+    all(Kind.SWITCH, "enter_sends_as_desktop needs_whole color_dots")
     all(Kind.SWITCH, "opens_long pause swipe knows_hold people_offline people_pictures")
     all(Kind.NUMBER, "folder channels_folder")
     all(

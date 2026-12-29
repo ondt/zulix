@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,8 +42,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,19 +54,24 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Channel
 import dev.ondt.zulix.core.model.ColorScheme
 import dev.ondt.zulix.data.ChoiceFile
 import dev.ondt.zulix.data.ChoiceStores
+import dev.ondt.zulix.data.DebugOption
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.components.AppBottomSheet
 import dev.ondt.zulix.ui.components.AppIcon
-import dev.ondt.zulix.ui.components.ChoiceMenu
 import dev.ondt.zulix.ui.components.ConfirmDialog
 import dev.ondt.zulix.ui.components.FormField
+import dev.ondt.zulix.ui.components.GroupedChoiceMenu
 import dev.ondt.zulix.ui.components.MainButton
 import dev.ondt.zulix.ui.components.SheetMargin
 import dev.ondt.zulix.ui.components.SheetTitle
@@ -77,34 +86,50 @@ import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** How any other color is picked, as the menu lists them. */
-enum class ChannelColorPicker(@param:StringRes val label: Int, internal val cut: ColorCut?) {
+/** How any other color is picked, as the menu lists them, in its groups. */
+enum class ChannelColorPicker(@param:StringRes val label: Int, internal val area: AreaKind?, internal val group: Int) {
     /** What sRGB has of a constant lightness, and a slider for that. */
-    CONSTANT_LIGHTNESS(R.string.color_picker_lightness, LightnessCut),
+    CONSTANT_LIGHTNESS(R.string.color_picker_lightness, LightnessCut, 0),
 
     /** What sRGB has of a constant chroma, and a slider for that. */
-    CONSTANT_CHROMA(R.string.color_picker_chroma, ChromaCut),
+    CONSTANT_CHROMA(R.string.color_picker_chroma, ChromaCut, 0),
 
     /** What sRGB has of a constant hue, and a slider for that. */
-    CONSTANT_HUE(R.string.color_picker_hue, HueCut),
+    CONSTANT_HUE(R.string.color_picker_hue, HueCut, 0),
+
+    /** The first one, but as large as there's room at each lightness. The only one without [DebugOption.EXTRA_COLOR_PICKERS]. */
+    FITTED_LIGHTNESS(R.string.color_picker_lightness_fitted, FittedKind.LIGHTNESS, 1),
+
+    /** Hue and lightness in one saturation, and a slider for that. */
+    CONSTANT_SATURATION(R.string.color_picker_saturation, FittedKind.SATURATION, 1),
+
+    /** The third one, but stretched to all of the room at each hue. */
+    FITTED_HUE(R.string.color_picker_hue_fitted, FittedKind.HUE, 1),
 
     /** A slider for each of the three. */
-    SLIDERS(R.string.color_picker_sliders, null),
+    SLIDERS(R.string.color_picker_sliders, null, 2),
 }
 
-/** Which of them was used last. Kept on this phone, whichever account you use. */
+/**
+ * Which of them was used last, and whether their areas have dots, for [DebugOption.EXTRA_COLOR_PICKERS]. Kept on this phone, whichever
+ * account you use.
+ */
 @Singleton
 class ColorPickerSettings @Inject constructor(stores: ChoiceStores) {
     private val store = stores[ChoiceFile.COLOR_PICKER]
 
     val picker: StateFlow<ChannelColorPicker> = store.state { saved ->
-        ChannelColorPicker.entries.find { it.name == saved[PICKER] } ?: ChannelColorPicker.CONSTANT_LIGHTNESS
+        ChannelColorPicker.entries.find { it.name == saved[PICKER] } ?: ChannelColorPicker.FITTED_LIGHTNESS
     }
+    val showsDots: StateFlow<Boolean> = store.state { it[DOTS] ?: true }
 
     fun set(picker: ChannelColorPicker) = store.change { it[PICKER] = picker.name }
 
+    fun setDots(areShown: Boolean) = store.change { it[DOTS] = areShown }
+
     private companion object {
         val PICKER = stringPreferencesKey("color_picker")
+        val DOTS = booleanPreferencesKey("color_dots")
     }
 }
 
@@ -117,13 +142,17 @@ class ColorPickerSettings @Inject constructor(stores: ChoiceStores) {
 internal fun CustomColorSheet(
     channel: Channel,
     current: String,
-    picker: ChannelColorPicker,
-    onPicker: (ChannelColorPicker) -> Unit,
+    settings: ColorPickerSettings,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val title = stringResource(R.string.channel_custom_color)
     val color = rememberSaveable(saver = PickedColor.Saver) { PickedColor(hexColor(current) ?: Color.Gray) }
+    val hasExtra = DebugOption.EXTRA_COLOR_PICKERS in LocalDebugOptions.current
+    val chosenPicker by settings.picker.collectAsStateWithLifecycle()
+    val wantsDots by settings.showsDots.collectAsStateWithLifecycle()
+    val picker = if (hasExtra) chosenPicker else ChannelColorPicker.FITTED_LIGHTNESS
+    val showsDots = !hasExtra || wantsDots
     var typesHex by rememberSaveable { mutableStateOf(false) }
     AppBottomSheet(onDismiss, rememberFullSheetState(), title) {
         val back = rememberStepBack()
@@ -138,13 +167,18 @@ internal fun CustomColorSheet(
                 .padding(start = SheetMargin, top = 4.dp, end = SheetMargin, bottom = if (isTextLarge) 16.dp else 12.dp),
         ) {
             Previews(channel, color)
-            PickerBar(picker, color) {
-                color.settle()
-                onPicker(it)
+            if (hasExtra) {
+                PickerBar(picker, showsDots, settings::setDots) {
+                    color.settle()
+                    settings.set(it)
+                }
+            } else {
+                val hasDots by remember(color) { derivedStateOf { hasDots(color.lightness) } }
+                SmallNote(stringResource(R.string.color_dots), hasDots, Modifier.padding(top = 12.dp))
             }
             Box(Modifier.padding(top = 12.dp)) {
-                val cut = picker.cut
-                if (cut == null) SlidersPicker(color) else key(cut) { CutPicker(cut, color) }
+                val area = picker.area
+                if (area == null) SlidersPicker(color) else key(area) { AreaPicker(area, color, showsDots) }
             }
             // 24 dp below the track: the slider's handle reaches 6 dp further, and the button's touch area is 4 dp higher than it.
             val save = {
@@ -165,17 +199,48 @@ internal fun CustomColorSheet(
 /** Large text makes the button higher than its touch area, and leaves little room beside each other. */
 private val isTextLarge @Composable get() = LocalDensity.current.fontScale > 1.3f
 
-/** What the dots of the [picker] are, if it has any, and a menu with the other pickers. */
+/** Whether an area has dots for the standard colors, and a menu with the other pickers. */
 @Composable
-private fun PickerBar(picker: ChannelColorPicker, color: PickedColor, onPicker: (ChannelColorPicker) -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(top = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
+private fun PickerBar(picker: ChannelColorPicker, showsDots: Boolean, onDots: (Boolean) -> Unit, onPicker: (ChannelColorPicker) -> Unit) =
+    Layout(
+        {
+            PickerButton(picker, onPicker)
+            // On a line of its own each, a hue, a saturation or a lightness says too little about a color to mark it there.
+            if (picker.area != null) DotsCheckbox(showsDots, onDots)
+        },
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+    ) { measurables, constraints ->
+        // The checkbox wraps first, down to its longest word, and only then the name of the picker.
+        val gap = 8.dp.roundToPx()
+        val least = measurables.getOrNull(1)?.minIntrinsicWidth(constraints.maxHeight) ?: 0
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val button = measurables[0].measure(loose.copy(maxWidth = (constraints.maxWidth - gap - least).coerceAtLeast(0)))
+        val checkbox = measurables.getOrNull(1)?.measure(
+            loose.copy(maxWidth = (constraints.maxWidth - gap - button.width).coerceAtLeast(0)),
+        )
+        val height = maxOf(button.height, checkbox?.height ?: 0)
+        layout(constraints.maxWidth, height) {
+            checkbox?.placeRelative(0, (height - checkbox.height) / 2)
+            button.placeRelative(constraints.maxWidth - button.width, (height - button.height) / 2)
+        }
+    }
+
+@Composable
+private fun DotsCheckbox(isChecked: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.toggleable(isChecked, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 48.dp),
+    Arrangement.spacedBy(8.dp),
+    Alignment.CenterVertically,
 ) {
-    // On a line of its own each, a hue, a saturation or a lightness says too little about a color to mark it there.
-    val hasDots by remember(picker, color) { derivedStateOf { picker.cut?.hasDots(color) == true } }
-    // The room above and below is for two lines, with large text.
-    SmallNote(stringResource(R.string.color_dots), hasDots, Modifier.weight(1f).padding(vertical = 4.dp))
+    Checkbox(isChecked, onCheckedChange = null)
+    Text(
+        stringResource(R.string.color_dots_shown),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+@Composable
+private fun PickerButton(picker: ChannelColorPicker, onPicker: (ChannelColorPicker) -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
     val height = ButtonDefaults.ExtraSmallContainerHeight
     val label = stringResource(R.string.color_picker)
@@ -193,10 +258,16 @@ private fun PickerBar(picker: ChannelColorPicker, color: PickedColor, onPicker: 
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
             contentPadding = PaddingValues(start = 12.dp, end = 4.dp),
         ) {
-            Text(name, style = ButtonDefaults.textStyleFor(height))
+            Text(name, Modifier.weight(1f, fill = false), textAlign = TextAlign.End, style = ButtonDefaults.textStyleFor(height))
             AppIcon(R.drawable.ic_symbol_arrow_drop_down, size = 20.dp)
         }
-        ChoiceMenu(isOpen, { isOpen = false }, ChannelColorPicker.entries.map { it to stringResource(it.label) }, picker, onPicker)
+        GroupedChoiceMenu(
+            isOpen,
+            { isOpen = false },
+            ChannelColorPicker.entries.groupBy { it.group }.values.map { group -> group.map { it to stringResource(it.label) } },
+            picker,
+            onPicker,
+        )
     }
 }
 

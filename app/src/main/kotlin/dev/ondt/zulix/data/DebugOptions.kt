@@ -44,6 +44,9 @@ enum class DebugOption(val id: String, @param:StringRes val title: Int, @param:S
 
     /** The line under the top bar exactly while [dev.ondt.zulix.core.session.ZulipSession.isSyncing]. */
     EXACT_SYNC("exact_sync", R.string.debug_exact_sync, R.string.debug_exact_sync_summary),
+
+    /** All of [dev.ondt.zulix.ui.channel.ChannelColorPicker] instead of one. */
+    EXTRA_COLOR_PICKERS("extra_color_pickers", R.string.debug_color_pickers, R.string.debug_color_pickers_summary),
 }
 
 /**
