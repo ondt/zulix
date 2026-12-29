@@ -14,10 +14,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * Who sent the image or video shown and how long ago, under the viewer's title. The time is always whole: a
@@ -45,7 +49,11 @@ import java.util.Locale
 @Composable
 internal fun SentLine(sender: String, sentAt: Long?) {
     val style = MaterialTheme.typography.bodySmall.copy(color = OnPicture.quietText)
-    val name = @Composable { modifier: Modifier -> Text(sender, modifier, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    // Written and read within one measuring, so it's no state.
+    val nameLayout = remember { arrayOfNulls<TextLayoutResult>(1) }
+    val name = @Composable { modifier: Modifier ->
+        Text(sender, modifier, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, onTextLayout = { nameLayout[0] = it })
+    }
     if (sentAt == null) return name(Modifier)
     val (ago, isDate) = sentAgo(Instant.ofEpochSecond(sentAt))
     // Behind the name it goes on in the same line, so "an hour ago", but a month keeps its capital.
@@ -68,9 +76,23 @@ internal fun SentLine(sender: String, sentAt: Long?) {
         }
     } else {
         Row(whole) {
-            name(Modifier.weight(1f, fill = false))
+            name(Modifier.weight(1f, fill = false).asWideAsLine { nameLayout[0] })
             time(", $inLine")
         }
+    }
+}
+
+/** A text that's cut takes all the width it's offered. This leaves it only what its line takes, up to the end of the dots. */
+private fun Modifier.asWideAsLine(textLayout: () -> TextLayoutResult?) = layout { measurable, constraints ->
+    val text = measurable.measure(constraints)
+    val line = textLayout()?.takeIf { it.isLineEllipsized(0) }
+    if (line == null) {
+        layout(text.width, text.height) { text.place(0, 0) }
+    } else {
+        // A name written from right to left stands at the other end.
+        val left = floor(line.getLineLeft(0)).toInt().coerceIn(0, text.width)
+        val right = ceil(line.getLineRight(0)).toInt().coerceIn(left, text.width)
+        layout(right - left, text.height) { text.place(-left, 0) }
     }
 }
 
