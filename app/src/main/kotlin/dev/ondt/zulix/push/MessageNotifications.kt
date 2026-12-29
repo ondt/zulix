@@ -96,18 +96,21 @@ import androidx.compose.ui.graphics.Color as ComposeColor
 /**
  * Why Zulip notified you, which picks the Android channel, so Android's settings set the sound
  * and importance of each. In order of importance.
+ *
+ * Android never lets an app change the sound or vibration of a channel it has made, even one deleted and made
+ * again, so a change of either takes new ids. Those without the 2 didn't vibrate.
  */
 enum class NotificationReason(val channelId: String) {
-    DIRECT_MESSAGE("direct_messages"),
+    DIRECT_MESSAGE("direct_messages_2"),
 
     /** You, or a group you're in. */
-    MENTION("mentions"),
+    MENTION("mentions_2"),
 
     /** @all, @everyone, @channel or @topic. */
-    WILDCARD_MENTION("wildcard_mentions"),
+    WILDCARD_MENTION("wildcard_mentions_2"),
 
     /** A followed topic, or a channel you get notifications for. The push can't tell which. */
-    CHANNEL("channels"),
+    CHANNEL("channels_2"),
     ;
 
     companion object {
@@ -222,7 +225,10 @@ class MessageNotifications @Inject constructor(
         else -> account.organization
     }
 
-    /** Direct messages and mentions pop up with a sound, the rest only sound. */
+    /**
+     * All sound and vibrate, with Android's own pattern, and direct messages and mentions pop up too. Channels of the
+     * account under any other id are from an earlier version, and go.
+     */
     private fun createChannels(account: AccountKey, heading: String) {
         val names = AndroidNames(account)
         fun channel(reason: NotificationReason, importance: Int, name: Int, description: Int) =
@@ -230,6 +236,7 @@ class MessageNotifications @Inject constructor(
                 .setGroup(names.account)
                 .setName(context.getString(name))
                 .setDescription(context.getString(description))
+                .setVibrationEnabled(true)
                 .build()
         // Under one heading in Android's settings, rather than "Other".
         manager.createNotificationChannelGroup(NotificationChannelGroupCompat.Builder(names.account).setName(heading).build())
@@ -261,13 +268,20 @@ class MessageNotifications @Inject constructor(
                 ),
             ),
         )
+        val current = NotificationReason.entries.map(names::channel)
+        // Android gives a conversation that you set something for a channel of its own, which it keeps when the parent goes.
+        manager.notificationChannelsCompat
+            .filter { names.isOwn(it.id) && (it.parentChannelId ?: it.id) !in current }
+            .forEach { manager.deleteNotificationChannel(it.id) }
     }
 
     /** A push can come before [follow] has made them. */
     private fun needChannels(account: AccountKey) {
-        if (manager.getNotificationChannelGroupCompat(account.id) == null) {
-            createChannels(account, context.getString(R.string.notification_group_messages))
-        }
+        val names = AndroidNames(account)
+        if (NotificationReason.entries.all { manager.getNotificationChannelCompat(names.channel(it)) != null }) return
+        // After an update there's a heading, but not the new version's channels.
+        val heading = manager.getNotificationChannelGroupCompat(account.id)?.name?.toString()
+        createChannels(account, heading ?: context.getString(R.string.notification_group_messages))
     }
 
     /**
@@ -330,6 +344,7 @@ class MessageNotifications @Inject constructor(
                 NotificationChannelCompat.Builder(TEST_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
                     .setName(context.getString(R.string.notification_channel_test))
                     .setDescription(context.getString(R.string.notification_channel_test_description))
+                    .setVibrationEnabled(true)
                     .build(),
             )
             val style = activeStyle(tag)?.copy { it.extras.getLong(EXTRA_MESSAGE_ID) != messageId } ?: newStyle()
@@ -1387,7 +1402,7 @@ class MessageNotifications @Inject constructor(
 
     companion object {
         /** For [showAsTest]. Made when it's first needed, and gone once the debug page turns it off. */
-        const val TEST_CHANNEL_ID = "test"
+        const val TEST_CHANNEL_ID = "test_2"
         private const val ID = 1
         private const val ICON_PX = AvatarStore.NOTIFICATION_PIXELS
 

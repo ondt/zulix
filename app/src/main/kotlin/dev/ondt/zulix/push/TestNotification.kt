@@ -19,7 +19,7 @@ enum class TestNotificationNote(@param:StringRes val text: Int, private val sett
     OFF(R.string.test_notification_off, Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS),
     NO_POP_UP(R.string.test_notification_no_pop_up, Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS),
     DO_NOT_DISTURB(R.string.test_notification_do_not_disturb, Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS),
-    REAL_ONLY_SOUNDS(R.string.test_notification_real_sound),
+    REAL_DOES_NOT_POP_UP(R.string.test_notification_real_no_pop_up),
     REAL_IS_SILENT(R.string.test_notification_real_silent),
     REAL_IS_OFF(R.string.test_notification_real_off),
     ;
@@ -78,7 +78,7 @@ class TestNotification @Inject constructor(
             filter > NotificationManager.INTERRUPTION_FILTER_ALL -> TestNotificationNote.DO_NOT_DISTURB
             realImportance == NotificationManagerCompat.IMPORTANCE_NONE -> TestNotificationNote.REAL_IS_OFF
             realImportance < NotificationManagerCompat.IMPORTANCE_DEFAULT -> TestNotificationNote.REAL_IS_SILENT
-            realImportance < NotificationManagerCompat.IMPORTANCE_HIGH -> TestNotificationNote.REAL_ONLY_SOUNDS
+            realImportance < NotificationManagerCompat.IMPORTANCE_HIGH -> TestNotificationNote.REAL_DOES_NOT_POP_UP
             else -> null
         }
     }
