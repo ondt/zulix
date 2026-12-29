@@ -245,6 +245,8 @@ fun MediaViewerScreen(
     val ready = remember { mutableStateMapOf<String, Unit>() }
     // The item the filmstrip has stopped at, whose small picture stays over its page until there's something to see on that.
     var arrived by remember { mutableStateOf<String?>(null) }
+    // For the top bar, which would recompose in each frame of a pinch if it read the zoom itself.
+    val isZoomed by remember(currentKey) { derivedStateOf { (currentKey?.let(zooms::get)?.scale ?: Zoom.MIN) > Zoom.MIN } }
     val zoomSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val zooming = remember { arrayOfNulls<Job>(1) }
     val setZoom = { key: String, zoom: Zoom ->
@@ -743,7 +745,7 @@ fun MediaViewerScreen(
                         title = shown.title,
                         placeholder = opened?.cacheKey?.takeIf { key == openedKey },
                         fallbackAspect = fallbackAspect,
-                        zoom = zooms[key] ?: Zoom(),
+                        zoom = { zooms[key] ?: Zoom() },
                         onZoom = { setZoom(key, it) },
                         onAnimateZoom = { animateZoom(key, it) },
                         isCurrent = isCurrent,
@@ -792,7 +794,7 @@ fun MediaViewerScreen(
             actions = {
                 // The lightbox's Reset zoom, while there's a zoom to reset; a double tap does the same.
                 AnimatedVisibility(
-                    (currentKey?.let(zooms::get)?.scale ?: Zoom.MIN) > Zoom.MIN,
+                    isZoomed,
                     enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec()),
                     exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec()),
                 ) {

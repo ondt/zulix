@@ -94,15 +94,15 @@ internal fun Modifier.room(frame: ViewerFrame, place: Place?, share: () -> Float
     }
 
 /**
- * An image or a video on its page, fitted into the [room], zoomed by [zoom]. It moves with the screen's transform and the drag to
- * close while it's the page shown ([isCurrent]).
+ * An image or a video on its page, fitted into the [room], zoomed by [zoom], which is only read while drawing. It moves with the
+ * screen's transform and the drag to close while it's the page shown ([isCurrent]).
  */
 @Composable
 internal fun PagePicture(
     frame: ViewerFrame,
     place: Place,
     description: String,
-    zoom: Zoom,
+    zoom: () -> Zoom,
     isCurrent: () -> Boolean,
     onDoubleTap: (Offset) -> Unit,
     share: () -> Float = { frame.bars.value },
@@ -138,7 +138,7 @@ internal fun PagePicture(
                 if (moving == null) return@drawWithContent drawContent()
                 // Where the picture is with the zoom below, and where it's drawn instead.
                 val fitted = fit(Size(moving.aspect, 1f), this.size)
-                val shown = zoom.dragged(drag)
+                val shown = zoom().dragged(drag)
                 val zoomed = Rect(shown.onScreen(fitted.topLeft, this.size), fitted.size * shown.scale)
                 val now = lerp(moving.spot.whole, zoomed, moving.progress)
                 val scaleX = now.width / zoomed.width
@@ -153,7 +153,7 @@ internal fun PagePicture(
                 }
             }
             .graphicsLayer {
-                val shown = if (isCurrent()) zoom.dragged(drag) else zoom
+                val shown = if (isCurrent()) zoom().dragged(drag) else zoom()
                 scaleX = shown.scale
                 scaleY = shown.scale
                 translationX = shown.offset.x

@@ -144,7 +144,7 @@ internal fun VideoPage(
             frame,
             place,
             media.title.ifEmpty { stringResource(R.string.video) },
-            Zoom(),
+            { Zoom() },
             isCurrent,
             onDoubleTap = { if (hasVideo) playback.fills = !playback.fills },
             share = share,

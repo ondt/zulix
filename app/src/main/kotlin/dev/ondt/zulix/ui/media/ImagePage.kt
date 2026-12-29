@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -102,7 +103,8 @@ internal fun ImagePage(
     title: String,
     placeholder: MemoryCache.Key?,
     fallbackAspect: Float?,
-    zoom: Zoom,
+    /** Not for reading in composition, as it changes in each frame of a pinch. */
+    zoom: () -> Zoom,
     onZoom: (Zoom) -> Unit,
     onAnimateZoom: (Zoom) -> Unit,
     isCurrent: () -> Boolean,
@@ -146,7 +148,9 @@ internal fun ImagePage(
             wantsFull = false
         }
     }
-    val sharp = rememberSharpPicture(url, full, zoom, place, isSettled)
+    val latestZoom by rememberUpdatedState(zoom)
+    val isZoomed by remember { derivedStateOf { latestZoom().scale > Zoom.MIN } }
+    val sharp = rememberSharpPicture(url, full, zoom, isZoomed, place, isSettled)
     val hasThumbnail = thumbnailState is AsyncImagePainter.State.Success
     // Until the picture's own size is known, the small picture's, the one it grows from, then the whole room.
     val intrinsic = (state.painter ?: thumbnailState.painter)?.intrinsicSize?.takeIf { it.isSpecified }
@@ -161,14 +165,14 @@ internal fun ImagePage(
         MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "notice",
     )
-    val latest by rememberUpdatedState(zoom)
     val picture by rememberUpdatedState(pictureSize)
     SideEffect { place.picture = pictureSize }
     // The limits change when the picture's own size arrives after a zoom on the fallback, and as
     // the bars come and go.
     LaunchedEffect(pictureSize, room) {
-        val kept = latest.within(room.toSize(), pictureSize)
-        if (kept != latest) onZoom(kept)
+        val now = latestZoom()
+        val kept = now.within(room.toSize(), pictureSize)
+        if (kept != now) onZoom(kept)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -178,7 +182,7 @@ internal fun ImagePage(
             description,
             zoom,
             isCurrent,
-            onDoubleTap = { onAnimateZoom(latest.toggled(room.toSize(), picture, it - place.origin)) },
+            onDoubleTap = { onAnimateZoom(latestZoom().toggled(room.toSize(), picture, it - place.origin)) },
             notice = { noticeRoom.value },
         ) {
             // Coil takes the same request again for the one that failed.
@@ -204,7 +208,7 @@ internal fun ImagePage(
                         modifier = Modifier.fillMaxSize().drawWithContent {
                             // Scaled far down, as on the way into the message, the sharp one would flicker.
                             val isShrinking = morph?.isRunning == true
-                            if (sharp == null || zoom.scale <= Zoom.MIN || isShrinking) return@drawWithContent drawContent()
+                            if (sharp == null || !isZoomed || isShrinking) return@drawWithContent drawContent()
                             // Exactly where the picture it replaces is drawn, rounded as Coil does: half
                             // a pixel here is 8 at the largest zoom.
                             val fitted = fit(intrinsic, size).size
@@ -327,9 +331,15 @@ private sealed interface Sharp {
  * is drawn sharp anyway.
  */
 @Composable
-private fun rememberSharpPicture(url: String, full: SuccessResult?, zoom: Zoom, place: Place, isSettled: Boolean): Sharp? {
+private fun rememberSharpPicture(
+    url: String,
+    full: SuccessResult?,
+    zoom: () -> Zoom,
+    isZoomed: Boolean,
+    place: Place,
+    isSettled: Boolean,
+): Sharp? {
     val context = LocalPlatformContext.current
-    val isZoomed = zoom.scale > Zoom.MIN
     val latestZoom by rememberUpdatedState(zoom)
     // Kept when zoomed out again, until the page is left.
     var isWanted by remember(url, isSettled) { mutableStateOf(false) }
@@ -347,7 +357,7 @@ private fun rememberSharpPicture(url: String, full: SuccessResult?, zoom: Zoom, 
                 if (sharp != null || parts == null) return@LaunchedEffect
             }
             var part: PicturePart? = null
-            snapshotFlow { latestZoom to place.visible(latestZoom, parts.size) }.conflate().collect { (at, visible) ->
+            snapshotFlow { latestZoom().let { it to place.visible(it, parts.size) } }.conflate().collect { (at, visible) ->
                 val density = visible.width() / place.page.width
                 if (sharp is Sharp.Whole || at.scale <= Zoom.MIN || part?.covers(visible, density) == true) return@collect
                 val next = withContext(PictureParts.thread) { runCatching { parts.decode(visible, density) }.getOrNull() }
