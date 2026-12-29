@@ -229,7 +229,15 @@ data class LaunchRequest(
     val owner: ShortcutOwner? = null,
     /** Another app shared something for [conversation], or the [link], and back returns to that app. */
     val isShared: Boolean = false,
-)
+    /** The [screen] opens above whatever is open there, which back returns to. The others take the place of that. */
+    val isOnTop: Boolean = false,
+) {
+    /**
+     * What the app starts with below the [screen], if nothing of it is left: where the screen was opened from. Search results
+     * are no screen by themselves.
+     */
+    val below: Screen? get() = (screen as? Screen.MediaViewer)?.feed?.takeIf { isOnTop && !it.isFound }
+}
 
 /**
  * A conversation's bubble: its feed, and what opens over it (images, videos, a message's history, moving messages,
@@ -509,8 +517,9 @@ private fun LoggedInApp(
     val realmOfSheets by state.session.state.collectWithoutUnreads()
     // Starts with what a notification opens, rather than showing the home screen first.
     val asked = if (bubble == null) request?.let { it.screen ?: it.conversation?.toScreen() } else bubble.conversation.toScreen()
-    val left = remember { newStart?.left?.takeIf { asked == null && request?.link == null } }
-    val opensWith = left?.screens ?: listOfNotNull(Screen.Home.takeIf { bubble == null }, asked)
+    val left = remember { newStart?.left?.takeIf { (asked == null || request?.isOnTop == true) && request?.link == null } }
+    val opensWith = left?.screens?.let { it + listOfNotNull(asked) }
+        ?: listOfNotNull(Screen.Home.takeIf { bubble == null }, request?.below, asked)
     val backStack = rememberNavBackStack(*opensWith.toTypedArray<NavKey>())
 
     /** Whether a channel on the back stack shows its topics or its feed, which is no step of its own. */
@@ -602,7 +611,7 @@ private fun LoggedInApp(
         val emptyName = realm?.emptyTopicName ?: return@LaunchedEffect
         val target = screen ?: conversation!!.withEmptyTopic(emptyName).toScreen()
         if (backStack.lastOrNull() != target) {
-            while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+            if (!request.isOnTop) while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
             navigate(target)
         } else {
             recordChannel(target)

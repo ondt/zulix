@@ -97,14 +97,17 @@ internal object FloatingVideo {
         window = activity
     }
 
-    /** Opens the viewer again, which gets the player from [takeBack]. If it doesn't, such as after logging out, that's the end of it. */
+    /**
+     * Opens the viewer again, above what's open in the app by now. It gets the player from [takeBack]. If it doesn't, such as after
+     * logging out, that's the end of it.
+     */
     fun expand(context: Context) {
         val video = playing ?: return
         goesOn = video.player.playWhenReady
         video.player.pause()
         window = null
         handler.postDelayed(giveUp, TAKEN_WITHIN)
-        context.startActivity(InAppRequest.intent(context, LaunchRequest(screen = video.screen, owner = video.owner)))
+        context.startActivity(InAppRequest.intent(context, LaunchRequest(screen = video.screen, owner = video.owner, isOnTop = true)))
     }
 
     /** The player of the file at [url], if it comes back from the window. */
