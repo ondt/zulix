@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -32,9 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -86,9 +89,11 @@ import dev.ondt.zulix.ui.person.activeAgo
 import dev.ondt.zulix.ui.person.rememberHold
 import dev.ondt.zulix.ui.person.sheet
 import dev.ondt.zulix.ui.rememberNow
+import dev.ondt.zulix.ui.theme.drawnLine
 import dev.ondt.zulix.ui.toScreen
 import java.time.Duration
 import java.time.Instant
+import kotlin.math.ceil
 
 // Everyone in the organization, the web app's right sidebar (buddy_list.ts). See PeopleViewModel for when it's sorted.
 
@@ -175,7 +180,7 @@ internal fun PeopleTab(listPadding: PaddingValues, onNavigate: (Screen) -> Unit,
                 }
                 if (!isFolded) {
                     people(group, hasOthers = groups.first() != group, viewModel) { user, shapes ->
-                        PersonRow(user, realm, view.style, facts, shapes, reader::read, open)
+                        PersonRow(user, realm, view, facts, shapes, reader::read, open)
                     }
                 }
             }
@@ -283,12 +288,15 @@ private fun rememberPeopleFacts(viewModel: PeopleViewModel): PeopleFacts {
     return remember(presence, lastActive, now, unreads) { PeopleFacts({ presence.value?.of(it) }, lastActive, now, unreads) }
 }
 
-/** The web app's row of the user list. It's as tall whatever is known about the person, so that nothing moves as that comes. */
+/**
+ * The web app's row of the user list. It's as tall whatever is known about the person, so that no other row moves as that comes. Without
+ * a status text, the name alone is in the middle.
+ */
 @Composable
 private fun PersonRow(
     listed: User,
     realm: RealmState,
-    style: PeopleStyle,
+    view: PeopleView,
     facts: PeopleFacts,
     shapes: ListItemShapes,
     onRead: (Conversation) -> Unit,
@@ -300,18 +308,30 @@ private fun PersonRow(
     val status = remember(facts, user) { { facts.presenceOf(user) } }
     val markRead = { onRead(conversation) }.takeIf { unread > 0 }
     val onHold = rememberHold(user.sheet())?.onHold ?: {}
-    val hasPicture = style == PeopleStyle.AVATAR
+    val below: (@Composable () -> Unit)? = when (view.line) {
+        PeopleLine.STATUS -> realm.statusText(user.id).ifEmpty { null }?.let { text -> { PersonLine(text) } }
+
+        // Also while it isn't known yet. Where presence is off, it never will be.
+        PeopleLine.LAST_ACTIVE -> if (realm.isPresenceOff && user.isActive && !user.isImportedStub) {
+            null
+        } else {
+            { LastActiveLine(user, realm, status, facts) }
+        }
+
+        PeopleLine.NONE -> null
+    }
+    val hasLines = view.line != PeopleLine.NONE
+    val padding = if (view.hasPictures && hasLines) TwoLinePadding else ListItemDefaults.ContentPadding
     ListedPerson(
         user,
         realm,
         shapes,
-        // Material's height of a row with two lines.
-        Modifier.heightIn(min = if (hasPicture) 72.dp else 0.dp).markReadAction(markRead),
+        Modifier.heightIn(min = if (hasLines) twoLineHeight(padding) else 0.dp).markReadAction(markRead),
         onClick = { onOpen(conversation) },
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp).takeIf { hasPicture },
+        contentPadding = padding,
         picture = {
             when {
-                hasPicture -> WithPresence(status, rowContainer()) { UserPicture(user, 40.dp) }
+                view.hasPictures -> WithPresence(status, rowContainer()) { UserPicture(user, 40.dp) }
 
                 // Without anybody's presence, there's no dot to show.
                 realm.isPresenceOff -> AppIcon(R.drawable.ic_symbol_person, size = 20.dp, tint = rowIconColor)
@@ -322,21 +342,31 @@ private fun PersonRow(
                 }
             }
         },
-        below = if (style == PeopleStyle.COMPACT) null else ({ PersonLine(user, realm, status, facts) }),
+        below = below,
         end = if (unread == 0) null else ({ UnreadCount(unread, onMarkRead = markRead, onHold = onHold) }),
     )
 }
 
-/** Someone's status text or, without one, when they were last active. */
+/** A little more than the library's, for the pictures' rows once larger text makes them higher than [twoLineHeight]'s least. */
+private val TwoLinePadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+
+/** Material's height of a row with two lines, or what they need if the text is larger. */
 @Composable
-private fun PersonLine(user: User, realm: RealmState, status: () -> PresenceStatus?, facts: PeopleFacts) {
-    val text = realm.statusText(user.id)
+private fun twoLineHeight(padding: PaddingValues): Dp = with(LocalDensity.current) {
+    val type = MaterialTheme.typography
+    // Rounded one by one, as they're laid out.
+    val lines = ceil(type.bodyLarge.drawnLine(this).toPx()) + ceil(type.bodyMedium.drawnLine(this).toPx())
+    val space = padding.calculateTopPadding().roundToPx() + padding.calculateBottomPadding().roundToPx()
+    maxOf(72.dp, (lines + space).toDp())
+}
+
+@Composable
+private fun PersonLine(text: String) = Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+@Composable
+private fun LastActiveLine(user: User, realm: RealmState, status: () -> PresenceStatus?, facts: PeopleFacts) {
     val presence by remember(status) { derivedStateOf(status) }
-    Text(
-        text.ifEmpty { activityLine(user, realm, presence, facts) },
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    PersonLine(activityLine(user, realm, presence, facts))
 }
 
 /** The web app's words (buddy_data.ts user_last_seen_time_status). */
@@ -372,8 +402,8 @@ private fun PeopleViewSheet(view: PeopleView, viewModel: PeopleViewModel, onDism
     val usual = PeopleView()
     ViewSheet(
         onDismiss,
-        isDefault = view.style == usual.style && view.showsOffline == usual.showsOffline,
-        onReset = { viewModel.change { it.copy(style = usual.style, showsOffline = usual.showsOffline) } },
+        isDefault = view == usual.copy(folded = view.folded),
+        onReset = { viewModel.change { usual.copy(folded = it.folded) } },
     ) {
         Group {
             GroupSwitch(
@@ -381,12 +411,17 @@ private fun PeopleViewSheet(view: PeopleView, viewModel: PeopleViewModel, onDism
                 view.showsOffline,
                 { on -> viewModel.change { it.copy(showsOffline = on) } },
             )
+            GroupSwitch(
+                stringResource(R.string.people_pictures),
+                view.hasPictures,
+                { on -> viewModel.change { it.copy(hasPictures = on) } },
+            )
         }
-        GroupHeading(stringResource(R.string.people_style))
+        GroupHeading(stringResource(R.string.people_line))
         ChoiceGroup(
-            PeopleStyle.entries.map { it to stringResource(it.label) },
-            view.style,
-            { chosen -> viewModel.change { it.copy(style = chosen) } },
+            PeopleLine.entries.map { it to stringResource(it.label) },
+            view.line,
+            { chosen -> viewModel.change { it.copy(line = chosen) } },
             // The buttons' touch area adds the 4 dp that are missing here.
             Modifier.padding(horizontal = SheetMargin).padding(bottom = 8.dp),
         )

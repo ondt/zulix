@@ -22,7 +22,7 @@ private val KINDS: Map<String, Kind> = buildMap {
     all(Kind.SWITCH, "short topics_follow_channel is_on include_dms shows_muted unread followed participated")
     all(Kind.SWITCH, "channels_unread channels_mentions direct_unread direct_mentions browse_grouped enter_sends")
     all(Kind.SWITCH, "enter_sends_as_desktop needs_whole")
-    all(Kind.SWITCH, "opens_long pause swipe knows_hold people_offline")
+    all(Kind.SWITCH, "opens_long pause swipe knows_hold people_offline people_pictures")
     all(Kind.NUMBER, "folder channels_folder")
     all(
         Kind.TEXT,
@@ -31,7 +31,7 @@ private val KINDS: Map<String, Kind> = buildMap {
     all(Kind.TEXT, "closed_notices")
     all(Kind.TEXTS, "descending folded off people_folded")
     all(Kind.TEXT, "channels filter direct_kind browse_sort quick_reactions tiles custom_reactions")
-    all(Kind.TEXT, "counted_reactions end people_style")
+    all(Kind.TEXT, "counted_reactions end people_line")
 }
 
 /** Whether this can be the preference [name] in the [file]. One that isn't known here can be anything: it may be newer than this list. */

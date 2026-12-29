@@ -51,16 +51,20 @@ enum class BrowseSort(val key: String, val label: Int) {
 /** How those channels are shown, [isGrouped] by their folders. */
 data class BrowseView(val sort: BrowseSort = BrowseSort.TRAFFIC, val isGrouped: Boolean = false)
 
-/** How people are listed, by the web app's names for it (settings_config.ts user_list_style_values). */
-enum class PeopleStyle(val key: String, val label: Int) {
-    COMPACT("compact", R.string.people_compact),
-    STATUS("status", R.string.people_status_text),
-    AVATAR("avatar", R.string.people_avatar),
+/** What's below someone's name in the list of people. */
+enum class PeopleLine(val key: String, val label: Int) {
+    STATUS("status", R.string.people_line_status),
+    LAST_ACTIVE("last_active", R.string.people_line_last_active),
+    NONE("none", R.string.people_line_none),
 }
 
-/** What the list of people shows. The sections in [folded] are folded away. */
+/**
+ * What the list of people shows. With [hasPictures] and [line] it has the web app's three styles
+ * (settings_config.ts user_list_style_values), and starts as there. The sections in [folded] are folded away.
+ */
 data class PeopleView(
-    val style: PeopleStyle = PeopleStyle.AVATAR,
+    val hasPictures: Boolean = true,
+    val line: PeopleLine = PeopleLine.STATUS,
     val showsOffline: Boolean = true,
     val folded: Set<PeopleSection> = setOf(PeopleSection.OTHERS),
 )
@@ -111,7 +115,8 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
     fun changePeople(account: Account, change: (PeopleView) -> PeopleView) = store.change { saved ->
         val keys = Keys(account.key)
         val view = change(people(saved, keys))
-        saved[keys.peopleStyle] = view.style.key
+        saved[keys.peoplePictures] = view.hasPictures
+        saved[keys.peopleLine] = view.line.key
         saved[keys.peopleOffline] = view.showsOffline
         saved[keys.peopleFolded] = view.folded.mapTo(HashSet()) { it.name }
     }
@@ -140,7 +145,8 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
 
     private fun people(saved: Preferences, keys: Keys) = PeopleView().let { usual ->
         PeopleView(
-            PeopleStyle.entries.find { it.key == saved[keys.peopleStyle] } ?: usual.style,
+            saved[keys.peoplePictures] ?: usual.hasPictures,
+            PeopleLine.entries.find { it.key == saved[keys.peopleLine] } ?: usual.line,
             saved[keys.peopleOffline] ?: usual.showsOffline,
             saved[keys.peopleFolded]?.let { names -> PeopleSection.entries.filterTo(HashSet()) { it.name in names } } ?: usual.folded,
         )
@@ -157,7 +163,8 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
         val browseGrouped = booleanPreferencesKey("browse_grouped ${account.name}")
         val browseSort = stringPreferencesKey("browse_sort ${account.name}")
 
-        val peopleStyle = stringPreferencesKey("people_style ${account.name}")
+        val peoplePictures = booleanPreferencesKey("people_pictures ${account.name}")
+        val peopleLine = stringPreferencesKey("people_line ${account.name}")
         val peopleOffline = booleanPreferencesKey("people_offline ${account.name}")
         val peopleFolded = stringSetPreferencesKey("people_folded ${account.name}")
 
@@ -170,7 +177,8 @@ class TabFilterSettings @Inject constructor(stores: ChoiceStores) {
             directKind,
             browseGrouped,
             browseSort,
-            peopleStyle,
+            peoplePictures,
+            peopleLine,
             peopleOffline,
             peopleFolded,
         )
