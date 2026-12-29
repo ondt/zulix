@@ -146,8 +146,9 @@ fi
 echo "Pushes main ($(git rev-list --count "$base..$old") new commits) and ${#unpushed[@]} tags to origin, without force. Signatures to make: $((left + ${#tags[@]}))."
 [ -z "$dry_run" ] || exit 0
 [ -t 0 ] || fail "This asks before it starts, so run it in a terminal."
-read -rp "Go on? [y/N] " answer || answer=
-case $answer in y | Y | yes) ;; *) fail "Nothing changed." ;; esac
+# Enter alone goes on, the end of the input (Ctrl+D) doesn't.
+read -rp "Go on? [Y/n] " answer || answer=no
+case $answer in "" | y | Y | yes) ;; *) fail "Nothing changed." ;; esac
 
 again="Run this again to go on from there."
 trap 'echo >&2; fail "Stopped. Everything signed so far is kept. $again"' INT TERM
