@@ -63,6 +63,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -106,6 +107,7 @@ import dev.ondt.zulix.ui.theme.SourceCode
 import dev.ondt.zulix.ui.theme.WEB_EM
 import dev.ondt.zulix.ui.theme.WebFont
 import dev.ondt.zulix.ui.theme.ZulixTheme
+import kotlin.math.roundToInt
 
 /** What drawing a message needs to know about its surroundings. */
 data class ContentEnvironment(
@@ -518,6 +520,8 @@ private fun ItemList(list: Block.ItemList) {
     }
     val markerEnd = listTextStart(markerEndEm)
     val textStart = listTextStart(textStartEm)
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    val line = { measurer.measure("0", style) }
     val bullet = when (bulletDepth) {
         1 -> "•"
         2 -> "◦"
@@ -527,7 +531,7 @@ private fun ItemList(list: Block.ItemList) {
         list.items.forEachIndexed { index, item ->
             if (index > 0) Spacer(Modifier.height(spacingBeforeItem(list, index).toDp()))
             val marker = if (start == null) bullet else "${start + index}."
-            ListItem(marker, markerStyle, markerEnd, textStart) {
+            ListItem(marker, markerStyle, markerEnd, textStart, isNumbered = start != null, line) {
                 CompositionLocalProvider(
                     LocalBulletDepth provides bulletDepth,
                     LocalItemMarker provides if (LocalSelectable.current != null) LocalItemMarker.current + marker + " " else "",
@@ -543,9 +547,21 @@ private fun ItemList(list: Block.ItemList) {
  * The item's content [textStart] in, and its marker ending [markerEnd] in on the baseline of the
  * content's first line. Like the web app's marker, with its line-height of 0, the marker takes
  * no height: a larger one reaches above the item instead of pushing it down.
+ *
+ * An empty item is as tall as a [line] of text, with the marker where it would be beside one.
+ * Beside content that has no text and is less tall than a line, such as a rule, a number has the
+ * room of a line too, and a bullet is level with the content.
  */
 @Composable
-private fun ListItem(marker: String, markerStyle: TextStyle, markerEnd: Dp, textStart: Dp, content: @Composable () -> Unit) {
+private fun ListItem(
+    marker: String,
+    markerStyle: TextStyle,
+    markerEnd: Dp,
+    textStart: Dp,
+    isNumbered: Boolean,
+    line: () -> TextLayoutResult,
+    content: @Composable () -> Unit,
+) {
     Layout({
         // Copied with the item's text ([LocalItemMarker]).
         DisableSelection { Text(marker, style = markerStyle, maxLines = 1, softWrap = false) }
@@ -557,13 +573,24 @@ private fun ListItem(marker: String, markerStyle: TextStyle, markerEnd: Dp, text
         val mark = measurables[0].measure(Constraints())
         val bodyBaseline = body[FirstBaseline]
         val markBaseline = mark[FirstBaseline]
-        val y = if (bodyBaseline == AlignmentLine.Unspecified || markBaseline == AlignmentLine.Unspecified) {
-            0
-        } else {
-            bodyBaseline - markBaseline
+        // A line beside content that's less tall and has no text to stand on.
+        val lineBeside = if (bodyBaseline == AlignmentLine.Unspecified) line().takeIf { it.size.height > body.height } else null
+        val hasLine = lineBeside != null && (isNumbered || body.height == 0)
+        val y = when {
+            markBaseline == AlignmentLine.Unspecified -> 0
+
+            bodyBaseline != AlignmentLine.Unspecified -> bodyBaseline - markBaseline
+
+            lineBeside == null -> 0
+
+            else -> {
+                val top = if (hasLine) 0 else (body.height - lineBeside.size.height) / 2
+                top + lineBeside.firstBaseline.roundToInt() - markBaseline
+            }
         }
+        val height = if (hasLine) lineBeside.size.height else body.height
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else indent + body.width
-        layout(width.coerceAtLeast(constraints.minWidth), body.height.coerceAtLeast(constraints.minHeight)) {
+        layout(width.coerceAtLeast(constraints.minWidth), height.coerceAtLeast(constraints.minHeight)) {
             mark.placeRelative(markerEnd.roundToPx() - mark.width, y)
             body.placeRelative(indent, 0)
         }
