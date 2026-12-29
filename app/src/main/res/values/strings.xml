@@ -2267,6 +2267,8 @@
     <string name="debug_loading_steps_summary">Shown under the loading indicator</string>
     <string name="debug_image_errors">Error details in the media viewer</string>
     <string name="debug_image_errors_summary">The error and URL when an image can\'t be loaded</string>
+    <string name="debug_exact_sync">Exact sync indicator</string>
+    <string name="debug_exact_sync_summary">Progress bar only while syncing. No 1 s delay, 0.8 s minimum duration or fade.</string>
     <string name="debug_reset">Reset saved data</string>
     <string name="debug_reset_summary">Deletes saved messages and account state, then downloads them again</string>
     <string name="debug_reset_title">Reset saved data?</string>

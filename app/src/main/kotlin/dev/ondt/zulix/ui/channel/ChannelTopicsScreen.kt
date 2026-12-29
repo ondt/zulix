@@ -78,7 +78,6 @@ import dev.ondt.zulix.ui.components.FloatingButtonSize
 import dev.ondt.zulix.ui.components.FloatingButtonVisibility
 import dev.ondt.zulix.ui.components.GroupHeading
 import dev.ondt.zulix.ui.components.LoadingSpinner
-import dev.ondt.zulix.ui.components.LocalConnection
 import dev.ondt.zulix.ui.components.MovingPadding
 import dev.ondt.zulix.ui.components.RefreshFailed
 import dev.ondt.zulix.ui.components.ServerContent
@@ -92,6 +91,7 @@ import dev.ondt.zulix.ui.components.errorMessage
 import dev.ondt.zulix.ui.components.groupItems
 import dev.ondt.zulix.ui.components.isLargeFont
 import dev.ondt.zulix.ui.components.rememberHalfSheetState
+import dev.ondt.zulix.ui.components.showsCheckingLine
 import dev.ondt.zulix.ui.components.withBannerRoom
 import dev.ondt.zulix.ui.fabLook
 import dev.ondt.zulix.ui.feed.LoadingMore
@@ -580,7 +580,7 @@ private fun ChannelTopicsContent(
                         onMenu,
                     )
                 }
-                if (state?.isFetching == true && hasList && LocalConnection.current?.isChecking != true) {
+                if (state?.isFetching == true && hasList && !showsCheckingLine()) {
                     WhileAwake { LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter)) }
                 }
             }

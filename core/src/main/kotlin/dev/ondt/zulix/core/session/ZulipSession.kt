@@ -308,6 +308,34 @@ class ZulipSession(
     private val _status = MutableStateFlow(ConnectionStatus.CONNECTING)
     val status: StateFlow<ConnectionStatus> = _status.asStateFlow()
 
+    /**
+     * Whether a sync runs right now, however short: from its first request until all it brings is in [state] and the saved
+     * messages. Unlike [status], it has no grace periods, and it's false while a failed request waits for its next try.
+     * The daily [refresh] isn't in it, as what shows is current all along, and neither is what an open window fetches.
+     */
+    val isSyncing: StateFlow<Boolean> field = MutableStateFlow(false)
+
+    /** Whether [run] asks for what's missing: the account's state, or the events since the last answer. */
+    private var isCatchingUpOnEvents = false
+        set(value) {
+            field = value
+            noteSync()
+        }
+
+    /** Whether [fillInHistory] fetches the messages that no queue held, or the newest of direct conversations. */
+    private var isCatchingUpOnMessages = false
+        set(value) {
+            field = value
+            noteSync()
+        }
+
+    private fun noteSync() {
+        val now = isCatchingUpOnEvents || isCatchingUpOnMessages
+        if (now == isSyncing.value) return
+        isSyncing.value = now
+        debugLog("Sync: ${if (now) "started" else "ended"}")
+    }
+
     /** Why the connection is down, or null while it's fine, and while the first try of a [run] or after [reconnectNow] is under way. */
     private val _connectionError = MutableStateFlow<Throwable?>(null)
     val connectionError: StateFlow<Throwable?> = _connectionError.asStateFlow()
@@ -690,6 +718,7 @@ class ZulipSession(
                     if (isClosed) awaitCancellation()
                     val startedAt = now()
                     var step = "register"
+                    if (resuming || queue == null || draining.isNotEmpty()) isCatchingUpOnEvents = true
                     try {
                         val current = queue ?: run {
                             isResumed = false
@@ -759,6 +788,8 @@ class ZulipSession(
                         resuming = false
                         failures = 0
                         fillInHistory()
+                        // After it, so that there's no gap between the two.
+                        isCatchingUpOnEvents = false
                         prepare()
                         refreshWhenDue()
                     } catch (e: CancellationException) {
@@ -788,6 +819,7 @@ class ZulipSession(
                             forgetError()
                             continue
                         }
+                        isCatchingUpOnEvents = false
                         failures++
                         failuresSince++
                         val trouble = Trouble.of(e, online.value)
@@ -855,6 +887,7 @@ class ZulipSession(
                     }
                 }
             } finally {
+                isCatchingUpOnEvents = false
                 endRefresh()
                 onConnection(ConnectionEvent.Closed)
                 waiting.disconnected()
@@ -999,7 +1032,7 @@ class ZulipSession(
         }
         forgetFeeds()
         windows.toList().forEach { it.restart() }
-        filling?.cancel()
+        stopFilling()
         uncertainDirect.clear()
         askedPreviews.clear()
         _topicPreviews.value = emptyMap()
@@ -1527,7 +1560,7 @@ class ZulipSession(
         if (last != null && now() - last < RECOVERY_PAUSE.inWholeMilliseconds) return
         recoveredAt = now()
         debugLog("Saved messages: some writes failed, fetching what they missed")
-        filling?.cancel()
+        stopFilling()
         missedEvents = true
         store.restart()
         store.reconcile(state.unreads.ids, state.oldUnreadsMissing, state.starred, state.unreads.mentions)
@@ -1785,6 +1818,11 @@ class ZulipSession(
 
     private var filling: Job? = null
 
+    private fun stopFilling() {
+        filling?.cancel()
+        isCatchingUpOnMessages = false
+    }
+
     /** Direct conversations whose newest message turned out to be gone. */
     private val uncertainDirect = LinkedHashSet<Conversation.Direct>()
 
@@ -1797,7 +1835,7 @@ class ZulipSession(
     private fun fillInHistory() {
         if (store.takeReset()) {
             // The saved messages went, for example with "Clear cache": download them again.
-            filling?.cancel()
+            stopFilling()
             store.restart()
             uncertainDirect.clear()
         }
@@ -1809,6 +1847,8 @@ class ZulipSession(
             store.continueInBackground(api, self)
             return
         }
+        // Not for what a single event leaves to fetch while connected.
+        isCatchingUpOnMessages = isCatchingUpOnEvents || !store.isCaughtUp
         filling = scope.launch(confined) {
             try {
                 var failures = 0
@@ -1824,7 +1864,9 @@ class ZulipSession(
                     } catch (e: Exception) {
                         // Else the notice would stay until the next event, which may be a minute away.
                         if (!wasShown || !missedEvents || ++failures >= CATCH_UP_TRIES) throw e
+                        isCatchingUpOnMessages = false
                         delay(retryDelay(failures + 1))
+                        isCatchingUpOnMessages = true
                     }
                 }
                 missedEvents = false
@@ -1842,10 +1884,12 @@ class ZulipSession(
                     batch.filterNot { it.value in found }.forEach { uncertainDirect += it.key }
                 }
                 for (conversation in uncertainDirect.toList()) findNewest(conversation, self)
+                isCatchingUpOnMessages = false
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // The lists work without, only with less in them, until the next try.
+                isCatchingUpOnMessages = false
             }
             store.continueInBackground(api, self)
             prepare()

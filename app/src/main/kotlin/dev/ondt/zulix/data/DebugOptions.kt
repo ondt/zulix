@@ -42,6 +42,9 @@ enum class DebugOption(val id: String, @param:StringRes val title: Int, @param:S
 
     /** Why the media viewer couldn't load a picture, under the plain words. */
     IMAGE_ERRORS("image_errors", R.string.debug_image_errors, R.string.debug_image_errors_summary),
+
+    /** The line under the top bar exactly while [dev.ondt.zulix.core.session.ZulipSession.isSyncing]. */
+    EXACT_SYNC("exact_sync", R.string.debug_exact_sync, R.string.debug_exact_sync_summary),
 }
 
 /**

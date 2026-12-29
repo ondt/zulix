@@ -24,6 +24,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -54,6 +55,8 @@ import androidx.compose.ui.unit.sp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.session.ConnectionStatus
 import dev.ondt.zulix.core.session.ZulipSession
+import dev.ondt.zulix.data.DebugOption
+import dev.ondt.zulix.data.LocalDebugOptions
 import dev.ondt.zulix.ui.WhileAwake
 import dev.ondt.zulix.ui.compose.rememberKeyboardInsets
 import dev.ondt.zulix.ui.theme.ZulixTheme
@@ -163,15 +166,31 @@ fun OpenedConnectionSheet(view: ConnectionView) {
     if (view.isSheetOpen) ConnectionSheet(view.session) { view.isSheetOpen = false }
 }
 
+/** Whether [WithCheckingLine] shows its line now: as [ConnectionView] says, or with [DebugOption.EXACT_SYNC] on as the session does. */
+@Composable
+fun showsCheckingLine(): Boolean {
+    val view = LocalConnection.current ?: return false
+    return if (DebugOption.EXACT_SYNC in LocalDebugOptions.current) view.session.isSyncing.collectAsState().value else view.isChecking
+}
+
 /** A top [bar], at whose bottom edge a line runs while the server is asked what's new. It lies in the bar's own margin. */
 @Composable
 fun WithCheckingLine(modifier: Modifier = Modifier, bar: @Composable () -> Unit) = Box(modifier) {
     bar()
-    val view = LocalConnection.current ?: return@Box
-    val label = stringResource(R.string.updating)
-    FadeVisibility(view.isChecking, Modifier.align(Alignment.BottomCenter)) {
-        WhileAwake { LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = label }) }
+    if (LocalConnection.current == null) return@Box
+    val isShown = showsCheckingLine()
+    val place = Modifier.align(Alignment.BottomCenter)
+    if (DebugOption.EXACT_SYNC in LocalDebugOptions.current) {
+        if (isShown) CheckingLine(place)
+    } else {
+        FadeVisibility(isShown, place) { CheckingLine() }
     }
+}
+
+@Composable
+private fun CheckingLine(modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.updating)
+    WhileAwake { LinearProgressIndicator(modifier.fillMaxWidth().semantics { contentDescription = label }) }
 }
 
 /** The banner's height: a line of text with 4 dp around it. The newest message of a conversation has that much room below it anyway. */
