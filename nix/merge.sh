@@ -7,7 +7,8 @@
 # licenses/, NOTICE, the Gradle files and gradle/), deps.json, the dev key and the toolchain from
 # flake.nix and flake.lock. The commit it's told to show doesn't count (withoutCommit). Tests, tools, docs and
 # other tooling leave it alone. Nix decides, by comparing the derivation before and after the merge; if either
-# side fails to evaluate, it bumps.
+# side fails to evaluate, it bumps. Licenses and NOTICE are in the APK too, but a branch that changes only those and docs
+# doesn't make a new version.
 # The caller picks the part: minor when the branch adds a feature (x.y.z -> x.(y+1).0), patch when it
 # tweaks or fixes an existing one (x.y.z -> x.y.(z+1)). The script never guesses.
 # A new version that passes the check gets the tag v<version>. sign-and-push.sh signs and pushes it later.
@@ -41,6 +42,7 @@ apk_drv() {
     nix eval --raw "$root#release.drvPath" 2>/dev/null || nix eval --raw "$root#apk.drvPath" 2>/dev/null || echo unknown
 }
 before=$(apk_drv)
+old=$(git rev-parse HEAD)
 git merge --ff-only -q "$branch" || { echo "$branch is not rebased onto main." >&2; exit 1; }
 after=$(apk_drv)
 
@@ -49,6 +51,9 @@ name=$(sed -n 's/^ *versionName = "\([^"]*\)"$/\1/p' app/build.gradle.kts)
 if [ "$before" = "$after" ] && [ "$before" != unknown ]; then
   new=$name
   echo "No app changes, version stays $name."
+elif [ -z "$(git diff --name-only "$old" HEAD -- . ':!*.md' ':!docs' ':!licenses' ':!NOTICE')" ]; then
+  new=$name
+  echo "Only docs and licenses changed, version stays $name."
 else
   IFS=. read -r major minor patch <<<"$name"
   if [ "$part" = minor ]; then
