@@ -20,6 +20,7 @@ import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.session.ZulipSession
 import dev.ondt.zulix.core.store.StoreException
+import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.ui.components.CenteredLoadingIndicator
 import dev.ondt.zulix.ui.components.FloatingElevation
 import dev.ondt.zulix.ui.home.loadingSemantics
@@ -31,16 +32,15 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The conversation that a message is in by now, or null if nobody can tell. A saved message says so at once, as events move
- * it along. In a channel you aren't in, no event does, so there the server goes first.
+ * it along. In a channel you aren't in, no event does, and an old one may have been moved unseen, so there the server goes first.
  */
 internal suspend fun ZulipSession.placeNow(messageId: Long, selfUserId: Int): Conversation? {
-    val saved = try {
-        store.message(messageId)?.conversation
+    suspend fun saved(message: suspend () -> StoredMessage?) = try {
+        message()?.conversation
     } catch (_: StoreException) {
         null
     }
-    val isFollowed = saved !is Conversation.Topic || state.value?.channels?.containsKey(saved.channelId) == true
-    if (saved != null && isFollowed) return saved
+    saved { savedMessage(messageId) }?.let { return it }
     val asked = try {
         withTimeoutOrNull(5.seconds) { api.message(messageId).toMessage(selfUserId).conversation }
     } catch (_: IOException) {
@@ -49,7 +49,7 @@ internal suspend fun ZulipSession.placeNow(messageId: Long, selfUserId: Int): Co
         // It's gone, or you may not see it.
         null
     }
-    return asked ?: saved
+    return asked ?: saved { store.message(messageId) }
 }
 
 /** Over the screen, while a link that was tapped [isLooking] for its message. Most are found before it would show. */

@@ -197,6 +197,26 @@ class FakeServer(
     private fun channelOf(narrow: String?) = narrow?.let { Regex("\"operator\":\"channel\",\"operand\":(\\d+)").find(it)?.groupValues?.get(1) }
     private fun topicOf(narrow: String?) = narrow?.let { Regex("\"operator\":\"topic\",\"operand\":\"([^\"]*)\"").find(it)?.groupValues?.get(1) }
 
+    /** What the server takes "newest" for: LARGER_THAN_MAX_MESSAGE_ID in narrow.py. */
+    private val newestAnchor = 10_000_000_000_000_000L
+
+    /**
+     * The answer about [messages] by anchor. As post_process_limited_query in the server's narrow.py, it promises nothing about
+     * what's after an anchor if that wasn't asked for. The server also gives the anchor's own message in addition to those before
+     * it, and says that more may be there after a page that's just full.
+     */
+    private fun page(messages: java.util.TreeMap<Long, String>, params: Map<String, String>): String {
+        val anchor = params.getValue("anchor").toLongOrNull()?.takeIf { it < newestAnchor } ?: newestAnchor
+        val wantedAfter = params.getValue("num_after").toInt()
+        val older = messages.headMap(anchor, params["include_anchor"] != "false").values.toList()
+        val newer = messages.tailMap(anchor, false).values.toList()
+        val before = older.takeLast(params.getValue("num_before").toInt())
+        val after = newer.take(wantedAfter)
+        val foundNewest = anchor == newestAnchor || (wantedAfter > 0 && after.size == newer.size)
+        return """{"messages":[${(before + after).joinToString()}],"anchor":$anchor,
+            "found_oldest":${before.size == older.size},"found_newest":$foundNewest}"""
+    }
+
     internal suspend fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
         val path = "${request.method.value} ${request.url.encodedPath.removePrefix("/api/v1/")}"
         val params = request.url.parameters.entries().associate { it.key to it.value.first() } +
@@ -279,6 +299,12 @@ class FakeServer(
                 json("""{"messages":[${newest.orEmpty()}],"found_oldest":true,"found_newest":true}""")
             }
 
+            // Those of a channel that reached you.
+            "GET messages" if "\"operand\":\"dm\",\"negated\":true" in params["narrow"].orEmpty() -> {
+                val channel = channelOf(params["narrow"])
+                json(page(java.util.TreeMap(all.filterValues { "\"stream_id\":$channel," in it && "\"historical\"" !in it }), params))
+            }
+
             "GET messages" if "\"dm\"" in params["narrow"].orEmpty() && "message_ids" !in params && direct.isNotEmpty() -> {
                 val other = Regex("\\d+").findAll(params.getValue("narrow")).map { it.value }.first { it != "5" }
                 val newest = direct.entries.filter { "\"sender_id\":$other," in it.value }.maxByOrNull { it.key }?.value
@@ -287,21 +313,13 @@ class FakeServer(
 
             "GET messages" if "narrow" !in params && all.isNotEmpty() -> {
                 holdHistory?.await()
-                val anchor = params.getValue("anchor").let { if (it == "newest") Long.MAX_VALUE else it.toLong() }
-                val include = params["include_anchor"] != "false"
-                val older = all.headMap(anchor, include).values.toList()
-                val newer = all.tailMap(anchor, false).values.toList()
-                val before = older.takeLast(params.getValue("num_before").toInt())
-                val after = newer.take(params.getValue("num_after").toInt())
-                json(
-                    """{"messages":[${(before + after).joinToString()}],"found_oldest":${before.size == older.size},
-                    "found_newest":${after.size == newer.size}}""",
-                )
+                json(page(all, params))
             }
 
             "GET messages" if "narrow" !in params -> {
                 holdHistory?.await()
-                json("""{"messages":[${history.joinToString()}],"found_oldest":true,"found_newest":true}""")
+                val newest = params["anchor"] == "newest" || params["num_after"] != "0"
+                json("""{"messages":[${history.joinToString()}],"found_oldest":true,"found_newest":$newest}""")
             }
 
             "GET messages" if pages.isNotEmpty() && "narrow" in params -> {
@@ -312,16 +330,7 @@ class FakeServer(
                 } finally {
                     feedsInFlight--
                 }
-                val anchor = params.getValue("anchor").toLongOrNull() ?: Long.MAX_VALUE
-                val include = params["include_anchor"] != "false"
-                val older = pages.headMap(anchor, include).values.toList()
-                val newer = pages.tailMap(anchor, false).values.toList()
-                val before = older.takeLast(params.getValue("num_before").toInt())
-                val after = newer.take(params.getValue("num_after").toInt())
-                json(
-                    """{"messages":[${(before + after).joinToString()}],"found_oldest":${before.size == older.size},
-                    "found_newest":${after.size == newer.size}}""",
-                )
+                json(page(pages, params))
             }
 
             "GET messages" -> {

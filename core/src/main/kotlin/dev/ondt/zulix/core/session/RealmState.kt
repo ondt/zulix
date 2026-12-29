@@ -438,7 +438,7 @@ fun RealmState.reduce(event: Event): RealmState = when (event) {
         )
     }
 
-    is Event.UpdateMessage -> if (leaves(event)) {
+    is Event.UpdateMessage -> if (event.leaves(channels.keys)) {
         copy(unreads = unreads.remove(event.messageIds), starred = starred.removeAll(event.messageIds))
     } else {
         copy(unreads = reduceUnreads(event))
@@ -793,10 +793,19 @@ private inline fun PersistentMap<Int, UserGroup>.mapGroups(change: (UserGroup) -
     entries.fold(this) { groups, (id, group) -> change(group).let { if (it === group) groups else groups.put(id, it) } }
 
 /**
- * Whether [event] moves messages to a channel you aren't in. The server then forgets what it had for you about them, which is
- * that they were unread or starred (message_edit.py do_update_message, users_losing_usermessages).
+ * Whether this moves messages to a channel that isn't among the [channels] you're in. The server then forgets what it had for you
+ * about them, which is that they were unread or starred (message_edit.py do_update_message, users_losing_usermessages).
  */
-internal fun RealmState.leaves(event: Event.UpdateMessage): Boolean = event.newChannelId != null && event.newChannelId !in channels
+private fun Event.UpdateMessage.leaves(channels: Set<Int>): Boolean = newChannelId != null && newChannelId !in channels
+
+/** The events that would say so, which the server doesn't send. */
+internal fun Event.UpdateMessage.flagsLeft(channels: Set<Int>): List<Event.UpdateFlags> {
+    if (!leaves(channels)) return emptyList()
+    return FLAGS_LEFT_BEHIND.map { flag -> Event.UpdateFlags(if (flag == MessageFlag.READ) "add" else "remove", flag, messageIds) }
+}
+
+/** What the server has of messages only for those they reached. */
+private val FLAGS_LEFT_BEHIND = listOf(MessageFlag.READ, MessageFlag.STARRED, MessageFlag.COLLAPSED) + MessageFlag.MENTIONS
 
 private fun RealmState.reduceUnreads(event: Event.UpdateMessage): Unreads {
     val moved = event.movedTo()?.let { unreads.move(event.messageIds, it) } ?: unreads

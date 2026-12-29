@@ -153,8 +153,10 @@ class MessageMoves internal constructor(private val session: ZulipSession) {
     suspend fun find(topic: Conversation.Topic, lastSeen: Long?): Conversation.Topic? {
         val realm = session.state.value ?: return topic
         val isKnown = topic.channelId in realm.channels
-        if (isKnown && session.store.newest.value?.containsKey(topic) == true) return topic
         return try {
+            // One from below the history may have been moved or deleted unseen.
+            val saved = session.store.newest.value?.get(topic)?.takeIf { isKnown }
+            if (saved != null && session.savedMessage(saved.id) != null) return topic
             if (isKnown && newestIn(topic) != null) return topic
             lastSeen?.let { session.api.message(it).toMessage(realm.selfUserId).conversation as? Conversation.Topic }
         } catch (_: IOException) {
@@ -184,7 +186,8 @@ class MessageMoves internal constructor(private val session: ZulipSession) {
 
     /** How many messages all of [topic] has: its [place] from the newest one. */
     fun wholePlace(topic: Conversation.Topic): Flow<TopicPlace> = flow {
-        val newest = session.store.newest.value?.get(topic)?.id ?: try {
+        val saved = session.store.newest.value?.get(topic)?.id
+        val newest = saved?.takeIf { session.savedMessage(it) != null } ?: try {
             newestIn(topic)
         } catch (_: IOException) {
             null

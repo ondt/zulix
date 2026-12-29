@@ -172,6 +172,9 @@ object NarrowKey {
     const val REACTIONS = "reactions"
     const val DIRECT = "direct"
 
+    /** Followed by the user's ID. */
+    const val SENT_BY = "from"
+
     fun of(narrow: Narrow): String = when (narrow) {
         is Narrow.InConversation -> MessageCodec.key(narrow.conversation)
         is Narrow.InChannel -> channel(narrow.channelId)
@@ -180,7 +183,7 @@ object NarrowKey {
         Narrow.Starred -> STARRED
         Narrow.Reactions -> REACTIONS
         Narrow.AllDirect -> DIRECT
-        is Narrow.SentBy -> "from${narrow.userId}"
+        is Narrow.SentBy -> "$SENT_BY${narrow.userId}"
         is Narrow.Search -> throw IllegalArgumentException("The store can't search")
     }
 
@@ -193,8 +196,7 @@ data class ChannelHistory(
     val isPublicToSubscribers: Boolean,
     /**
      * Every message sent to the channel from this ID on reached you, or null if that isn't known.
-     * In a channel whose history is protected you only ever see messages that did, so there it
-     * says from where the store kept them: it dropped the older ones when you lost the channel.
+     * [LIVE] for a private channel you just joined, until the server said whether some reached you there before.
      */
     val receivedFrom: Long?,
 )
@@ -206,7 +208,6 @@ data class ChannelHistory(
  * an `is:` term, only ever gives messages you received. So does a channel whose history is
  * protected. A channel whose history subscribers can read also has messages from before you
  * joined, which never reached you; only from a known [ChannelHistory.receivedFrom] on did they all.
- * That mark holds for a protected channel too, if you lost it and got it back.
  */
 fun received(narrow: Narrow, channel: (Int) -> ChannelHistory?): Spans {
     val channelId = when (narrow) {

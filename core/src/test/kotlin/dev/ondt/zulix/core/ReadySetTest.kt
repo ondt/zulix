@@ -116,6 +116,7 @@ class ReadySetTest {
 
     @Test fun aChannelIsAskedOnceAndThenOpensFromTheStore() = test({
         feeds["channel"] = listOf(topicMessage(3))
+        direct[3] = topicMessage(3)
     }) {
         session.ensureReady(listOf(Narrow.InChannel(7)))
         settle(10.seconds)

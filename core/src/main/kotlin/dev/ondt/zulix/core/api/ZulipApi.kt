@@ -386,6 +386,11 @@ class ZulipApi(
         has: String? = null,
         /** The same for those that don't have one. */
         hasNo: String? = null,
+        /**
+         * Whether to leave out what's in the history of [narrow]'s channel but never reached you, as the server does with any
+         * `is:` term but `is:resolved` (narrow.py ok_to_include_history). `-is:dm` holds for every channel message.
+         */
+        onlyReceived: Boolean = false,
     ): MessagesResult = call(HttpMethod.Get, "messages") {
         val terms = narrow?.toApi(selfUserId).orEmpty() +
             listOfNotNull(has?.let { it to false }, hasNo?.let { it to true }).map { (operand, isNegated) ->
@@ -394,7 +399,14 @@ class ZulipApi(
                     put("operand", operand)
                     if (isNegated) put("negated", true)
                 }
-            }
+            } +
+            listOfNotNull(
+                buildJsonObject {
+                    put("operator", "is")
+                    put("operand", "dm")
+                    put("negated", true)
+                }.takeIf { onlyReceived },
+            )
         if (terms.isNotEmpty()) parameter("narrow", JsonArray(terms))
         anchor(anchor)
         parameter("include_anchor", includeAnchor)

@@ -358,7 +358,7 @@ class QueueTest {
         assertTrue(window.state.value.hasNewest)
     }
 
-    @Test fun whatReachedYouIsKnownOnlyOfChannelsYouWereInAllAlong() = test {
+    @Test fun whatReachedYouIsNotKnownAnyMoreAfterAGap() = test {
         server.feeds["channel"] = (1L..20).map { server.all.getValue(it) }
         start()
         open(Narrow.InChannel(7))
@@ -367,7 +367,10 @@ class QueueTest {
         stop()
         server.dropQueue("q1")
         start()
-        assertEquals("still in it", mapOf(7 to 0L), session.store.receivedFrom.value)
+        assertEquals("still in it", emptyMap<Int, Long>(), session.store.receivedFrom.value)
+        open(Narrow.InChannel(7))
+        settle()
+        assertEquals("asked again", mapOf(7 to 0L), session.store.receivedFrom.value)
         stop()
         server.dropQueue("q2")
         server.moreState = ""","subscriptions":[]"""

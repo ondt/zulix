@@ -10,6 +10,7 @@ import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.store.Change
 import dev.ondt.zulix.core.store.LIVE
 import dev.ondt.zulix.core.store.MessageFlags
+import dev.ondt.zulix.core.store.MessageStore.NarrowFetch
 import dev.ondt.zulix.core.store.NarrowKey
 import dev.ondt.zulix.core.store.RowFilter
 import dev.ondt.zulix.core.store.Span
@@ -347,7 +348,24 @@ class MessageWindow internal constructor(
         if (checks) uncheckedBelow = span.first
         publish { it.copy(isLoaded = true, initialAnchor = openingAt(position), isCheckingOlder = checks && !isSaved) }
         if (checks) checkOlder() else prefetchNearEdge()
+        if (prefetches && !isSaved && session.isRecheckDue(narrow)) recheck(position)
         return true
+    }
+
+    /** Asks the server quietly about the opening page, for what no event told. The store has it come in among the rest. */
+    private fun recheck(position: Long) {
+        scope.launch(session.confined) {
+            awaitShown?.invoke()
+            val realm = session.state.value ?: return@launch
+            val at = if (position == LIVE) Anchor.Newest else Anchor.At(position)
+            try {
+                session.store.fetchNarrow(session.api, narrow, at, BEFORE, AFTER, includeAnchor = true, realm)
+            } catch (_: IOException) {
+                // After the next daily download again.
+            } catch (_: ZulipException) {
+                // The same.
+            }
+        }
     }
 
     /**
@@ -468,7 +486,8 @@ class MessageWindow internal constructor(
             }
             lo = found.bound ?: span.first
             requery()
-            val goesOn = goesOnWhileEmpty()
+            // Without a new message, nothing in the feed changes that would make it ask again.
+            val goesOn = goesOnWhileEmpty() || (wasCut && found.ids.isEmpty() && lo > 0)
             publish { it.copy(isLoadingOlder = goesOn, error = null) }
             if (goesOn) loadOlder() else prefetchNearEdge()
             return@launch
@@ -488,14 +507,23 @@ class MessageWindow internal constructor(
             }
         }
         _state.update { it.copy(isLoadingOlder = true, error = null) }
-        fetchServer(Fetch.OLDER, Anchor.At(lo), if (ids.isEmpty()) EMPTY_PAGE else PAGE, 0, includeAnchor = false)
+        fetchServer(Fetch.OLDER, Anchor.At(lo), if (ids.isEmpty() && !wasCut) EMPTY_PAGE else PAGE, 0, includeAnchor = false)
+    }
+
+    /** Whether nothing would show with nothing to go on from: going on to older ones needs a page that ends with the newest. */
+    private fun NarrowFetch.showsNothing(): Boolean {
+        val span = proven ?: return result.messages.isEmpty()
+        return !span.isLive && result.messages.none { it.id in span }
     }
 
     /**
-     * Whether older messages load without being asked for, as everything found so far is muted: a feed with nothing in it can't be
-     * scrolled to its edge.
+     * Whether older messages load without being asked for, as everything found so far is muted or was moved away: a feed with
+     * nothing in it can't be scrolled to its edge.
      */
-    private fun goesOnWhileEmpty() = ids.isEmpty() && lo > 0 && hi >= lo && session.state.value?.leavesAnyOut(narrow) == true
+    private fun goesOnWhileEmpty() = ids.isEmpty() && lo > 0 && hi >= lo && (wasCut || session.state.value?.leavesAnyOut(narrow) == true)
+
+    /** As of the last fetch: [dev.ondt.zulix.core.store.MessageStore.NarrowFetch.isCut]. */
+    private var wasCut = false
 
     override fun loadNewer(): Job = scope.launch(session.confined) {
         val state = _state.value
@@ -589,6 +617,7 @@ class MessageWindow internal constructor(
                         includeAnchor = false,
                         realm,
                     )
+                    wasCut = fetched.isCut
                     val span = fetched.proven ?: if (fetched.result.foundOldest) Span(0, at - 1) else break
                     proven = proven.add(span)
                     // An answer that gets no further: what's shown stays, and paging up asks again.
@@ -602,9 +631,10 @@ class MessageWindow internal constructor(
                 uncheckedBelow = null
                 retriedInShortTrouble = false
                 requery()
-                publish { it.copy(isCheckingOlder = false) }
+                val goesOn = goesOnWhileEmpty()
+                publish { it.copy(isCheckingOlder = false, isLoadingOlder = goesOn) }
                 if (check == self) check = null
-                prefetchNearEdge()
+                if (goesOn) loadOlder() else prefetchNearEdge()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -716,16 +746,23 @@ class MessageWindow internal constructor(
             val task = Task.LoadingFeed(narrow).takeIf { kind == Fetch.INITIAL && !opened && prefetches }
             task?.let(session.tasks::show)
             try {
-                val realm = session.state.filterNotNull().first()
-                val fetched = session.store.fetchNarrow(session.api, narrow, at, before, after, includeAnchor, realm)
-                session.onAnswer()
+                var fetched: NarrowFetch
+                var tries = 0
+                var realm: RealmState
+                do {
+                    realm = session.state.filterNotNull().first()
+                    fetched = session.store.fetchNarrow(session.api, narrow, at, before, after, includeAnchor, realm)
+                    session.onAnswer()
+                    // The messages in the way were just checked, so the next answer proves more.
+                } while (kind == Fetch.INITIAL && fetched.isCut && fetched.showsNothing() && ++tries < OPENING_TRIES)
+                wasCut = fetched.isCut
                 val result = fetched.result
                 val returned = result.messages.map { it.id }
                 val span = fetched.proven
                     ?: if (returned.isNotEmpty()) Span(returned.min(), returned.max()) else null
-                if (fetched.proven != null) {
-                    proven = proven.add(fetched.proven)
-                    if (fetched.proven.isLive) liveProven = true
+                fetched.proven?.let {
+                    proven = proven.add(it)
+                    if (it.isLive) liveProven = true
                 }
                 if (kind != Fetch.OLDER) foundNewest = result.foundNewest
                 when (kind) {
@@ -1118,6 +1155,9 @@ class MessageWindow internal constructor(
 
         /** Where all that came so far is muted, so that a long run of such messages takes few requests. */
         const val EMPTY_PAGE = 1000
+
+        /** How often opening asks again while saved messages that are gone from the narrow are in the way. */
+        const val OPENING_TRIES = 10
 
         /** How near the edge of what's known the next page is fetched ahead. */
         const val PREFETCH_MARGIN = 50

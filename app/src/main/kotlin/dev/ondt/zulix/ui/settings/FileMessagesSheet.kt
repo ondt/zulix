@@ -115,9 +115,9 @@ class FileMessages(ids: Collection<Long>, private val session: ZulipSession, pri
     }
 }
 
-/** Of a message that's saved on the phone. */
+/** Of a message that's saved on the phone, unless it may have been moved unseen. */
 internal suspend fun ZulipSession.savedPlace(id: Long): MessagePlace? = try {
-    store.message(id)?.let { MessagePlace(it.conversation, it.senderId, it.senderName, Instant.ofEpochSecond(it.timestamp)) }
+    savedMessage(id)?.let { MessagePlace(it.conversation, it.senderId, it.senderName, Instant.ofEpochSecond(it.timestamp)) }
 } catch (_: IOException) {
     null // the saved messages can't be read
 }

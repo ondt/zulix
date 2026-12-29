@@ -45,6 +45,7 @@ import java.io.IOException
 import java.time.Instant
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -134,6 +135,11 @@ class StoreException(cause: Exception) : IOException("The saved messages can't b
  * narrow (see Spans.kt). So far only the one of all your messages, [NarrowKey.ALL], which
  * every fetch of all messages extends. It stays open at the top while events keep it current,
  * as long as the next start's catch-up is done; a gap closes it and marks what's below unchecked.
+ *
+ * The server sends no event when messages are restored, nor when some come from a channel with protected history to one with
+ * public history that you're in, if they never reached you. So those stay missing until their range is fetched again. In a
+ * channel with public history, a window does that as it opens, once after each daily download ([MessageWindow]). Elsewhere,
+ * where only restored ones can be missing, it takes a gap.
  */
 class MessageStore(
     private val db: MessageDb,
@@ -454,18 +460,29 @@ class MessageStore(
 
     // region Events and flags
 
-    /**
-     * What the events seen while a fetch was out do to the store, by fetch, in order. Only
-     * touched on [confined].
-     */
-    private val missedByFetch = ArrayList<MutableList<MessageDb.() -> Unit>>()
+    /** What the events seen while a fetch was out do to the store, in order. */
+    private class Missed : ArrayList<MessageDb.() -> Unit>() {
+        /** The new messages among them. Read on the store's thread too. */
+        val came: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
+        /** False once a [restart] came in between, as some may be missing then. */
+        @Volatile var hasAll = true
+    }
+
+    /** One for each fetch. Only touched on [confined]. */
+    private val missedByFetch = ArrayList<Missed>()
 
     /**
      * Keeps the store current. Call it on [confined], for every live event, in order. Returns
      * the number of the op that applies it, or null if it changes nothing here.
      */
-    fun onEvent(event: Event, selfUserId: Int, historyPublic: (Int) -> Boolean? = { null }): Long? =
-        effectOf(event, selfUserId, historyPublic)?.let { (effect, holes) -> record(effect, holes) }
+    fun onEvent(event: Event, selfUserId: Int, historyPublic: (Int) -> Boolean? = { null }): Long? {
+        if (event is Event.NewMessage) {
+            missedByFetch.forEach { it.came += event.message.id }
+            cameSinceJoined?.add(event.message.id)
+        }
+        return effectOf(event, selfUserId, historyPublic)?.let { (effect, holes) -> record(effect, holes) }
+    }
 
     /**
      * For an event from the queue of an earlier run, drained after this run's register. Its
@@ -484,6 +501,8 @@ class MessageStore(
             is Event.NewMessage -> {
                 val row = StoredMessage.from(event.message, selfUserId, event.flags)
                 val id = row.id
+                missedByFetch.forEach { it.came += id }
+                cameSinceJoined?.add(id)
                 val flags = row.flags and (MessageFlags.READ or MessageFlags.STARRED).inv() or
                     (if (id in now.unreads) 0 else MessageFlags.READ) or (if (id in now.starred) MessageFlags.STARRED else 0)
                 (
@@ -530,6 +549,19 @@ class MessageStore(
         starredMissing = starred - idsWithFlags(MessageFlags.STARRED, set = true).toSet()
         val unmarked = unreadMentions.chunked(500).flatMap { get(it) }.filter { it.flags and MessageFlags.MENTIONS == 0 }
         setFlags(unmarked.map { it.id }, MessageFlags.MENTIONED, on = true)
+    }
+
+    /**
+     * Deletes what register shows to be gone: saved messages newer than the newest one of their conversation, by [recentDirect].
+     * Direct messages never move, so they were deleted. Call it as [reconcile], but only after a register. Below the
+     * history nothing else would find out, as no fetch of all messages gets there.
+     */
+    fun reconcileDirect(recentDirect: Map<Conversation.Direct, Long>) = post {
+        for ((conversation, newest) in recentDirect) {
+            val key = MessageCodec.key(conversation)
+            val saved = newestByKey[key]?.first?.id ?: continue
+            if (saved > newest) delete(ids(RowFilter.InConversation(key), newest + 1, LIVE, false, Int.MAX_VALUE))
+        }
     }
 
     /**
@@ -706,7 +738,8 @@ class MessageStore(
     fun restart() {
         job?.cancel()
         val wasCaughtUp = caughtUp
-        missedByFetch.clear() // of fetches that were cancelled
+        missedByFetch.forEach { it.hasAll = false }
+        missedByFetch.clear()
         caughtUp = false
         _caughtUpFlow.value = false
         pruning?.cancel()
@@ -1068,25 +1101,26 @@ class MessageStore(
     private fun LongArray.indexFrom(id: Long): Int = binarySearch(id).let { if (it < 0) -it - 1 else it }
 
     /**
-     * Call when events were missed, because no event queue was there to hold them, with the
-     * channels you were in both before and now, or null if that isn't known. The
+     * Call when events were missed, because no event queue was there to hold them. The
      * saved messages below what this start fetched again may have changed anywhere, so
      * they're all unchecked until [repair] got to them. On [confined].
      */
-    fun markGap(keepReceived: Set<Int>? = null) {
+    fun markGap() {
         val refreshed = refreshedFrom
         post {
-            // Which messages reached you is only still known of channels you were in all along.
-            for (channelId in receivedState.keys) if (keepReceived == null || channelId !in keepReceived) setReceived(channelId, null)
+            // Messages may have come into any channel without reaching you: moved there, or sent while you had left it.
+            for (channelId in receivedState.keys) setReceived(channelId, null)
             val newest = newestId() ?: return@post
             // Until the catch-up fetched it again, nothing after the newest saved before this
             // queue is known; after it, what's below what it fetched may be stale.
             val resumed = resumeFrom ?: newest
             updateSpans(NarrowKey.ALL) { spans ->
-                if (refreshed == null) spans.close(resumed).markUnchecked(0, resumed) else spans.markUnchecked(0, refreshed - 1)
+                // A catch-up that didn't get to finish may have left a page above that.
+                if (refreshed == null) spans.close(resumed).markUnchecked(0, LIVE) else spans.markUnchecked(0, refreshed - 1)
             }
-            // The catch-up doesn't fetch other narrows again: a window verifies its own page when it opens.
-            for (narrow in spanState.keys - NarrowKey.ALL) updateSpans(narrow) { it.close(resumed).markUnchecked(0, resumed) }
+            // The catch-up doesn't fetch other narrows again: a window verifies its own page when it opens. Also above what's
+            // resumed from: pages from the middle of what a catch-up still lacked may be there.
+            for (narrow in spanState.keys - NarrowKey.ALL) updateSpans(narrow) { it.close(resumed).markUnchecked(0, LIVE) }
             // Events were missed that could have changed any list of topics.
             markTopicListsStale(null)
             changedTopics += loadedTopics
@@ -1098,6 +1132,20 @@ class MessageStore(
             setMeta(next)
             this@MessageStore.meta = next
         }
+    }
+
+    /**
+     * No event told of changes to some messages, and which isn't known: the views of messages from everywhere are unchecked
+     * up to now, or up to [reached] if that's newer, and [repair] fetches the history again. The spans of single conversations
+     * and channels stay.
+     */
+    private fun MessageDb.uncheckHistory(reached: Long = 0) {
+        val newest = maxOf(newestId() ?: return, reached)
+        val views = listOf(NarrowKey.ALL, NarrowKey.MENTIONS, NarrowKey.STARRED, NarrowKey.REACTIONS)
+        for (narrow in spanState.keys) {
+            if (narrow in views || narrow.startsWith(NarrowKey.SENT_BY)) updateSpans(narrow) { it.markUnchecked(0, newest) }
+        }
+        meta?.let { update(it.copy(unchecked = Unchecked(it.older?.first ?: it.from, newest))) }
     }
 
     /**
@@ -1127,11 +1175,7 @@ class MessageStore(
      * A fetched batch, with the events that came while it was out. Those are gathered until
      * [write] queues it, so that none comes between the answer and its write unseen.
      */
-    private data class Fetched(
-        val messages: MessagesResult,
-        val missed: MutableList<MessageDb.() -> Unit>,
-        val changes: LocalChanges.Watch,
-    ) {
+    private data class Fetched(val messages: MessagesResult, val missed: Missed, val changes: LocalChanges.Watch) {
         /** The lowest ID the batch vouches for: 0 if it reached the first message, null if it's empty otherwise. */
         val low: Long? get() = if (messages.foundOldest) 0 else messages.messages.minOfOrNull { it.id }
     }
@@ -1152,23 +1196,43 @@ class MessageStore(
         }
     }
 
-    /** Makes a request, gathering what the events that come meanwhile do. On [confined]. */
+    /**
+     * Makes a request, gathering what the events that come meanwhile do. If a new event queue came meanwhile, some may be
+     * missing, so it asks again. On [confined].
+     */
     private suspend fun tracked(request: suspend () -> MessagesResult): Fetched {
-        touches.incrementAndGet()
-        val missed = ArrayList<MessageDb.() -> Unit>()
-        missedByFetch += missed
-        val changes = localChanges.watch()
-        try {
-            return Fetched(request(), missed, changes)
-        } catch (e: Throwable) {
-            missedByFetch.remove(missed)
+        while (true) {
+            touches.incrementAndGet()
+            val missed = Missed()
+            missedByFetch += missed
+            val changes = localChanges.watch()
+            val fetched = try {
+                Fetched(request(), missed, changes)
+            } catch (e: Throwable) {
+                missed.end()
+                changes.end()
+                throw e
+            }
+            if (missed.hasAll) return fetched
             changes.end()
-            throw e
         }
     }
 
-    /** Parses the answer off [confined], then hands it to [write] with the events to apply again after it, on [confined]. */
-    private suspend fun Fetched.parsed(selfUserId: Int, write: MessageDb.(List<StoredMessage>, List<MessageDb.() -> Unit>) -> Unit) {
+    /** By identity, as two without events are equal. */
+    private fun Missed.end() {
+        missedByFetch.removeAll { it === this }
+    }
+
+    /**
+     * Parses the answer off [confined], then hands it to [write] with the events to apply again after it, on [confined]. If it
+     * [goesOn], [Fetched.missed] keeps gathering them until [Missed.end]. Returns false, without having written anything, if a new
+     * event queue came meanwhile: then some events may be missing, and the server has to be asked again.
+     */
+    private suspend fun Fetched.parsed(
+        selfUserId: Int,
+        goesOn: Boolean = false,
+        write: MessageDb.(List<StoredMessage>, List<MessageDb.() -> Unit>) -> Unit,
+    ): Boolean {
         val parsed = try {
             withContext(parsing) { messages.messages.map { StoredMessage.from(it, selfUserId) } }
         } catch (e: Throwable) {
@@ -1177,13 +1241,30 @@ class MessageStore(
         }
         val missed = missed.toList()
         val rows = changes.over(parsed)
-        release()
+        release(goesOn)
+        if (!this.missed.hasAll) return false
         read(writes = true) { transaction { write(rows, missed) } }
+        return true
     }
 
-    private fun Fetched.release() {
+    /**
+     * Saves what [request] brings, such as the newest message of a topic older than the history, with the events that came
+     * meanwhile applied on top, so the lists have it, now and at the next start. Returns once they show it. On [confined].
+     */
+    suspend fun fetchSaved(selfUserId: Int, request: suspend () -> List<ApiMessage>): List<ApiMessage> {
+        while (true) {
+            val fetched = tracked { MessagesResult(request()) }
+            val isSaved = fetched.parsed(selfUserId) { rows, missed ->
+                upsert(rows)
+                missed.forEach { it() }
+            }
+            if (isSaved) return fetched.messages.messages
+        }
+    }
+
+    private fun Fetched.release(goesOn: Boolean = false) {
         touches.incrementAndGet() // it's saved from here on
-        missedByFetch.remove(missed)
+        if (!goesOn) missed.end()
         changes.end()
     }
 
@@ -1330,7 +1411,12 @@ class MessageStore(
     }
 
     /** What a fetch of a narrow brought, and the IDs where it showed every message of the narrow. */
-    class NarrowFetch(val result: MessagesResult, val proven: Span?)
+    class NarrowFetch(
+        val result: MessagesResult,
+        val proven: Span?,
+        /** Whether it proves less than the answer said: too many saved messages there didn't come, or events took some of it back. */
+        val isCut: Boolean = false,
+    )
 
     /**
      * Fetches messages of [narrow] for a feed and saves them, like a fetch of all messages:
@@ -1339,7 +1425,8 @@ class MessageStore(
      * the narrow current. A fetch of a whole channel that reached the newest
      * without messages from before you joined shows that every message from its lowest on
      * reached you. Saved messages of the narrow in that range that didn't come are fetched by
-     * ID: gone ones go, moved ones move. Returns once that's all saved. On [confined].
+     * ID: gone ones go, moved ones move. Only then does the span count, so that being interrupted leaves
+     * nothing stale in it. Returns once that's all saved. On [confined].
      */
     suspend fun fetchNarrow(
         api: ZulipApi,
@@ -1357,35 +1444,101 @@ class MessageStore(
         val result = fetched.messages
         val span = proven((anchor as? Anchor.At)?.messageId, includeAnchor, before, after, result, live)
         val key = NarrowKey.of(narrow)
-        fetched.parsed(selfUserId) { rows, missed ->
-            upsert(rows)
-            // The combined feed leaves out what's muted, so it proves nothing of the store.
+        val returned = result.messages.mapTo(HashSet()) { it.id }
+        // Where the answer says which messages the narrow has. The combined feed leaves out what's muted, so it says nothing of the store.
+        val answered = when {
+            narrow == Narrow.CombinedFeed -> null
+            result.foundNewest && (span != null || result.foundOldest) -> (span?.first ?: 0)..LIVE
+            else -> span?.let { it.first..it.last }
+        }
+        var stale = emptyList<Long>()
+        // An ID of the answer's page: in a channel you aren't in, "newest" may lie far above what it proves.
+        val page = minOf((anchor as? Anchor.At)?.messageId ?: result.anchor ?: LIVE, span?.last ?: LIVE)
+        var cut: LongRange? = null
+        var vouched: Span? = null
+
+        fun MessageDb.vouch(rows: List<StoredMessage>, missed: List<MessageDb.() -> Unit>) {
+            // Without every event since, the next fetch has to say.
+            if (!fetched.missed.hasAll) return missed.forEach { it() }
+            val checked = cut
+            if (checked != null && answered != null) {
+                // Not even what was trusted there, as it has messages the answer lacks.
+                val unchecked = Spans.of(Span(answered.first, answered.last)).remove(checked.first, checked.last)
+                updateSpans(key) { spans -> unchecked.list.fold(spans) { all, part -> all.markUnchecked(part.first, part.last) } }
+            }
+            val span = when {
+                span == null || checked == null -> span
+                else -> Spans.of(span).intersect(Spans.of(Span(checked.first, checked.last))).list.firstOrNull()
+            }
             if (span != null && narrow != Narrow.CombinedFeed) updateSpans(key) { it.add(span) }
-            noteLimit(key, result)
             // Those that didn't come there aren't ones you can see.
             if (narrow == Narrow.Starred && span != null) starredMissing = starredMissing.filterTo(HashSet()) { it !in span }
             // A protected channel needs the mark only where older messages were dropped.
-            val needsMark = narrow is Narrow.InChannel && (!isProtected || narrow.channelId in receivedState)
+            val needsMark =
+                narrow is Narrow.InChannel && receivedState[narrow.channelId].let { it != ASKING && (it != null || !isProtected) }
             if (narrow is Narrow.InChannel && needsMark && span != null && result.foundNewest && live) {
                 // Every message of the channel in the span came, and those that never reached you
                 // say so: every one after the newest of those reached you.
                 val notReceived = rows.filter { it.flags and MessageFlags.HISTORICAL != 0 }.maxOfOrNull { it.id }
                 setReceived(
                     narrow.channelId,
-                    notReceived?.let { it + 1 }
+                    notReceived?.let { maxOf(it + 1, span.first) }
                         ?: minOf(span.first, receivedState[narrow.channelId] ?: Long.MAX_VALUE),
                 )
             }
+            // Last, as they may take back what the answer showed: cut holes, or end what's known of the channel.
             missed.forEach { it() }
+            vouched = when {
+                span == null || narrow == Narrow.CombinedFeed -> span
+
+                else -> {
+                    val left = (spanState[key] ?: Spans.EMPTY).checked().intersect(Spans.of(span)).list
+                    left.lastOrNull { it.first <= page } ?: left.firstOrNull()
+                }
+            }
         }
-        if (span != null && narrow != Narrow.CombinedFeed) {
-            val returned = result.messages.mapTo(HashSet()) { it.id }
-            val highest = listOfNotNull(returned.maxOrNull(), (anchor as? Anchor.At)?.messageId).maxOrNull() ?: span.first
-            val stale = read { ids(RowFilter.of(narrow, selfUserId), span.first, minOf(span.last, highest), false, CHECK_LIMIT) }
-                .filter { it !in returned }
-            if (stale.isNotEmpty()) checkById(api, stale, selfUserId)
+        try {
+            var saved = emptyList<StoredMessage>()
+            val isSaved = fetched.parsed(selfUserId, goesOn = true) { rows, missed ->
+                saved = rows
+                upsert(rows)
+                noteLimit(key, result)
+                if (answered != null) {
+                    stale = ids(RowFilter.of(narrow, selfUserId), answered.first, answered.last, false, Int.MAX_VALUE)
+                        .filter { it !in returned && it !in fetched.missed.came }
+                    // Without a channel, the server leaves out most of those that never reached you.
+                    if (narrow is Narrow.SentBy || narrow == Narrow.Reactions) {
+                        stale = stale.chunked(500).flatMap { idsWithFlags(MessageFlags.HISTORICAL, false, it) }
+                    }
+                }
+                // Nobody waits for more than a request each way: what lies past the last ones checked isn't vouched for, and
+                // paging there fetches and checks it.
+                val (below, above) = stale.partition { it <= page }
+                val low = below.dropLast(ID_BATCH).lastOrNull()?.plus(1) ?: 0
+                val high = above.drop(ID_BATCH).firstOrNull()?.minus(1) ?: LIVE
+                if (low > 0 || high != LIVE) {
+                    cut = low..high
+                    stale = below.takeLast(ID_BATCH) + above.take(ID_BATCH)
+                }
+                if (stale.isEmpty()) vouch(rows, missed) else missed.forEach { it() }
+            }
+            if (!isSaved) return fetchNarrow(api, narrow, anchor, before, after, includeAnchor, realm)
+            if (stale.isNotEmpty()) {
+                checkById(api, stale, selfUserId)
+                val missed = fetched.missed.toList()
+                read(writes = true) { transaction { vouch(saved, missed) } }
+            }
+        } finally {
+            fetched.missed.end()
         }
-        NarrowFetch(result, span)
+        val left = vouched.takeIf { fetched.missed.hasAll }
+        val isCut = cut != null || left != span
+        val shown = if (!isCut) {
+            result
+        } else {
+            result.copy(foundOldest = result.foundOldest && left?.first == 0L, foundNewest = result.foundNewest && left?.last == span?.last)
+        }
+        NarrowFetch(shown, left, isCut)
     }
 
     /**
@@ -1395,8 +1548,12 @@ class MessageStore(
      * away what you could only read while in it, the messages from before you joined. A
      * channel whose history becomes readable to subscribers has messages nobody asked for yet. A
      * deleted channel takes its messages along; that is also what the server says of a private
-     * one you can no longer see. If you get that back, and its history is protected, the server
-     * still shows you what reached you before, which the store then lacks.
+     * one you can no longer see.
+     *
+     * While you aren't in a private channel, no event tells of changes to the messages that reached you there, and the server
+     * leaves them out of all your messages, so a fetch of those drops them. Once you're back, the store's history may lack
+     * them or have them as they were, so all of it is unchecked. That you were in one shows by its
+     * saved messages, or else the server has to say ([askAboutJoined]).
      *
      * [historyPublic] tells whether a channel's history was public to subscribers before the
      * event, or null if that isn't known.
@@ -1405,14 +1562,13 @@ class MessageStore(
         val effect: MessageDb.() -> Unit = when (event) {
             is Event.SubscriptionsRemoved -> {
                 val left = event.subscriptions.map { it.id to isPrivate(it.id) }
-                val protected = event.subscriptions.map { it.id }.filterTo(HashSet()) { historyPublic(it) == false }
                 (
                     {
                         val newest = newestId() ?: 0
                         markTopicListsStale(left.map { it.first })
                         changedTopics += left.map { it.first }
                         for ((channelId, private) in left) {
-                            if (channelId !in protected) setReceived(channelId, null)
+                            setReceived(channelId, null)
                             for (key in channelKeys(channelId)) {
                                 if (private) updateSpans(key) { Spans.EMPTY } else updateSpans(key) { it.close(newest) }
                             }
@@ -1433,10 +1589,26 @@ class MessageStore(
             is Event.SubscriptionsAdded -> {
                 // Events of its messages came only from now on, so what was fetched before may be stale.
                 val joined = event.subscriptions.map { it.id }
-                val open = event.subscriptions.filter { it.historyPublicToSubscribers }.map { it.id }
+                val private = event.subscriptions.filter { it.inviteOnly }.map { it.id }
+                if (private.isNotEmpty()) {
+                    hasJoined = true
+                    if (cameSinceJoined == null) cameSinceJoined = HashSet()
+                }
+                // Only as it's applied first: later, the channel's messages may be there because you joined.
+                var isBack: Boolean? = null
                 (
                     {
-                        for (channelId in open) setReceived(channelId, null)
+                        val isFirst = isBack == null
+                        val wasIn = isBack ?: private.any { hasReceivedFrom(it) }
+                        isBack = wasIn
+                        if (wasIn) uncheckHistory()
+                        for (channelId in joined) {
+                            if (isFirst) {
+                                setReceived(channelId, ASKING.takeIf { !wasIn && channelId in private })
+                            } else if (receivedState[channelId] != ASKING) {
+                                setReceived(channelId, null)
+                            }
+                        }
                         markTopicListsStale(joined)
                         changedTopics += joined
                         for (channelId in joined) for (key in channelKeys(channelId)) updateSpans(key) { it.markUnchecked(0, LIVE) }
@@ -1454,20 +1626,15 @@ class MessageStore(
             }
 
             is Event.ChannelsDeleted -> {
-                // Joining a public one again takes the mark away.
-                val open = event.channelIds.filterTo(HashSet()) { historyPublic(it) == true }
-                (
-                    {
-                        val next = (newestId() ?: 0) + 1
-                        for (channelId in event.channelIds) {
-                            setReceived(channelId, next.takeIf { channelId !in open })
-                            setTopicList(channelId, null)
-                            changedTopics += channelId
-                            for (key in channelKeys(channelId)) updateSpans(key) { Spans.EMPTY }
-                            delete(ids(RowFilter.InChannel(channelId), 0, LIVE, false, Int.MAX_VALUE))
-                        }
+                {
+                    for (channelId in event.channelIds) {
+                        setReceived(channelId, null)
+                        setTopicList(channelId, null)
+                        changedTopics += channelId
+                        for (key in channelKeys(channelId)) updateSpans(key) { Spans.EMPTY }
+                        delete(ids(RowFilter.InChannel(channelId), 0, LIVE, false, Int.MAX_VALUE))
                     }
-                    )
+                }
             }
 
             else -> return null
@@ -1475,28 +1642,100 @@ class MessageStore(
         return record(effect)
     }
 
+    /** Whether you joined a private channel since [askAboutJoined] last ran, or may have in an earlier run. Only on [confined]. */
+    private var hasJoined = true
+
+    /** The messages events brought since you joined the private channels to ask about, or null without any. Only on [confined]. */
+    private var cameSinceJoined: MutableSet<Long>? = null
+    private var asking: Job? = null
+
+    /**
+     * Asks the server whether messages of the private channels you just joined had reached you before, while you were in them
+     * earlier: then the saved history lacks them, as the server left them out while you weren't, and is unchecked. One request
+     * for each, only where nothing saved says it already. Until it's answered, the channel's [receivedFrom] is [ASKING], also
+     * over a restart. Where a request fails, the next call tries again. On [confined].
+     */
+    fun askAboutJoined(api: ZulipApi, selfUserId: Int) {
+        if (!hasJoined || asking?.isActive == true) return
+        hasJoined = false
+        asking = scope.launch(confined) {
+            try {
+                for (channelId in read { receivedState.filterValues { it == ASKING }.keys }) askAboutJoined(api, channelId, selfUserId)
+                if (!hasJoined) cameSinceJoined = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(e)
+                // The next call may come with the next event.
+                delay((e as? ZulipException)?.retryAfter ?: BUSY_PAUSE)
+                hasJoined = true
+            }
+        }
+    }
+
+    private suspend fun askAboutJoined(api: ZulipApi, channelId: Int, selfUserId: Int) {
+        val answer = try {
+            api.messages(Narrow.InChannel(channelId), selfUserId, Anchor.Newest, JOINED_PAGE, 0, onlyReceived = true)
+        } catch (e: ZulipException) {
+            // Refused, so nobody knows.
+            if (e.httpStatus !in 400..499 || e.httpStatus == 401 || e.httpStatus == 429 || e.retryAfter != null) throw e
+            null
+        }
+        // The answer may have messages sent since you joined whose events are still on their way.
+        delay(EVENTS_WAIT)
+        val came = cameSinceJoined.orEmpty()
+        val before = answer?.messages.orEmpty().filter { MessageFlag.HISTORICAL !in it.flags && it.id !in came }
+        val mayLack = answer == null || !answer.foundOldest || before.isNotEmpty()
+        val reached = before.maxOfOrNull { it.id } ?: 0
+        // Again after fetches that are out, as they may have been answered before you joined. The question is over the first time.
+        var isOpen: Boolean? = null
+        val effect: MessageDb.() -> Unit = {
+            val wasOpen = isOpen ?: (receivedState[channelId] == ASKING)
+            isOpen = wasOpen
+            if (wasOpen && mayLack) uncheckHistory(reached)
+            if (receivedState[channelId] == ASKING) setReceived(channelId, null)
+        }
+        record(effect)
+    }
+
+    /** Whether messages are saved that reached you in the channel, and weren't only read there. */
+    private fun MessageDb.hasReceivedFrom(channelId: Int) =
+        ids(RowFilter.InChannel(channelId), 0, LIVE, true, Int.MAX_VALUE).chunked(500).any {
+            idsWithFlags(MessageFlags.HISTORICAL, false, it).isNotEmpty()
+        }
+
     /** The keys of the channel's narrow and of its topics'. */
     private fun channelKeys(channelId: Int): List<String> =
         spanState.keys.filter { it == NarrowKey.channel(channelId) || it.startsWith("t$channelId:") }
 
     /**
      * Fetches saved messages by ID that may have changed unseen: what comes is saved, what
-     * doesn't is gone. Channel messages are asked within their channel, which also finds the
-     * ones from before you joined.
+     * doesn't is gone, unless it was saved in another channel meanwhile. Channel messages are asked within their channel, which
+     * also finds the ones from before you joined. One request after the other.
      */
     private suspend fun checkById(api: ZulipApi, ids: List<Long>, selfUserId: Int) {
         val rows = read { get(ids) }
         for ((channelId, inChannel) in rows.groupBy { (it.conversation as? Conversation.Topic)?.channelId }) {
             for (batch in inChannel.map { it.id }.chunked(ID_BATCH)) {
-                val fetched = tracked {
-                    MessagesResult(api.messages(batch, channelId?.let(Narrow::InChannel), selfUserId))
-                }
-                val found = fetched.messages.messages.mapTo(HashSet()) { it.id }
-                fetched.parsed(selfUserId) { found2, missed ->
-                    upsert(found2)
-                    delete(batch.filter { it !in found })
-                    missed.forEach { it() }
-                }
+                do {
+                    val fetched = tracked {
+                        val found = try {
+                            api.messages(batch, channelId?.let(Narrow::InChannel), selfUserId)
+                        } catch (e: ZulipException) {
+                            // A channel that's gone, or that you can't read any more.
+                            if (channelId == null || e.httpStatus != 400) throw e
+                            emptyList()
+                        }
+                        MessagesResult(found)
+                    }
+                    val found = fetched.messages.messages.mapTo(HashSet()) { it.id }
+                    val isSaved = fetched.parsed(selfUserId) { found2, missed ->
+                        upsert(found2)
+                        val left = get(batch.filter { it !in found })
+                        delete(left.filter { (it.conversation as? Conversation.Topic)?.channelId == channelId }.map { it.id })
+                        missed.forEach { it() }
+                    }
+                } while (!isSaved)
             }
         }
     }
@@ -1537,24 +1776,67 @@ class MessageStore(
 
     /**
      * Fetches the channel's list of topics and saves it, with what the events that came
-     * meanwhile did to it. Returns once [topicLists] has it, if loaded. On [confined]. Throws
-     * if the server can't be reached.
+     * meanwhile did to it. Saved messages newer than it says are then fetched by ID in the background: below the
+     * history, nothing else finds out that they're gone or moved. On [confined]. Throws if the server can't be reached.
      */
-    suspend fun fetchTopicList(api: ZulipApi, channelId: Int) {
-        val missed = ArrayList<MessageDb.() -> Unit>()
+    suspend fun fetchTopicList(api: ZulipApi, channelId: Int, selfUserId: Int) {
+        val missed = Missed()
         missedByFetch += missed
         val topics = try {
             api.topics(channelId)
         } finally {
-            missedByFetch.remove(missed)
+            missed.end()
         }
-        read(writes = true) {
+        val gone = read(writes = true) {
             transaction {
-                setTopicList(channelId, TopicList(topics.map { ListedTopic(it.name, it.maxId) }))
+                setTopicList(channelId, TopicList(topics.map { ListedTopic(it.name, it.maxId) }, isStale = !missed.hasAll))
                 changedTopics += channelId
                 missed.forEach { it() }
+                // Until the next fetch finds none, so that one is due if the check fails or the app ends.
+                newerThanListed(channelId).also { if (it.isNotEmpty()) markTopicListsStale(listOf(channelId)) }
             }
         }
+        this.gone += gone
+        checkGone(api, selfUserId)
+    }
+
+    /** Saved messages that a list of topics says aren't where they were. Only on [confined]. */
+    private val gone = LinkedHashSet<Long>()
+    private var checkingGone: Job? = null
+
+    /** Checks [gone] a batch at a time, with a pause between, as a topic renamed unseen may have any number of messages. */
+    private fun checkGone(api: ZulipApi, selfUserId: Int) {
+        if (gone.isEmpty() || checkingGone?.isActive == true) return
+        checkingGone = scope.launch(confined) {
+            while (true) {
+                val batch = gone.take(ID_BATCH).ifEmpty { break }
+                try {
+                    checkById(api, batch, selfUserId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val busy = (e as? ZulipException)?.takeIf { it.httpStatus == 429 || it.retryAfter != null }
+                    if (busy != null) {
+                        delay(busy.retryAfter ?: BUSY_PAUSE)
+                        continue
+                    }
+                    onError(e)
+                    gone.clear() // the lists are stale, and their next fetch finds them again
+                    break
+                }
+                gone -= batch.toSet()
+                delay(limits.delay)
+            }
+        }
+    }
+
+    /** The saved messages of the channel that its list of topics, just fetched, says aren't where they were. */
+    private fun MessageDb.newerThanListed(channelId: Int): List<Long> {
+        val listed =
+            topicList(channelId)?.topics.orEmpty().associate { MessageCodec.key(Conversation.Topic(channelId, it.name)) to it.maxId }
+        return newestByKey.entries.filter { (key, newest) ->
+            (newest.first.conversation as? Conversation.Topic)?.channelId == channelId && newest.first.id > (listed[key] ?: -1)
+        }.flatMap { (key, _) -> ids(RowFilter.InConversation(key), (listed[key] ?: -1) + 1, LIVE, false, Int.MAX_VALUE) }
     }
 
     /** A new message raises its topic in its channel's list. */
@@ -1726,30 +2008,32 @@ class MessageStore(
     private suspend fun fetchMovedIn(api: ZulipApi, holes: MoveHoles, selfUserId: Int) {
         val missing = synchronized(holes) { holes.missing.toList() }
         for (batch in missing.chunked(ID_BATCH)) {
-            val fetched = tracked { MessagesResult(api.messages(batch, Narrow.InChannel(holes.channelId), selfUserId)) }
-            val found = fetched.messages.messages.mapTo(HashSet()) { it.id }
-            fetched.parsed(selfUserId) { rows, missed ->
-                upsert(rows)
-                synchronized(holes) {
-                    for ((key, cut) in holes.cut) {
-                        // What didn't come isn't there for you: no message of yours lacks then. A narrow keeps its hole.
-                        val back = batch.filter { it in cut && (it in found || key == NarrowKey.ALL) }.sorted()
-                        // Only where it joins what's there, so a run of holes fills from either side.
-                        updateSpans(key) { spans ->
-                            var result = spans
-                            var left = back
-                            while (left.isNotEmpty()) {
-                                val (joins, rest) = left.partition { result.find(it - 1) != null || result.find(it + 1) != null }
-                                if (joins.isEmpty()) break
-                                result = joins.fold(result) { all, id -> all.add(Span(id, id)) }
-                                left = rest
+            do {
+                val fetched = tracked { MessagesResult(api.messages(batch, Narrow.InChannel(holes.channelId), selfUserId)) }
+                val found = fetched.messages.messages.mapTo(HashSet()) { it.id }
+                val isSaved = fetched.parsed(selfUserId) { rows, missed ->
+                    upsert(rows)
+                    synchronized(holes) {
+                        for ((key, cut) in holes.cut) {
+                            // What didn't come isn't there for you: no message of yours lacks then. A narrow keeps its hole.
+                            val back = batch.filter { it in cut && (it in found || key == NarrowKey.ALL) }.sorted()
+                            // Only where it joins what's there, so a run of holes fills from either side.
+                            updateSpans(key) { spans ->
+                                var result = spans
+                                var left = back
+                                while (left.isNotEmpty()) {
+                                    val (joins, rest) = left.partition { result.find(it - 1) != null || result.find(it + 1) != null }
+                                    if (joins.isEmpty()) break
+                                    result = joins.fold(result) { all, id -> all.add(Span(id, id)) }
+                                    left = rest
+                                }
+                                result
                             }
-                            result
                         }
                     }
+                    missed.forEach { it() }
                 }
-                missed.forEach { it() }
-            }
+            } while (!isSaved)
         }
         // Every message the mark vouched for is saved now, or isn't one you can read.
         val (before, raised) = synchronized(holes) { holes.receivedBefore to holes.receivedRaisedTo }
@@ -1790,6 +2074,18 @@ class MessageStore(
 
     /** The saved message [id], or null if it isn't saved. */
     suspend fun message(id: Long): StoredMessage? = read { get(listOf(id)).firstOrNull() }
+
+    /**
+     * The same, but null too if it may have changed unseen. Those below the history are only as they were when they were saved, or
+     * at the last gap, unless a fetch of their conversation or channel vouches for them.
+     */
+    suspend fun currentMessage(id: Long): StoredMessage? = read {
+        get(listOf(id)).firstOrNull()?.takeIf { row ->
+            val channel = (row.conversation as? Conversation.Topic)?.let { NarrowKey.channel(it.channelId) }
+            val all = NarrowKey.ALL.takeIf { row.flags and MessageFlags.HISTORICAL == 0 }
+            listOfNotNull(all, MessageCodec.key(row.conversation), channel).any { spanState[it]?.find(id)?.checked == true }
+        }
+    }
 
     /** Who sent those of these messages that are saved. */
     suspend fun senders(ids: Collection<Long>): Map<Long, Int> = read {
@@ -1915,8 +2211,17 @@ class MessageStore(
         /** The server takes more, but the IDs have to fit in a URL. */
         const val ID_BATCH = 200
 
-        /** At most this many saved messages of a fetched range are checked by ID. */
-        const val CHECK_LIMIT = 1000
+        /** As [receivedFrom] of a channel: whether messages reached you there before you joined is still to be asked. */
+        const val ASKING = LIVE
+
+        /** How many messages [askAboutJoined] asks for: enough to tell older ones from a few sent since. */
+        const val JOINED_PAGE = 10
+
+        /** How long the events of messages an answer has may take to come. */
+        val EVENTS_WAIT = 2.seconds
+
+        /** The pause when the server is busy and doesn't say for how long. */
+        val BUSY_PAUSE = 30.seconds
 
         /** How many conversations opened lately are remembered. */
         const val OPENED_KEPT = 20

@@ -48,6 +48,7 @@ import dev.ondt.zulix.core.store.SavedQueue
 import dev.ondt.zulix.core.store.SavedQueues
 import dev.ondt.zulix.core.store.ShownTopics
 import dev.ondt.zulix.core.store.StoreException
+import dev.ondt.zulix.core.store.StoredMessage
 import dev.ondt.zulix.core.store.TopicList
 import dev.ondt.zulix.core.store.topicsInHistory
 import dev.ondt.zulix.core.widget.LocalSubmessage
@@ -978,7 +979,6 @@ class ZulipSession(
         }
         featureLevel = snapshot.featureLevel
         val shown = _state.value
-        val before = shown?.channels?.keys
         if (shown != null) wasShown = true
         // What you changed that the server didn't know of yet when it made this stays as you left it.
         val told = RealmState.from(snapshot)
@@ -1039,6 +1039,7 @@ class ZulipSession(
         store.restart()
         // Before any event of this queue, which may change flags again.
         store.reconcile(state.unreads.ids, state.oldUnreadsMissing, state.starred, state.unreads.mentions)
+        store.reconcileDirect(told.recentDirect)
         takeUp(saved)
         waiting.onState()
         waiting.connected(isReconnected = true)
@@ -1055,12 +1056,12 @@ class ZulipSession(
         }
         if (isFirst && draining.isEmpty()) {
             missedEvents = true
-            store.markGap(inAllAlong(subscribedBefore))
+            store.markGap()
         }
         if (lostQueue) {
             lostQueue = false
             missedEvents = true
-            store.markGap(inAllAlong(before))
+            store.markGap()
         }
         val timeout = snapshot.idleQueueTimeoutSeconds ?: DEFAULT_QUEUE_TIMEOUT_SECONDS
         return Queue(snapshot.queueId, snapshot.lastEventId, snapshot.longPollTimeoutSeconds.seconds, timeout, heardAt = now()).also {
@@ -1097,11 +1098,8 @@ class ZulipSession(
     /** Messages sent before the queue in use was made, which it may bring no event for. */
     private val sentBefore = HashSet<Long>()
 
-    /** The channels you were in when the queues being drained were saved. */
+    /** The channels you were in as of what's applied of the first of [draining]. */
     private var subscribedBefore: Set<Int>? = null
-
-    /** Of the channels you were in [before], those you're in now, or null if that isn't known. */
-    private fun inAllAlong(before: Set<Int>?): Set<Int>? = before?.intersect(_state.value?.channels?.keys.orEmpty())
 
     /** What a queue of an earlier run held: its events, or null if it's gone. */
     private class Drained(val queue: SavedQueue, val events: List<JsonObject>?, val exists: Boolean)
@@ -1155,13 +1153,17 @@ class ZulipSession(
             val count = applied.incrementAndGet()
             tasks.update(Task.CatchingUp(changes, count)) { it is Task.CatchingUp && it.changes == changes && it.applied < count }
         }
+        // Those you were in as of each event, as far as that's known.
+        var channels = subscribedBefore ?: state.channels.keys.toSet()
         for (old in drained) {
             if (old.events == null) {
                 missedEvents = true
-                store.markGap(inAllAlong(subscribedBefore))
+                store.markGap()
+                channels = state.channels.keys.toSet()
             } else {
-                for (json in old.events) {
-                    val event = waiting.hear(Event.parse(ZulipJson, json), isDrained = true)
+                val heard = old.events.map { Heard(it, Event.parse(ZulipJson, it)) }
+                for (one in heard) {
+                    val event = waiting.hear(one.event, isDrained = true)
                     if (event == null) {
                         counted()
                         continue
@@ -1170,9 +1172,18 @@ class ZulipSession(
                     // To a queue made without the archived_channels capability, an archived channel was deleted.
                     val isGone = event !is Event.ChannelsDeleted || event.channelIds.none { state.channel(it) != null }
                     // The state is newer than the event, so what the channel was before isn't known.
-                    if (isGone) store.onChannels(event, { state.channels[it]?.isPrivate == true }) { null }
+                    // One that nothing is known of any more was private.
+                    if (isGone) store.onChannels(event, { state.channel(it)?.isPrivate != false }) { null }
+                    when (event) {
+                        is Event.SubscriptionsAdded -> channels = channels + event.subscriptions.map { it.id }
+                        is Event.SubscriptionsRemoved -> channels = channels - event.subscriptions.map { it.id }.toSet()
+                        is Event.UpdateMessage -> event.flagsLeft(channels).forEach { store.onDrainedEvent(it, state.selfUserId, state) }
+                        else -> Unit
+                    }
                     (event as? Event.UpdateMessage)?.topicMove(state.selfUserId)?.let(onTopicMoved)
                 }
+                val unsure = messagesInDoubt(heard)
+                if (unsure.isNotEmpty()) correct { fetchByIds(unsure, state.selfUserId) }
             }
         }
         // Windows go by what the store knows once nothing is left to drain, so it takes all this in first.
@@ -1192,8 +1203,8 @@ class ZulipSession(
 
     /** Returns whether it's saved. Without, the server has events the next start can't ask for again, which it notices. */
     private suspend fun saveQueues(news: Map<Long, String> = emptyMap(), after: Long? = queue?.lastEventId): Boolean {
-        // Until the server answered, the state is one saved a little earlier than the queues.
-        val subscribed = if (isRegistered) _state.value?.channels?.keys?.toSet() else subscribedBefore
+        // Until the server answered, the state is one saved a little earlier than the queues. With queues to drain, theirs count.
+        val subscribed = if (isRegistered && draining.isEmpty()) _state.value?.channels?.keys?.toSet() else subscribedBefore
         return try {
             store.saveQueues(SavedQueues(featureLevel, queue?.saved(), draining, subscribed, isTakingIn), news, after)
             true
@@ -1264,6 +1275,7 @@ class ZulipSession(
             startedOverAt = now()
             // In the same write as the events, so that no later start goes on from them.
             queue = null
+            if (draining.isEmpty()) subscribedBefore = _state.value?.channels?.keys?.toSet()
             draining = draining + next.saved()
             saveQueues()
             return
@@ -1472,6 +1484,45 @@ class ZulipSession(
         }
         // Then messages may be missing or wrong too.
         if (differences.keys.any { it in OF_MESSAGES }) recoverStore()
+        // Half a day, as one daily download may take less time than the one before, but not at each of several in a row.
+        val lastRecheck = recheckedFrom
+        if (lastRecheck == null || now() - lastRecheck !in 0..<REFRESH_AFTER.inWholeMilliseconds / 2) {
+            recheckedFrom = now()
+            rechecked.clear()
+        }
+    }
+
+    // endregion
+
+    // region What no event tells
+
+    /** Since when views of channels are asked about again, or null before the first [finishRefresh]. */
+    private var recheckedFrom: Long? = null
+    private val rechecked = HashSet<Narrow>()
+
+    /**
+     * Whether a window opening on [narrow] should ask the server about what it shows from the store: once after each daily
+     * download, in channels whose history is public, as messages may have come there without an event ([MessageStore]). On [confined].
+     */
+    internal fun isRecheckDue(narrow: Narrow): Boolean {
+        val channelId = when (narrow) {
+            is Narrow.InChannel -> narrow.channelId
+            is Narrow.InConversation -> (narrow.conversation as? Conversation.Topic)?.channelId
+            else -> null
+        }
+        return recheckedFrom != null && _state.value?.channels?.get(channelId)?.historyPublicToSubscribers == true && rechecked.add(narrow)
+    }
+
+    /**
+     * A saved message as it is now, or null if it isn't saved, or may have changed unseen and the server can be asked instead.
+     */
+    suspend fun savedMessage(id: Long): StoredMessage? {
+        if (_status.value != ConnectionStatus.LIVE) return store.message(id)
+        if (!isStoreCurrent) return null
+        return store.currentMessage(id)?.takeIf { saved ->
+            val topic = saved.conversation as? Conversation.Topic
+            topic == null || _state.value?.channels?.containsKey(topic.channelId) == true
+        }
     }
 
     // endregion
@@ -1564,7 +1615,8 @@ class ZulipSession(
         missedEvents = true
         store.restart()
         store.reconcile(state.unreads.ids, state.oldUnreadsMissing, state.starred, state.unreads.mentions)
-        store.markGap(state.channels.keys.toSet())
+        store.markGap()
+        probed.clear()
         store.forgetMissedWrites()
         saveQueues()
     }
@@ -1843,6 +1895,7 @@ class ZulipSession(
         val self = _state.value?.selfUserId ?: return
         // Moved messages a failed request left out, again.
         store.fetchMovedIn(api, self)
+        store.askAboutJoined(api, self)
         if (store.isCaughtUp && uncertainDirect.isEmpty() && sentBefore.isEmpty() && unknownNewestDirect().isEmpty()) {
             store.continueInBackground(api, self)
             return
@@ -1910,9 +1963,7 @@ class ZulipSession(
     private suspend fun fetchByIds(ids: Collection<Long>, self: Int): Set<Long> {
         val found = HashSet<Long>()
         for (batch in ids.chunked(ID_BATCH_SIZE)) {
-            val messages = api.messages(batch)
-            store.saveFetched(messages, self)
-            messages.mapTo(found) { it.id }
+            store.fetchSaved(self) { api.messages(batch) }.mapTo(found) { it.id }
         }
         return found
     }
@@ -1969,7 +2020,7 @@ class ZulipSession(
                 val ids = batch.map { it.value }
                 val messages = try {
                     // Narrowed to the channel, so that messages sent while you weren't in it come too.
-                    api.messages(ids, Narrow.InChannel(channelId))
+                    store.fetchSaved(self) { api.messages(ids, Narrow.InChannel(channelId)) }
                 } catch (e: CancellationException) {
                     askedPreviews -= ids.toSet()
                     throw e
@@ -1987,7 +2038,6 @@ class ZulipSession(
                     askedPreviews -= ids.toSet()
                     continue
                 }
-                store.saveFetched(messages, self)
                 val byId = messages.associateBy { it.id }
                 for ((topic, id) in batch) if (byId[id]?.conversation(self) != topic) unfound[topic] = id
             }
@@ -2003,7 +2053,7 @@ class ZulipSession(
     /** For a topic whose newest message by the topic list, [unreadable], didn't come: the newest one you can read. */
     private suspend fun findTopicNewest(topic: Conversation.Topic, unreadable: Long, self: Int) {
         val newest = try {
-            api.messages(Narrow.InConversation(topic), self, Anchor.Newest, 1, 0).messages.maxByOrNull { it.id }
+            store.fetchSaved(self) { api.messages(Narrow.InConversation(topic), self, Anchor.Newest, 1, 0).messages }.maxByOrNull { it.id }
         } catch (e: CancellationException) {
             askedPreviews -= unreadable
             throw e
@@ -2018,13 +2068,12 @@ class ZulipSession(
             return
         }
         debugLog("Topic previews: $topic: message $unreadable isn't there for you, the newest that is is ${newest.id}")
-        store.saveFetched(listOf(newest), self)
         _topicPreviews.update { it + (unreadable to newest.id) }
     }
 
     private suspend fun findNewest(conversation: Conversation.Direct, self: Int) {
-        val newest = api.messages(Narrow.InConversation(conversation), self, Anchor.Newest, 1, 0).messages.maxByOrNull { it.id }
-        if (newest != null) store.saveFetched(listOf(newest), self)
+        val newest = store.fetchSaved(self) { api.messages(Narrow.InConversation(conversation), self, Anchor.Newest, 1, 0).messages }
+            .maxByOrNull { it.id }
         uncertainDirect -= conversation
         val saved = store.newest.value?.get(conversation)?.id
         changeState { state ->
@@ -2135,13 +2184,7 @@ class ZulipSession(
         }
         windows.toList().forEach { it.onEvent(event, seq) }
         edits.onEvent(event)
-        if (event is Event.UpdateMessage && before.leaves(event)) {
-            // As if the events had come that the server doesn't send for this.
-            for (flag in FLAGS_LEFT_BEHIND) {
-                val op = if (flag == MessageFlag.READ) "add" else "remove"
-                apply(Event.UpdateFlags(op, flag, event.messageIds), after, after)
-            }
-        }
+        if (event is Event.UpdateMessage) event.flagsLeft(before.channels.keys).forEach { apply(it, after, after) }
     }
 
     // region Ready to open
@@ -2552,7 +2595,7 @@ class ZulipSession(
             if (isTopicListFresh(channelId)) return@withContext null
             topicListFetches[channelId]?.takeIf { it.isActive } ?: scope.async(confined) {
                 try {
-                    store.fetchTopicList(api, channelId)
+                    store.fetchTopicList(api, channelId, state.filterNotNull().first().selfUserId)
                     freshTopicLists += channelId
                     Result.success(Unit)
                 } catch (e: CancellationException) {
@@ -3586,9 +3629,6 @@ class ZulipSession(
 
         /** How far apart the state is saved while the app is on screen, at least. */
         val SAVE_PACE = 2.minutes
-
-        /** What the server has of messages only for those they reached. */
-        val FLAGS_LEFT_BEHIND = listOf(MessageFlag.READ, MessageFlag.STARRED, MessageFlag.COLLAPSED) + MessageFlag.MENTIONS
 
         /** After how many events in the journal the state is saved, so that a start doesn't have many to apply. */
         const val JOURNAL_SAVES = 500

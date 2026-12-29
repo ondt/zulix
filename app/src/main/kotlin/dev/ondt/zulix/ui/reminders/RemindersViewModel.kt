@@ -70,8 +70,8 @@ class RemindersViewModel @Inject constructor(shown: ShownLogin) : ViewModel() {
         }
     }.distinctUntilChanged()
 
-    private suspend fun savedPlace(messageId: Long): Conversation? = try {
-        session.store.message(messageId)?.conversation
+    private suspend fun savedPlace(messageId: Long, isCurrent: Boolean = false): Conversation? = try {
+        (if (isCurrent) session.savedMessage(messageId) else session.store.message(messageId))?.conversation
     } catch (_: IOException) {
         null // the saved messages can't be read
     }
@@ -95,7 +95,7 @@ class RemindersViewModel @Inject constructor(shown: ShownLogin) : ViewModel() {
         viewModelScope.launch {
             _effects.send(
                 try {
-                    val place = savedPlace(id) ?: askForPlace(id) ?: shown.conversation
+                    val place = savedPlace(id, isCurrent = true) ?: askForPlace(id) ?: shown.conversation
                     if (place == null) ReminderEffect.MessageGone else ReminderEffect.Open(place, id)
                 } catch (e: ZulipException) {
                     // A login that ended shows by itself, and too many requests say nothing about the message.
