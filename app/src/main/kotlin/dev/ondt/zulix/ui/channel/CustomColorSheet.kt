@@ -1,5 +1,6 @@
 package dev.ondt.zulix.ui.channel
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -32,8 +33,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -168,6 +171,7 @@ private fun Previews(channel: Channel, color: PickedColor) {
 @Composable
 private fun Preview(channel: Channel, color: PickedColor, scheme: ColorScheme, title: String, modifier: Modifier) = ZulixTheme(scheme) {
     val shape = MaterialTheme.shapes.large
+    val icon = ZulixTheme.colors.channelIconNow(color.color)
     Column(
         // The sheet may have the same color.
         modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).clip(shape)
@@ -180,7 +184,7 @@ private fun Preview(channel: Channel, color: PickedColor, scheme: ColorScheme, t
             AppIcon(
                 channelSymbol(channel.isPrivate, channel.isWebPublic, channel.isArchived),
                 size = 20.dp,
-                tint = ZulixTheme.colors.channelIconNow(color.color),
+                tint = icon,
             )
             Text(
                 channel.name,
@@ -190,8 +194,28 @@ private fun Preview(channel: Channel, color: PickedColor, scheme: ColorScheme, t
                 style = MaterialTheme.typography.bodyLarge,
             )
         }
+        val notice = if (scheme == ColorScheme.DARK) R.string.color_lightened else R.string.color_darkened
+        AdjustedNotice(stringResource(notice), color.lab.differenceTo(Oklch.lab(icon)) >= VISIBLE_DIFFERENCE)
     }
 }
+
+/** Always has its room, so that nothing moves in a drag. TalkBack reads it as part of the preview, but doesn't announce it. */
+@Composable
+private fun AdjustedNotice(text: String, isShown: Boolean) {
+    val alpha by animateFloatAsState(if (isShown) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
+    Text(
+        text,
+        Modifier.graphicsLayer { this.alpha = alpha }.then(if (isShown) Modifier else Modifier.clearAndSetSemantics {}),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/**
+ * In OKLab. Two areas beside each other look different from about 0.02 on. An icon has thin lines and the color it's compared with is
+ * further away, so it takes twice that.
+ */
+private const val VISIBLE_DIFFERENCE = 0.04f
 
 /** Shows the hex code, and leads to where it's typed. */
 @Composable

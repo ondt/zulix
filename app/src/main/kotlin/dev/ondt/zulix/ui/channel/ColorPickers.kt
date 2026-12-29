@@ -50,12 +50,11 @@ private fun saturationAxis(color: PickedColor): ColorAxis {
     }
 }
 
-/** From [lowest] to [highest], as nearly black and nearly white have no color to choose. */
 @Composable
 private fun lightnessAxis(
     color: PickedColor,
-    lowest: Float = LOWEST,
-    highest: Float = HIGHEST,
+    lowest: Float = 0f,
+    highest: Float = 1f,
     change: (Float) -> Unit = { color.change(lightness = it) },
 ): ColorAxis {
     val name = stringResource(R.string.color_lightness)
@@ -72,14 +71,11 @@ private fun lightnessAxis(
 /** The handle of a slider is 6 dp higher than its track, so this looks like 16 dp above it. */
 private val PartsGap = 18.dp
 
-private const val LOWEST = 0.35f
-private const val HIGHEST = 0.95f
-
 /** A line of all hues stays colorful, also while the chosen color is nearly gray, black or white. */
 private fun hueColor(color: PickedColor, at: Float) =
     quickColor(color.lightness.coerceIn(0.72f, 0.8f), color.saturation.coerceIn(0.7f, 0.9f), at * 360)
 
-private fun lightnessColor(color: PickedColor, at: Float) = quickColor(LOWEST + at * (HIGHEST - LOWEST), color.saturation, color.hue)
+private fun lightnessColor(color: PickedColor, at: Float) = quickColor(at, color.saturation, color.hue)
 
 /** Hue from left to right, light to dark from top to bottom, and the strength of all of them below. */
 @Composable
@@ -138,18 +134,21 @@ internal fun SlidersPicker(color: PickedColor) = Column(verticalArrangement = Ar
     ColorSlider(lightnessAxis(color), { lightnessColor(color, it) })
 }
 
-/** All that sRGB has of one hue, in its real shape: grays at the left, the strongest at the tip. Below it the hue, which changes the shape. */
+/**
+ * All that sRGB has of one hue, in its real shape: grays at the left from white down to black, the strongest at the tip. Below it the hue,
+ * which changes the shape.
+ */
 @Composable
 internal fun SlicePicker(color: PickedColor) = Column(verticalArrangement = Arrangement.spacedBy(PartsGap)) {
-    val axes = listOf(saturationAxis(color), lightnessAxis(color, highest = 1f))
+    val axes = listOf(saturationAxis(color), lightnessAxis(color))
     val corner = with(LocalDensity.current) { ShapeCorner.toPx() }
     ColorField(color, 280.dp, axes, { size ->
         val hue = color.hue
         // Chroma to the right, lightness up.
         val points = List(SLICE_POINTS) {
-            val lightness = LOWEST + it / (SLICE_POINTS - 1f) * (1 - LOWEST)
+            val lightness = it / (SLICE_POINTS - 1f)
             Offset(SrgbLimits.max(lightness, hue), -lightness)
-        } + Offset(0f, -LOWEST)
+        }
         val outline = RoundOutline(points, size, corner, keepsRatio = false)
         val fit = outline.fit
         val start = fit.point(Offset.Zero)
@@ -161,10 +160,18 @@ internal fun SlicePicker(color: PickedColor) = Column(verticalArrangement = Arra
             )
             override val edge = outline.path
 
-            override fun place(color: PickedColor) = outline.place(Offset(color.chroma, -color.lightness.coerceAtLeast(LOWEST)))
+            override fun place(color: PickedColor) = outline.place(Offset(color.chroma, -color.lightness))
 
-            override fun pick(color: PickedColor, at: Offset) =
-                fit.point(at).let { color.moveTo((-it.y).coerceIn(LOWEST, 1f), it.x, color.hue) }
+            override fun pick(color: PickedColor, at: Offset) {
+                val point = fit.point(at)
+                // The round corners cut off white and black themselves, so the edges of the area give them.
+                val lightness = when {
+                    at.y <= 0f -> 1f
+                    at.y >= size.height -> 0f
+                    else -> (-point.y).coerceIn(0f, 1f)
+                }
+                color.moveTo(lightness, point.x, color.hue)
+            }
         }
     })
     ColorSlider(hueAxis(color), { hueColor(color, it) })
@@ -188,13 +195,19 @@ internal fun PlanePicker(color: PickedColor, others: List<OtherChannel>) = Colum
         color,
         280.dp,
         axes,
-        { size -> PlanePlan(color.lightness.coerceIn(0.15f, 0.985f), size, corner) },
+        { size -> PlanePlan(color.lightness, size, corner) },
         onColors = { plan -> drawSimilar(plan as PlanePlan, color, others, icons) },
     )
     ColorSlider(lightnessAxis(color), { lightnessColor(color, it) })
 }
 
-private class PlanePlan(val lightness: Float, size: Size, corner: Float) : FieldPlan {
+/**
+ * Towards black and white the shape shrinks to a point, but hardly changes otherwise. So from [DARKEST_SHAPE] down and from [LIGHTEST_SHAPE]
+ * up it's always the one of that lightness, filled with the colors that the [real] one has at the same hue and saturation.
+ */
+private class PlanePlan(real: Float, size: Size, corner: Float) : FieldPlan {
+    /** The one that the shape and all places in it belong to. */
+    val lightness = real.coerceIn(DARKEST_SHAPE, LIGHTEST_SHAPE)
     val outline: RoundOutline
     private val fit get() = outline.fit
     override val edge get() = outline.path
@@ -209,7 +222,14 @@ private class PlanePlan(val lightness: Float, size: Size, corner: Float) : Field
         }
         outline = RoundOutline(points, size, corner, keepsRatio = true)
         val start = fit.point(Offset.Zero)
-        gradient = OklabGradient.Cut(Lab(lightness, start.x, -start.y), Lab(0f, 1 / fit.scaleX, 0f), Lab(0f, 0f, -1 / fit.scaleX))
+        // How much smaller the real shape is.
+        val part = when {
+            real < lightness -> real / lightness
+            real > lightness -> (1 - real) / (1 - lightness)
+            else -> 1f
+        }
+        val step = part / fit.scaleX
+        gradient = OklabGradient.Cut(Lab(real, start.x * part, -start.y * part), Lab(0f, step, 0f), Lab(0f, 0f, -step))
     }
 
     /** Of another color, whose lightness may differ. What isn't there at this one is at the edge, [inset] inside of it. */
@@ -219,16 +239,20 @@ private class PlanePlan(val lightness: Float, size: Size, corner: Float) : Field
         return fit.place(Offset(lab.a * part, -lab.b * part))
     }
 
-    override fun place(color: PickedColor) =
-        outline.place(Offset(color.chroma * cos(color.hue.radians), -color.chroma * sin(color.hue.radians)))
+    override fun place(color: PickedColor): Offset {
+        val chroma = if (color.lightness == lightness) color.chroma else Oklch.chroma(lightness, color.hue, color.saturation)
+        return outline.place(Offset(chroma * cos(color.hue.radians), -chroma * sin(color.hue.radians)))
+    }
 
     override fun pick(color: PickedColor, at: Offset) {
-        val lab = fit.point(at).let { Lab(color.lightness, it.x, -it.y) }
-        color.moveTo(color.lightness, lab.chroma, lab.hue)
+        val lab = fit.point(at).let { Lab(lightness, it.x, -it.y) }
+        color.moveTo(color.lightness, lab.chroma, lab.hue, chromaAt = lightness)
     }
 }
 
 private const val PLANE_POINTS = 180
+private const val DARKEST_SHAPE = 0.15f
+private const val LIGHTEST_SHAPE = 0.985f
 
 /** How far from a corner of a shape its bend begins, half of it for each average. */
 private val ShapeCorner = 18.dp
@@ -238,7 +262,7 @@ private fun DrawScope.drawSimilar(plan: PlanePlan, color: PickedColor, others: L
     val ink = if (plan.lightness > 0.565f) Color.Black else Color.White
     val nearest = others.minByOrNull { color.lab.differenceTo(it.lab) } ?: return
 
-    fun away(other: OtherChannel) = if (other === nearest) 0f else abs(other.lab.lightness - plan.lightness)
+    fun away(other: OtherChannel) = if (other === nearest) 0f else abs(other.lab.lightness - color.lightness)
     val drawn = mutableListOf<Offset>()
     for (other in others.sortedBy(::away)) {
         if (away(other) > MARK_REACH) break

@@ -44,12 +44,15 @@ internal class PickedColor private constructor(hue: Float, saturation: Float, li
         this.lightness = lightness
     }
 
-    /** By its place in OKLCH. Where sRGB has less [chroma], it gets that. */
-    fun moveTo(lightness: Float, chroma: Float, hue: Float) {
-        val inside = chroma.coerceIn(0f, Oklch.maxChroma(lightness, hue))
+    /**
+     * By its place in OKLCH. Where sRGB has less [chroma], it gets that. Nearly black and nearly white ones have too little of it to tell
+     * them apart, so it may be the one that the same saturation has at another lightness, [chromaAt].
+     */
+    fun moveTo(lightness: Float, chroma: Float, hue: Float, chromaAt: Float = lightness) {
+        val inside = chroma.coerceIn(0f, Oklch.maxChroma(chromaAt, hue))
         val isGray = inside < GRAY
         // White and black have no saturation, and grays no hue. They keep what was there.
-        val saturation = if (lightness < 0.01f || lightness > 0.99f) saturation else Oklch.saturation(lightness, hue, inside)
+        val saturation = if (chromaAt < 0.01f || chromaAt > 0.99f) saturation else Oklch.saturation(chromaAt, hue, inside)
         change(if (isGray) this.hue else hue, saturation, lightness)
     }
 

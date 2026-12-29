@@ -169,9 +169,12 @@ internal object Oklch {
         val l = cube(lightness + 0.39633778f * a + 0.21580376f * b)
         val m = cube(lightness - 0.105561346f * a - 0.06385417f * b)
         val s = cube(lightness - 0.08948418f * a - 1.2914855f * b)
-        return (4.0767417f * l - 3.3077116f * m + 0.23096994f * s) in SRGB &&
-            (-1.268438f * l + 2.6097574f * m - 0.34131938f * s) in SRGB &&
-            (-0.0041960863f * l - 0.7034186f * m + 1.7076147f * s) in SRGB
+        // Relative to nearly black ones, or they'd get far more chroma than sRGB has.
+        val lowest = -min(ROOM, cube(lightness) * 0.01f)
+        val highest = 1 + ROOM
+        return (4.0767417f * l - 3.3077116f * m + 0.23096994f * s) in lowest..highest &&
+            (-1.268438f * l + 2.6097574f * m - 0.34131938f * s) in lowest..highest &&
+            (-0.0041960863f * l - 0.7034186f * m + 1.7076147f * s) in lowest..highest
     }
 
     private fun cube(value: Float) = value * value * value
@@ -187,8 +190,8 @@ internal object Oklch {
         (encoded * 255 + 0.5f).toInt().toByte()
     }
 
-    /** Linear light. The room beside it is less than a step of the darkest colors. */
-    private val SRGB = -0.0001f..1.0001f
+    /** How far linear light may be outside of sRGB: less than a step of the darkest colors. */
+    private const val ROOM = 0.0001f
 
     /** Halves the way often enough for a ten-thousandth of chroma. */
     private const val CHROMA_STEPS = 12

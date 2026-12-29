@@ -1102,6 +1102,8 @@
     <string name="color_hex_wrong">Enter 6 hexadecimal digits</string>
     <string name="color_preview_dark">Dark theme</string>
     <string name="color_preview_light">Light theme</string>
+    <string name="color_lightened">Lightened for contrast</string>
+    <string name="color_darkened">Darkened for contrast</string>
     <string name="channel_change_color">Change color</string>
     <!-- Read aloud, one for each color to choose from, in their order -->
     <string-array name="channel_color_names">
