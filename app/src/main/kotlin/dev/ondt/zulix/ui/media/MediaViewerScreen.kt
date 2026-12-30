@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,8 +88,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.Image
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
+import coil3.compose.asPainter
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import dev.ondt.zulix.R
@@ -148,7 +151,8 @@ import kotlin.math.roundToInt
  * While it plays, the bars hide by themselves.
  *
  * The [Filmstrip] moves with the pages, and moved by itself it goes through them fast: only the small picture of the item in its
- * middle shows then ([ScrubbedPicture]), and the page with the full one takes over where it stops.
+ * middle shows then ([ScrubbedPicture]), and the page with the full one takes over where it stops. Held still under the finger, it
+ * shows the full one too ([FullPictures]).
  *
  * Opened from a picture in a message, it grows out of it ([LocalEntryMorph]): the picture moves
  * and resizes between its place in the message and its place here while the black around it and
@@ -243,7 +247,9 @@ fun MediaViewerScreen(
     val pictures = remember { mutableStateMapOf<String, MemoryCache.Key>() }
     // Pages with something to see on them.
     val ready = remember { mutableStateMapOf<String, Unit>() }
-    // The item the filmstrip has stopped at, whose small picture stays over its page until there's something to see on that.
+    // And those that show their full picture.
+    val complete = remember { mutableStateMapOf<String, Unit>() }
+    // The item the filmstrip has stopped at, whose picture stays over its page until that shows as much.
     var arrived by remember { mutableStateOf<String?>(null) }
     // For the top bar, which would recompose in each frame of a pinch if it read the zoom itself.
     val isZoomed by remember(currentKey) { derivedStateOf { (currentKey?.let(zooms::get)?.scale ?: Zoom.MIN) > Zoom.MIN } }
@@ -288,6 +294,33 @@ fun MediaViewerScreen(
         remember(imageLoader, stripSide) {
             StripPictures(platformContext, imageLoader, StripCopies.get(platformContext), viewModel.owner.account, stripSide)
         }
+    val fullPictures = remember(imageLoader) { FullPictures(platformContext, imageLoader) }
+    val fullUrl = { shown: ViewerMedia -> absolute(shown.source ?: shown.url) }
+    val isPageReady = { key: String ->
+        key in ready && (key in complete || indexes[key]?.let { fullPictures.has(fullUrl(media[it])) } != true)
+    }
+    // The room of a page between the bars, which are always there while the filmstrip is moved.
+    var room by remember { mutableStateOf(IntSize.Zero) }
+    // The item the filmstrip has rested at under the finger. Its full picture loads until another one is shown, also once it's let go.
+    var heldKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(scrubbing) { scrubbing.watchRests() }
+    LaunchedEffect(scrubbing.isResting, currentKey) {
+        if (scrubbing.isResting) {
+            heldKey = currentKey
+        } else if (heldKey != currentKey) {
+            heldKey = null
+        }
+    }
+    LaunchedEffect(heldKey) {
+        val held = indexes[heldKey ?: return@LaunchedEffect]?.let(media::get) ?: return@LaunchedEffect
+        val url = fullUrl(held)
+        fullPictures.load(held, url, room)
+        // The next rest tries again.
+        if (!fullPictures.has(url)) heldKey = null
+    }
+    LaunchedEffect(stripPictures, heldKey, fullPictures.loading) {
+        stripPictures.loadedElsewhere = heldKey.takeIf { fullPictures.loading != null }
+    }
     LaunchedEffect(status, stripPictures) { if (status == ConnectionStatus.LIVE) stripPictures.retry() }
     LaunchedEffect(settledKey, media) {
         val at = keys.indexOf(settledKey).takeIf { it >= 0 } ?: return@LaunchedEffect
@@ -593,11 +626,11 @@ fun MediaViewerScreen(
             requested = latestKeys.getOrNull(index)?.takeIf { it != laidOut }
             pager.requestScrollToPage(olderOffset + index)
         }
-        arrived = latestKeys.getOrNull(index)?.takeIf { it !in ready }
+        arrived = latestKeys.getOrNull(index)?.takeIf { !isPageReady(it) }
     }
     LaunchedEffect(arrived) {
         val key = arrived ?: return@LaunchedEffect
-        withTimeoutOrNull(ARRIVE_MILLIS) { snapshotFlow { key in ready || key !in latestIndexes }.first { it } }
+        withTimeoutOrNull(ARRIVE_MILLIS) { snapshotFlow { isPageReady(key) || key !in latestIndexes }.first { it } }
         repeat(2) { withFrameNanos {} }
         arrived = null
     }
@@ -708,7 +741,12 @@ fun MediaViewerScreen(
             // Read while drawing: the pager doesn't compose its pages again for this.
             val isCurrent = { pager.currentPage == page }
             val fallbackAspect = opened?.aspect?.takeIf { key == openedKey }
-            DisposableEffect(key) { onDispose { ready -= key } }
+            DisposableEffect(key) {
+                onDispose {
+                    ready -= key
+                    complete -= key
+                }
+            }
             // Not under the small picture, where the page would still say that it's loading.
             Box(Modifier.graphicsLayer { alpha = if (arrived == key) 0f else 1f }) {
                 if (shown.kind.isVideo) {
@@ -732,14 +770,23 @@ fun MediaViewerScreen(
                         onOpenExternally = { onOpenExternally(shown) },
                         onAspect = { aspects[key] = it },
                         onPicture = { pictures[key] = it },
-                        onReady = { ready[key] = Unit },
+                        onReady = {
+                            ready[key] = Unit
+                            complete[key] = Unit
+                        },
                     )
                 } else {
+                    val url = fullUrl(shown)
+                    val awaitsFull = fullPictures.loading == url
                     ImagePage(
                         place = place,
-                        url = absolute(shown.source ?: shown.url),
-                        thumbnail = shown.thumbnail?.let(absolute),
-                        loadsFull = hasRested && (distance == 0 || distance == direction),
+                        url = url,
+                        // Without a thumbnail, it's the same file, not to be loaded twice. One that shows already stays.
+                        thumbnail = shown.thumbnail?.let(absolute)?.takeIf { !awaitsFull || it != url || key in ready },
+                        // At once if it was loaded before, as it's in memory or on the disk. A moving one would play while it's held.
+                        loadsFull = (hasRested && !awaitsFull && (distance == 0 || distance == direction)) ||
+                            (distance == 0 && fullPictures.has(url) && !(scrubbing.isRunning && fullPictures.isStillOfMoving(url))),
+                        awaitsFull = awaitsFull,
                         isSettled = key == settledKey,
                         isWaiting = status != ConnectionStatus.LIVE,
                         title = shown.title,
@@ -752,6 +799,10 @@ fun MediaViewerScreen(
                         frame = frame,
                         onAspect = { aspects[key] = it },
                         onPicture = { pictures[key] = it },
+                        onFull = {
+                            fullPictures.add(url, it)
+                            complete[key] = Unit
+                        },
                         onReady = { ready[key] = Unit },
                     )
                 }
@@ -762,11 +813,14 @@ fun MediaViewerScreen(
         if (overlaidIndex != null) {
             // Not with every other one that arrives.
             val small by remember(overlaid) { derivedStateOf { smallPictures[overlaid] } }
-            ScrubbedPicture(media[overlaidIndex], small, stripPictures.hasWhole(keys[overlaidIndex]), frameWith(stripHeight)) {
+            val overlaidUrl = fullUrl(media[overlaidIndex])
+            val full by remember(overlaidUrl) { derivedStateOf { fullPictures.of(overlaidUrl) } }
+            ScrubbedPicture(media[overlaidIndex], small, full, stripPictures.hasWhole(keys[overlaidIndex]), frameWith(stripHeight)) {
                 // Along with its page, once that can be swiped or dragged.
                 if (scrubbing.isRunning) 0f else pager.getOffsetDistanceInPages(olderPages + overlaidIndex)
             }
         }
+        if (hasStrip) Box(Modifier.fillMaxSize().room(frameWith(stripHeight), null, { 1f }).onSizeChanged { room = it })
         if (item == null && hasScrubbed()) LoadingPlace(frameWith(stripHeight))
         TopAppBar(
             title = {
@@ -899,11 +953,18 @@ fun MediaViewerScreen(
 }
 
 /**
- * The small picture of the [media] in the middle of the filmstrip while that's moved, as large as its page will have it. What's in
- * memory ([kept]) shows at once. It's [pagesAway] from the middle.
+ * The picture of the [media] in the middle of the filmstrip while that's moved, as large as its page will have it: the small one, or
+ * the [full] one if that's in memory. What's in memory of the small one ([kept]) shows at once. It's [pagesAway] from the middle.
  */
 @Composable
-private fun ScrubbedPicture(media: ViewerMedia, kept: MemoryCache.Key?, isFetched: Boolean, frame: ViewerFrame, pagesAway: () -> Float) {
+private fun ScrubbedPicture(
+    media: ViewerMedia,
+    kept: MemoryCache.Key?,
+    full: Image?,
+    isFetched: Boolean,
+    frame: ViewerFrame,
+    pagesAway: () -> Float,
+) {
     val layer = Modifier.graphicsLayer {
         val shown = Zoom().dragged(frame.drag)
         scaleX = shown.scale
@@ -913,9 +974,21 @@ private fun ScrubbedPicture(media: ViewerMedia, kept: MemoryCache.Key?, isFetche
         alpha = frame.drag.alpha()
     }
     Box(Modifier.fillMaxSize().then(layer).room(frame, null, { frame.bars.value }), Alignment.Center) {
-        // As large as the picture will be.
-        if (kept == null && media.aspect != null) Box(Modifier.aspectRatio(media.aspect).background(OnPicture.track.copy(alpha = 0.15f)))
-        SmallImage(media, isFetched, WholePixelFit, kept)
+        if (full != null) {
+            val context = LocalPlatformContext.current
+            Image(
+                remember(full) { full.asPainter(context) },
+                contentDescription = null,
+                Modifier.fillMaxSize(),
+                contentScale = WholePixelFit,
+            )
+        } else {
+            // As large as the picture will be.
+            if (kept == null && media.aspect != null) {
+                Box(Modifier.aspectRatio(media.aspect).background(OnPicture.track.copy(alpha = 0.15f)))
+            }
+            SmallImage(media, isFetched, WholePixelFit, kept)
+        }
         if (media.kind.isVideo) PlayMark()
     }
 }
@@ -974,7 +1047,7 @@ private val SpringBack = spring(dampingRatio = 0.85f, stiffness = Spring.Stiffne
 /** How long the bars stay over a video that plays. */
 private const val BARS_MILLIS = 3000L
 
-/** The longest the small picture stands in for a page that has nothing to show yet. */
+/** The longest the filmstrip's picture stands in for a page that doesn't show as much yet. */
 private const val ARRIVE_MILLIS = 1000L
 
 /** How many items there are to be on each side of the one shown, or of where the filmstrip will stop: more than a fast fling passes. */

@@ -75,6 +75,9 @@ import dev.ondt.zulix.ui.components.AppIcon
 import dev.ondt.zulix.ui.theme.OnPicture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,7 +91,8 @@ import kotlin.math.sqrt
 
 /**
  * The filmstrip while it's moved by itself, by a finger, a fling or a tap, rather than along with the pages. The viewer then shows
- * the small picture of the item in the middle, and the pager only goes there at the end ([onArrive]).
+ * the picture of the item in the middle, the full one once it rests there ([isResting]), and the pager only goes there at the end
+ * ([onArrive]).
  *
  * Only one of the two is ever moved. A touch on the picture ends the strip's movement at once ([touch]), so that the pager has the
  * item shown before the finger has moved, and the strip ends the pager's when it's dragged or tapped.
@@ -135,6 +139,27 @@ internal class Scrubbing(private val scope: CoroutineScope) {
     var onArrive: (index: Int) -> Unit = {}
     private var job: Job? = null
     private var isPictureTouched = false
+
+    /** The item under a finger that has held the strip still for [REST_MILLIS]. */
+    private var restsAt by mutableStateOf<Int?>(null)
+
+    /** Whether a finger holds it still, also at an empty place, whose item may come. */
+    val isResting by derivedStateOf { restsAt != null && own?.roundToInt() == restsAt }
+
+    /** Keeps [isResting], until cancelled. A finger is never quite still, so it may move by [REST_SLACK] from where it came to rest. */
+    suspend fun watchRests() {
+        snapshotFlow { own.takeIf { isByHand && ownHeading == null } }
+            // Compared with the last one that went through, which is where it came to rest.
+            .distinctUntilChanged { from, now ->
+                from != null && now != null && from.roundToInt() == now.roundToInt() && abs(now - from) <= REST_SLACK
+            }
+            .collectLatest {
+                restsAt = null
+                if (it == null) return@collectLatest
+                delay(REST_MILLIS)
+                restsAt = it.roundToInt()
+            }
+    }
 
     /** How it goes a little past the item it snaps to and back, or null where it stops there. */
     var bounce: FiniteAnimationSpec<Float>? = null
@@ -318,6 +343,12 @@ internal class Scrubbing(private val scope: CoroutineScope) {
 
         /** The most it may go past the ends, in items: less than half, where the next one would be the one shown. */
         const val PAST = 0.4f
+
+        /** Longer than a finger takes to turn around, and shorter than a look at a picture. */
+        const val REST_MILLIS = 200L
+
+        /** In items: about 5 dp. */
+        const val REST_SLACK = 0.1f
 
         /** Back over empty places to the last item, without a hurry. */
         val ReturnSpec = spring(dampingRatio = 1f, stiffness = 120f, visibilityThreshold = 0.004f)

@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
+import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MediaType
@@ -27,6 +28,7 @@ object DownloadProgress {
     data class Bytes(val received: Long, val total: Long?)
 
     private val watchers = ConcurrentHashMap<String, Int>()
+    private val calls = ConcurrentHashMap<String, Set<Call>>()
     private val progress = MutableStateFlow<Map<String, Bytes>>(emptyMap())
 
     /** The download of [url] while it runs, null before it starts and after it ends. */
@@ -38,18 +40,27 @@ object DownloadProgress {
             .onCompletion { watchers.computeIfPresent(key) { _, count -> (count - 1).takeIf { it > 0 } } }
     }
 
+    /** Ends the watched downloads of [url]. Coil itself no longer stops one once its first bytes are here, even if nobody wants it. */
+    fun cancel(url: String) {
+        calls[key(url)]?.forEach(Call::cancel)
+    }
+
     val interceptor = Interceptor { chain ->
         val response = chain.proceed(chain.request())
         val key = chain.request().url.toString()
         if (!watchers.containsKey(key) || !response.isSuccessful) return@Interceptor response
-        response.newBuilder().body(CountingBody(response.body, key)).build()
+        response.newBuilder().body(CountingBody(response.body, key, chain.call())).build()
     }
 
     private fun key(url: String) = url.toHttpUrlOrNull()?.toString() ?: url
 
     private fun report(key: String, bytes: Bytes?) = progress.update { if (bytes == null) it - key else it + (key to bytes) }
 
-    private class CountingBody(private val body: ResponseBody, private val key: String) : ResponseBody() {
+    private class CountingBody(private val body: ResponseBody, private val key: String, private val call: Call) : ResponseBody() {
+        init {
+            calls.merge(key, setOf(call), Set<Call>::plus)
+        }
+
         private val total = body.contentLength().takeIf { it >= 0 }
         private val counted: BufferedSource by lazy { Counting(body.source()).buffer() }
 
@@ -57,6 +68,7 @@ object DownloadProgress {
         override fun contentLength() = body.contentLength()
         override fun source() = counted
         override fun close() {
+            calls.computeIfPresent(key) { _, open -> (open - call).takeIf { it.isNotEmpty() } }
             report(key, null)
             body.close()
         }

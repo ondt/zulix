@@ -85,6 +85,13 @@ internal class StripPictures(
 
     fun has(key: String) = ready.of(key).value
 
+    /** The key of the item whose full picture is being loaded. Without a thumbnail, it's the same file and isn't fetched until that ends. */
+    var loadedElsewhere: String? = null
+        set(value) {
+            field = value
+            changes.trySend(Unit)
+        }
+
     fun hasWhole(key: String) = whole.of(key).value
 
     private fun HashMap<String, MutableState<Boolean>>.of(key: String) = getOrPut(key) { mutableStateOf(false) }
@@ -181,7 +188,9 @@ internal class StripPictures(
 
     private fun isNext(item: Wanted): Boolean {
         val isThere = if (item.key in wantedWhole) hasWhole(item.key) else has(item.key)
-        return !isThere && item.key !in running && item.key !in failures && (!item.isLarge || runningLarge < PARALLEL_LARGE)
+        if (item.isLarge && item.key == loadedElsewhere) return false
+        return !isThere && item.key !in running && item.key !in failures &&
+            (!item.isLarge || runningLarge < PARALLEL_LARGE)
     }
 
     /** The connection is back: those that failed are fetched again. */

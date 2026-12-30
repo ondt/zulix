@@ -96,6 +96,8 @@ internal fun ImagePage(
     thumbnail: String?,
     /** Whether to load the full picture now. A download under way ends with it, unless it's almost done. */
     loadsFull: Boolean,
+    /** Whether it's being loaded already, for the filmstrip that was held here, so that the page only waits for it. */
+    awaitsFull: Boolean,
     /** Whether the pager rests at it, rather than at another page or on the way from here to one. */
     isSettled: Boolean,
     /** Whether the server is out of reach. */
@@ -112,6 +114,8 @@ internal fun ImagePage(
     onAspect: (Float) -> Unit,
     /** The picture's key in Coil's memory cache, once it's loaded. */
     onPicture: (MemoryCache.Key) -> Unit,
+    /** The full picture shows. */
+    onFull: (SuccessResult) -> Unit,
     /** Something shows now, or never will. */
     onReady: () -> Unit,
 ) {
@@ -203,7 +207,10 @@ internal fun ImagePage(
                         contentScale = WholePixelFit,
                         onState = {
                             state = it
-                            if (it is AsyncImagePainter.State.Success) it.result.memoryCacheKey?.let(onPicture)
+                            if (it is AsyncImagePainter.State.Success) {
+                                it.result.memoryCacheKey?.let(onPicture)
+                                onFull(it.result)
+                            }
                         },
                         modifier = Modifier.fillMaxSize().drawWithContent {
                             // Scaled far down, as on the way into the message, the sharp one would flicker.
@@ -238,8 +245,8 @@ internal fun ImagePage(
         val latestOnReady by rememberUpdatedState(onReady)
         LaunchedEffect(isDrawn || error != null) { if (isDrawn || error != null) latestOnReady() }
         // The full picture taking a while over the small one is worth a line only after a moment.
-        var isLate by remember(request) { mutableStateOf(false) }
-        LaunchedEffect(request) {
+        var isLate by remember(request, awaitsFull) { mutableStateOf(false) }
+        LaunchedEffect(request, awaitsFull) {
             delay(STATUS_DELAY_MILLIS)
             isLate = true
         }
@@ -287,7 +294,7 @@ internal fun ImagePage(
             else -> {
                 val isLoading = !isDrawn && !isMoving
                 if (isLoading) Box(Modifier.fillMaxSize(), Alignment.Center) { CenteredLoadingIndicator(color = OnPicture.text) }
-                if (request != null && (!isDrawn || isLate) && !isMoving) {
+                if ((request != null || awaitsFull) && (!isDrawn || isLate) && !isMoving) {
                     StatusLine(frame) {
                         Text(
                             loadingText(bytes, isWaiting = isWaiting && bytes == null, full = isDrawn),
