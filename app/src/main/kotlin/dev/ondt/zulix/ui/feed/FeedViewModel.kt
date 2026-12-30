@@ -653,6 +653,7 @@ class FeedViewModel @AssistedInject constructor(
      */
     suspend fun followFirstUnread() {
         val channel = narrow as? Narrow.InChannel ?: return
+        if (screen.messageId != null || screen.opensAtNewest) return
         session.state.filterNotNull().map { it.firstUnreadIn(channel) to it.oldUnreadsMissing }.distinctUntilChanged()
             .collectLatest { (first, isIncomplete) ->
                 // Messages are often read or sent several at a time.

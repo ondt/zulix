@@ -2,11 +2,10 @@ package dev.ondt.zulix.ui
 
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateTo
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -19,6 +18,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.ondt.zulix.ui.components.SteadyMotion
@@ -57,6 +59,17 @@ internal class SideSwipe(private val scope: CoroutineScope) {
     private class Around(val next: Screen?, val previous: Screen?)
     private var around: Around? by mutableStateOf(null)
 
+    /** A swipe that began before the one before it was over: how far it has pulled, and its velocity once it's let go. */
+    private class Waiting(var pulled: Float = 0f, var velocity: Float? = null, var flick: Float = 0f)
+    private val waiting = ArrayDeque<Waiting>()
+
+    /** The one of them that the finger is still at. */
+    private var held: Waiting? = null
+
+    /** Counts the swipes, as one may follow another without a frame between them. */
+    var swipes by mutableIntStateOf(0)
+        private set
+
     /** How many times a finger came down where a swipe can start. */
     var touches by mutableIntStateOf(0)
         private set
@@ -84,21 +97,53 @@ internal class SideSwipe(private val scope: CoroutineScope) {
     val beside: List<Screen> get() =
         (if (isActive) listOfNotNull(target, around?.next, around?.previous) else listOfNotNull(previous, next)).distinct()
 
-    fun touch() {
+    /** Whether the finger that came down last did so where a swipe can start. */
+    private var isTouched = false
+
+    /** From the top of the screen to the bottom of the bar that was touched last. */
+    private var barHeight = 0
+
+    /** On a bar that's this [height]. */
+    fun touch(height: Int) {
         touches++
+        isTouched = true
+        barHeight = height
+    }
+
+    fun forgetTouch() {
+        isTouched = false
+    }
+
+    /** Whether a swipe can start with the finger that came down at [y]. */
+    fun takeTouch(y: Float): Boolean {
+        // While one slides into place, the next screen may not be there yet, and so has no bar to touch.
+        val isBetween = settling?.isActive == true && y < barHeight
+        return isTouched || isBetween
     }
 
     fun start() {
-        // One that slides into place gets there first.
-        if (isActive && target != null) return
-        settling?.cancel()
+        // One that slides into place gets there at once, and only then it's known what's beside that.
+        if (isActive && (target != null || isOver || waiting.isNotEmpty())) {
+            held = Waiting().also(waiting::add)
+        } else {
+            settling?.cancel()
+            begin()
+        }
+    }
+
+    private fun begin() {
+        swipes++
         around = Around(next ?: findNext(), previous)
         pulled = offset / RESISTED
         isDragging = true
     }
 
     fun drag(by: Float) {
-        if (!isDragging) return
+        held?.let { it.pulled += by }
+        if (isDragging) pull(by)
+    }
+
+    private fun pull(by: Float) {
         pulled += by
         target = if (pulled < 0) around?.next else around?.previous
         offset = if (target == null) pulled * RESISTED else pulled.coerceIn(-width.toFloat(), width.toFloat())
@@ -106,7 +151,15 @@ internal class SideSwipe(private val scope: CoroutineScope) {
 
     /** Let go at [velocity], where [flick] is the least that goes on by itself. */
     fun stop(velocity: Float, flick: Float) {
-        if (!isDragging) return
+        held?.let {
+            it.velocity = velocity
+            it.flick = flick
+            held = null
+        }
+        if (isDragging) settle(velocity, flick)
+    }
+
+    private fun settle(velocity: Float, flick: Float) {
         isDragging = false
         val to = target
         val goes = to != null && if (abs(velocity) >= flick) velocity.sign == offset.sign else abs(offset) > width / 2
@@ -116,8 +169,8 @@ internal class SideSwipe(private val scope: CoroutineScope) {
             val from = sign(end - offset)
             AnimationState(offset, velocity).animateTo(end, SteadyMotion.defaultSpatialSpec()) {
                 offset = value
-                // The rest of it can't be seen, and the next swipe would have to wait for it.
-                if ((end - value) * from < 1) cancelAnimation()
+                // The rest of it can't be seen, and the next swipe doesn't wait for any of it.
+                if ((end - value) * from < 1 || waiting.isNotEmpty()) cancelAnimation()
             }
             offset = end
             if (goes) {
@@ -132,16 +185,23 @@ internal class SideSwipe(private val scope: CoroutineScope) {
     fun abandon() {
         settling?.cancel()
         isDragging = false
+        waiting.clear()
+        held = null
         isOver = true
     }
 
-    /** Only the open screen shows again. */
+    /** Only the open screen shows again, or the swipe that waited for that begins. */
     fun clear() {
         around = null
         target = null
         shown = null
         offset = 0f
         isOver = false
+        val now = waiting.removeFirstOrNull() ?: return
+        if (now === held) held = null
+        begin()
+        pull(now.pulled)
+        now.velocity?.let { settle(it, now.flick) }
     }
 
     /** How far to the side a screen of this [width] is, in pixels. */
@@ -162,22 +222,48 @@ internal enum class SidePlace { OPEN, TARGET, HIDDEN }
 /** Null where screens have none beside them, as in a bubble. */
 internal val LocalSideSwipe = staticCompositionLocalOf<SideSwipe?> { null }
 
-/** For the top bar of a screen with others beside it. A tap or a hold on what's in the bar stays that, as it's no drag. */
+/** For the top bar of a screen with others beside it. */
 @Composable
 internal fun Modifier.swipesToSide(): Modifier {
     val swipe = LocalSideSwipe.current ?: return this
-    val flick = with(LocalDensity.current) { Flick.toPx() }
     return pointerInput(swipe) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            swipe.touch()
+            swipe.touch(size.height)
         }
-    }.draggable(
-        rememberDraggableState(swipe::drag),
-        Orientation.Horizontal,
-        onDragStarted = { swipe.start() },
-        onDragStopped = { swipe.stop(it, flick) },
-    )
+    }
+}
+
+/**
+ * For what holds the screens: follows a finger that came down on one with [swipesToSide]. The bar can't do that itself, as it goes
+ * with its screen, which may be on its way out under the finger. A tap or a hold on what's in the bar stays that, as it's no drag.
+ */
+@Composable
+internal fun Modifier.followsSwipes(swipe: SideSwipe): Modifier {
+    val flick = with(LocalDensity.current) { Flick.toPx() }
+    return pointerInput(swipe, flick) {
+        awaitEachGesture {
+            // This sees it before the bar does, and then again after that.
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            swipe.forgetTouch()
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (!swipe.takeTouch(down.position.y)) return@awaitEachGesture
+            val speed = VelocityTracker()
+            speed.addPointerInputChange(down)
+            val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                change.consume()
+                swipe.start()
+                swipe.drag(over)
+            } ?: return@awaitEachGesture
+            speed.addPointerInputChange(first)
+            val isDone = horizontalDrag(first.id) {
+                speed.addPointerInputChange(it)
+                swipe.drag(it.positionChange().x)
+                it.consume()
+            }
+            swipe.stop(if (isDone) speed.calculateVelocity().x else 0f, flick)
+        }
+    }
 }
 
 /** In a second, as Compose's pager has it. */

@@ -83,7 +83,7 @@ internal fun <T : Any> ScreenStack(
     val transition = rememberTransition(state, label = "screens")
     val stack = remember { Stack(top) }
     stack.follow(keys, isReturn(backStack.last()))
-    val openAtSwipe = remember(side, side?.isActive) { top }
+    val openAtSwipe = remember(side, side?.isActive, side?.swipes) { top }
     if (side != null && side.isActive && !side.isOver && top != openAtSwipe) SideEffect(side::abandon)
     // The screens are data, so one in the back stack is the same as one beside it.
     val target = side?.target?.let { target -> entries[(backStack + besideOnly).lastIndexOf<Any>(target)].contentKey }
@@ -131,7 +131,10 @@ internal fun <T : Any> ScreenStack(
     for (key in stack.visible) {
         places[key].limit = when {
             key !in keys -> Lifecycle.State.CREATED
-            isSettled -> Lifecycle.State.RESUMED
+
+            // One that's only passed by in several quick swipes doesn't count as seen.
+            isSettled && side?.target == null -> Lifecycle.State.RESUMED
+
             else -> Lifecycle.State.STARTED
         }
     }
@@ -198,7 +201,8 @@ internal fun <T : Any> ScreenStack(
         }
     }
 
-    PlacesLayout(places, modifier.nestedScroll(still).onSizeChanged { side?.width = it.width })
+    val swipes = if (side == null) Modifier else Modifier.onSizeChanged { side.width = it.width }.followsSwipes(side)
+    PlacesLayout(places, modifier.nestedScroll(still).then(swipes))
 }
 
 @Composable

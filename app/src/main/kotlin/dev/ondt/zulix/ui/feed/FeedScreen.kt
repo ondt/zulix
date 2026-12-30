@@ -314,11 +314,15 @@ fun FeedScreen(
                 val now = viewModel.conversation?.toScreen() ?: screen
                 // A hold may have gone past newer ones than those that are loaded.
                 val newest = listOfNotNull(feed.messages.lastOrNull()?.id, memory.passed.maxOrNull()).maxOrNull()
-                // The list may still be on its way there.
-                val left = if (memory.isHeld) {
-                    now.copy(messageId = null, place = null, opensAtNewest = true)
-                } else {
-                    now.at(shownList.value, feed.hasNewest)
+                val list = shownList.value?.takeIf { it.layoutInfo.visibleItemsInfo.isNotEmpty() }
+                val left = when {
+                    // The list may still be on its way there.
+                    memory.isHeld -> now.copy(messageId = null, place = null, opensAtNewest = true)
+
+                    // Left before it was laid out, it opens again where it was going to.
+                    list == null -> screen.copy(narrow = now.narrow)
+
+                    else -> now.at(list, feed.hasNewest)
                 }
                 ConversationTrail.Left(left, newest)
             }
@@ -1355,15 +1359,21 @@ private fun MessageList(
     }
     if (!memory.hasOpened) {
         memory.hasOpened = true
-        val step = opened?.step?.takeIf { !it.isReturn }
+        val step = opened?.step
         val isReading = step?.isReading == true && found == null
+        val isReturn = step?.isReturn == true
         // Before the first layout, as nothing may move for it after that.
-        memory.hasRoom = hasNextArrow && (step != null || opened?.isFromList == true) &&
-            (items.any { it is FeedItem.Posted && !it.message.isRead } || state.realm.unreadShownIn(narrow).any())
-        memory.isArriving = isReading
+        memory.hasRoom = hasNextArrow && if (isReturn) {
+            isReading
+        } else {
+            (step != null || opened?.isFromList == true) &&
+                (items.any { it is FeedItem.Posted && !it.message.isRead } || state.realm.unreadShownIn(narrow).any())
+        }
+        // One you come back to stays where you left it.
+        memory.isArriving = isReading && !isReturn
         memory.isOn = isReading
         memory.hasUsed = isReading
-        memory.isPaused = isReading
+        memory.isPaused = memory.isArriving
     }
     if (memory.opening != state.opening) {
         memory.opening = state.opening
@@ -2058,11 +2068,12 @@ private fun LazyListState.placeOf(messageId: Long): MessagePlace? {
 /** Opens where [list] is now, which shows the same messages. [hasNewest]: whether the list ends with the newest one. */
 private fun Screen.Feed.at(list: LazyListState?, hasNewest: Boolean): Screen.Feed {
     if (list == null) return this
-    if (hasNewest && !list.canScrollBackward) return copy(opensAtNewest = true)
+    if (hasNewest && !list.canScrollBackward) return copy(messageId = null, place = null, opensAtNewest = true, pulses = false)
     // By the message at the top, as the one at the bottom may show too little of itself to open there.
     val messageId = list.layoutInfo.visibleItemsInfo.lastOrNull { it.key is Long }?.key as? Long ?: return this
     // The keyboard may still be closing, after renaming it here.
-    return copy(messageId = messageId, place = list.placeOf(messageId)?.copy(height = list.layoutInfo.viewportSize.height))
+    val place = list.placeOf(messageId)?.copy(height = list.layoutInfo.viewportSize.height)
+    return copy(messageId = messageId, place = place, opensAtNewest = false, pulses = false)
 }
 
 /** Opens [image], which may be a video, in the media viewer, which pages through the feed's others too. */

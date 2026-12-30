@@ -104,9 +104,9 @@ internal class Following(private val narrow: Narrow, private val trail: Conversa
         isKnown = true
     }
 
-    /** Another one takes its place once that's read on another device. */
-    suspend fun watch() = snapshotFlow { next }.collectLatest { now ->
-        if (now == null) return@collectLatest
+    /** Another one takes its place once that's read on another device, or if it was ahead on the [trail] and is deleted. */
+    suspend fun watch() = snapshotFlow { next to trail?.aheadOf(narrow) }.collectLatest { (now, ahead) ->
+        if (now == null || now == ahead || trail?.isAt(narrow) == false) return@collectLatest
         viewModel.isUnread(now).first { !it }
         find()
     }

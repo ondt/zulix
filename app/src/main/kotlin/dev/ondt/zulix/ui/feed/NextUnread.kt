@@ -6,12 +6,14 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.ondt.zulix.R
+import dev.ondt.zulix.core.api.ZulipException
 import dev.ondt.zulix.core.model.Conversation
 import dev.ondt.zulix.core.model.Narrow
 import dev.ondt.zulix.core.model.TopicVisibility
@@ -29,15 +31,18 @@ import dev.ondt.zulix.ui.home.isFolded
 import dev.ondt.zulix.ui.toScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
@@ -108,9 +113,10 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
      * later, as the screen of each is built.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun nextAfter(here: Narrow, trail: ConversationTrail?): Flow<Pair<Narrow, Narrow?>> = session.state.filterNotNull().map { realm ->
-        nextOf(here, trail, realm)
-    }.distinctUntilChanged().mapLatest {
+    fun nextAfter(here: Narrow, trail: ConversationTrail?): Flow<Pair<Narrow, Narrow?>> = combine(
+        session.state.filterNotNull(),
+        snapshotFlow { trail?.aheadOf(here) },
+    ) { realm, _ -> nextOf(here, trail, realm) }.distinctUntilChanged().mapLatest {
         delay(UNTIL_SETTLED)
         here to it
     }.flowOn(Dispatchers.Default)
@@ -119,7 +125,11 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
     fun nextNow(here: Narrow, trail: ConversationTrail?): Narrow? = session.state.value?.let { nextOf(here, trail, it) }
 
     private fun nextOf(here: Narrow, trail: ConversationTrail?, realm: RealmState): Narrow? =
-        NextUnread.after(here)?.let { find(it, here, trail, realm) }
+        NextUnread.after(here)?.let { nextOf(it, here, trail, realm) }
+
+    /** What you went back from comes first, read or not. Only the next followed topic is always an unread one. */
+    private fun nextOf(kind: NextUnread, here: Narrow, trail: ConversationTrail?, realm: RealmState): Narrow? =
+        trail?.aheadOf(here)?.takeIf { kind != NextUnread.FOLLOWED_TOPIC } ?: find(kind, here, trail, realm)
 
     /** Whether something in [narrow] is still unread, to go there. */
     fun isUnread(narrow: Narrow): Flow<Boolean> =
@@ -127,7 +137,7 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
 
     /** Opens the next of the [kind] after [narrow], or says that there's none. */
     fun goOn(kind: NextUnread, narrow: Narrow, context: Context, trail: ConversationTrail?, onNavigate: (Screen) -> Unit) {
-        val next = session.state.value?.let { find(kind, narrow, trail, it) }
+        val next = session.state.value?.let { nextOf(kind, narrow, trail, it) }
         if (next == null) return Toast.makeText(context, kind.nothing, Toast.LENGTH_SHORT).show()
         goOn(narrow, next, trail, kind == NextUnread.FOLLOWED_TOPIC, onNavigate = onNavigate)
     }
@@ -145,7 +155,7 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
         onNavigate: (Screen) -> Unit,
     ) {
         val realm = session.state.value
-        if (realm != null && next.topic != null) {
+        if (realm != null && next.topic != null && trail?.aheadOf(narrow) != next) {
             login.leftUnread.goOn(realm.unreads::ids, narrow.topic, topicsAfter(narrow, trail, realm, onlyFollowed))
         }
         if (trail?.goOn(next, isReading) != true) onNavigate(Screen.Feed(next))
@@ -156,6 +166,55 @@ internal class NextUnreadViewModel @Inject constructor(shown: ShownLogin, privat
         val topic = left.screen.narrow.topic ?: return null
         session.status.first { it == ConnectionStatus.LIVE }
         return session.moves.find(topic, left.newest).takeIf { it != topic }
+    }
+
+    /**
+     * Those that were [left] whose topic has nothing left in it, with the topic it was moved to, or with null if it was deleted.
+     * The server is asked only about topics without a saved message that's sure to be there, once for each.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun goneFrom(left: Flow<List<ConversationTrail.Left>>): Flow<Map<Narrow, Narrow?>> {
+        // Where each is. Looked for again once it loses its last saved message or has one again, and after a time without a connection.
+        val found = HashMap<LeftTopic, Conversation.Topic?>()
+        val subscribed = session.state.filterNotNull().map { it.channels.keys }.distinctUntilChanged()
+        return combine(left, session.store.newest.filterNotNull(), subscribed, session.status) { all, newest, channels, status ->
+            val topics = all.mapNotNullTo(LinkedHashSet()) {
+                it.screen.narrow.topic?.let { topic -> LeftTopic(topic, it.newest, topic in newest, topic.channelId in channels) }
+            }
+            topics to (status == ConnectionStatus.LIVE)
+        }.distinctUntilChanged().mapLatest { (topics, isLive) ->
+            if (!isLive) {
+                found.clear()
+                if (topics.isNotEmpty()) awaitCancellation()
+            }
+            found.keys.retainAll(topics)
+            for (it in topics) {
+                if (it in found) continue
+                try {
+                    found[it] = session.moves.findOrThrow(it.topic, it.newest)
+                } catch (_: IOException) {
+                    // Looked for again with the next change.
+                } catch (_: ZulipException) {
+                }
+            }
+            topics.filter { it in found && found[it] != it.topic }
+                // In others it may be only the newest message that's gone.
+                .filter { found[it] != null || it.isSubscribed }
+                // If one entry of a topic tells where it was moved, that counts.
+                .sortedBy { found[it] != null }
+                .associate<LeftTopic, Narrow, Narrow?> { Narrow.InConversation(it.topic) to found[it]?.let(Narrow::InConversation) }
+        }.flowOn(Dispatchers.Default)
+    }
+
+    private data class LeftTopic(val topic: Conversation.Topic, val newest: Long?, val isSaved: Boolean, val isSubscribed: Boolean)
+
+    /** The newest saved message of a topic. */
+    fun newestIn(narrow: Narrow): Long? = narrow.topic?.let { session.store.newest.value?.get(it)?.id }
+
+    /** Whether you can still see the channel that [narrow] is in, if it's in one. */
+    fun isThere(narrow: Narrow): Boolean {
+        val channelId = narrow.channelId ?: return true
+        return session.state.value?.let { it.channel(channelId) != null } ?: true
     }
 
     private fun find(kind: NextUnread, narrow: Narrow, trail: ConversationTrail?, realm: RealmState): Narrow? = when (kind) {

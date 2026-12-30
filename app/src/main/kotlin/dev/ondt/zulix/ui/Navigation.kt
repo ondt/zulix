@@ -23,8 +23,8 @@ import dev.ondt.zulix.core.model.Search as MessageSearch
 )
 
 /**
- * What was gone to in step [number] of a [trail], or with [isReturn], what that step left. [isReading] if the button that goes
- * through unread messages led here.
+ * What was gone to in step [number] of a [trail], or with [isReturn], what that step left, forward or back. [isReading] if the
+ * button that goes through unread messages led here.
  */
 @Serializable data class TrailStep(val trail: Int, val number: Int, val isReturn: Boolean = false, val isReading: Boolean = false)
 

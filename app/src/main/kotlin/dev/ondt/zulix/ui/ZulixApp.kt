@@ -545,10 +545,12 @@ private fun LoggedInApp(
     fun recordChannel(screen: NavKey) {
         screen.openedChannel(state.session.state.value)?.let { lastChannels.onOpened(state.account.key, it) }
     }
+    val trail = if (bubble == null) rememberConversationTrail() else null
     fun navigate(screen: NavKey) {
         if (bubble != null && !bubble.keeps(screen, backStack.firstOrNull())) return bubble.openInApp(screen as Screen)
         recordChannel(screen)
         if (backStack.lastOrNull() == screen) return
+        trail?.onOpen(screen)
         transforms.willNavigate(screen, backStack)
         // The keyboard goes down as the screen comes in, unless that has a field for it at once.
         if (screen !is Screen.Search && screen !is Screen.NewConversation) focus.clearFocus(force = true)
@@ -561,6 +563,7 @@ private fun LoggedInApp(
         scope.launch { homeStates.freshen(state) }
         if (backStack.size <= 1) return
         focus.clearFocus(force = true)
+        trail?.onBack()
         backStack.removeAt(backStack.lastIndex)
     }
 
@@ -671,7 +674,8 @@ private fun LoggedInApp(
     val nextUnread = hiltViewModel<NextUnreadViewModel>(owner)
     val noticesModel = hiltViewModel<AccountNoticesViewModel>(owner)
     val notices = remember(noticesModel) { if (bubble == null) AccountNotices(noticesModel, ::navigate) else null }
-    val trail = if (bubble == null) rememberConversationTrail(backStack, nextUnread, ::navigate, ::back) else null
+    trail?.follow(backStack, scope, nextUnread, ::navigate, ::back)
+    if (trail != null) LaunchedEffect(trail, nextUnread) { trail.watchTopics(nextUnread) }
     val side = trail?.let { rememberConversationSwipe(backStack, it, nextUnread) }
 
     // From a bubble, the browser and other apps open full screen.

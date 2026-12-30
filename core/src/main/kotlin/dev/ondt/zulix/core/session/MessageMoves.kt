@@ -150,7 +150,16 @@ class MessageMoves internal constructor(private val session: ZulipSession) {
      * Where [topic] is now, which had the message [lastSeen] earlier: still there, where that message was moved to if nothing is
      * left there, or null if it's gone. If the server can't tell, it's still there.
      */
-    suspend fun find(topic: Conversation.Topic, lastSeen: Long?): Conversation.Topic? {
+    suspend fun find(topic: Conversation.Topic, lastSeen: Long?): Conversation.Topic? = try {
+        findOrThrow(topic, lastSeen)
+    } catch (_: IOException) {
+        topic
+    } catch (_: ZulipException) {
+        topic
+    }
+
+    /** Like [find], but throws an [IOException] or a [ZulipException] if the server can't tell. */
+    suspend fun findOrThrow(topic: Conversation.Topic, lastSeen: Long?): Conversation.Topic? {
         val realm = session.state.value ?: return topic
         val isKnown = topic.channelId in realm.channels
         return try {
@@ -159,11 +168,9 @@ class MessageMoves internal constructor(private val session: ZulipSession) {
             if (saved != null && session.savedMessage(saved.id) != null) return topic
             if (isKnown && newestIn(topic) != null) return topic
             lastSeen?.let { session.api.message(it).toMessage(realm.selfUserId).conversation as? Conversation.Topic }
-        } catch (_: IOException) {
-            topic
         } catch (e: ZulipException) {
             // 400 is how it refuses a message that's gone or that you may not read.
-            if (e.httpStatus == 400) null else topic
+            if (e.httpStatus == 400) null else throw e
         }
     }
 
