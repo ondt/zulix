@@ -422,6 +422,11 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
             if (fold.isOpen != isCondensed) return@SideEffect
             val isTapped = length.isOpenedByTap
             length.isOpenedByTap = false
+            // A short one looks the same either way, so there's no movement to hold it in place for.
+            if (!length.isLong) {
+                fold.jump(isOpen = !isCondensed)
+                return@SideEffect
+            }
             fold.move(isOpen = !isCondensed) { isChanging, onScrolled ->
                 when {
                     isCondensed -> inFeed?.keepBottom(isChanging, onScrolled)
@@ -449,6 +454,7 @@ fun LongMessage(length: MessageLength, background: Color, modifier: Modifier = M
                     length.isTall = body.height > 35 * em / TALL
                     if (body.height <= cutoff) {
                         isCut.value = false
+                        fold.onSettled()
                         return@layout layout(body.width, body.height) { body.place(0, 0) }
                     }
                     // Shown whole, the content's last margin, s, comes before the button

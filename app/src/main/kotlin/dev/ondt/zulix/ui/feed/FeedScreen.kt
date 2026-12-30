@@ -1382,7 +1382,11 @@ private fun MessageList(
     }
     if (memory.isArriving && goingOnChoices.opensLong) {
         // Before it's measured for the first time, as it has to be at its place before anything shows.
-        val first = items.lastOrNull { it is FeedItem.Posted && !it.message.isRead && it.message.id >= (feed.initialAnchor ?: 0) }
+        val first = items.lastOrNull {
+            // The feed may hear only later that it's unread again.
+            it is FeedItem.Posted && (!it.message.isRead || it.message.id in state.realm.unreads) &&
+                it.message.id >= (feed.initialAnchor ?: 0)
+        }
         if (first != null) feedChanges.of((first as FeedItem.Posted).message).length.showAll()
     }
     val endRoom = remember(normalRoom, arrowRoom, memory) { { if (memory.hasRoom) maxOf(normalRoom(), arrowRoom()) else normalRoom() } }
