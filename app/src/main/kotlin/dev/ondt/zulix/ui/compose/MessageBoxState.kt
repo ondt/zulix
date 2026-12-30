@@ -21,8 +21,11 @@ class MessageBoxState {
 
     var tab by mutableStateOf(ToolTab.ADD)
 
-    /** Over the whole screen. */
-    var isExpanded by mutableStateOf(false)
+    /** How far the box is on its way to the whole screen or back. */
+    val expansion = BoxExpansion()
+
+    /** Over the whole screen, or on its way there. */
+    var isExpanded by expansion::isExpanded
 
     /** The message as it will look, in place of its text. */
     var preview by mutableStateOf<ServerContent<MessageContent>?>(null)

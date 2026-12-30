@@ -394,6 +394,7 @@ private fun NewTopicContent(
         isOpen = true,
         rememberBoxOpening(isOpen = true) {},
         writing.box.state.isExpanded,
+        writing.box.state.expansion,
         box = {
             Box(Modifier.onFocusChanged { if (it.hasFocus) viewModel.inUse = Field.MESSAGE }) {
                 FirstMessage(viewModel, channel, realm, messageFocus, onNavigate) {

@@ -112,8 +112,10 @@ internal fun PreviewText(preview: ServerContent<MessageContent>, isExpanded: Boo
     }
 }
 
-/** All but the [top] pixels, for what a growing box doesn't have room for yet. */
-internal class Below(private val top: Int) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
-        Outline.Rectangle(Rect(0f, top.toFloat().coerceIn(0f, size.height), size.width, size.height))
+/** What's from [top] to [bottom], in pixels, for what a growing box doesn't have room for yet. */
+internal class Between(private val top: Int, private val bottom: Int = Int.MAX_VALUE) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val start = top.toFloat().coerceIn(0f, size.height)
+        return Outline.Rectangle(Rect(0f, start, size.width, bottom.toFloat().coerceIn(start, size.height)))
+    }
 }

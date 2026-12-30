@@ -184,6 +184,7 @@ import dev.ondt.zulix.ui.components.rememberHalfSheetState
 import dev.ondt.zulix.ui.components.rememberNameLinks
 import dev.ondt.zulix.ui.components.withoutBottom
 import dev.ondt.zulix.ui.compose.BoxBelow
+import dev.ondt.zulix.ui.compose.BoxExpansion
 import dev.ondt.zulix.ui.compose.BoxOpening
 import dev.ondt.zulix.ui.compose.ScheduleStep
 import dev.ondt.zulix.ui.compose.SendToSheet
@@ -857,6 +858,7 @@ fun FeedContent(
         isBoxOpen,
         opening,
         isBoxExpanded,
+        writing?.box?.state?.expansion ?: remember { BoxExpansion() },
         box = {
             if (state != null && (isBoxOpen || opening.isThere)) {
                 ClosedByBack(writing) { box(state.realm) }

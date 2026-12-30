@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -53,10 +54,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -75,6 +78,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -83,8 +88,10 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -103,6 +110,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.compose.Format
@@ -229,7 +237,9 @@ fun MessageBox(
     val density = LocalDensity.current
     val isShort = isShortWindow()
     val navigationBar = with(LocalDensity.current) { room.navigationBar().toDp() }
-    val isExpanded = state.isExpanded
+    val expansion = state.expansion
+    // What the box is laid out for, which is still the old one at the start of the way.
+    val isExpanded = expansion.hasPage
     val left = realm.charactersLeft(message.markdown)
     val isSendable = use.isSendable && left >= 0
     val isPreviewing = state.preview != null
@@ -522,7 +532,7 @@ fun MessageBox(
         }
     }
 
-    BackHandler(isExpanded) { state.isExpanded = false }
+    BackHandler(state.isExpanded) { state.isExpanded = false }
     BackHandler(state.hasTray) { state.closeTray() }
     if (state.finding != null) BackBeforeKeyboard(::stopFinding)
     // A quote, for example. It must not come unseen.
@@ -571,9 +581,10 @@ fun MessageBox(
 
     val hasRow =
         rememberHasSelection(text) && room.hasKeyboard && !use.isReadOnly && !state.hasTray && !isExpanded
-    val showsSend =
-        use.sendIcon != null || text.text.isNotBlank() || room.hasKeyboard || state.hasTray || isExpanded || isPreviewing ||
+    val hasSendSmall =
+        use.sendIcon != null || text.text.isNotBlank() || room.hasKeyboard || state.hasTray || isPreviewing ||
             Tool.CAMERA !in shownTools.getValue(ToolTab.ADD)
+    val showsSend = hasSendSmall || isExpanded
     val typed = MaterialTheme.typography.bodyLarge.copy(
         color = MaterialTheme.colorScheme.onSurface,
         // A line is as high as the pill of a file in it.
@@ -584,10 +595,23 @@ fun MessageBox(
     val fill = if (left < 0) {
         MaterialTheme.colorScheme.errorContainer
     } else {
-        pillFieldColor(room.hasKeyboard || state.hasTray || isFinding || isExpanded || isPreviewing)
+        pillFieldColor(room.hasKeyboard || state.hasTray || isFinding || isPreviewing)
     }
+    val pageFill = if (left < 0) fill else pillFieldColor(isActive = true)
+
+    // Without the focus the field doesn't scroll to its cursor. A new state is at the end from its first frame.
+    val scroll = rememberSaveable(message, message.blocks, saver = ScrollState.Saver) {
+        ScrollState(if (message.blocks > 0) Int.MAX_VALUE else 0)
+    }
+    KeepScroll(scroll, expansion)
+    val pillPlace = remember { PartPlace() }
+    val barPlace = remember { PartPlace() }
+    val statusBars = WindowInsets.statusBars
+    val canExpand = !state.isExpanded && !use.isReadOnly && !isPreviewing
+    val expandLabel = stringResource(R.string.compose_expand)
 
     val part = { opened.value.coerceIn(0f, 1f) }
+    val surface = MaterialTheme.colorScheme.surface
     val colors = ZulixTheme.colors
     val heading = MaterialTheme.typography.titleSmall
     // As a sheet's.
@@ -595,31 +619,46 @@ fun MessageBox(
 
     BoxLayout(
         isExpanded = isExpanded,
+        expansion = expansion,
+        fadesSend = !hasSendSmall,
         isShort = isShort,
         turn = turn,
         lineHeight = { typed.lineHeight.toDp() },
         roomHeight = room::height,
         fullRoomHeight = room::fullHeight,
         navigationBar = room::navigationBar,
+        statusBar = { statusBars.getTop(this) },
         opened = part,
         pickerHeight = { width, least, most -> cutPickerHeight(emoji.sections.value, width, least, most, heading) },
         corner = corner,
         above = roomAbove,
-        modifier = modifier.background(MaterialTheme.colorScheme.surface),
+        // The page has a background of its own, as only a part of it may show.
+        modifier = modifier.drawBehind { if (!isExpanded) drawRect(surface) }.dragsBox(
+            expansion,
+            startsAt = {
+                when {
+                    canExpand && it in pillPlace.bounds && !scroll.canScrollForward -> BoxDrag.UP
+                    state.isExpanded && it in barPlace.bounds -> BoxDrag.DOWN
+                    else -> null
+                }
+            },
+        ),
         header = header,
         topBar = {
             if (isExpanded && isShort) {
                 // The bars it's over have taken it from the insets.
                 Spacer(Modifier.padding(WindowInsets.statusBars.asPaddingValues()))
             } else if (isExpanded) {
-                ExpandedTopBar(
-                    use.title,
-                    onCollapse = { state.isExpanded = false },
-                    isPreviewing,
-                    onPreview = { if (isPreviewing) endPreview() else use(Tool.PREVIEW) }.takeIf {
-                        text.text.isNotBlank() && !use.isReadOnly
-                    },
-                )
+                Box(Modifier.onPlaced { barPlace.bounds = it.boundsInParent() }) {
+                    ExpandedTopBar(
+                        use.title,
+                        onCollapse = { state.isExpanded = false },
+                        isPreviewing,
+                        onPreview = { if (isPreviewing) endPreview() else use(Tool.PREVIEW) }.takeIf {
+                            text.text.isNotBlank() && !use.isReadOnly
+                        },
+                    )
+                }
             }
         },
         suggestions = {
@@ -634,15 +673,19 @@ fun MessageBox(
                 Modifier.drawBehind {
                     val radius = CornerRadius(minOf(corner.toPx(size, this), roomAbove.shown.toFloat()))
                     val shape = RoundRect(size.toRect(), topLeft = radius, topRight = radius)
-                    drawPath(Path().apply { addRoundRect(shape) }, lerp(page, colors.pickerPanel, part()))
+                    drawPath(Path().apply { addRoundRect(shape) }, lerp(page, colors.pickerPanel, part() * expansion.shown))
                 },
             )
         },
         pill = {
             Box(
-                Modifier.drawBehind {
-                    val color = if (left < 0) fill else lerp(fill, colors.onPickerPanel, part())
-                    drawRoundRect(color, cornerRadius = CornerRadius(PillHeight.toPx() / 2))
+                Modifier.onPlaced { pillPlace.bounds = it.boundsInParent() }.drawBehind {
+                    // By the time the layout changes, it's as the page has it.
+                    val onWay = if (isExpanded) 1f else 1f - expansion.shown
+                    val atRest = lerp(fill, pageFill, onWay)
+                    val color = if (left < 0) fill else lerp(atRest, colors.onPickerPanel, part())
+                    val top = (size.height - PillHeight.toPx()) * onWay
+                    drawRoundRect(color, Offset(0f, top), size.copy(height = size.height - top), CornerRadius(PillHeight.toPx() / 2))
                 },
             )
         },
@@ -656,10 +699,6 @@ fun MessageBox(
             val context = LocalContext.current
             val emojiInText = remember(context) { EmojiInText(context) }
             val latestSizes by rememberUpdatedState(sizes)
-            // Without the focus the field doesn't scroll to its cursor. A new state is at the end from its first frame.
-            val scroll = rememberSaveable(message, message.blocks, saver = ScrollState.Saver) {
-                ScrollState(if (message.blocks > 0) Int.MAX_VALUE else 0)
-            }
             val takesEnter by rememberUpdatedState {
                 // The text can't change again while it's being changed.
                 hasUseForEnter().also { if (it) scope.launch { useEnter() } }
@@ -696,7 +735,13 @@ fun MessageBox(
             }
             ShowAddedFiles(message, { layout?.invoke() }, scroll)
             Box(propagateMinConstraints = true) {
-                CompositionLocalProvider(LocalClipboard provides remember(clipboard, message) { MessageClipboard(clipboard, message) }) {
+                val selectionColors = LocalTextSelectionColors.current
+                // The handles are windows of their own, which don't fade with the text.
+                val movingColors = remember(selectionColors) { TextSelectionColors(Color.Transparent, selectionColors.backgroundColor) }
+                CompositionLocalProvider(
+                    LocalClipboard provides remember(clipboard, message) { MessageClipboard(clipboard, message) },
+                    LocalTextSelectionColors provides if (expansion.isMoving) movingColors else selectionColors,
+                ) {
                     InterceptPlatformTextInput(menuKeys) {
                         BasicTextField(
                             text,
@@ -715,6 +760,15 @@ fun MessageBox(
                                 .semantics {
                                     contentDescription = use.label
                                     if (inText != null) stateDescription = inText
+                                    // The button for it only comes with more lines.
+                                    if (canExpand) {
+                                        customActions = listOf(
+                                            CustomAccessibilityAction(expandLabel) {
+                                                state.isExpanded = true
+                                                true
+                                            },
+                                        )
+                                    }
                                 },
                             readOnly = use.isReadOnly,
                             inputTransformation = help,
@@ -854,7 +908,7 @@ fun MessageBox(
                 AppIconButton(
                     if (isExpanded) R.drawable.ic_symbol_close_fullscreen else R.drawable.ic_symbol_open_in_full,
                     stringResource(if (isExpanded) R.string.compose_collapse else R.string.compose_expand),
-                    { state.isExpanded = !isExpanded },
+                    { state.isExpanded = !state.isExpanded },
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1185,6 +1239,22 @@ private class RoomAbove {
     var shown by mutableIntStateOf(0)
 }
 
+/** Where a part is in the box, for reading outside of composition. */
+private class PartPlace {
+    var bounds = Rect.Zero
+}
+
+/** Until the box is at either end, keeps the scroll offset the text has in the small box and the one on the page, and restores it whenever the layout changes. */
+@Composable
+private fun KeepScroll(scroll: ScrollState, expansion: BoxExpansion) {
+    val kept = remember(scroll) { mutableMapOf<Boolean, Int>() }
+    val hasPage = expansion.hasPage
+    // Before the text is measured with its other width.
+    DisposableEffect(scroll, hasPage) { onDispose { kept[hasPage] = scroll.value } }
+    LaunchedEffect(scroll, hasPage) { kept[hasPage]?.let { scroll.scrollTo(it) } }
+    if (!expansion.isMoving) LaunchedEffect(scroll) { kept.clear() }
+}
+
 /** Shows only what's in the [height] from [top] down, with the upper corners as round as [corner] where there's that much. */
 private fun GraphicsLayerScope.cutTo(top: Float, height: Float, corner: CornerSize = ZeroCornerSize) {
     clip = true
@@ -1200,6 +1270,10 @@ private fun GraphicsLayerScope.cutTo(top: Float, height: Float, corner: CornerSi
 @Composable
 private fun BoxLayout(
     isExpanded: Boolean,
+    /** Between the pill and the whole screen. Only the placement follows it. */
+    expansion: BoxExpansion,
+    /** Whether the button at the end is another one on the page. */
+    fadesSend: Boolean,
     isShort: Boolean,
     turn: PreviewTurn,
     lineHeight: Density.() -> Dp,
@@ -1208,6 +1282,7 @@ private fun BoxLayout(
     fullRoomHeight: () -> Int,
     /** What of it is the navigation bar. */
     navigationBar: () -> Int,
+    statusBar: Density.() -> Int,
     /** How far the emoji picker is open, from 0 to 1. */
     opened: () -> Float,
     /** The height for the picker between a least and a most one, by the width, or null if none is better than the most. */
@@ -1261,6 +1336,7 @@ private fun BoxLayout(
     val mostRoom = (height - least - margin * 2).coerceAtLeast(0)
     val room = roomHeight().coerceAtMost(mostRoom)
     val full = fullRoomHeight()
+    val statusBar = statusBar()
 
     val bar = topBars.measureAll(wide)
     val head = headers.measureAll(wide)
@@ -1357,9 +1433,17 @@ private fun BoxLayout(
     val total = if (isExpanded) height else (around + pickerShown + pillHeight + listRoom).coerceAtMost(height)
 
     layout(width, total) {
+        val shown = expansion.shown
+        // How far the page's upper edge is below its place.
+        val drop = if (isExpanded) ((1f - expansion.part) * expansion.rise).roundToInt() else 0
+        // The pill gets as low as the page's.
+        val shrink = if (isExpanded) 0 else ((pillHeight - least) * (1f - shown)).roundToInt()
         var y = total - room
         val roomTop = y
-        if (pickerShown > 0) (cornersNow + panelNow).fastForEach { it.place(0, total - panelHeight) }
+        if (pickerShown > 0) {
+            cornersNow.fastForEach { it.placeWithLayer(0, total - panelHeight) { alpha = shown } }
+            panelNow.fastForEach { it.place(0, total - panelHeight) }
+        }
         // Never behind the navigation bar's buttons.
         val trayShown = (room - navigationBar()).coerceAtLeast(0).toFloat()
         trayNow.fastForEach { it.placeWithLayer(0, roomTop) { cutTo(0f, trayShown) } }
@@ -1369,7 +1453,12 @@ private fun BoxLayout(
         val pillTop = y
         if (pickerShown > 0) {
             // It comes up from behind the pill.
-            pickerNow.fastForEach { it.placeWithLayer(0, pillTop - margin - pickerShown) { cutTo(0f, pickerShown.toFloat(), corner) } }
+            pickerNow.fastForEach {
+                it.placeWithLayer(0, pillTop - margin - pickerShown) {
+                    alpha = shown
+                    cutTo(0f, pickerShown.toFloat(), corner)
+                }
+            }
         }
         pillNow.fastForEach { it.place(margin, pillTop) }
         // On the last line's middle.
@@ -1383,10 +1472,21 @@ private fun BoxLayout(
             placeRelativeWithLayer(x, y) { alpha = part }
         }
 
-        fun Placeable.placeControl(x: Int, y: Int) = placeWritten(x, y, turn.controls)
+        /** The text, or its preview, without what's above [top]. What only fades on the way of the box keeps its place, and with it the focus. */
+        fun Placeable.placeText(x: Int, y: Int, part: Float, top: Int, bottom: Int = y + height) {
+            if (part <= 0f) return
+            placeWithLayer(x, y) {
+                alpha = part * shown
+                clip = shown < 1f
+                shape = Between(top - y, bottom - y)
+            }
+        }
+
+        fun Placeable.placeControl(x: Int, y: Int, staysOnWay: Boolean = false) =
+            placeWritten(x, y, if (staysOnWay) turn.controls else turn.controls * shown)
         back.fastForEach { it.placeRelativeWithLayer(x, buttonTop) { alpha = turn.back } }
-        startButtons.fastForEach {
-            it.placeControl(x, buttonTop)
+        startButtons.fastForEachIndexed { index, it ->
+            it.placeControl(x, buttonTop, staysOnWay = index == 0)
             x += button
         }
         if (isExpanded) {
@@ -1396,42 +1496,53 @@ private fun BoxLayout(
             }
         }
         x = width - margin - inset - button
-        sendButton.fastForEach { it.placeWritten(x, buttonTop) }
+        sendButton.fastForEach { it.placeWritten(x, buttonTop, if (fadesSend) shown else 1f) }
         if (!isExpanded) {
-            if (!isShort) arrowButton.fastForEach { it.placeControl(x, pillTop + pillHeight - textHeight + lineCenter - button / 2) }
+            if (!isShort) {
+                arrowButton.fastForEach {
+                    it.placeControl(x, pillTop + maxOf(shrink, pillHeight - textHeight) + lineCenter - button / 2)
+                }
+            }
             (endButtons + if (isShort) arrowButton else emptyList()).asReversed().fastForEach {
                 x -= button
                 it.placeControl(x, buttonTop)
             }
             // It stays on the pill's lower end as that grows for the preview.
             val fieldTop = pillTop + pillHeight - (textHeight + (fieldNow?.height ?: 0)) / 2
-            fieldNow?.placeWritten(margin + inset + button * startButtons.size, fieldTop, turn.text)
+            fieldNow?.let {
+                val start = margin + inset + button * startButtons.size
+                val x = if (layoutDirection == LayoutDirection.Rtl) width - start - it.width else start
+                it.placeText(x, fieldTop, turn.text, top = pillTop + shrink)
+            }
             previewNow.fastForEach {
                 val previewTop = pillTop + pillHeight - least - it.height
                 it.placeWithLayer(margin, previewTop) {
-                    alpha = turn.shown
+                    alpha = turn.shown * shown
                     clip = true
-                    shape = Below(pillTop - previewTop)
+                    shape = Between(pillTop + shrink - previewTop)
                 }
             }
         }
         y -= pickerShown + listRoom
-        list.fastForEach { it.place(margin, y) }
+        list.fastForEach { it.placeWritten(margin, y, shown) }
+        val textBottom = y
         y -= head.sumHeight()
         if (isExpanded) {
-            y = 0
+            // Its bar goes below the status bar only as it gets there.
+            y = drop - minOf(drop, statusBar)
             bar.fastForEach {
-                it.place(0, y)
+                it.placeWritten(0, y, shown)
                 y += it.height
             }
         } else {
             y -= margin
         }
-        head.fastForEach { it.place(0, y) }
+        head.fastForEach { it.placeWritten(0, y, shown) }
         if (isExpanded) {
             val textTop = y + head.sumHeight()
-            if (turn.text > 0f) fieldNow?.placeWithLayer(0, textTop) { alpha = turn.text }
-            previewNow.fastForEach { it.placeWithLayer(0, textTop) { alpha = turn.shown } }
+            // As high as on the whole screen all the time, it goes on behind the pill.
+            fieldNow?.placeText(0, textTop, turn.text, textTop, textBottom)
+            previewNow.fastForEach { it.placeText(0, textTop, turn.shown, textTop, textBottom) }
         }
     }
 }

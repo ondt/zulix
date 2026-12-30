@@ -2,7 +2,6 @@ package dev.ondt.zulix.ui.compose
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -28,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -48,6 +48,7 @@ import androidx.compose.ui.util.lerp
 import dev.ondt.zulix.ui.components.LocalKeyboardTurn
 import dev.ondt.zulix.ui.components.SteadyMotion
 import dev.ondt.zulix.ui.withSlowAnimations
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
@@ -146,21 +147,41 @@ fun rememberBoxOpening(isOpen: Boolean, onGone: () -> Unit): BoxOpening {
  * A message [box] with [content] above it. The box comes up from the bottom as it [isOpen], and goes back down,
  * together with the keyboard. While it [isExpanded] over everything, also the [BarsAround], the content keeps
  * the size it had, so that a feed is still where it was when the box is small again. Closed from there, the whole page
- * goes down.
+ * goes down. The way between the two is the [expansion], which a finger may have too.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Composable () -> Unit, content: @Composable () -> Unit) {
-    val expansion by animateFloatAsState(if (isExpanded) 1f else 0f, SteadyMotion.defaultSpatialSpec(), label = "expansion")
+fun BoxBelow(
+    isOpen: Boolean,
+    opening: BoxOpening,
+    isExpanded: Boolean,
+    expansion: BoxExpansion,
+    box: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val spec = SteadyMotion.defaultSpatialSpec<Float>()
     // The bars around the feed, which the page goes over.
     val bars = LocalBarsAround.current
     var above by remember { mutableStateOf(WindowInsets(0)) }
     var barAbove by remember { mutableIntStateOf(0) }
     // A page that went down with the box is gone at once.
     val covers by rememberUpdatedState(isExpanded || opening.isThere)
-    val part by remember { derivedStateOf { if (covers) expansion.coerceIn(0f, 1f) else 0f } }
-    val isPage by remember { derivedStateOf { part > 0f } }
-    val isWhole by remember { derivedStateOf { part == 1f && opening.part == 1f } }
+    val part by remember(expansion) { derivedStateOf { if (covers) expansion.part else 0f } }
+    LaunchedEffect(expansion, opening, isOpen, isExpanded, covers, expansion.isHeld, expansion.releases) {
+        when {
+            !covers -> expansion.snapTo(0f)
+
+            // A page that closes goes down as it is, even if it was on its way.
+            !expansion.isHeld && (isOpen || !expansion.hasPage) -> {
+                // The layout can't change without a jump before the box is open.
+                if (isOpen) snapshotFlow { opening.part }.first { it == 1f }
+                expansion.settle(isExpanded && isOpen, spec)
+            }
+        }
+    }
+    val hasPage = expansion.hasPage && covers
+    val isPage by remember(expansion) { derivedStateOf { part > 0f } }
+    val isWhole by remember(expansion) { derivedStateOf { part == 1f && opening.part == 1f } }
     if (bars != null && isPage) {
         DisposableEffect(bars) {
             bars.isCovered = true
@@ -171,7 +192,7 @@ fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Co
             onDispose { bars.isHidden = false }
         }
     }
-    val aboveBox = remember {
+    val aboveBox = remember(expansion) {
         object : WindowInsets {
             override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
             override fun getTop(density: Density) = 0
@@ -181,7 +202,8 @@ fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Co
     }
     // Written while measuring, so it isn't state.
     val small = remember { SmallBox() }
-    val page = @Composable { Box(Modifier.background(MaterialTheme.colorScheme.surface)) }
+    // It may be above the box on the way. A finger there has the page then, not what's behind it.
+    val page = @Composable { Box(Modifier.background(MaterialTheme.colorScheme.surface).dragsBox(expansion)) }
     val focus = LocalFocusManager.current
     var hasFocus by remember { mutableStateOf(false) }
     // The keyboard goes with the box, not after it.
@@ -212,30 +234,36 @@ fun BoxBelow(isOpen: Boolean, opening: BoxOpening, isExpanded: Boolean, box: @Co
 
         // From the small box up to the whole screen.
         fun risen() = lerp(small.height.toFloat(), whole.toFloat(), part).roundToInt()
-        val most = if (isExpanded) risen() else height - statusBar.getTop(this)
+        val most = if (hasPage) whole else height - statusBar.getTop(this)
         val boxNow = boxes.fastMap { it.measure(Constraints(minWidth = width, maxWidth = width, maxHeight = most)) }
         val boxSize = boxNow.sumOf { it.height }
-        if (!isExpanded || !isOpen) {
+        var smallNow = small.height
+        // Nothing of the content shows behind a whole page.
+        if (!hasPage || !isOpen || part < 1f) {
             val bar = navigationBar.exclude(above).getBottom(this)
             val keys = keyboard.exclude(above).getBottom(this)
             val below = maxOf(bar, keys)
             val belowBox = maxOf(navigationBar.exclude(aboveBox).getBottom(this), keyboard.exclude(aboveBox).getBottom(this))
             // As high as it was, also without the preview it had.
             val own = when {
-                isExpanded -> small.own
+                hasPage -> expansion.own
                 isOpen -> boxSize - belowBox
-                else -> maxOf(boxSize - belowBox, small.own)
+                else -> maxOf(boxSize - belowBox, expansion.own)
             }
-            if (isOpen) small.own = own
+            if (isOpen) expansion.own = own
             // The keyboard moves by itself. The box is above it all the time, and the navigation bar is part of the box.
             val hidden = (own + bar) * (1f - opening.part)
-            small.height = if (isOpen || opening.isThere) (own + below - hidden).roundToInt().coerceIn(0, height) else 0
+            smallNow = if (isOpen || opening.isThere) (own + below - hidden).roundToInt().coerceIn(0, height) else 0
+            small.height = small.fromPage(smallNow, hasPage, expansion.part)
             opening.onMeasured(small.height, keys, below, own)
         }
-        val boxTop = if (isExpanded) bottom - boxSize else height - small.height
-        val pageHeight = maxOf(bottom - boxTop, risen())
+        expansion.canMove = isOpen && opening.part == 1f
+        expansion.rise = (whole - small.height).coerceAtLeast(0)
+        expansion.travel = (expansion.rise - above.getBottom(this)).coerceAtLeast(0)
+        val boxTop = if (hasPage) bottom - boxSize else height - smallNow
+        val pageHeight = if (hasPage) risen() else maxOf(bottom - boxTop, risen())
         // The page goes as it is.
-        val down = if (isExpanded) ((1f - opening.part) * whole).roundToInt() else 0
+        val down = if (hasPage) ((1f - opening.part) * whole).roundToInt() else 0
         val pageNow = pages.fastMap { it.measure(Constraints.fixed(width, pageHeight)) }
         val contentNow = contents.fastMap { it.measure(Constraints.fixed(width, (height - small.height).coerceAtLeast(0))) }
         layout(width, height) {
@@ -262,6 +290,17 @@ private class SmallBox {
     /** What showed of it. */
     var height = 0
 
-    /** Without the keyboard or the navigation bar under it, as it was before it closed. */
-    var own = 0
+    /** The same while there was a page. */
+    private var before: Int? = null
+
+    /** What to take for its [height] on the way, as the text may have more or fewer lines than before the page: it gets there bit by bit. */
+    fun fromPage(height: Int, hasPage: Boolean, part: Float): Int {
+        if (hasPage) {
+            before = height
+        } else if (part == 0f) {
+            before = null
+        }
+        val from = before ?: return height
+        return if (hasPage) height else lerp(height.toFloat(), from.toFloat(), (part / BOX_UNTIL).coerceIn(0f, 1f)).roundToInt()
+    }
 }

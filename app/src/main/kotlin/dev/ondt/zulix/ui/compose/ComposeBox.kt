@@ -313,12 +313,12 @@ internal fun ComposeBox(
         to,
         focus,
         header = {
-            if (scheduled > 0 && !state.isExpanded) ScheduledHere(scheduled) { onOpen(BoxPage.SCHEDULED) }
+            if (scheduled > 0 && !state.expansion.hasPage) ScheduledHere(scheduled) { onOpen(BoxPage.SCHEDULED) }
             if (isQuoting) QuotingNotice()
         },
         notices = notices + checked + listOfNotNull(unscheduled ?: scheduling),
         // Expanded, the title says it.
-        recipient = { if (!state.isExpanded) recipient?.invoke() },
+        recipient = { if (!state.expansion.hasPage) recipient?.invoke() },
     )
     state.schedule?.let { form ->
         LaunchedEffect(form, form.isDone, form.error) {
