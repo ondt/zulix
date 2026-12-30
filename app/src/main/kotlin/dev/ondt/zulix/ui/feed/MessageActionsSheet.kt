@@ -862,7 +862,7 @@ private fun MoreEmojiButton(onTouch: () -> Unit, onClick: () -> Unit, modifier: 
                 MaterialTheme.colorScheme.onSurfaceVariant,
             ),
         ) {
-            AppIcon(R.drawable.ic_symbol_sentiment_satisfied, contentDescription = label)
+            AppIcon(R.drawable.ic_symbol_add_reaction, contentDescription = label)
             name.Tooltip(label)
         }
     }

@@ -702,18 +702,7 @@ fun FeedScreen(
     }
     viewModel.scrollForm?.let { form -> ScrollToSheet(form, viewModel) { viewModel.scrollForm = null } }
     viewModel.actionDialog?.let { dialog -> dialog { viewModel.actionDialog = null } }
-    viewModel.reactorsOf?.let { (id, emoji) ->
-        // Looked up each time, so the list stays current. When the last reaction goes, it stays as it was while it closes.
-        val now = state?.feed?.messages?.find { it.id == id && it.reactions.isNotEmpty() }
-        var last by remember(id) { mutableStateOf(now) }
-        SideEffect { if (now != null) last = now }
-        val message = now ?: last
-        if (message == null) {
-            LaunchedEffect(Unit) { viewModel.reactorsOf = null }
-        } else {
-            ReactorsSheet(message, emoji, realm, isGone = now == null) { viewModel.reactorsOf = null }
-        }
-    }
+    viewModel.reactorsOf?.let { (id, emoji) -> ReactorsSheet(id, emoji, viewModel) { viewModel.reactorsOf = null } }
 }
 
 /** Asks before a hold on the button over the messages marks all of [conversation] read. */

@@ -1433,6 +1433,7 @@
     <string name="action_edit_short">Edit</string>
     <string name="action_move">Move messages</string>
     <string name="action_move_short">Move</string>
+    <string name="action_reactions">View reactions</string>
     <string name="action_read_receipts">View read receipts</string>
     <string name="action_edit_history">View edit history</string>
     <string name="action_move_history">View move history</string>

@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ondt.zulix.R
 import dev.ondt.zulix.core.model.Emoji
 import dev.ondt.zulix.core.model.Message
@@ -89,25 +90,45 @@ private const val MIN_PEOPLE = 3
 /** The width of a :name: in a tab, as in a pill. */
 private val TabNameMaxWidth = 160.dp
 
+/** The message, while the feed has it and it has reactions. */
+internal fun FeedUiState.reactedMessage(id: Long): Message? = feed.messages.find { it.id == id && it.reactions.isNotEmpty() }
+
+/** Who reacted to the feed's message [messageId], as it changes. */
+@Composable
+fun ReactorsSheet(messageId: Long, held: Emoji?, viewModel: FeedViewModel, onDismiss: () -> Unit) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val realm = state?.realm ?: return
+    // Looked up each time, so the list stays current. When the last reaction goes, it stays as it was while it closes.
+    val now = state?.reactedMessage(messageId)
+    var last by remember(messageId) { mutableStateOf(now) }
+    SideEffect { if (now != null) last = now }
+    val message = now ?: last
+    if (message == null) {
+        LaunchedEffect(Unit) { onDismiss() }
+    } else {
+        ReactorsSheet(message, held, realm, isGone = now == null, onDismiss)
+    }
+}
+
 /**
  * Who reacted to [message]: a tab for each reaction, in the order of the pills, and the people of
- * the chosen one, at first [held]. The web app's tooltip gives their order: you first, then the
- * others as they reacted. With more than one reaction there's also a tab with everyone, once each,
- * with all their emoji. Swiping sideways goes to the next tab's people. Holding a tab shows its
- * emoji's name, as in the emoji picker.
+ * the chosen one, at first [held], or the first tab without it. The web app's tooltip gives their
+ * order: you first, then the others as they reacted. With more than one reaction there's also a tab
+ * with everyone, once each, with all their emoji, before the others. Swiping sideways goes to the
+ * next tab's people. Holding a tab shows its emoji's name, as in the emoji picker.
  *
  * [isGone] says that the last reaction went. The sheet closes then, or with someone's card open in it, once you go back.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, isGone: Boolean, onDismiss: () -> Unit) {
+private fun ReactorsSheet(message: Message, held: Emoji?, realm: RealmState, isGone: Boolean, onDismiss: () -> Unit) {
     val groups = remember(message.reactions, realm) { realm.reactorsByEmoji(message.reactions) }
     val everyone = remember(message.reactions, realm) { realm.emojiByReactor(message.reactions) }
     val hasAll = groups.size > 1
     // Null is everyone.
     val tabs = if (hasAll) listOf(null) + groups else groups
     val keys = tabs.map { tabKey(it?.first) }
-    var chosen by rememberSaveable { mutableStateOf(tabKey(held)) }
+    var chosen by rememberSaveable { mutableStateOf(tabKey(held ?: groups.singleOrNull()?.first)) }
     var named by remember { mutableStateOf<Emoji?>(null) }
     // The pager reads how many pages there are and what they are at different times, so both have to
     // come from here: with the tabs of an earlier composition, it could ask for one that isn't there.
@@ -138,7 +159,7 @@ fun ReactorsSheet(message: Message, held: Emoji, realm: RealmState, isGone: Bool
     val isBelow = needsBelow || wasBelow
 
     // Opens in full, as its height is limited below.
-    AppBottomSheet(onDismiss, rememberFullSheetState()) {
+    AppBottomSheet(onDismiss, rememberFullSheetState(), title = stringResource(R.string.reactions)) {
         val close = rememberSheetCloser()
         val isOver = isGone && isLastSheetStep()
         LaunchedEffect(isOver) { if (isOver) close {} }

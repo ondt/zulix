@@ -40,13 +40,13 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Everything the menu of a message can do, in the menu's order, which is the web app's
  * (web/templates/popovers/message_actions_popover.hbs at 13.5). What the web app has elsewhere or
- * not at all (Reply here, Open conversation, Star, Copy text, Share) has a place of its own. [MessageActionsSheet] shows the ones chosen
- * in Settings as tiles and the rest as a list, and Settings offers all but the debug one as
+ * not at all (Reply here, Open conversation, Star, View reactions, Copy text, Share) has a place of its own.
+ * [MessageActionsSheet] shows the ones chosen in Settings as tiles and the rest as a list, and Settings offers all but the debug one as
  * tiles, so an action is here only once it works.
  *
  * To add one:
  * 1. Add an entry at its place in the full order: reply, open_conversation, quote, forward; edit, move, delete, report;
- *    star; mark_unread, remind, link_previews, collapse; view_source, read_receipts, edit_history,
+ *    star; mark_unread, remind, link_previews, collapse; view_source, reactions, read_receipts, edit_history,
  *    copy_link; copy_text, share, select_text, select. Its [id] is what Settings saves, so it never changes.
  * 2. Port its condition from get_actions_popover_content_context (web/src/popover_menus_data.ts)
  *    as [isShown]. An action that shows as one of two (Star and Unstar) picks with [lookFor].
@@ -243,6 +243,21 @@ enum class MessageAction(
         run = {
             val source = viewModel.source(message)
             show { dismiss -> SourceSheet(source, ::copy, dismiss) }
+        },
+    ),
+
+    /** The web app has it as the tooltip of a reaction. It shows with the pills, so not for a muted sender's hidden message. */
+    REACTIONS(
+        "reactions",
+        Group.DETAILS,
+        Look(R.string.action_reactions, R.drawable.ic_symbol_sentiment_satisfied, R.string.reactions),
+        isShown = { !isHidden && message.reactions.isNotEmpty() },
+        run = {
+            val (messageId, viewModel) = message.id to viewModel
+            // The last one may have gone since the menu opened. Then the menu only closes.
+            if (viewModel.uiState.value?.reactedMessage(messageId) != null) {
+                show { dismiss -> ReactorsSheet(messageId, held = null, viewModel, dismiss) }
+            }
         },
     ),
 
